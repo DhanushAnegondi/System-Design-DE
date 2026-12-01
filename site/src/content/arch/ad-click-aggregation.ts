@@ -15,8 +15,8 @@ const topic: TopicArch = {
   tiers: [
     { label: "App", nodes: ["sdk", "collector"] },
     { label: "Log", nodes: ["kafka"] },
-    { label: "Process", nodes: ["job", "billing", "rawwriter"] },
-    { label: "Store", nodes: ["dynamo", "bill", "raw"] },
+    { label: "Process", nodes: ["billing", "rawwriter", "job"] },
+    { label: "Store", nodes: ["bill", "raw", "dynamo"] },
     { label: "Serve", nodes: ["dash"] },
   ],
   nodes: [
@@ -25,7 +25,7 @@ const topic: TopicArch = {
     { id: "kafka", icon: "kafka", name: "Kafka ad-events topic", role: "32 partitions, keyed by event id", job: "Keeps each record 168 hours by default. Records with the same key go to the same partition, one consumer of a group reads a partition at a time, and the partition count cannot be reduced later.", at: [1, 1], cards: ["kafka--partition-count-consumer-parallelism", "kafka--cannot-reduce-partitions", "kafka--retention-hours-default", "kafka--same-key-same-partition"] },
     { id: "rawwriter", icon: "service", name: "Raw writer", role: "Kafka to the lake", job: "Reads the topic as a plain Kafka consumer and lands each receipt in the raw table. It commits to the table and then moves its offset, so a crash can land a receipt twice. After a new partition appears, a consumer left on the default latest reset can miss that partition's first records.", at: [2, 1], cards: ["kafka--latest-reset-loses-new-partition-records"] },
     { id: "job", icon: "flink", name: "Flink stream job", role: "dedupe and minute windows", job: "Reads the topic with the SDK's event time, drops a repeated event id, counts each ad in one-minute windows and writes the dashboard table every 10 seconds while a window is open. Allowed lateness is 5 minutes, and a later click goes to a side output.", at: [2, 0], cards: ["flink--tumbling-windows-no-overlap", "flink--allowed-lateness-default-zero", "flink--late-data-side-output", "flink--state-ttl-any-keyed-state"] },
-    { id: "dynamo", icon: "dynamodb", name: "DynamoDB dashboard table", role: "last 120 minutes", job: "Holds each ad-minute for the last 120 minutes. An item expires 180 minutes after its minute, and an expired item can be deleted at any time, typically within a few days. An item up to 1 kilobyte is one write unit, and a partition takes up to 1,000 write units a second.", at: [3, 0], cards: ["aws--dynamodb-ttl-deletes-late", "aws--dynamodb-unit-sizes", "aws--dynamodb-partition-maximum"] },
+    { id: "dynamo", icon: "dynamodb", name: "DynamoDB table", role: "last 120 minutes", job: "Holds each ad-minute for the last 120 minutes. An item expires 180 minutes after its minute, and an expired item can be deleted at any time, typically within a few days. An item up to 1 kilobyte is one write unit, and a partition takes up to 1,000 write units a second.", at: [3, 0], cards: ["aws--dynamodb-ttl-deletes-late", "aws--dynamodb-unit-sizes", "aws--dynamodb-partition-maximum"] },
     { id: "raw", icon: "iceberg", name: "Iceberg raw events table", role: "externally managed", job: "Holds every receipt, written by the raw writer. Snowflake reads it as an externally managed Iceberg table that refreshes automatically, and the billing task reads it at one snapshot id.", at: [3, 1], cards: ["snowflake--iceberg-automated-refresh", "snowflake--iceberg-at-version-snapshot-id"] },
     { id: "billing", icon: "snowflake", name: "Billing and invoice task", role: "two Snowflake tasks", job: "The billing task checks the manifests, recounts the closed day from the raw table by event id and publishes a version in one transaction; a start inside a run is skipped. The invoice task writes the lines of one invoice in one transaction.", at: [2, 2], cards: ["snowflake--task-explicit-transaction", "snowflake--task-one-instance-skips", "snowflake--qualify-filters-window"] },
     { id: "bill", icon: "snowflake", name: "Snowflake billing tables", role: "minutes, versions, invoices", job: "billing_minutes, billing_day, late_unbilled and invoice_lines. A reader joins the minutes to the day's current version, so it sees a version whole.", at: [3, 2], cards: ["snowflake--transaction-failed-statement-stays-open"] },
@@ -39,10 +39,10 @@ const topic: TopicArch = {
     { from: "kafka", to: "rawwriter", kind: "data" },
     { from: "job", to: "dynamo", kind: "data", label: "counts" },
     { from: "rawwriter", to: "raw", kind: "data", label: "lands" },
-    { from: "raw", to: "billing", kind: "data", label: "recount" },
+    { from: "bill", to: "dash", kind: "data", label: "final days" },
     { from: "billing", to: "bill", kind: "data", label: "versions" },
     { from: "dynamo", to: "dash", kind: "data", label: "live" },
-    { from: "bill", to: "dash", kind: "control", label: "final days" },
+    { from: "raw", to: "billing", kind: "data", label: "recount" },
   ],
 };
 

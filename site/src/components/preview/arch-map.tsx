@@ -35,7 +35,7 @@ function TierMap({ topic, narrow, read = null, node }: Props) {
   const icon = narrow ? TIER_ICON.narrow : TIER_ICON.wide;
   return (
     // Kafka's mark is near black and has no tile here; the dark rule in globals.css loses to the icon's inline colour.
-    <div data-brand="on" className="relative mx-auto dark:[&_[data-icon=kafka]]:text-foreground!" style={{ width, height }}>
+    <div data-brand="on" className="relative isolate mx-auto dark:[&_[data-icon=kafka]]:text-foreground!" style={{ width, height }}>
       {tiers
         .filter((tier) => tier.label)
         .map(({ label, box, titleX }, i) => {
@@ -64,7 +64,8 @@ function TierMap({ topic, narrow, read = null, node }: Props) {
         .map((n) => (
           <div key={n.id} data-fail-fill aria-hidden className="absolute rounded-sm bg-(--status-fail-bg)" style={{ left: boxes[n.id].x, top: boxes[n.id].y, width: boxes[n.id].w, height: boxes[n.id].h }} />
         ))}
-      <svg width={width} height={height} aria-hidden className="absolute top-0 left-0 overflow-visible">
+      {/* Above the node buttons, so a hover or pressed plate never covers a wire's last run or its head; clicks reach the buttons. */}
+      <svg width={width} height={height} aria-hidden className="pointer-events-none absolute top-0 left-0 z-10 overflow-visible">
         {edges.map(({ edge, d, points: [[x0, y0], [x1, y1]], label }) => {
           const near = read === edge.from || read === edge.to;
           const colour = edge.kind === "data" ? "var(--ink)" : "var(--muted)";

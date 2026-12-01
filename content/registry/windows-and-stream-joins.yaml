@@ -48,6 +48,8 @@ cards:
 - postgres--pg16-on-conflict-do-nothing-unseen
 - postgres--pg16-read-committed-statement-snapshot
 - postgres--pg16-repeatable-read-one-snapshot
+- kafka--producers-publish-events
+- postgres--pg16-privileges-must-be-granted
 components: [C2, C3]
 versions: {flink: '2.3'}
 evidence: docs

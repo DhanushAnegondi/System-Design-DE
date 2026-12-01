@@ -122,6 +122,7 @@ describe("Flink state and checkpoints", () => {
       "one live job per target",
       "event id",
       "reads the machine clock",
+      "processing-time temporal join",
       "midnight",
       "alignment",
     ]) expect(text, words).toContain(words);

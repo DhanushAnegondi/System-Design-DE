@@ -53,6 +53,8 @@ cards:
 - postgres--pg16-snapshot-replays-wal
 - postgres--pg16-snapshot-multiple-volumes
 - aws--s3-if-match-etag
+- aws--ebs-default-single-az
+- aws--ebs-multi-az-volumes
 components: [C2, C3]
 versions: {postgres: '16'}
 evidence: docs

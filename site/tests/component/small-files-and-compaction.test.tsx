@@ -6,11 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StepControls } from "@/components/proto/controls/step-controls";
 import parts from "@/components/stages/small-files-and-compaction";
 import { Breaks, Choose, Estimate, Printed, Rewrite, Sizes, Stale } from "@/components/stages/small-files-and-compaction/data";
+import { place, placeTiers } from "@/components/preview/layout";
 import { arch } from "@/content/arch";
+import { readBoard } from "@/content/arch/small-files-and-compaction";
 import { pages } from "@/content/registry";
 import { PlayerProvider } from "@/player/provider";
 import { archFaults } from "../rules/arch";
 import { iconFaults } from "../rules/icons";
+import { auditTopic } from "../../scripts/board-audit";
 
 const SLUG = "small-files-and-compaction";
 vi.mock("server-only", () => ({}));
@@ -141,15 +144,44 @@ describe("small files and compaction", () => {
 
   it("opens on the file board and the production board", () => {
     render(<>{parts().boards}</>);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Compact, then clean", "In production"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Compact, then clean", "How readers read", "In production"]);
     act(() => void fireEvent.click(screen.getByRole("tab", { name: "In production" })));
     for (const node of arch[SLUG].nodes) {
       expect(within(document.body).getAllByRole("button", { name: new RegExp(`^${node.name},`) }).length, node.name).toBeGreaterThan(0);
     }
+    act(() => void fireEvent.click(screen.getByRole("tab", { name: "How readers read" })));
+    for (const node of readBoard.nodes) {
+      expect(within(document.body).getAllByRole("button", { name: new RegExp(`^${node.name},`) }).length, node.name).toBeGreaterThan(0);
+    }
+  });
+
+  it("backs the read caption with cards on the log and the engine, and points the production tab to the file read", () => {
+    const node = (id: string) => arch[SLUG].nodes.find((n) => n.id === id)!;
+    expect(node("log").cards).toEqual(["delta--snapshot-serial-history", "delta--writer-two-phases"]);
+    expect(node("engine").cards).toEqual(["delta--optimize-readers-not-interrupted"]);
+    render(<>{parts().boards}</>);
+    act(() => void fireEvent.click(screen.getByRole("tab", { name: "How readers read" })));
+    expect(document.body.textContent).toContain("In our design the query engine reads the log to choose a version, then that version's files.");
+    act(() => void fireEvent.click(screen.getByRole("tab", { name: "In production" })));
+    expect(document.body.textContent).toContain("The engine's read of the data files is on the How readers read tab.");
+  });
+
+  // The query engine's read of the files is drawn on its own board: with it the production board crosses two wires at 390 px.
+  it.each([arch[SLUG], readBoard].flatMap((topic) => [false, true].map((narrow) => ({ topic, narrow }))))("draws no crossing, strike, shared head or near head, $topic.slug narrow=$narrow", ({ topic, narrow }) => {
+    const a = auditTopic(topic, narrow, { place, placeTiers });
+    expect([topic.slug, a.threw, a.routes, a.crossings, a.strikes, a.sharedHeads, a.nearHeads]).toEqual([topic.slug, null, topic.edges.length, [], [], [], []]);
+  });
+
+  it("draws every arrow once on a board: the engine reads the log on both, the files on the read board only", () => {
+    const key = (e: { from: string; to: string }) => `${e.from}>${e.to}`;
+    expect(arch[SLUG].edges.map(key)).not.toContain("files>engine");
+    expect(arch[SLUG].edges).toHaveLength(13);
+    expect(readBoard.edges.map(key).sort()).toEqual(["files>engine", "log>engine"]);
+    expect(readBoard.nodes.map((n) => n.id).sort()).toEqual(["engine", "files", "log"]);
   });
 
   it("draws each writer of the sheet's board table", () => {
-    const topic = arch[SLUG];
+    const topic = { ...arch[SLUG], edges: [...arch[SLUG].edges, ...readBoard.edges.filter((e) => e.from === "files")] };
     const into = (id: string) => topic.edges.filter((e) => e.to === id).map((e) => e.from).sort();
     expect(archFaults(topic)).toEqual([]);
     expect(iconFaults(topic)).toEqual([]);

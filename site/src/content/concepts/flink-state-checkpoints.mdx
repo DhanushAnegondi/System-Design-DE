@@ -59,7 +59,7 @@ From end to end, the source must be replayable, and the sink must be **transacti
 Two limits are easy to miss:
 
 - A ride that the sender sends again arrives at a new offset. To Flink it is a different record and is counted again. Remove it by event id before counting, or accept it. [Kafka delivery](/concepts/kafka-delivery-guarantees/) shows where such repeats come from, and [idempotency keys](/concepts/idempotency-keys/) how to choose an id.
-- Replay repeats the same write only if the job computes the same thing again. Logic that reads the machine clock or an outside table can give another value the second time, and the later upsert wins. <Cite id="flink--processing-time-not-deterministic" />
+- Replay repeats the same write only if the job computes the same thing again. Flink says the result of a processing-time temporal join, which enriches a stream from an outside table, is not deterministic. <Cite id="flink--processing-time-not-deterministic" /> In our design, logic that reads the machine clock or an outside table can give another value the second time, and the later upsert wins.
 
 <h3 className="mt-8 text-name">5. The sink decides what readers see</h3>
 

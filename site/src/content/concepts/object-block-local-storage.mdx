@@ -60,7 +60,7 @@ Plan for four everyday events: a stop, a terminate, a second writer and a backup
 
 <h3 className="mt-8 text-name">Copies and backups</h3>
 
-EBS volume data is replicated across servers inside one Availability Zone. A **snapshot** is a point-in-time backup of a volume. Snapshot data is replicated across all the Availability Zones of the Region and can be restored into any of them. <Cite id="aws--ebs-replicated-within-az aws--ebs-snapshot-all-azs" />
+EBS replicates volume data across multiple servers in an Availability Zone. A **snapshot** is a point-in-time backup of a volume. Snapshot data is replicated across all the Availability Zones of the Region and can be restored into any of them. <Cite id="aws--ebs-replicated-within-az aws--ebs-snapshot-all-azs" />
 
 AWS does not back up your EBS volumes for you. Snapshots are **incremental**: each saves the blocks changed since the last one. <Cite id="aws--ebs-no-automatic-backup aws--ebs-snapshot-incremental" />
 
@@ -94,7 +94,7 @@ To tie a write to one operation, store a stable operation ID with the bytes unde
 **Durability** is about not losing data. **Availability** is about being able to reach it. These are vendor design figures, not a promise about your own deletes.
 
 - S3 Standard: designed for 99.999999999% durability and 99.99% availability of objects over a year. <Cite id="aws--s3-standard-durability-design" />
-- Amazon EBS io2 Block Express volumes: 99.999% durability. Other EBS volume types: 99.8% to 99.9%. <Cite id="aws--ebs-durability-by-type" />
+- Single-AZ Amazon EBS io2 volumes: 99.999% durability. Other single-AZ EBS volume types: 99.8% to 99.9%. <Cite id="aws--ebs-durability-by-type" />
 
 </Reveal>
 
@@ -132,7 +132,7 @@ These assume the volume's throughput is sustained and nothing else is slower. Th
 
 <Reveal label="Show why a shared volume is not a shared folder">
 
-Multi-Attach lets one io1 or io2 volume attach to several instances in the same Availability Zone. Common file systems such as XFS and EXT4 are not designed for that. It is not a shared folder: for files that several workers share, we write objects to S3. <Cite id="aws--ebs-multi-attach-same-az aws--ebs-multi-attach-file-systems" />
+Multi-Attach lets one io1 or io2 volume, or one io2a volume, attach to several instances in the same Availability Zone. Common file systems such as XFS and EXT4 are not designed for that. It is not a shared folder: for files that several workers share, we write objects to S3. <Cite id="aws--ebs-multi-attach-same-az aws--ebs-multi-attach-file-systems" />
 
 </Reveal>
 
@@ -204,7 +204,7 @@ Strong: its data would not survive a stop or terminate, so you would need every 
 
 <Reveal question="Follow-up: an EBS volume is replicated, so is it its own backup?">
 
-Strong: no. Replication stays inside one Availability Zone and, by our reasoning, copies your mistakes too; take snapshots and database backups. Weak: "EBS is durable, so we are fine."
+Strong: no. By default a volume's data stays in one Availability Zone; a multi-AZ volume adds a synchronous copy in a second zone. Either way, by our reasoning, replication copies your mistakes too; take snapshots and database backups. <Cite id="aws--ebs-default-single-az aws--ebs-multi-az-volumes" /> Weak: "EBS is durable, so we are fine."
 
 </Reveal>
 

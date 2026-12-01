@@ -9,12 +9,14 @@ import { arch } from "@/content/arch";
 import { small as lateSmall } from "@/content/arch/late-clickstream-events";
 import { small as warehouseSmall } from "@/content/arch/exactly-once-kafka-to-warehouse";
 import { switchBoard as migrationSwitch } from "@/content/arch/warehouse-migration-cutover";
+import { readBoard } from "@/content/arch/small-files-and-compaction";
+import { nightlyCheck } from "@/content/arch/windows-and-stream-joins";
 import type { TopicArch } from "@/content/arch/types";
 
 afterEach(cleanup);
 
 // A page's second board is its own tab, not in the index; it still has to place and route.
-const tiered = [sample, lateSmall, warehouseSmall, migrationSwitch, ...Object.values(arch).filter((t) => t.tiers)];
+const tiered = [sample, lateSmall, warehouseSmall, migrationSwitch, nightlyCheck, readBoard, ...Object.values(arch).filter((t) => t.tiers)];
 const labelled = (topic: TopicArch) => topic.tiers!.filter((t) => t.label).map((t) => t.label!);
 
 type Pt = [number, number];
@@ -94,6 +96,7 @@ it.each(tiered.flatMap((topic) => [false, true].map((narrow) => ({ slug: topic.s
 const ONTO: Record<string, string[]> = {
   "catalogs": ["Catalog", "Compute", "Consumers", "Governance", "Riders writer", "Rides writers", "Storage"],
   "windows-and-stream-joins": ["Apps", "Finance", "Kafka", "PostgreSQL", "Processing", "Watch"],
+  "windows-and-stream-joins-nightly": ["Apps", "PostgreSQL", "Processing"],
   "flink-state-checkpoints": ["Apps", "Durable storage", "Kafka", "Processing", "Serving", "Watch"],
   "streaming-into-iceberg": ["Apps", "Catalog", "Files", "Kafka", "Serving", "Stream", "Upkeep", "Watch"],
   "quality-dimension-checks": ["Check", "Load", "Ride app", "Warehouse", "Watch"],
@@ -160,6 +163,7 @@ const ONTO: Record<string, string[]> = {
   "partitioning-and-bucketing": ["Jobs", "Product", "Readers", "Stores"],
   "parquet-inside": ["Jobs", "Product", "Readers", "Stream", "Table"],
   "small-files-and-compaction": ["Health", "Ingest", "Readers", "Table"],
+  "small-files-and-compaction-reads": ["Readers", "Table"],
   "object-block-local-storage": ["Apps", "Database", "Intake", "Nightly job"],
   "sql-execution-performance": ["Load", "Product", "Readers", "Reporting", "Watch"],
   "hudi-timeline-and-file-groups": ["App", "Readers", "Table", "Watch", "Writers"],

@@ -53,6 +53,8 @@ cards:
 - iceberg--write-distribution-hash
 - iceberg--write-distribution-hash-since-120
 - iceberg--write-distribution-range-sorted
+- delta--snapshot-serial-history
+- delta--writer-two-phases
 components: [C2, C3]
 versions: {deltalake: '1.7.0'}
 evidence: docs

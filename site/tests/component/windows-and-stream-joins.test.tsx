@@ -7,9 +7,12 @@ import { StepControls } from "@/components/proto/controls/step-controls";
 import parts from "@/components/stages/windows-and-stream-joins";
 import { Failures, FollowUps, JoinTable, Sizes, WindowShapes } from "@/components/stages/windows-and-stream-joins/data";
 import { counts, cumulative, held, matches, sharedStarts, type Ride } from "@/components/stages/windows-and-stream-joins/rules";
+import { place, placeTiers } from "@/components/preview/layout";
 import { arch } from "@/content/arch";
+import { nightlyCheck } from "@/content/arch/windows-and-stream-joins";
 import { pages } from "@/content/registry";
 import { PlayerProvider } from "@/player/provider";
+import { auditTopic } from "../../scripts/board-audit";
 
 const SLUG = "windows-and-stream-joins";
 vi.mock("server-only", () => ({}));
@@ -126,15 +129,44 @@ describe("windows and stream joins", () => {
 
   it("draws the two streams and the application parts", () => {
     render(<>{parts().boards}</>);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Two streams", "In production"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Two streams", "The nightly check", "In production"]);
     act(() => void fireEvent.click(screen.getByRole("tab", { name: "In production" })));
     for (const part of ["Ride and payment APIs", "Event topics", "Join job", "Raw event writer", "Raw tables", "Result tables", "Nightly job", "Billing API", "Finance web app", "Alerting"]) {
       expect(within(document.body).getAllByRole("button", { name: new RegExp(`^${part},`) }).length, part).toBeGreaterThan(0);
     }
+    act(() => void fireEvent.click(screen.getByRole("tab", { name: "The nightly check" })));
+    for (const part of ["Ride and payment APIs", "Raw tables", "Nightly job", "Result tables"]) {
+      expect(within(document.body).getAllByRole("button", { name: new RegExp(`^${part},`) }).length, part).toBeGreaterThan(0);
+    }
+  });
+
+  // The services' list reaches the nightly job on its own board: with it the production board crosses two wires at one width or the other.
+  it.each([arch[SLUG], nightlyCheck].flatMap((topic) => [false, true].map((narrow) => ({ topic, narrow }))))("draws no crossing, strike, shared head or near head, $topic.slug narrow=$narrow", ({ topic, narrow }) => {
+    const a = auditTopic(topic, narrow, { place, placeTiers });
+    expect([topic.slug, a.threw, a.routes, a.crossings, a.strikes, a.sharedHeads, a.nearHeads]).toEqual([topic.slug, null, topic.edges.length, [], [], [], []]);
+  });
+
+  it("draws every production arrow once on a board: the sent list on the nightly check, the rest on the production board", () => {
+    const key = (e: { from: string; to: string }) => `${e.from}>${e.to}`;
+    expect(arch[SLUG].edges.map(key)).not.toContain("apps>nightly");
+    expect(nightlyCheck.edges.map(key).sort()).toEqual(["apps>nightly", "nightly>results", "raw>nightly"]);
+    expect(nightlyCheck.edges.find((e) => key(e) === "apps>nightly")?.label).toBe("list");
+    expect(arch[SLUG].edges).toHaveLength(11);
+  });
+
+  it("backs each node sentence with the card that states it, and points the production tab to the nightly list", () => {
+    const node = (id: string) => arch[SLUG].nodes.find((n) => n.id === id)!;
+    expect(node("nightly").cards).toEqual(["postgres--pg16-repeatable-read-one-snapshot"]);
+    expect(node("nightly").job).toContain("one Repeatable Read transaction");
+    expect(node("results").job).toContain("only after a grant");
+    render(<>{parts().boards}</>);
+    act(() => void fireEvent.click(screen.getByRole("tab", { name: "In production" })));
+    expect(document.body.textContent).toContain("The services' lists reach the nightly job on the nightly check tab.");
   });
 
   it("puts the real writer on every production arrow into a store", () => {
-    const { edges } = arch[SLUG];
+    // Both boards draw nightly>results and raw>nightly: count each arrow once.
+    const edges = [...arch[SLUG].edges, ...nightlyCheck.edges].filter((e, i, all) => all.findIndex((o) => o.from === e.from && o.to === e.to) === i);
     const stores = ["topics", "raw", "results"];
     expect(edges.filter((e) => stores.includes(e.from) && stores.includes(e.to))).toEqual([]);
     const into = (id: string) => edges.filter((e) => e.to === id).map((e) => e.from).sort();

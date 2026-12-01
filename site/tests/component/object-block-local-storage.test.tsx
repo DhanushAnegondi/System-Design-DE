@@ -175,7 +175,7 @@ describe("object, block and local storage", () => {
     const text = plain();
     for (const said of [
       "switches off", "bucket", "key", "same Availability Zone", "local hard drive", "physically", "reboot", "hibernat", "DeleteOnTermination", "deleted by default", "cannot move", "database", "scratch",
-      "spark.local.dir", "/tmp", "replicated across servers inside one", "across all the Availability Zones", "does not back up", "incremental", "three Availability Zones", "One Zone-IA", "99.999999999%", "99.99% availability", "99.999% durability", "99.8% to 99.9%",
+      "spark.local.dir", "/tmp", "replicates volume data across multiple servers in an Availability Zone", "across all the Availability Zones", "a multi-AZ volume adds a synchronous copy", "does not back up", "incremental", "three Availability Zones", "One Zone-IA", "99.999999999%", "99.99% availability", "99.999% durability", "99.8% to 99.9%",
       "atomic", "strong read-after-write", "across keys", "copying", "latest timestamp", "If-None-Match", "412", "delete marker", "409", "Different bytes", "version ID", "5 GB", "50 TB",
       "3,500", "11,000", "partitioned prefix", "503 Slow Down", "3,000 IOPS", "125 MiB/s", "80,000 IOPS", "2,000 MiB/s", "160 GiB", "8,000", "16 GiB",
       "io1 or io2", "XFS and EXT4", "not a shared folder", "written to the volume", "cached by applications", "write-ahead log", "simultaneous", "restore",

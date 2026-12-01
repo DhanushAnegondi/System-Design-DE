@@ -6,9 +6,14 @@ import parts from "@/components/stages/full-and-incremental-loads";
 import {
   Conflicts, Differences, Estimate, FullRuns, LateRide, Outcomes, Paging, PracticeAnswer, PracticeRows, Reconcile, Replace, UpsertSql,
 } from "@/components/stages/full-and-incremental-loads/data";
+import { place, placeTiers } from "@/components/preview/layout";
 import { arch } from "@/content/arch";
+import { reportingBoard } from "@/content/arch/full-and-incremental-loads";
 import { pages } from "@/content/registry";
 import { PlayerProvider } from "@/player/provider";
+import { archFaults } from "../rules/arch";
+import { iconFaults } from "../rules/icons";
+import { auditTopic } from "../../scripts/board-audit";
 
 const SLUG = "full-and-incremental-loads";
 vi.mock("server-only", () => ({}));
@@ -202,8 +207,9 @@ describe("full and incremental loads", () => {
     expect(body()).toContain("at least 6");
   });
 
-  it("draws the three cases and the application parts", () => {
+  it("draws the three cases, the reporting tab and the application parts", () => {
     render(<>{parts().boards}</>);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Full load", "Late write", "Crash before commit", "Reporting", "In production"]);
     const panel = () => document.getElementById(screen.getByRole("tab", { selected: true }).getAttribute("aria-controls")!)!.textContent!;
     const open = (name: string) => act(() => void fireEvent.click(screen.getByRole("tab", { name })));
     expect(panel()).toContain("r02, r03, r04");
@@ -213,15 +219,34 @@ describe("full and incremental loads", () => {
     open("Crash before commit");
     expect(panel()).toContain("r04 5.50, mark 10:10");
     expect(panel()).toContain("r04 5.00, mark 10:04");
+    // The finance report's parts are drawn on their own tab, so no production wire crosses the replication wire.
+    open("Reporting");
+    for (const node of reportingBoard.nodes) expect(screen.getAllByRole("button", { name: new RegExp(`^${node.name},`) }).length, node.name).toBeGreaterThan(0);
     open("In production");
     expect(panel()).not.toContain("Not captured");
-    for (const part of ["Rider web app", "Ride API", "App database", "Replication", "Read replica", "Extract job", "Staging", "Load job", "Warehouse", "Reconcile job", "Reporting API", "Report cache", "Finance web app", "Check job", "Alerting"]) {
+    for (const part of ["Rider web app", "Ride API", "App database", "Replication", "Read replica", "Extract job", "Staging", "Load job", "Warehouse", "Reconcile job", "Check job", "Alerting"]) {
       expect(screen.getAllByRole("button", { name: new RegExp(`^${part}`) }).length, part).toBeGreaterThan(0);
     }
+    for (const part of ["Reporting API", "Report cache", "Finance web app"]) expect(screen.queryAllByRole("button", { name: new RegExp(`^${part}`) }), part).toEqual([]);
+  });
+
+  // The Reporting API's wire crosses the replication wire on the production board, at both widths (DL-48).
+  it.each([arch[SLUG], reportingBoard].flatMap((topic) => [false, true].map((narrow) => ({ topic, narrow }))))("draws no crossing, strike, shared head or near head, $topic.slug narrow=$narrow", ({ topic, narrow }) => {
+    const a = auditTopic(topic, narrow, { place, placeTiers });
+    expect([topic.slug, a.threw, a.routes, a.crossings, a.strikes, a.sharedHeads, a.nearHeads]).toEqual([topic.slug, null, topic.edges.length, [], [], [], []]);
+  });
+
+  it("draws every arrow once on a board: the reporting arrows on the reporting tab only", () => {
+    const key = (e: { from: string; to: string }) => `${e.from}>${e.to}`;
+    expect(reportingBoard.edges.map(key)).toEqual(["wh>report", "report>cache", "report>finance"]);
+    expect(arch[SLUG].edges.map(key).filter((k) => reportingBoard.edges.map(key).includes(k))).toEqual([]);
+    expect(arch[SLUG].nodes.map((n) => n.id).filter((id) => ["report", "cache", "finance"].includes(id))).toEqual([]);
+    expect(archFaults(reportingBoard)).toEqual([]);
+    expect(iconFaults(reportingBoard)).toEqual([]);
   });
 
   it("puts a service or job on every production arrow between two stores", () => {
-    const { edges, nodes } = arch[SLUG];
+    const { edges, nodes } = { nodes: [...arch[SLUG].nodes, ...reportingBoard.nodes], edges: [...arch[SLUG].edges, ...reportingBoard.edges] };
     const stores = ["db", "replica", "staging", "wh", "cache"];
     expect(stores.every((id) => nodes.some((n) => n.id === id))).toBe(true);
     expect(edges.length).toBeGreaterThan(0);

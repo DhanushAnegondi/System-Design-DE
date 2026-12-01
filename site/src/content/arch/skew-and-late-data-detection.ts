@@ -11,13 +11,13 @@ const topic: TopicArch = {
   ],
   scale: "A small setup needs less: one database, a close started by a schedule, and the late query. Add the station check when one sender can flood or vanish without moving the day's total much.",
   endsOnNodes: true,
-  // The tier and node order is the phone drawing: this one leaves a single crossing there, none on the desk.
+  // The tier and node order is the phone drawing: this one leaves no crossing there or on the desk.
   tiers: [
     { label: "Product", nodes: ["docks", "api", "events"] },
     { nodes: ["calendar"] },
-    { label: "Jobs", nodes: ["check", "close", "restate"] },
+    { label: "Jobs", nodes: ["close", "check", "restate"] },
     { nodes: ["operator"] },
-    { label: "Published", nodes: ["report", "days"] },
+    { label: "Published", nodes: ["days", "report"] },
   ],
   nodes: [
     { id: "docks", icon: "device", name: "Docks and app", role: "ride events", job: "Dock stations and the rider app send events, each with its own id.", at: [0, 1], cards: ["aws--lambda-web-api"] },
@@ -33,16 +33,16 @@ const topic: TopicArch = {
   ],
   edges: [
     // The order is part of the drawing: the layout routes arrows in turn.
-    { from: "events", to: "close", kind: "data" },
-    { from: "docks", to: "api", label: "events", kind: "data" },
-    { from: "operator", to: "days", kind: "data" },
+    { from: "api", to: "events", label: "write", kind: "data" },
+    { from: "events", to: "check", kind: "control" },
+    { from: "restate", to: "days", kind: "data" },
     { from: "calendar", to: "close", kind: "schedule" },
     { from: "events", to: "restate", kind: "data" },
     { from: "days", to: "check", kind: "control" },
-    { from: "api", to: "events", label: "write", kind: "data" },
+    { from: "events", to: "close", kind: "data" },
     { from: "close", to: "days", kind: "data" },
-    { from: "events", to: "check", kind: "control" },
-    { from: "restate", to: "days", kind: "data" },
+    { from: "docks", to: "api", label: "events", kind: "data" },
+    { from: "operator", to: "days", kind: "data" },
     { from: "days", to: "report", kind: "data" },
   ],
 };

@@ -13,9 +13,9 @@ const topic: TopicArch = {
   endsOnNodes: true,
   tiers: [
     { label: "Product", nodes: ["rider", "api"] },
-    { label: "Jobs", nodes: ["compact", "export", "check", "partitions"] },
+    { label: "Jobs", nodes: ["compact", "export", "partitions"] },
     { label: "Stores", nodes: ["lake", "db"] },
-    { label: "Readers", nodes: ["engine", "dash"] },
+    { label: "Readers", nodes: ["engine", "dash", "check"] },
   ],
   nodes: [
     { id: "rider", icon: "web", name: "Rider app", role: "finished rides", job: "Sends each finished ride and shows the rider their history.", at: [0, 0], cards: ["postgres--pg16-insert-routed"] },
@@ -25,9 +25,9 @@ const topic: TopicArch = {
     { id: "export", icon: "job", name: "Export job", role: "a closed day", job: "Reads a closed day and replaces that named day in the lake table.", at: [2, 0], cards: ["iceberg--spark-dynamic-overwrite"] },
     { id: "lake", icon: "iceberg", name: "Lake table", role: "day, rider bucket", job: "Rides partitioned by day and by a bucket of the rider.", at: [3, 1], cards: ["iceberg--transform-bucket"] },
     { id: "compact", icon: "job", name: "Compaction job", role: "larger files", job: "Rewrites small files into larger ones.", at: [3, 0], cards: ["iceberg--compaction-reduces-file-overhead"] },
-    { id: "engine", icon: "service", name: "Query engine", role: "query engine", job: "Reads the parts of the lake table that a query needs.", at: [4, 1], cards: ["iceberg--hidden-partitioning-automatic-pruning"] },
-    { id: "dash", icon: "web", name: "Dashboards", role: "daily totals", job: "Show totals from the query engine and write nothing.", at: [5, 1], cards: ["iceberg--queries-not-tied-to-layout"] },
-    { id: "check", icon: "job", name: "Check job", role: "alerts", job: "Alerts on rows in the default partition, no partition for tomorrow, an outsized bucket or too many files.", at: [4, 0], cards: ["postgres--pg16-default-partition-catches"] },
+    { id: "engine", icon: "service", name: "Query engine", role: "query engine", job: "Reads the parts of the lake table that a query needs.", at: [4, 0], cards: ["iceberg--hidden-partitioning-automatic-pruning"] },
+    { id: "dash", icon: "web", name: "Dashboards", role: "daily totals", job: "Show totals from the query engine and write nothing.", at: [5, 0], cards: ["iceberg--queries-not-tied-to-layout"] },
+    { id: "check", icon: "job", name: "Check job", role: "alerts", job: "Alerts on rows in the default partition, no partition for tomorrow, an outsized bucket or too many files.", at: [4, 1], cards: ["postgres--pg16-default-partition-catches"] },
   ],
   edges: [
     { from: "rider", to: "api", label: "ride", kind: "data" },

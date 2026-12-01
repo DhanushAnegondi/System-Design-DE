@@ -51,7 +51,9 @@ const along = (a: Point[], b: Point[]) =>
 const runs = (points: Point[]) => points.slice(1).map((p, i) => [points[i], p]);
 // On boards whose arrows run into the groups, many ends meet each node: an end may move off the icon's middle
 // (`from`, `to`) and a level run off the middle of its band (`lane`) until no unrelated arrow lies along it.
-const NUDGES = [0, -8, 8].flatMap((lane) => [0, -10, 10].flatMap((from) => [0, -10, 10].map((to) => ({ from, to, lane }))));
+// The head is 8 px wide: ends 12 px apart leave 4 px of air, and `head` turns away a route that ends nearer another.
+const HEADS_APART = 12;
+const NUDGES = [0, -8, 8].flatMap((lane) => [0, -HEADS_APART, HEADS_APART].flatMap((from) => [0, -HEADS_APART, HEADS_APART].map((to) => ({ from, to, lane }))));
 /** A tier title: at most `char` px a letter plus `extra` (short words run wide), `pad` clear px each side, a band `h` px tall. */
 const TITLE = { char: 7, extra: 7, pad: 5, h: 22 };
 
@@ -135,7 +137,7 @@ export function placeTiers(topic: TopicArch, narrow: boolean): PlacedTiers {
 
   // An edge runs between the two icons' middles, and the first level-and-upright route that is clear wins.
   const rails = [0, 0];
-  const routed: { edge: ArchEdge; points: Point[] }[] = [];
+  const routed: { edge: ArchEdge; points: Point[]; word?: Box }[] = [];
   const edges = topic.edges.map((edge) => {
     const { from, to } = edge;
     const twin = topic.edges.some((e) => e.from === to && e.to === from) ? (from < to ? 8 : -8) : 0;
@@ -148,17 +150,47 @@ export function placeTiers(topic: TopicArch, narrow: boolean): PlacedTiers {
     ];
     // Where arrows stop at borders, a bend inside one of the two tiers would leave an end that points at no node.
     const clear = (route: Point[]) =>
+      route.every(([x, y]) => x >= 0 && x <= width && y >= 0) &&
       !obstacles.some((box) => crosses(route, box)) &&
       !(apart && !topic.endsOnNodes && route.slice(1, -1).some((p) => ends.some((t) => t.label && within(p, t.box))));
-    // Only a fan out (one source) or a fan in (one target) of one kind may share a run: a check's input drawn on a
-    // data path reads as that path feeding the check.
+    // A fan out (one source) or a fan in (one target) of one kind may share a trunk: a check's input drawn on a data
+    // path reads as that path feeding the check. The last run into a node is never shared (`head`), and no two ends
+    // into it lie nearer than `HEADS_APART`, so every edge into it shows its own arrowhead.
     const kin = (e: ArchEdge) => e.kind === edge.kind && (e.from === from || e.to === to);
-    const free = (route: Point[]) => !topic.endsOnNodes || !routed.some((o) => !kin(o.edge) && runs(route).some((r) => runs(o.points).some((s) => along(r, s))));
+    // Where arrows stop at borders only the drawn part counts.
+    const drawn = (route: Point[]) => (topic.endsOnNodes ? route : shown(route));
+    const head = (route: Point[]) => {
+      const mine = runs(drawn(route));
+      const [tx, ty] = shown(route).at(-1)!;
+      const beside = (o: (typeof routed)[number]) => Math.hypot(o.points.at(-1)![0] - tx, o.points.at(-1)![1] - ty) < HEADS_APART;
+      return !routed.some((o) => o.edge.to === to && (beside(o) || runs(o.points).some((s) => along(mine.at(-1)!, s)) || mine.some((r) => along(r, runs(o.points).at(-1)!))));
+    };
+    const free = (route: Point[]) => head(route) && !routed.some((o) => !kin(o.edge) && runs(drawn(route)).some((r) => runs(o.points).some((s) => along(r, s))));
+    // Between tiers an arrow stops at the tier's border, unless the topic runs it on to the node; else just clear of
+    // the icon and name.
+    const stop = (id: string): Box => {
+      const tier = tiers[tierOf[id]];
+      if (apart && tier.label && !topic.endsOnNodes) return tier.box;
+      const half = icon / 2 + 8;
+      return { x: middle(id)[0] - half, y: boxes[id].y - 2, w: 2 * half, h: nh + 4 };
+    };
+    const shown = (route: Point[]) =>
+      leave(leave(route, stop(from)).reverse(), stop(to))
+        .reverse()
+        .filter(([x, y], i, all) => !i || x !== all[i - 1][0] || y !== all[i - 1][1]);
+    const turn = (p: Point, q: Point, r: Point) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    /** How many routed edges this route crosses (a touch or a shared run is not a crossing), and words it runs over. */
+    const crossed = (route: Point[]) =>
+      routed.filter((o) => o.word && crosses(shown(route), o.word)).length +
+      routed.filter((o) => runs(shown(route)).some(([p, q]) => runs(o.points).some(([r, s]) => turn(p, q, r) * turn(p, q, s) < 0 && turn(r, s, p) * turn(r, s, q) < 0))).length;
 
     let route: Point[] | undefined;
-    // Every nudge of the short routes is tried before any side rail.
-    const nudges = topic.endsOnNodes ? NUDGES : NUDGES.slice(0, 1);
-    for (const [nudge, aside] of [false, true].flatMap((aside) => nudges.map((n) => [n, aside] as const))) {
+    let fewest = Infinity;
+    let rail = -1;
+    // The route that crosses the fewest routed edges wins; of equal ones the first: every nudge of the short routes
+    // before any side rail. A band moved off the middle (lane) is only for when no route of the middle bands exists.
+    for (const [nudge, aside] of [false, true].flatMap((aside) => NUDGES.map((n) => [n, aside] as const))) {
+      if (route && nudge.lane) continue;
       const a = middle(from).map((v) => v + nudge.from) as Point;
       const b = middle(to).map((v) => v + nudge.to) as Point;
       const [ax, ay] = a;
@@ -178,27 +210,22 @@ export function placeTiers(topic: TopicArch, narrow: boolean): PlacedTiers {
         ...(narrow ? [...drops, ...sides] : bx > ax ? [...level, ...drops] : [...drops, ...level]),
         ...(narrow ? [] : [[a, [bx, ay] as Point, b], [a, [ax, by] as Point, b]]),
       ];
-      route = candidates.find((r) => sides.includes(r) === aside && clear(r) && free(r));
-      if (!route) continue;
-      const rail = sides.indexOf(route);
-      if (rail >= 0) rails[rail]++;
-      break;
+      for (const r of candidates.filter((r) => sides.includes(r) === aside && clear(r) && free(r))) {
+        const n = crossed(r);
+        if (n < fewest) [route, fewest, rail] = [r, n, sides.indexOf(r)];
+      }
+      if (fewest === 0) break;
     }
     if (!route) throw new Error(`${topic.slug}: no clear route from ${from} to ${to}`);
-    // Between tiers an arrow stops at the tier's border, unless the topic runs it on to the node; else just clear of
-    // the icon and name.
-    const stop = (id: string): Box => {
-      const tier = tiers[tierOf[id]];
-      if (apart && tier.label && !topic.endsOnNodes) return tier.box;
-      const half = icon / 2 + 8;
-      return { x: middle(id)[0] - half, y: boxes[id].y - 2, w: 2 * half, h: nh + 4 };
-    };
-    const points = leave(leave(route, stop(from)).reverse(), stop(to)).reverse();
+    if (rail >= 0) rails[rail]++;    const points = shown(route);
 
-    routed.push({ edge, points });
     const length = ([[x, y], [u, v]]: Point[]) => Math.abs(u - x) + Math.abs(v - y);
     const [[x0, y0], [x1, y1]] = runs(points).reduce((best, run) => (length(run) > length(best) ? run : best));
-    const label: EdgeLabelAt = y0 === y1 ? { x: (x0 + x1) / 2, y: y0 - 5, anchor: "middle" } : { x: x0 + 6, y: (y0 + y1) / 2 + 4, anchor: "start" };
+    // A twin pair's words go outside the pair (as in `place`): the lower lane (twin > 0, y grows down) takes its word below.
+    const label: EdgeLabelAt = y0 === y1 ? { x: (x0 + x1) / 2, y: twin > 0 ? y0 + 13 : y0 - 5, anchor: "middle" } : { x: x0 + 6, y: (y0 + y1) / 2 + 4, anchor: "start" };
+    // The box an edge's word covers (11 px mono, about 6.6 px a letter): a later route keeps off it.
+    const w = (edge.label?.length ?? 0) * 6.6;
+    routed.push({ edge, points, word: edge.label ? { x: label.anchor === "middle" ? label.x - w / 2 : label.anchor === "end" ? label.x - w : label.x, y: label.y - 9, w, h: 11 } : undefined });
     return { edge, d: elbowPath(points), points, label };
   });
 

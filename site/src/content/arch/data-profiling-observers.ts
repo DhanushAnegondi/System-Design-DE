@@ -14,8 +14,9 @@ const topic: TopicArch = {
   tiers: [
     { label: "Product", nodes: ["rider", "api", "appdb"] },
     { label: "Jobs", nodes: ["publish", "export"] },
-    // The observer sits with the database it reads and writes: elsewhere its two arrows cross the readers'.
-    { label: "Store", nodes: ["observer", "db"] },
+    // The observer sits with the database it reads and writes: elsewhere its two arrows cross the readers'. The database
+    // comes first so that on a phone the operator's arrow into it does not cut the check job's arrow out of it.
+    { label: "Store", nodes: ["db", "observer"] },
     { label: "Readers", nodes: ["ops", "check", "report"] },
   ],
   nodes: [

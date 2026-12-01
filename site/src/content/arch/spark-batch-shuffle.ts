@@ -13,8 +13,8 @@ const topic: TopicArch = {
   endsOnNodes: true,
   tiers: [
     { label: "Rides", nodes: ["api", "db"] },
-    { label: "Load", nodes: ["extract", "raw"] },
-    { label: "Job", nodes: ["scheduler", "spark", "alert"] },
+    { label: "Load", nodes: ["raw", "extract"] },
+    { label: "Job", nodes: ["spark", "scheduler", "alert"] },
     { label: "Report", nodes: ["report", "repapi", "ops"] },
   ],
   nodes: [
@@ -33,12 +33,12 @@ const topic: TopicArch = {
   edges: [
     { from: "api", to: "db", kind: "data" },
     { from: "db", to: "extract", label: "rides", kind: "data" },
-    { from: "extract", to: "raw", label: "day", kind: "data" },
-    { from: "raw", to: "spark", kind: "data" },
     { from: "scheduler", to: "extract", kind: "schedule" },
-    { from: "raw", to: "scheduler", label: "done mark", kind: "control" },
     { from: "scheduler", to: "spark", kind: "schedule" },
     { from: "spark", to: "report", kind: "data" },
+    { from: "raw", to: "scheduler", label: "done mark", kind: "control" },
+    { from: "raw", to: "spark", kind: "data" },
+    { from: "extract", to: "raw", label: "day", kind: "data" },
     { from: "spark", to: "alert", kind: "control" },
     { from: "report", to: "repapi", kind: "data" },
     { from: "repapi", to: "ops", kind: "data" },

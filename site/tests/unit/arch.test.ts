@@ -147,7 +147,6 @@ describe.each([false, true])("placement, narrow=%s", (narrow) => {
     const merged = lines.flatMap((a, i) =>
       lines.slice(i + 1).filter((b) => a.points.some(([x, y]) => b.points.some(([u, v]) => Math.hypot(x - u, y - v) < 15))).map((b) => `${a.name} | ${b.name}`),
     );
-    // One true crossing stays: App database to Replication passes the warehouse's read by the Reporting API.
-    expect(merged).toEqual(topic.slug === "full-and-incremental-loads" ? ["db>repl | wh>report"] : []);
+    expect(merged).toEqual([]);
   });
 });
