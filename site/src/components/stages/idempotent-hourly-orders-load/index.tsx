@@ -5,6 +5,7 @@ import { ArchitectureDiagram } from "@/components/proto/architecture/architectur
 import { loadViews } from "@/components/page/concept-data";
 import { Estimate } from "@/components/page/estimate";
 import { ResultTables } from "@/components/page/result-tables";
+import { CodeCard } from "@/components/page/data-blocks";
 import { Reveal } from "@/components/page/reveal";
 import type { TopicParts } from "@/components/page/topic-page";
 import { VariantScope, type Variant } from "@/components/page/variant-scope";
@@ -16,31 +17,53 @@ import { loadListed } from "@/lib/trace/manifest";
 import { hourlyBoards } from "./boards";
 import { Walkthrough } from "./walkthrough";
 
-// The captured 040_by_day.sql rows, one table row per load, moment and day.
+// The captured 040_by_day.sql rows: one table per moment (at most 5 rows each, MI-1), a row per load and day.
+const MOMENTS = [["load_0003_run2", "rerun"], ["backfill", "backfill"]];
 function ByDay() {
-  const rows = ["naive", "idempotent"].flatMap((load) =>
-    [["load_0003_run2", "rerun"], ["backfill", "backfill"]].flatMap(([id, after]) => {
-      const verify = loadListed(GENERATED, `verify/${load}/${id}.json`, (d) => d as { results: Record<string, Record<string, string | number>[]> });
-      return verify.results["040_by_day"].map((row) => ({ key: `${load}-${id}-${row.placed_day}`, after, load, ...row }));
-    }),
-  );
   return (
     <Reveal label="Show rows and money by day">
+      {MOMENTS.map(([id, after]) => {
+        const rows = ["naive", "idempotent"].flatMap((load) => {
+          const verify = loadListed(GENERATED, `verify/${load}/${id}.json`, (d) => d as { results: Record<string, Record<string, string | number>[]> });
+          return verify.results["040_by_day"].map((row) => ({ key: `${load}-${row.placed_day}`, load, ...row }));
+        });
+        return (
+          <div key={id} className="mt-4 min-w-0 first:mt-0">
+            <p className="mb-2">After the {after}:</p>
+            <TableCard
+              caption={`Rows and money by day of placement after the ${after} (040_by_day)`}
+              columns={[
+                { key: "load", label: "load", kind: "text", align: "left" },
+                { key: "placed_day", label: "day", kind: "text", align: "left" },
+                { key: "row_count", label: "rows", kind: "number", align: "right" },
+                { key: "amount", label: "amount", kind: "number", align: "right" },
+              ]}
+              rows={rows}
+              sortable={false}
+              density="fixed"
+              stack
+            />
+          </div>
+        );
+      })}
+    </Reveal>
+  );
+}
+
+// The snapshot-log query as a code card and the rows it returned from the captured table.
+function Snapshots() {
+  const { sql, columns, rows } = loadListed(GENERATED, "checks/orders.json", (d) => d as Record<"snapshots", { sql: string; columns: string[]; rows: Record<string, string | number | null>[] }>).snapshots;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <CodeCard lang="sql">{sql}</CodeCard>
       <TableCard
-        caption="Rows and money by day of placement (040_by_day)"
-        columns={[
-          { key: "after", label: "after", kind: "text", align: "left" },
-          { key: "load", label: "load", kind: "text", align: "left" },
-          { key: "placed_day", label: "day", kind: "text", align: "left" },
-          { key: "row_count", label: "rows", kind: "number", align: "right" },
-          { key: "amount", label: "amount", kind: "number", align: "right" },
-        ]}
-        rows={rows}
+        caption="Snapshot log of the table"
+        columns={columns.map((key) => ({ key, label: key, kind: key === "operation" ? "text" : "number", align: key === "operation" ? "left" : "right" }))}
+        rows={rows.map((row, i) => ({ key: String(i), ...Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? "-"])) }))}
         sortable={false}
         density="fixed"
-        stack
       />
-    </Reveal>
+    </div>
   );
 }
 
@@ -83,6 +106,7 @@ export default function parts(entry: PageEntry): TopicParts {
       Estimates: () => <Estimate topic="orders" />,
       ScaleEstimates: () => <Estimate topic="orders-scale" section={false} />,
       ByDay,
+      Snapshots,
       SampleRows: () => (
         <div className="mt-6 min-w-0">
           <TableCard
@@ -106,9 +130,7 @@ export default function parts(entry: PageEntry): TopicParts {
     note: (
       <p>
         The write and commit frames reconstruct what changed between captures. The naive load is a second run of the same
-        script on the same extract files. The size estimates are arithmetic from{" "}
-        <code>data/orders/assumptions.yaml</code> and{" "}
-        <code>data/orders-scale/assumptions.yaml</code>.
+        script on the same extract files. The size estimates are arithmetic from the stated assumptions.
       </p>
     ),
   };

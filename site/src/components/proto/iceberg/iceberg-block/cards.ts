@@ -115,7 +115,8 @@ function contents(item: BlockItem, table: string, state: State, views: Views): {
             // Shortened as the prototype does: the card cannot be scrolled, so every line has to fit.
             `  "table-uuid": "${shortId(meta["table-uuid"])}",`,
             `  "last-sequence-number": ${meta["last-sequence-number"]},`,
-            `  "current-snapshot-id": ${meta["current-snapshot-id"]},`,
+            // A table with no snapshot yet has no such field in the file: show none rather than `undefined`.
+            ...(meta["current-snapshot-id"] === undefined ? [] : [`  "current-snapshot-id": ${meta["current-snapshot-id"]},`]),
             `  "snapshots": ${list(meta.snapshots.map((s) => s["snapshot-id"]), 2)},`,
             `  "schema": ${list(fields.map((f) => f.name), 3)},`,
             `  "partition-spec": [${partition.join(", ")}]`,

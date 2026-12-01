@@ -112,7 +112,7 @@ export function iceberg(data: Buckets): Scene {
       {
         id: "customer-4",
         title: "Rows leave for 4 buckets",
-        text: `Iceberg hashes each row's customer_id, clears the hash's sign bit so it is not negative, then takes the remainder after dividing by 4: that number is the row's bucket. All ${busiestRows} rows of ${busiest} land in the same one.`,
+        text: `Iceberg hashes customer_id, clears the sign bit and keeps the remainder after dividing by 4 as the bucket. All ${busiestRows} rows of ${busiest} share one.`,
         ...placed("customer-4"),
         mark: byCustomer,
       },

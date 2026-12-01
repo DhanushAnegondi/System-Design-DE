@@ -76,17 +76,22 @@ function rowsTable(trace: Trace) {
       result: check.pass ? "match" : "differ",
     })),
   );
+  // MI-1: at most 5 rows a table, so the 7 checks sit in two tables, in step order.
+  const half = Math.ceil(rows.length / 2);
   return function RowChecks() {
     return (
-      <div className="mt-4">
-        <TableCard
-          caption="Rows expected and rows returned"
-          columns={columns(["step", "expected", "returned", "result"], ["expected", "returned"])}
-          rows={rows}
-          sortable={false}
-          density="fixed"
-          stack
-        />
+      <div className="mt-4 flex flex-col gap-4">
+        {[rows.slice(0, half), rows.slice(half)].map((part, i) => (
+          <TableCard
+            key={i}
+            caption={`Rows expected and rows returned, part ${i + 1} of 2`}
+            columns={columns(["step", "expected", "returned", "result"], ["expected", "returned"])}
+            rows={part}
+            sortable={false}
+            density="fixed"
+            stack
+          />
+        ))}
       </div>
     );
   };

@@ -31,12 +31,13 @@ describe("ResultTables", () => {
       ["020_duplicate_keys", "fail | 11 rows", "pass"],
       ["030_diff_source", "fail | 20 rows", "pass"],
       // ord_5012, copies 2: read from the captured verify/<load>/load_0003_run2.json.
-      ["050_extract_duplicates", "fail | 1 row, ord_5012 with 2 copies", "fail | 1 row, ord_5012 with 2 copies"],
+      // One extract feeds both loads: the second column points back instead of repeating the sentence.
+      ["050_extract_duplicates", "fail | 1 row, ord_5012 with 2 copies", "fail | same as naive"],
     ]);
     expect(cells(/checks after the backfill/i)).toEqual([
       ["020_duplicate_keys", "fail | 152 rows", "pass"],
       ["030_diff_source", "fail | 169 rows", "fail | 6 rows, all expected exclusions"],
-      ["050_extract_duplicates", "N/A | no hourly extract", "N/A | no hourly extract"],
+      ["050_extract_duplicates", "N/A | no hourly extract", "N/A | same as naive"],
     ]);
   });
 

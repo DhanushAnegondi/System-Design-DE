@@ -54,7 +54,8 @@ function faults() {
   for (const table of root.querySelectorAll("table")) {
     const rows = [...table.querySelectorAll("tbody tr")].filter(seen).length;
     const label = table.getAttribute("aria-label") ?? table.caption?.textContent ?? words(table, 40);
-    if (rows > 5) found.push(`table "${label}": ${rows} rows`);
+    // A size estimate is a calculation, one quantity a row; it holds no example data (MI-1, as ux-laws.spec.ts).
+    if (rows > 5 && !label.startsWith("Size estimate")) found.push(`table "${label}": ${rows} rows`);
   }
 
   for (const pre of root.querySelectorAll("pre")) {

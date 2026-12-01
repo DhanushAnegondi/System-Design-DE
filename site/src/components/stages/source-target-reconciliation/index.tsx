@@ -27,11 +27,16 @@ const column = (key: string, label: string, kind: Column["kind"] = "text"): Colu
   align: kind === "number" ? "right" : "left",
 });
 
+// MI-1: at most 5 rows a table, so a longer list sits in two tables of equal size under one caption.
 function Table({ caption, columns, rows }: { caption: string; columns: Column[]; rows: Record<string, string | number>[] }) {
+  const half = rows.length > 5 ? Math.ceil(rows.length / 2) : rows.length;
+  const parts = rows.length > half ? [rows.slice(0, half), rows.slice(half)] : [rows];
   return (
     <figure className="mt-6 flex min-w-0 flex-col gap-3">
       <figcaption aria-hidden="true">{caption}</figcaption>
-      <TableCard caption={caption} columns={columns} rows={rows} sortable={false} density="fixed" stack wrap />
+      {parts.map((part, i) => (
+        <TableCard key={i} caption={parts.length > 1 ? `${caption}, part ${i + 1} of ${parts.length}` : caption} columns={columns} rows={part} sortable={false} density="fixed" stack wrap />
+      ))}
     </figure>
   );
 }

@@ -34,7 +34,7 @@ A broker is a Kafka server.
 
 When a consumer has no saved offset, or its saved offset no longer exists on the broker, its `auto.offset.reset` setting decides where it starts. The group in the run is set to start at the earliest record, and commits by hand. <Cite id="kafka--consumer-auto-offset-reset" />
 
-A consumer's position is the offset of the next message to consume. <Cite id="kafka--consumer-position-next-record" /> Saving that position is called committing. The committed offset is where the group resumes. In the run, each partition has offset 0 processed and the committed next offset 1. Consumer A then processes offset 1 of partition 1 and is killed before saving the new position. <Cite id="kafka--consumer-offset-position" /> <Cite id="kafka--consumer-commit-order-semantics" />
+A consumer's position is the offset of the next message to consume. <Cite id="kafka--consumer-position-next-record" /> Saving that position is called committing. The committed offset is where the group resumes; until the first commit the broker reports no offset for the group. In the run, each partition has offset 0 processed and the committed next offset 1. Consumer A then processes offset 1 of partition 1 and is killed before saving the new position. <Cite id="kafka--consumer-offset-position" /> <Cite id="kafka--consumer-commit-order-semantics" />
 
 The group hands A's partitions to B. This hand-over is a rebalance. B resumes at the saved offsets, so it processes offset 1 of partition 1 again. This is a possible consequence of processing before saving the position: the application must tolerate the duplicate if it uses this ordering. <Cite id="kafka--consumer-commit-order-semantics" />
 

@@ -101,6 +101,7 @@ export function Scene({
   selected,
   focusable,
   itemProps,
+  hit = 0,
 }: {
   model: BlockModel;
   angles: Angles;
@@ -109,6 +110,8 @@ export function Scene({
   selected: string | null;
   focusable: boolean;
   itemProps: ItemHandlers;
+  /** Side, in drawing units, of the least square a file answers the pointer in (24 CSS px at the drawn scale); 0 draws none. */
+  hit?: number;
 }) {
   const cam = camera({ ...angles, ex });
   const layers = freshLayers(model);
@@ -177,6 +180,25 @@ export function Scene({
                 side={mix("var(--accent)", percent + 5, "var(--ground)")}
                 edge={SLAB_EDGE}
               />
+              {hit > 0 && (
+                // Under every file of the layer, so a file's own mark always wins the pointer where marks overlap.
+                <g aria-hidden="true">
+                  {items.map((item) => {
+                    const [cx, cy] = project(cam, item.x, item.y, z[1] + lift(item) + ITEM_H / 2);
+                    return (
+                      <g key={item.path} data-hit={item.path} className="cursor-pointer" {...itemProps(item)}>
+                        <rect
+                          x={(cx - hit / 2).toFixed(1)}
+                          y={(cy - hit / 2).toFixed(1)}
+                          width={hit.toFixed(1)}
+                          height={hit.toFixed(1)}
+                          fill="transparent"
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
               {items.map((item) => {
                 const half = (item.kind === "catalog" ? 46 : 30) / 2;
                 const turn = level(item.path);
@@ -187,6 +209,7 @@ export function Scene({
                 const colours = PALETTE[state];
                 const chosen = selected === item.path;
                 const base = z[1] + lift(item);
+                const [cx, cy] = project(cam, item.x, item.y, base + ITEM_H / 2);
                 return (
                   <g
                     key={item.path}
@@ -211,6 +234,10 @@ export function Scene({
                       width={chosen || state === "read" ? 2 : 1}
                       dashed={state === "dead"}
                     />
+                    {hit > 0 && (
+                      // Not hit-tested (the rect under the layer is), so the file's own box is the least hit area.
+                      <rect x={cx - hit / 2} y={cy - hit / 2} width={hit} height={hit} fill="none" pointerEvents="none" />
+                    )}
                   </g>
                 );
               })}

@@ -322,8 +322,8 @@ def trace(run: dict[str, Any]) -> dict[str, Any]:
             "append",
             "Orders are appended to partitions",
             f"The producer sends {len(orders)} orders keyed by customer id. All {same} orders of"
-            f" {key} went to partition 0. The partitions hold {', '.join(map(str, counts))}"
-            " orders, and each counts its offsets from 0.",
+            f" {key} go to partition 0. Partitions hold {', '.join(map(str, counts))}"
+            " orders; offsets start at 0.",
             ["kafka--producer-default-partitioner", "kafka--partition-read-order"],
         ),
         (
@@ -340,7 +340,7 @@ def trace(run: dict[str, Any]) -> dict[str, Any]:
             "read",
             "Read and process",
             f"A processes {a_read}; B processes {b_read}. Each position moves to 1. Nothing is"
-            " committed, so the broker reports no offset for the group.",
+            " committed, so the broker reports no offset.",
             ["kafka--consumer-offset-position"],
         ),
         (
@@ -354,9 +354,9 @@ def trace(run: dict[str, Any]) -> dict[str, Any]:
         (
             "rebalance",
             "A consumer dies",
-            "Consumer A is killed and sends no more heartbeats. After the session timeout,"
-            f" configured as {SESSION_MS // 1000} seconds for this run, the group moves partitions 0 and 1 to B, which starts from the committed"
-            " offsets.",
+            "A is killed and sends no heartbeats. After the"
+            f" {SESSION_MS // 1000}-second session timeout set for this run, B takes partitions 0"
+            " and 1 from the committed offsets.",
             [
                 "kafka--consumer-session-timeout",
                 "kafka--consumer-commit-order-semantics",
@@ -379,7 +379,7 @@ def trace(run: dict[str, Any]) -> dict[str, Any]:
         (
             "loss",
             "A separate group commits first",
-            "This is a separate run with a second consumer group, not a recovery of the first. A"
+            "A separate run with a second consumer group, not a recovery of the first. A"
             f" reads {skipped['order_id']} and commits offset {skipped['offset'] + 1} before"
             " processing it.",
             ["kafka--consumer-commit-before-process"],

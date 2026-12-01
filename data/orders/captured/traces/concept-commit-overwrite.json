@@ -3276,7 +3276,7 @@
       "index": 6,
       "phase": "commit",
       "title": "Merge load_0002",
-      "caption": "An upsert (update matches, insert the rest) on order_id updates 4 rows and inserts 3 by rewriting and adding files; this run made 3 snapshots and moved the catalog pointer once.",
+      "caption": "An upsert on order_id updates 4 rows and inserts 3 by rewriting and adding files; this run made 3 snapshots and moved the catalog pointer once.",
       "cards": [
         "pyiceberg--upsert",
         "pyiceberg--upsert-join-columns",

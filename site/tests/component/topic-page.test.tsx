@@ -62,10 +62,14 @@ describe("the topic routes", () => {
     expect(container.querySelector("[data-section='sources'] details summary")!.textContent).toBe("Deep dive");
   });
 
-  it.each([concept, question])("gives the $kind page a contents list of its own sections", (entry) => {
+  // The concept is on content/made-pages.txt; the question left it on 2026-12-01 (item 7, page-check W13).
+  it.each([
+    [concept, ["How this was made", "Deep dive"]],
+    [question, ["Deep dive"]],
+  ] as const)("gives a page a contents list of its own sections (%#)", (entry, names) => {
     draw(entry);
     const list = within(screen.getByRole("navigation", { name: "Contents" })).getAllByRole("button");
-    expect(list.map((b) => b.textContent)).toEqual(["How this was made", "Deep dive"]);
+    expect(list.map((b) => b.textContent)).toEqual(names);
   });
 
   // Short titles read by hand from src/generated/curriculum.json: the crumb never repeats the h1.
@@ -81,10 +85,11 @@ describe("the topic routes", () => {
     expect(within(crumbs).queryByText(entry.title)).toBeNull();
   });
 
-  it("puts a question's note after How this was made, with its meta line; a concept names its type", () => {
-    draw(question);
-    const made = screen.getByRole("heading", { name: "How this was made" });
-    expect(made.compareDocumentPosition(screen.getByText("the note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("puts a question's note before Deep dive, with its meta line; a concept names its type", () => {
+    const { container } = draw(question);
+    const sources = container.querySelector("[data-section='sources']")!;
+    expect(screen.getByText("the note").compareDocumentPosition(sources) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "How this was made" })).toBeNull();
     // One sentence, not a row of four badges.
     const { prompt_type, pattern, format, minutes } = question as Extract<typeof question, { kind: "question" }>;
     const line = `Type: ${prompt_type}. Pattern: ${pattern}. Format: ${format}, ${minutes} minutes.`;
@@ -96,11 +101,12 @@ describe("the topic routes", () => {
 
   // A page that is in no list yet still needs its Deep dive links.
   DEEP_DIVE["a-new-page"] = DEEP_DIVE[concept.slug];
-  // W13, U4: only content/made-pages.txt has the section. Hand-read from git: the 39 pages built before batch 13.
+  // W13, U4: only content/made-pages.txt has the section. Hand-read from git: the 39 pages built before batch 13,
+  // less idempotent-hourly-orders-load (dropped 2026-12-01, item 7).
   const listed = readFileSync(join(process.cwd(), "..", "content/made-pages.txt"), "utf-8").split(/\s+/).filter(Boolean);
 
   it("lists the pages that have How this was made today, each a real page", () => {
-    expect(listed).toHaveLength(39);
+    expect(listed).toHaveLength(38);
     expect(listed.filter((slug) => !pages.some((p) => p.slug === slug))).toEqual([]);
   });
 
@@ -111,11 +117,11 @@ describe("the topic routes", () => {
     expect(screen.queryByRole("heading", { name: "How this was made" })).toBeNull();
   });
 
-  it("draws a new question page with no trace, and asks one of a page that needs it", () => {
+  it("draws a new question page with no trace, and asks one of a page with How this was made", () => {
     const parts = { walk: { label: "walk", empty: "empty" } };
     render(<TopicPage entry={{ ...question, slug: "a-new-page" }} Text={Text} parts={parts} />);
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
-    expect(() => render(<TopicPage entry={question} Text={Text} parts={parts} />)).toThrow(/needs a trace/);
+    expect(() => render(<TopicPage entry={concept} Text={Text} parts={parts} />)).toThrow(/"How this was made" needs a trace/);
     expect(() => render(<TopicPage entry={{ ...concept, slug: "a-new-page" }} Text={Text} parts={parts} />)).toThrow(/needs walk and a trace/);
   });
 

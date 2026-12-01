@@ -28,27 +28,38 @@ const Sent = () => (
   </div>
 );
 
-// One column per run: seven columns across did not fit the text column.
-const MEASURES = [
+// One column per run: seven columns across did not fit the text column. At most 5 rows a table (MI-1):
+// what was processed, then where the log ends and how far the group lags.
+const COUNTS = [
   ["processed", "processing attempts"],
   ["distinct", "distinct orders"],
   ["twice", "processed twice"],
   ["never", "never processed"],
+] as const;
+const LOG = [
   ["ends", "log end P0, P1, P2"],
   ["lag", "end lag P0, P1, P2"],
 ] as const;
 
 const Outcome = () => (
-  <div className="mt-4">
-    <TableCard
-      caption="Records processed in each run"
-      columns={[column("measure", "measure"), ...outcomes.map((o, i) => column(`run${i}`, String(o.run)))]}
-      rows={MEASURES.map(([key, measure]) => ({ measure, ...Object.fromEntries(outcomes.map((o, i) => [`run${i}`, o[key]])) }))}
-      sortable={false}
-      density="fixed"
-      wrap
-      stack
-    />
+  <div className="mt-4 flex flex-col gap-4">
+    {(
+      [
+        ["Orders processed in each run", COUNTS],
+        ["Log end and lag in each run", LOG],
+      ] as const
+    ).map(([caption, measures]) => (
+      <TableCard
+        key={caption}
+        caption={caption}
+        columns={[column("measure", "measure"), ...outcomes.map((o, i) => column(`run${i}`, String(o.run)))]}
+        rows={measures.map(([key, measure]) => ({ measure, ...Object.fromEntries(outcomes.map((o, i) => [`run${i}`, o[key]])) }))}
+        sortable={false}
+        density="fixed"
+        wrap
+        stack
+      />
+    ))}
   </div>
 );
 

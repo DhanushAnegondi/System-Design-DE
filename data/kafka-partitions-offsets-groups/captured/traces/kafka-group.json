@@ -45,7 +45,7 @@
    "index": 0,
    "phase": "layout",
    "title": "Orders are appended to partitions",
-   "caption": "The producer sends 9 orders keyed by customer id. All 2 orders of cus_014 went to partition 0. The partitions hold 2, 4, 3 orders, and each counts its offsets from 0.",
+   "caption": "The producer sends 9 orders keyed by customer id. All 2 orders of cus_014 go to partition 0. Partitions hold 2, 4, 3 orders; offsets start at 0.",
    "cards": [
     "kafka--producer-default-partitioner",
     "kafka--partition-read-order"
@@ -77,7 +77,7 @@
    "index": 2,
    "phase": "layout",
    "title": "Read and process",
-   "caption": "A processes ord_4801 and ord_4803; B processes ord_4807. Each position moves to 1. Nothing is committed, so the broker reports no offset for the group.",
+   "caption": "A processes ord_4801 and ord_4803; B processes ord_4807. Each position moves to 1. Nothing is committed, so the broker reports no offset.",
    "cards": [
     "kafka--consumer-offset-position"
    ],
@@ -108,7 +108,7 @@
    "index": 4,
    "phase": "layout",
    "title": "A consumer dies",
-   "caption": "Consumer A is killed and sends no more heartbeats. After the session timeout, configured as 6 seconds for this run, the group moves partitions 0 and 1 to B, which starts from the committed offsets.",
+   "caption": "A is killed and sends no heartbeats. After the 6-second session timeout set for this run, B takes partitions 0 and 1 from the committed offsets.",
    "cards": [
     "kafka--consumer-session-timeout",
     "kafka--consumer-commit-order-semantics"
@@ -155,7 +155,7 @@
    "index": 7,
    "phase": "layout",
    "title": "A separate group commits first",
-   "caption": "This is a separate run with a second consumer group, not a recovery of the first. A reads ord_4804 and commits offset 2 before processing it.",
+   "caption": "A separate run with a second consumer group, not a recovery of the first. A reads ord_4804 and commits offset 2 before processing it.",
    "cards": [
     "kafka--consumer-commit-before-process"
    ],

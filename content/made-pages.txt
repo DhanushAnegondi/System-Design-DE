@@ -13,7 +13,6 @@ grain-and-fact-types
 iceberg-one-commit
 iceberg-partition-evolution
 idempotency-keys
-idempotent-hourly-orders-load
 interview-method
 job-sequencing-and-isolation
 kafka-partitions-offsets-groups

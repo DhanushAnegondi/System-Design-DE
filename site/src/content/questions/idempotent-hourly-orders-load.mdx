@@ -72,7 +72,7 @@ Do not use a bare `@hourly`. <Cite id="airflow--schedule-hourly" /> In Airflow 3
 
 <h3 className="mt-8 text-name">2. Extract</h3>
 
-`copy ... to` writes the result of a query, here every order whose `updated_at` falls in the window. <Cite id="postgres--copy-query-result" /> CSV is one of its formats. <Cite id="postgres--copy-formats" />
+`copy ... to` writes the result of a query, here every order whose `updated_at` falls in the window. <Cite id="postgres--copy-query-result" /> CSV is one of its formats. <Cite id="postgres--copy-formats" /> In the replay the read cutoff only marks the window just read; it is not a production checkpoint.
 
 <h3 className="mt-8 text-name">3. Overlap the window</h3>
 
@@ -134,7 +134,7 @@ This log lists the snapshots created by these writes.
 
 A snapshot is a record of the table at one moment. Old snapshots can be removed (expired). This SQL reads the ones left. <Cite id="pyiceberg--inspect-snapshots" />
 
-<TableCheck check="snapshots" caption="Snapshot log of the table" />
+<Snapshots />
 
 **A trap: alerting on every snapshot that lost rows.** Here that rule fires once, on the delete half of the backfill's overwrite. It is a false alarm. Judge the snapshot a commit leaves current. <Cite id="pyiceberg--overwrite-snapshot-count" />
 

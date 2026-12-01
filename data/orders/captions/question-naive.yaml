@@ -16,7 +16,7 @@ steps:
     - pyiceberg--sql-catalog-sqlite-local
   extract-load-0001:
     title: Extract load_0001
-    caption: Postgres exports the 155 orders with updated_at on 2026-11-23 to a CSV file, and the read cutoff moves to the window's end; it is not a production checkpoint.
+    caption: Postgres exports the 155 orders updated on 2026-11-23 to a CSV file, and the read cutoff moves to the window's end.
     cards:
     - postgres--copy-query-result
     - postgres--copy-formats
@@ -42,7 +42,7 @@ steps:
     - iceberg--operation-append
   extract-load-0003:
     title: Extract load_0003 with an overlap
-    caption: The extract starts 10 minutes before the previous cutoff and picks up a refund applied after the prior extract. The replay copies the row for ord_5012 into the CSV a second time, bringing it to 9 rows.
+    caption: Starting 10 minutes before the last cutoff, the extract catches a late refund; the replay repeats ord_5012, so the CSV has 9 rows.
     cards:
     - postgres--copy-query-result
     - postgres--select-never-sees-uncommitted

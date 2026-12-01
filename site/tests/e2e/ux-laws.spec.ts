@@ -214,7 +214,10 @@ for (const width of [1440, 390]) {
       for (const route of routes) {
         await open(page, route);
         // A size estimate is a calculation, one quantity a row; it holds no example data.
-        const rows = await page.locator('main table:not([aria-label^="Size estimate"])').evaluateAll((tables) => tables.map((t) => t.querySelectorAll("tbody tr").length));
+        // The estimate's name is its caption (TableCard), not an aria-label.
+        const rows = await page.locator("main table").evaluateAll((tables) =>
+          tables.filter((t) => !(t.getAttribute("aria-label") ?? (t as HTMLTableElement).caption?.textContent ?? "").startsWith("Size estimate")).map((t) => t.querySelectorAll("tbody tr").length),
+        );
         found += rows.length;
         const n = rows.filter((r) => r > 5).length;
         if (n) over[route] = n;

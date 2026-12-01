@@ -221,7 +221,7 @@ test("the model, quality and totals tables stack without sideways scroll at 390 
   await page.setViewportSize({ width: 390, height: 844 });
   // The per-day readout is behind a disclosure.
   await page.locator("details").evaluateAll((all) => all.forEach((d) => ((d as HTMLDetailsElement).open = true)));
-  for (const name of ["db.orders", "Rows and money by day of placement (040_by_day)", "Totals in the target table"]) {
+  for (const name of ["db.orders", "Rows and money by day of placement after the rerun (040_by_day)", "Rows and money by day of placement after the backfill (040_by_day)", "Totals in the target table"]) {
     const table = page.getByRole("table", { name });
     expect(await table.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), name).toBe(0);
     // The block layout: each later cell shows its column's name.

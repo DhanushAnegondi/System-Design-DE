@@ -14,6 +14,8 @@ import { dragCamera, shortestAzimuth } from "./projection";
 import { type ItemHandlers, Scene } from "./scene";
 import { type ViewId, VIEWS } from "./views";
 
+const HIT_PX = 24;
+
 type Inspected = { path: string; open: boolean; anchor: DOMRect; pointer?: { x: number; y: number; moved: boolean } };
 
 const LEGEND = [
@@ -57,6 +59,21 @@ export function Stage({
   const angles = useTween<{ a: number; e: number }>({ ...VIEWS[defaultView].camera });
   const opening = useTween({ ex: 0 });
   const drag = useRef<{ moved: boolean } | null>(null);
+  // FI-1: a file answers the pointer in at least 24 CSS px, which is more drawing units the smaller the drawing is shown.
+  const [hit, setHit] = useState(0);
+  const svgRef = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const svg = svgRef.current!;
+    const size = () => {
+      const width = svg.getBoundingClientRect().width; // 0 before layout: no hit squares yet
+      setHit(width ? Math.ceil((HIT_PX * 900) / width) : 0);
+    };
+    size();
+    if (typeof ResizeObserver === "undefined") return; // jsdom
+    const observer = new ResizeObserver(size);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
 
   function show(path: string, target: Element, pointer?: { x: number; y: number; moved: boolean }) {
     if (!inspected?.open) onInspect(true);
@@ -91,7 +108,7 @@ export function Stage({
       if (touch) setPinned(true);
       setOpen(true);
     }
-    if (touch && !(down.target as Element).closest("[data-path]")) hide();
+    if (touch && !(down.target as Element).closest("[data-path], [data-hit]")) hide();
     const from = { x: down.clientX, y: down.clientY, ...angles.now.current };
     const current = { moved: false };
     drag.current = current;
@@ -138,7 +155,9 @@ export function Stage({
       }
     },
     onPointerLeave: (e) => {
-      if (e.pointerType !== "touch") hide();
+      // From a file's mark to its own hit area (or back) the file is still pointed at.
+      const to = e.relatedTarget instanceof Element ? e.relatedTarget.closest("[data-path], [data-hit]") : null;
+      if (e.pointerType !== "touch" && (to?.getAttribute("data-path") ?? to?.getAttribute("data-hit")) !== item.path) hide();
     },
     onFocus: (e) => show(item.path, e.currentTarget),
     onBlur: hide,
@@ -185,6 +204,7 @@ export function Stage({
         ))}
       </ul>
       <svg
+        ref={svgRef}
         // The camera frames 900 x 700; the open block uses y 76 to 625, so the empty bands are cut off.
         viewBox="0 50 900 600"
         onPointerDown={startDrag}
@@ -201,6 +221,7 @@ export function Stage({
           selected={inspected?.open ? inspected.path : null}
           focusable={open}
           itemProps={itemProps}
+          hit={hit}
         />
       </svg>
       {inspected && shown && (

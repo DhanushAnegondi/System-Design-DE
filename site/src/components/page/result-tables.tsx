@@ -71,7 +71,15 @@ export function ResultTables({ dir = GENERATED }: { dir?: string }) {
             columns={[column("check", "check"), ...after.map((r) => column(r.load, r.load, "status"))]}
             rows={checks.map((check) => ({
               check,
-              ...Object.fromEntries(after.map((r) => [r.load, outcome(r.verify, check, r.after)])),
+              // One extract feeds both loads; an outcome with a detail is written once and the next column points back.
+              ...Object.fromEntries(
+                after.map((r, i) => {
+                  const text = outcome(r.verify, check, r.after);
+                  const first = after[0];
+                  const same = i > 0 && text.includes(":") && text === outcome(first.verify, check, first.after);
+                  return [r.load, same ? `${text.split(":")[0]}: same as ${first.load}` : text];
+                }),
+              ),
             }))}
           />
         );
