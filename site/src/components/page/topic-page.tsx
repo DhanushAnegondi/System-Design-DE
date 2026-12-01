@@ -7,6 +7,7 @@ import type { MDXComponents } from "mdx/types";
 import type { Metadata } from "next";
 import type { ComponentType, ReactNode } from "react";
 import { citeFor } from "@/components/page/cite";
+import { TopicCrumbs } from "@/components/page/crumbs";
 import { Contents, INCIDENT_NAMES, SECTION_NAMES } from "@/components/page/contents";
 import { HowMade, type Derived } from "@/components/page/how-made";
 import { Lesson, type Walk } from "@/components/page/lesson";
@@ -80,6 +81,7 @@ export function TopicPage({ entry, Text, parts }: Props) {
       <main data-tool={entry.tool} className="min-w-0">
         <Lesson trace={trace} walk={walk} stage={stage} boards={boards}>
           <header data-section="head" className="flex flex-col gap-1">
+            <TopicCrumbs slug={entry.slug} title={entry.title} />
             <h1 className="text-h1 text-balance">{entry.title}</h1>
             <p className="text-body">{lede}</p>
             <p className="text-body text-muted-foreground">{meta}</p>
@@ -100,7 +102,9 @@ export function TopicPage({ entry, Text, parts }: Props) {
   return (
     <main data-tool={entry.tool} className="min-w-0">
       <article className="px-4 py-4 pb-16 max-sm:pt-2 wrap-anywhere sm:px-6 [&>:not([data-wide])]:mx-auto [&>:not([data-wide])]:max-w-2xl [&_code]:text-[0.9em] [&_h2]:text-h2 [&>h2]:mt-12 [&>section>h2]:mt-12 [&>p]:mt-4 [&>section>p]:mt-4 [&>ul]:mt-4 [&>ul]:list-disc [&>ul]:pl-6 [&>section>ul]:mt-4 [&>section>ul]:list-disc [&>section>ul]:pl-6">
-        <header data-section="prompt">
+        {/* mb-2: the same 8 px crumb gap the concept header gets from its gap-1 plus the crumb's mb-1. */}
+        <header data-section="prompt" className="[&>nav]:mb-2">
+          <TopicCrumbs slug={entry.slug} title={entry.title} />
           <h1 className="text-h1 text-balance">{entry.title}</h1>
           <p className="mt-2 text-body text-muted-foreground">{meta}</p>
         </header>

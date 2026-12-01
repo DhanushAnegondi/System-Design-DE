@@ -68,6 +68,19 @@ describe("the topic routes", () => {
     expect(list.map((b) => b.textContent)).toEqual(["How this was made", "Deep dive"]);
   });
 
+  // Short titles read by hand from src/generated/curriculum.json: the crumb never repeats the h1.
+  it.each([
+    [concept, "One Iceberg commit"],
+    [question, "Hourly orders load"],
+  ] as const)("puts the Breadcrumb first in the title header, ending on the short title %1$s", (entry, short) => {
+    draw(entry);
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    const crumbs = within(header).getByRole("navigation", { name: "Breadcrumb" });
+    expect(header.firstElementChild).toBe(crumbs);
+    expect(within(crumbs).getByText(short).getAttribute("aria-current")).toBe("page");
+    expect(within(crumbs).queryByText(entry.title)).toBeNull();
+  });
+
   it("puts a question's note after How this was made, with its meta line; a concept names its type", () => {
     draw(question);
     const made = screen.getByRole("heading", { name: "How this was made" });

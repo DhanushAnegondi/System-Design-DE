@@ -40,6 +40,14 @@ describe("the index", () => {
     for (const a of screen.getAllByRole("link")) expect(a.getAttribute("data-prefetch")).toBe("false");
   });
 
+  it("has the anchor each page's breadcrumb track links to (/#section-<track>)", () => {
+    render(<Home />);
+    const tracks = [...new Set(curriculum.topics.filter((t) => built.has(t.slug)).map((t) => t.track))];
+    // Every track has a built page today (read by hand from content/curriculum.yaml).
+    expect(tracks.sort()).toEqual(["ingestion", "method", "modeling", "patterns", "platform", "quality", "questions", "storage", "streaming"]);
+    for (const track of tracks) expect(document.getElementById(`section-${track}`), track).not.toBeNull();
+  });
+
   it("has the 9 tracks in order, each listing its planned topics and no table", () => {
     render(<Home />);
     const headings = [...document.querySelectorAll("h2, h3")].map((h) => h.textContent);
