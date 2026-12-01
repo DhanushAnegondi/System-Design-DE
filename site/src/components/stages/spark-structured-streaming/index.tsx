@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Follow six bike-share ride events through a streaming job, crash it, and see why nothing is stored twice.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Two micro-batches and one crash walkthrough", empty: "Six ride events wait in the topic.", fit: true },

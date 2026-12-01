@@ -62,7 +62,7 @@ for (const viewport of VIEWPORTS) {
   test(`opens on the boards and captures each at ${viewport.width}`, async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize(viewport);
-    await page.goto(URL);
+    await page.goto(`${URL}?view=static`);
     await expect(page.getByRole("radio", { name: "Static" })).toBeChecked();
     await expect(walk(page)).toBeHidden();
     const deck = page.locator('section[aria-label="Kafka boards"]');
@@ -75,7 +75,7 @@ for (const viewport of VIEWPORTS) {
       await noSideScroll(page);
     }
     await page.getByRole("radio", { name: "Interactive" }).click();
-    await expect(page).toHaveURL(/view=interactive/);
+    await expect(page).not.toHaveURL(/view=/);
     await expect(walk(page)).toBeVisible();
     await expect(deck).toBeHidden();
     expect(errors).toEqual([]);

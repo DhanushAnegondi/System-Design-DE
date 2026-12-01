@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! A machine in our bike-share dies while it is counting rides. Watch the count come back, and see what the readers of the output notice.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One crash and three sinks walkthrough", empty: "Checkpoint 7 is complete.", fit: true },

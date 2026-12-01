@@ -15,6 +15,7 @@ describe.each(slugs)("%s", (slug) => {
   it("ends its board deck with this topic's production board, with no provenance line and no link", async () => {
     const { default: parts } = await import(`../../src/components/stages/${slug}/index.tsx`);
     const { boards, top } = parts(pages.find((p) => p.slug === slug));
+    window.history.replaceState(null, "", "/?view=static");
     render(<>{boards ?? top}</>);
     // A board may be followed by its own variant after a switch (two-year-backfill); the check is on the one before it.
     const tab = screen.getAllByRole("tab").filter((t) => t.textContent !== "After the switch").at(-1)!;

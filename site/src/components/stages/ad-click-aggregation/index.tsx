@@ -11,7 +11,7 @@ export default function parts(): PageParts {
     top: (
       <div data-wide className="mt-3 min-w-0 [&>div>:first-child]:mx-auto [&>div>:first-child]:w-fit">
         {/* First screen: the one thing to try and what it shows. A question page has no lede of its own. */}
-        <p className="mb-2 text-center text-body">Try it: choose Interactive, then press Next to follow ad a17 from its first minute to the correction of its bill.</p>
+        <p className="mb-2 text-body">Try it: press Next to follow ad a17 from its first minute to the correction of its bill.</p>
         <BoardView
           staticView={
             <div className="mx-auto max-w-[1032px]">

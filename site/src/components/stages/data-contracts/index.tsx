@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Our ride app team wants to change the ride record. Step through five changes and see what an old reader and a new reader get from each.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Five changes to the ride record", empty: "No change has been chosen yet.", fit: true },

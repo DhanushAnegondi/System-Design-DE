@@ -7,7 +7,7 @@ import { useVariantScope, type Variant } from "@/components/page/variant-scope";
 import { InspectCard } from "@/components/proto/cards/inspect-card";
 import { tableName, type Views } from "@/components/proto/iceberg/iceberg-block/model";
 import { Segmented } from "@/components/proto/controls/segmented";
-import { layout } from "@/diagrams/architecture/layout";
+import { FRAME_CHROME, layout } from "@/diagrams/architecture/layout";
 import { ArchitectureView } from "@/diagrams/architecture/render";
 import type { ArchitectureData } from "@/diagrams/architecture/types";
 import type { Step } from "@/player/types";
@@ -70,8 +70,9 @@ export function ArchitectureInteractive({
   // The drawing's box: the card stays beside or inside it, clear of the toggles above and the controls below.
   const [bounds, setBounds] = useState<Anchor | null>(null);
   const drawing = useRef<HTMLDivElement>(null);
-  // True when the left to right drawing (plus the page gutters and a scrollbar) does not fit the screen.
-  const narrow = useMedia(`(max-width: ${layout(data).width + 70}px)`);
+  // The frame is the viewport less FRAME_CHROME: the full drawing, then the compact one, then the vertical one.
+  const compact = useMedia(`(max-width: ${layout(data).width + FRAME_CHROME - 1}px)`);
+  const narrow = useMedia(`(max-width: ${layout(data, false, true).width + FRAME_CHROME - 1}px)`);
   const phone = useMedia(PHONE);
   const [avoid, setAvoid] = useState<Anchor[]>([]);
   const [labels, setLabels] = useState<Anchor[]>([]);
@@ -281,15 +282,16 @@ export function ArchitectureInteractive({
         <Segmented label="load" variant="text" options={options(loads)} value={load} onChange={changeLoad} />
       </div>
       {/* The server draws left to right; the height is held so nothing below moves when a narrow screen redraws.
-          1182 is useNarrow's query (drawing 1112 + 70), written out because Tailwind needs the literal. */}
+          1272 is the vertical query (compact drawing 950 + FRAME_CHROME 323 - 1), written out because Tailwind needs the literal; architecture-layout.test.ts fails if it drifts. */}
       <div
         ref={drawing}
         style={{ "--tall": `${layout(data, true).height + 2}px` } as CSSProperties}
-        className="min-w-0 max-[1182px]:min-h-(--tall) [&_[data-id]]:cursor-pointer [&_[data-id]:focus-visible]:outline-1 [&_[data-id]:focus-visible]:outline-offset-3 [&_[data-id]:focus-visible]:outline-focus"
+        className="min-w-0 max-[1272px]:min-h-(--tall) [&_[data-id]]:cursor-pointer [&_[data-id]:focus-visible]:outline-1 [&_[data-id]:focus-visible]:outline-offset-3 [&_[data-id]:focus-visible]:outline-focus"
       >
         <ArchitectureView
           data={view}
           vertical={narrow}
+          compact={compact}
           accented={movingEdges(trace.steps[player.index])}
           dimmed={dimmed}
           hidden={variant.hidden}

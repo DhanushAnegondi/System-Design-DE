@@ -113,7 +113,7 @@ describe("storage choices", () => {
   it("says what to try above the view switch and draws the four shapes first", () => {
     const made = parts();
     render(<>{made.lede}</>);
-    expect(document.body.textContent).toContain("Try it: choose Interactive, then press Report");
+    expect(document.body.textContent).toContain("Try it: press Report");
     cleanup();
     render(<>{made.boards}</>);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Four shapes", "In production"]);

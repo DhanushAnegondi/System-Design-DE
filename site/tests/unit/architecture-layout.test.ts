@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { layout } from "@/diagrams/architecture/layout";
+import { FRAME_CHROME, layout } from "@/diagrams/architecture/layout";
 import { ArchitectureView, type ArchitectureViewProps } from "@/diagrams/architecture/render";
 import type { ArchitectureData } from "@/diagrams/architecture/types";
 import json from "@/generated/architecture/idempotent-hourly-orders-load.json";
@@ -91,5 +92,47 @@ describe("ArchitectureView", () => {
   it("passes the caller's props to each item", () => {
     const root = html({ itemProps: () => ({ tabIndex: 0 }) });
     expect(root.querySelectorAll('[data-id][tabindex="0"]')).toHaveLength(11);
+  });
+});
+
+// item 10b: at 1280x800 the frame is 1280 - FRAME_CHROME wide; the full drawing is 1112 and scrolled inside it.
+describe("compact layout", () => {
+  const compact = layout(data, false, true);
+  const wide = layout(data);
+
+  it("fits the frame of a 1280 px viewport and keeps the full drawing for 1440", () => {
+    expect(compact.width).toBeLessThanOrEqual(1280 - FRAME_CHROME);
+    expect(wide.width).toBeLessThanOrEqual(1440 - FRAME_CHROME);
+  });
+
+  it("keeps stage and lane order, and a gap wide enough for every edge label", () => {
+    const { nodes } = compact;
+    expect(nodes.scheduler.y).toBe(wide.nodes.scheduler.y);
+    expect(nodes.iceberg.x).toBeGreaterThan(nodes.extract.x);
+    expect(compact.height).toBe(wide.height);
+    // Level edges stack one word per line in 10.5 px mono (about 6.6 px a character) between two boxes: the gap
+    // must hold the longest word and 2 px of air each side.
+    const level = data.edges.filter((e) => nodes[e.from].y === nodes[e.to].y);
+    expect(level.length).toBeGreaterThan(0);
+    for (const e of level) {
+      const word = Math.max(...(e.label ?? "").split(" ").map((w) => w.length));
+      const gap = nodes[e.to].x - (nodes[e.from].x + nodes[e.from].w);
+      expect(gap, e.id).toBeGreaterThanOrEqual(word * 6.6 + 4);
+    }
+  });
+});
+
+// FRAME_CHROME copies the shell: if one of these classes changes, the board scrolls sideways again.
+describe("frame chrome", () => {
+  const src = (p: string) => readFileSync(`src/${p}`, "utf8");
+  it("matches the sidebar, page gutters, scrollbar and border it copies", () => {
+    expect(src("app/layout.tsx")).toContain("lg:ml-64"); // 16rem = 256
+    expect(src("components/page/topic-page.tsx")).toContain("sm:px-6"); // 2 x 24
+    expect(256 + 48 + 2 + 15 + 2).toBe(FRAME_CHROME); // sidebar, gutters, border, scrollbar, 2 spare
+  });
+
+  it("pins the vertical query literal to the compact drawing", () => {
+    const literal = `max-[${layout(data, false, true).width + FRAME_CHROME - 1}px]`;
+    expect(src("components/proto/architecture/architecture-interactive.tsx")).toContain(literal);
   });
 });

@@ -21,7 +21,6 @@ export const SECTION_NAMES: Record<string, string> = {
   scale: "Curveball",
   prod: "At production scale",
   practice: "Practice",
-  made: "How this was made",
   sources: "Deep dive",
 };
 

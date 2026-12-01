@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Choose relational, key-value, document or analytical storage from what you need to ask.
-        <span className="mt-1 block">Try it: choose Interactive, then press Report to see what each store must read.</span>
+        <span className="mt-1 block">Try it: press Report to see what each store must read.</span>
       </>
     ),
     walk: { label: "Four questions walkthrough", empty: "Four stores are waiting for a question.", fit: true, room: "max-sm:min-h-[27rem]" },

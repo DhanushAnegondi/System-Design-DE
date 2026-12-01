@@ -13,7 +13,6 @@ const slug = "metrics-on-a-model";
 export default function parts(): TopicParts {
   return {
     trace,
-    derived: { script: "scripts/build_metrics.py", command: "uv run python scripts/build_metrics.py" },
     lede: "Three people ask for monthly recurring revenue and bring three numbers. Write the metric down once, with the row it counts and the rule for time.",
     walk: { label: "Three month end walkthrough", empty: "No month end has been added yet.", fit: true },
     boards: <BoardDeck label="Metric boards" boards={[...boards, productionEntry(slug, "Definitions are deployed like code, and every reader asks the same service.")]} />,

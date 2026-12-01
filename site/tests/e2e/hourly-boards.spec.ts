@@ -9,7 +9,7 @@ for (const width of [1440, 390]) {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(url);
+    await page.goto(`${url}?view=static`);
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole("radio", { name: "Static", exact: true })).toBeChecked();
     await expect(page.getByRole("tab")).toHaveText(boards);
@@ -28,7 +28,7 @@ for (const width of [1440, 390]) {
     }
     expect(found).toEqual([]);
     await page.getByRole("radio", { name: "Interactive" }).click();
-    await expect(page).toHaveURL(/\?view=interactive/);
+    await expect(page).not.toHaveURL(/view=/);
     await expect(page.getByRole("region", { name: "Pipeline walkthrough" })).toBeVisible();
     await page.screenshot({ path: `../results/sprint-2/shots/bq-${width}-interactive.png` });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

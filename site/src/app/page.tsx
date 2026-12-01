@@ -1,3 +1,4 @@
+import { StartButton } from "@/components/nav/start-button";
 import { TopicIcon } from "@/components/icons/topic-icon";
 import { TopicList, type TopicSection } from "@/components/preview/topic-list";
 import { pages } from "@/content/registry";
@@ -29,19 +30,23 @@ const sections: TopicSection[] = curriculum.sections.map((section) => {
     built: topics.flatMap((topic) => {
       const page = pages.find((p) => p.slug === topic.slug);
       if (!page) return [];
-      return [{ slug: page.slug, title: plain(page.title), summary: plain(page.summary), href: pagePath(page), tool: page.tool, icon: <TopicIcon slug={page.slug} size={20} /> }];
+      return [{ slug: page.slug, title: plain(topic.title), summary: plain(page.summary), href: pagePath(page), tool: page.tool, icon: <TopicIcon slug={page.slug} size={20} /> }];
     }),
     planned: topics.filter((topic) => !pages.some((p) => p.slug === topic.slug)).map((topic) => ({ slug: topic.slug, title: plain(topic.title) })),
   };
 });
+
+// built titles are the curriculum titles (the menu and crumb name), never a question's whole prompt.
+const order = sections.flatMap((s) => s.built.map((t) => ({ href: t.href, title: t.title })));
 
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
       <h1 className="text-h1 text-balance">System design for data engineers</h1>
       <p className="mt-2 text-body text-muted-foreground">
-        Point at or tap a topic to watch how it works. Click, or tap again, to open it.
+        Step through how data systems behave and answer design questions at stated scale: {pages.length} topics, each with a stepper.
       </p>
+      <StartButton pages={order} />
       <TopicList sections={sections} />
     </main>
   );

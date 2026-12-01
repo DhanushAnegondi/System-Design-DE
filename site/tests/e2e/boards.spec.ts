@@ -6,6 +6,11 @@ test.skip(process.env.PORT === "4311", "lab route /kit/boards exists on dev only
 test("Kafka boards switch by keyboard and keep the view in the URL", async ({ page }) => {
   await page.goto("/kit/boards/");
   const staticView = page.getByRole("radio", { name: "Static", exact: true });
+  await expect(page.getByRole("radio", { name: "Interactive" })).toBeChecked();
+  await expect(page.getByRole("region", { name: "Kafka group walkthrough" })).toBeVisible();
+  await staticView.click();
+  await expect(page).toHaveURL(/\?view=static/);
+  await page.reload();
   await expect(staticView).toBeChecked();
   const architecture = page.getByRole("tab", { name: "Architecture" });
   const table = page.getByRole("tab", { name: "Partitions" });
@@ -27,19 +32,19 @@ test("Kafka boards switch by keyboard and keep the view in the URL", async ({ pa
   await expect(page.getByRole("tab", { name: "Connected systems" })).toBeFocused();
 
   await page.getByRole("radio", { name: "Interactive" }).click();
-  await expect(page).toHaveURL(/\?view=interactive/);
+  await expect(page).not.toHaveURL(/view=/);
   await expect(page.getByRole("region", { name: "Kafka group walkthrough" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("radio", { name: "Interactive" })).toBeChecked();
   await staticView.click();
-  await expect(page).not.toHaveURL(/view=/);
+  await expect(page).toHaveURL(/\?view=static/);
   await page.goBack();
   await expect(page.getByRole("radio", { name: "Interactive" })).toBeChecked();
 });
 
 test("Kafka architecture reflows and opens in a modal at 390 pixels", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/kit/boards/");
+  await page.goto("/kit/boards/?view=static");
   await expect(page.getByRole("img", { name: "Producer: Orders service" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Kafka consumer group: billing" })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);

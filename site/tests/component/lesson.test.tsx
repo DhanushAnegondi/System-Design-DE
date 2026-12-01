@@ -24,7 +24,7 @@ const mount = () =>
     </Lesson>,
   );
 const button = (name: string) => screen.getByRole("button", { name });
-const live = () => screen.getByRole("heading", { level: 2 }).closest("[aria-live]")!;
+const live = () => document.querySelector("[data-step-title]")!.closest("[aria-live]")!;
 
 describe("Lesson", () => {
   it("starts before the first step, with the block closed", () => {
@@ -48,7 +48,7 @@ describe("Lesson", () => {
     mount();
     await userEvent.click(button("next"));
     expect(live().getAttribute("aria-live")).toBe("polite");
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(trace.steps[0].title);
+    expect(document.querySelector("[data-step-title]")!.textContent).toBe(trace.steps[0].title);
     expect(live().textContent).toContain(trace.steps[0].caption);
     expect(screen.getByRole("group", { name: /^Iceberg table/ }).dataset.open).toBe("true");
   });
@@ -56,7 +56,7 @@ describe("Lesson", () => {
   it("has the step controls and the phase list of the same player", async () => {
     mount();
     await userEvent.click(button("Read"));
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Read one day");
+    expect(document.querySelector("[data-step-title]")!.textContent).toBe("Read one day");
     expect(screen.getByRole("group", { name: "Step controls" }).textContent).toContain(`step 10 of ${trace.steps.length}`);
   });
 

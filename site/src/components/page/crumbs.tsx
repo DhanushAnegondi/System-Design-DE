@@ -4,7 +4,7 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import curriculum from "@/generated/curriculum.json";
 
 /** Home / track / topic over a topic's title. Each part but the last links up; the track links to its section on the home page.
- *  The topic is named by its curriculum title, as in the menu: shorter than the h1 on question pages. */
+ *  The topic is named by its curriculum title, as in the menu and the h1; a concept's h1 is its own, longer title. */
 export function TopicCrumbs({ slug, title }: { slug: string; title: string }) {
   const topic = curriculum.topics.find((t) => t.slug === slug);
   const track = curriculum.sections.find((s) => s.id === topic?.track);

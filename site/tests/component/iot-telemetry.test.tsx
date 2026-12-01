@@ -143,8 +143,9 @@ describe("iot telemetry", () => {
   });
 
   it("opens on the two paths and the production board", () => {
+    window.history.replaceState(null, "", "/?view=static");
     const { container } = render(<>{parts().top}</>);
-    expect(container.textContent).toContain("choose Interactive and press Next twice to watch a resend count once");
+    expect(container.textContent).toContain("Try it: press Next twice to watch a resend count once");
     // A phone shows both readers hanging off the stored readings, not one under the other.
     const fork = container.querySelector('.sd-board-stacked svg[aria-label="Stored readings"]')!;
     expect(fork.querySelectorAll("[data-thread]")).toHaveLength(2);

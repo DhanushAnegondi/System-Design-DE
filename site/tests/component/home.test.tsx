@@ -15,6 +15,7 @@ vi.mock("next/link", () => ({
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -27,10 +28,52 @@ const touch = (coarse: boolean) => vi.stubGlobal("matchMedia", (query: string) =
 /** False when the click's navigation was stopped. */
 const click = (el: Element) => fireEvent.click(el);
 
+describe("the entry point", () => {
+  // Curriculum order: sections as listed, then each section's topics; the first one that is built.
+  const first = () => {
+    const slug = curriculum.sections.flatMap((s) => curriculum.topics.filter((t) => t.track === s.id)).find((t) => built.has(t.slug))!.slug;
+    return page(slug);
+  };
+  const named = (slug: string) => curriculum.topics.find((t) => t.slug === slug)!.title;
+  const mark = (hrefs: string[]) => localStorage.setItem("sdde.visited", JSON.stringify(hrefs));
+
+  it("has one primary button, Start with the first built topic, linking to it", () => {
+    localStorage.clear();
+    render(<Home />);
+    const start = screen.getByRole("link", { name: `Start with ${plain(first().title)}` });
+    expect(start.getAttribute("href")).toBe(pagePath(first()));
+    expect(start.className).toContain("bg-primary");
+  });
+
+  it("reads Continue with the last visited topic once one is stored", () => {
+    const other = pages.find((p) => p.slug !== first().slug)!;
+    mark([pagePath(first()), pagePath(other)]);
+    render(<Home />);
+    const go = screen.getByRole("link", { name: `Continue with ${plain(other.title)}` });
+    expect(go.getAttribute("href")).toBe(pagePath(other));
+    expect(screen.queryByRole("link", { name: /^Start with/ })).toBeNull();
+    localStorage.clear();
+  });
+
+  it("names a question by its curriculum title, not its whole prompt", () => {
+    const q = pages.find((p) => p.kind === "question")!;
+    mark([pagePath(q)]);
+    render(<Home />);
+    const go = screen.getByRole("link", { name: `Continue with ${plain(named(q.slug))}` });
+    expect(go.textContent!.length).toBeLessThan(60);
+    localStorage.clear();
+  });
+
+  it("states the topic count from the built list", () => {
+    render(<Home />);
+    expect(screen.getByText(new RegExp(`: ${pages.length} topics, each with a stepper\.$`))).toBeTruthy();
+  });
+});
+
 describe("the index", () => {
   it("lists each built page once, under its track, as a link with no prefetch", () => {
     render(<Home />);
-    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href")).sort()).toEqual(pages.map(pagePath).sort());
+    expect(screen.getAllByRole("link").filter((a) => !a.textContent!.startsWith("Start with")).map((a) => a.getAttribute("href")).sort()).toEqual(pages.map(pagePath).sort());
     for (const section of curriculum.sections) {
       const mine = curriculum.topics.filter((t) => t.track === section.id && built.has(t.slug));
       const list = screen.queryByRole("list", { name: `Built: ${section.title}` });

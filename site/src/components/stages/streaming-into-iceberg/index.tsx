@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Our docks send finished rides, and a job writes them into a table that analysts query. Watch when a reader can first see them.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Three commits and a crash walkthrough", empty: "No rides have arrived yet.", fit: true },

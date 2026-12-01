@@ -15,7 +15,7 @@ for (const width of [1440, 390]) {
     page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(url, { waitUntil: "networkidle" });
+    await page.goto(`${url}?view=static`, { waitUntil: "networkidle" });
     await page.evaluate(() => document.fonts.ready);
     const shot = (name: string) => `${shots}/cdc-${width}-${name}.png`;
 

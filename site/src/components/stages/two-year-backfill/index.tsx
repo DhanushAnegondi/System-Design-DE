@@ -13,7 +13,7 @@ export default function parts(): PageParts {
     top: (
       <div data-wide className="mt-3 min-w-0 [&>div>:first-child]:mx-auto [&>div>:first-child]:w-fit">
         {/* First screen: the one thing to try and what it shows. A question page has no lede of its own. */}
-        <p className="mb-2 text-center text-body">Try it: choose Interactive and press Next three times to watch an old change fail to overwrite a newer one.</p>
+        <p className="mb-2 text-body">Try it: press Next three times to watch an old change fail to overwrite a newer one.</p>
         <BoardView
           staticView={
             <div className="mx-auto max-w-[1032px]">

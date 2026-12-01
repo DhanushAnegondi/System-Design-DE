@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Follow one bike-share fare through Kafka and learn what each step promises, and where a second copy can slip in.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One fare, delivered three times walkthrough", empty: "One fare of 350 cents, not sent yet.", fit: true },

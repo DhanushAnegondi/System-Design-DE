@@ -18,9 +18,8 @@ import yaml
 
 ROOT = Path(__file__).parents[2]
 SECTIONS = {
-    "concept": "head need walk flow size checks prod practice made sources",
-    "question": "prompt req size arch model transform quality observe resilience scale practice "
-    "made sources",
+    "concept": "head need walk flow size checks prod practice sources",
+    "question": "prompt req size arch model transform quality observe resilience scale practice sources",
 }
 # Walkthrough and troubleshooting pages use the question template and its route.
 SECTIONS["walkthrough"] = SECTIONS["troubleshooting"] = SECTIONS["question"]
@@ -77,7 +76,6 @@ def make_repo(root: Path, kind: str = "concept", evidence: str = "captured") -> 
         "status": "approved",
     }
     put(root / "content/curriculum.yaml", yaml.safe_dump({"sections": [{"id": "storage"}], "topics": [topic]}))
-    put(root / "content/made-pages.txt", "demo\n")
     entry: dict[str, Any] = {
         "title": "Demo",
         "summary": "s",
@@ -383,29 +381,19 @@ def test_the_curriculum_holds_the_rows_of_the_plans_by_track() -> None:
     assert (by_id["J1"]["type"], by_id["G2"]["type"]) == ("question", "troubleshooting")
 
 
-@pytest.mark.parametrize("kind", SECTIONS)
-def test_a_page_not_in_made_pages_needs_no_made_section(tmp_path: Path, kind: str) -> None:
-    root = make_repo(tmp_path, kind)
-    put(root / "content/made-pages.txt", "another\n")
-    put(root / f"site/out/{ROUTES[kind]}/demo/index.html", html(kind, drop="made"))
-    assert run(root) == 0
-
-
 @pytest.mark.parametrize(
     "page",
     [
-        html("concept"),  # the section the template draws
-        html("concept", drop="made").replace("</main>", "<h2>How this was made</h2></main>"),
+        html("concept").replace("</main>", '<div data-section="made">x</div></main>'),
+        html("concept").replace("</main>", "<h2>How this was made</h2></main>"),
     ],
 )
-def test_a_page_not_in_made_pages_may_not_have_it(
+def test_no_page_may_have_how_this_was_made(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], page: str
 ) -> None:
     root = make_repo(tmp_path)
-    put(root / "content/made-pages.txt", "demo-two\n")  # a longer slug does not list "demo"
     put(root / "site/out/concepts/demo/index.html", page)
-    expected = 'demo: "How this was made" on a page not in content/made-pages.txt'
-    assert expected in problems(root, capsys)
+    assert 'demo: "How this was made" on a page' in problems(root, capsys)
 
 
 def test_a_markdown_table_left_as_pipe_text_fails(

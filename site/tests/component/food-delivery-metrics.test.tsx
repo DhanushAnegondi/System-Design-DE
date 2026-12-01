@@ -262,8 +262,9 @@ describe("food delivery metrics", () => {
   });
 
   it("opens on the idea board and offers the production board", () => {
+    window.history.replaceState(null, "", "/?view=static");
     const { container } = render(<>{parts().top}</>);
-    expect(container.textContent).toContain("choose Interactive");
+    expect(container.textContent).toContain("Try it: press Next");
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["One idea", "In production"]);
     const tab = screen.getByRole("tab", { name: "In production" });
     act(() => void fireEvent.click(tab));

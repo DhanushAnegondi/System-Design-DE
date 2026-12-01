@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         A dashboard hangs while one long scan runs on the same warehouse. Watch the queue grow, then see the same scan on its own compute.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One pool against two, walkthrough", empty: "The scan has not started.", fit: true },

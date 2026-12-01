@@ -183,7 +183,10 @@ describe("the change data capture page", () => {
     const walk = render(<PlayerProvider id="m" trace={parts.trace}>{parts.stage}</PlayerProvider>);
     expect(walk.container.textContent).toContain(manual);
     walk.unmount();
-    expect(mdx().slice(mdx().indexOf('data-section="practice"'))).toContain(manual);
+    // Practice states the same setup in its own words: the stage legend is visible at open, so a copy would repeat (check_site).
+    const practice = mdx().slice(mdx().indexOf('data-section="practice"'));
+    expect(practice).not.toContain(manual);
+    for (const said of ["the scheduled task is suspended", "runs by hand only at the times below", "the three initial rows carry changed_at 09:00"]) expect(practice, said).toContain(said);
     const { container } = view("Cases");
     fireEvent.click(screen.getByRole("radio", { name: "Run again" }));
     expect(container.textContent).toContain("by hand at 09:40");

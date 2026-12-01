@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         See which day a nightly job is for, when it starts, and what happens when a step fails or a day is missed.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One run, two timetables walkthrough", empty: "One report, for the rides of 8 March.", fit: true },

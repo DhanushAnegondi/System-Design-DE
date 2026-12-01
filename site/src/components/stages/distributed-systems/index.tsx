@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Decide where a record lives, when a write is safe, who may write and what a timeout means.
-        <span className="mt-1 block">Try it: choose Interactive and press Next twice to see which setting loses a record.</span>
+        <span className="mt-1 block">Try it: press Next twice to see which setting loses a record.</span>
       </>
     ),
     walk: { label: "Distributed systems walkthrough", empty: "One partition has three copies, all in sync.", fit: true },

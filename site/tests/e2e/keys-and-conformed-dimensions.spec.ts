@@ -31,7 +31,7 @@ test("the page holds its parts, and the walkthrough reaches its last step", asyn
 for (const width of [1440, 390]) {
   test(`nothing scrolls sideways and no code is clipped at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    for (const suffix of ["", "?view=interactive"]) {
+    for (const suffix of ["?view=static", ""]) {
       await page.goto(url + suffix, { waitUntil: "networkidle" });
       for (const summary of await page.locator("main summary:visible").all()) await summary.click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

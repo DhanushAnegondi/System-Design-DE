@@ -90,9 +90,7 @@ export default function parts(entry: PageEntry): TopicParts {
           staticView={<div className="mx-auto max-w-[1032px]"><BoardDeck label="Hourly load boards" boards={[...hourlyBoards, productionEntry("idempotent-hourly-orders-load", "The hourly load fed by change capture from the Postgres write-ahead log.")]} /></div>}
           interactiveView={
             <>
-              <div className="mx-auto max-w-2xl">
-                <p className="mt-2 text-muted-foreground">Pick a load, press play, and hover or tap a part of the diagram.</p>
-              </div>
+              <p className="mt-2 text-muted-foreground">Pick a load, press play, and hover or tap a part of the diagram.</p>
               {/* Only the replay is inside the scope: switching the load remounts everything in it. */}
               <VariantScope variants={variants} traces={traces}>
                 <Walkthrough diagram={<ArchitectureDiagram id={entry.architecture.id} />} />
@@ -127,11 +125,5 @@ export default function parts(entry: PageEntry): TopicParts {
         </div>
       ),
     },
-    note: (
-      <p>
-        The write and commit frames reconstruct what changed between captures. The naive load is a second run of the same
-        script on the same extract files. The size estimates are arithmetic from the stated assumptions.
-      </p>
-    ),
   };
 }

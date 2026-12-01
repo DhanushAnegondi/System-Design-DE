@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Our bike-share expects each day&apos;s rides by 03:00. Watch six days judged, one of which left no row to check.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One week of loads judged day by day walkthrough", empty: "No day has been judged yet.", fit: true },

@@ -1,7 +1,6 @@
 ﻿import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Comparison } from "@/components/stages/source-target-reconciliation/compare";
-import parts from "@/components/stages/source-target-reconciliation";
 import { parseCards } from "@/lib/sources/schema";
 import { walkId, walkthrough, type Moment } from "@/components/stages/source-target-reconciliation/steps";
 import loads from "@/generated/traces/question-loads.json";
@@ -78,10 +77,6 @@ describe("reconciliation walkthrough", () => {
 });
 
 describe("reconciliation page parts", () => {
-  it("names the derived script and command in How this was made", () => {
-    expect(parts().derived).toEqual({ script: "scripts/reconcile_orders.py", command: "uv run python scripts/reconcile_orders.py" });
-  });
-
   it("loads a card that carries the short field of check_cards.py", () => {
     const card = { id: "a--b", tool: "a", claim: "c", url: "https://x.y", version: "1", fetched: "2026-11-26", quote: "q", answers: [] };
     expect(() => parseCards([{ ...card, short: true }])).not.toThrow();

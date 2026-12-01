@@ -97,7 +97,7 @@ for (const width of [1440, 390]) {
   for (const route of routes) {
     test(`boards on ${route} join with clear threads at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(route);
+      await page.goto(`${route}?view=static`);
       const tabs = page.locator(".sd-board-deck").getByRole("tab");
       const bad: string[] = [];
       let wires = 0;

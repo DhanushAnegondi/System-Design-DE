@@ -175,7 +175,7 @@ describe("customer 360", () => {
 
   it("names the walkthrough and its merge step on the first screen", () => {
     const { container } = render(<>{parts().top}</>);
-    expect(container.querySelector("[data-try]")!.textContent).toMatch(/Interactive, then Merge/);
+    expect(container.querySelector("[data-try]")!.textContent).toMatch(/Press Merge to see/);
     act(() => void fireEvent.click(screen.getByRole("radio", { name: "Interactive" })));
     const merge = within(container.querySelector<HTMLElement>("[data-stage-phases]")!).getByText("Merge");
     fireEvent.click(merge);
@@ -191,6 +191,7 @@ describe("customer 360", () => {
   });
 
   it("opens on the three ideas and the production board", () => {
+    window.history.replaceState(null, "", "/?view=static");
     render(<>{parts().top}</>);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Clean, link, number", "In production"]);
     act(() => void fireEvent.click(screen.getByRole("tab", { name: "In production" })));

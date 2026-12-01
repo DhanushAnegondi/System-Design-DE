@@ -1,13 +1,14 @@
 import { test, expect } from "@playwright/test";
 
 test("partitioning lesson explains each system and reveals an answer", async ({ page }) => {
-  await page.goto("/concepts/iceberg-partition-evolution/");
+  await page.goto("/concepts/iceberg-partition-evolution/?view=static");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Partitioning and clustering");
   await expect(page.getByRole("radio", { name: "Static" })).toBeChecked();
   await expect(page.getByRole("tabpanel")).toContainText("Four meanings of partition");
   const walkthrough = page.getByRole("region", { name: "Rows landing in partitions" });
   await expect(walkthrough).toBeHidden();
   await page.getByRole("radio", { name: "Interactive" }).click();
+  await expect(page).not.toHaveURL(/view=/);
   await expect(page.getByRole("region", { name: "Partitioning boards" })).toBeHidden();
   await walkthrough.getByRole("button", { name: /^next$/i }).click();
   await expect(page.getByRole("heading", { name: "Rows leave for 4 buckets" })).toBeVisible();
@@ -23,7 +24,7 @@ test("partitioning lesson explains each system and reveals an answer", async ({ 
 for (const width of [1440, 390]) {
   test(`four static boards fit at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/concepts/iceberg-partition-evolution/");
+    await page.goto("/concepts/iceberg-partition-evolution/?view=static");
     const deck = page.getByRole("region", { name: "Partitioning boards" });
     const panel = deck.getByRole("tabpanel");
     for (const [id, tab, evidence] of [

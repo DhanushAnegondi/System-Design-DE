@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! At 07:00 finance says yesterday&apos;s revenue is missing. Step through the night and see what the person on call can ask the run rows.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One failed night from the run row to the closed alert walkthrough", empty: "No run has been recorded yet.", fit: true },

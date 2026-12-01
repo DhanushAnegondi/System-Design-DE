@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         See how one nightly job splits into stages and tasks, why rows move between machines, and why one task can run on alone.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One job, stage by stage walkthrough", empty: "One nightly report over 40 GB of ride files.", fit: true },

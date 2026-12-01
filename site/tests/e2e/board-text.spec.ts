@@ -12,7 +12,7 @@ const routes = ["concepts", "questions"].flatMap((track) =>
 for (const route of routes) {
   test(`no board on ${route} renders text under 9 px at 390`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(route);
+    await page.goto(`${route}?view=static`);
     const tabs = page.locator(".sd-board-deck").getByRole("tab");
     await expect(tabs.first()).toBeVisible();
     const small: string[] = [];

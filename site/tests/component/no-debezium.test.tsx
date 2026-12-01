@@ -21,6 +21,7 @@ const named = (text: string) => clean(text).match(/.{0,40}debezium.{0,40}/gi);
 it.each(Object.keys(arch))("%s: no board names it", async (slug) => {
   const { default: parts } = await import(`../../src/components/stages/${slug}/index.tsx`);
   const { boards, top } = parts(pages.find((p) => p.slug === slug));
+  window.history.replaceState(null, "", "/?view=static");
   render(<>{boards ?? top}</>);
   const tabs = screen.getAllByRole("tab");
   expect(tabs.length).toBeGreaterThan(0);

@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         See how Snowflake skips parts of a table, and when a clustering key pays for itself.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Which micro-partitions a filter reads walkthrough", empty: "Six micro-partitions, loaded by day.", fit: true },

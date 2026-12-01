@@ -40,9 +40,12 @@ const subscribe = (change: () => void) => {
   };
 };
 
+/** Visited page hrefs, oldest first; empty on the server and with blocked storage. */
+export const useVisited = () => parse(useSyncExternalStore(subscribe, read, () => ""));
+
 export function ReadingBar({ pages }: { pages: BuiltPage[] }) {
   const pathname = trim(usePathname() || "/");
-  const raw = useSyncExternalStore(subscribe, read, () => "");
+  const visited = useVisited();
   const here = pages.findIndex((p) => trim(p.href) === pathname);
   const currentHref = pages[here]?.href;
 
@@ -56,7 +59,6 @@ export function ReadingBar({ pages }: { pages: BuiltPage[] }) {
     }
   }, [currentHref]);
 
-  const visited = parse(raw);
   const count = pages.filter((p) => visited.includes(p.href)).length;
   const last = visited
     .toReversed()

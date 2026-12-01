@@ -10,7 +10,7 @@ import { QuestionStage } from "./stage";
 export default function parts(): TopicParts {
   return {
     trace,
-    lede: "Ask what changes the design and answer a challenge. Try it: choose Interactive, press Next and flip an answer.",
+    lede: "Ask what changes the design and answer a challenge. Try it: press Next and flip an answer.",
     walk: { label: "The six questions walkthrough", empty: "Nothing is asked yet, so every box is open.", fit: true },
     boards: <BoardDeck label="Question boards" boards={[...questionBoards, productionEntry("clarifying-questions-and-pushback", "Sales are loaded into one table for managers, and a second path checks each till's day total.")]} />,
     stage: <QuestionStage />,

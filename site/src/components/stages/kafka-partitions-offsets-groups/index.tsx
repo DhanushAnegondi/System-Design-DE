@@ -66,7 +66,6 @@ const Outcome = () => (
 export default function parts(): TopicParts {
   return {
     trace,
-    derived: { script: "scripts/estimate.py", command: "python scripts/estimate.py --topic kafka-partitions-offsets-groups" },
     lede: "Follow nine orders into three partitions, then see a group recover after a consumer is killed.",
     walk: { label: "Kafka group walkthrough", empty: "The producer holds nine orders.", fit: true, room: "sm:min-h-120", ms: stepMs },
     boards: <BoardDeck label="Kafka boards" boards={[...kafkaBoards, productionEntry("kafka-partitions-offsets-groups", "A keyed topic between its producer and two independent consumer groups.")]} />,

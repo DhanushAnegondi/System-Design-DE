@@ -196,7 +196,7 @@ If you need every value a row ever had and the table is updated in place, a stre
 
 Take 15 minutes with this task before you open an answer.
 
-We invoke the procedure manually at the shown times, with the scheduled task suspended. The three initial rows all have changed_at 09:00.
+Assume the scheduled task is suspended and the procedure runs by hand only at the times below; the three initial rows carry changed_at 09:00.
 
 `raw.orders` has the columns order_id, status, amount, source_version and changed_at. A stream with initial rows watches it. Run 1 at 09:00 loads three orders, all at version 1: 4821 (new, 30), 4822 (new, 18) and 4823 (new, 45). The app then does this:
 

@@ -61,6 +61,7 @@ describe("5: a contents link brings its hidden view up first", () => {
     Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
       scrolled.push(!this.closest("[hidden]"));
     });
+    window.history.replaceState(null, "", "/?view=static");
     render(
       <main>
         <Contents />
@@ -70,7 +71,7 @@ describe("5: a contents link brings its hidden view up first", () => {
     fireEvent.click(within(screen.getByRole("navigation", { name: "Contents" })).getByRole("button", { name: "Walkthrough" }));
     expect(scrolled).toEqual([true]);
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "commit" }));
-    expect(window.location.search).toBe("?view=interactive");
+    expect(window.location.search).toBe("");
   });
 });
 

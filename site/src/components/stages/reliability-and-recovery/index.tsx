@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Our revenue table is rebuilt every hour, and a stalled loader spends its allowed bad time. Watch the two alerts fire.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "A stalled loader against the freshness budget walkthrough", empty: "The loader has not stopped yet.", fit: true },

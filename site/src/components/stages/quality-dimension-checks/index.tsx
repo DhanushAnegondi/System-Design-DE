@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Our ride app sends one day of rides to the warehouse, and the count looks right. Watch five checks find what it hides.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Five checks on one night's batch walkthrough", empty: "No batch has been checked yet.", fit: true },

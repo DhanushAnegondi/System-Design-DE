@@ -10,7 +10,6 @@ import { ShuffleStage } from "./stage";
 export default function parts(): TopicParts {
   return {
     trace,
-    derived: { script: "scripts/capture_patterns.py", command: "uv run python scripts/capture_patterns.py p14" },
     lede: "Find out when a count per station has to move rows between machines, and how to keep that move small.",
     walk: { label: "Counting on three workers walkthrough", empty: "Fifteen rides sit on three workers.", fit: true },
     boards: <BoardDeck label="Aggregation boards" boards={[...aggregationBoards, productionEntry("local-and-distributed-aggregation", "The nightly and live counts with the apps, APIs, databases, topic and cache around them.")]} />,

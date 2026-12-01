@@ -5,7 +5,6 @@ import { BoardDeck } from "@/components/boards";
 import { productionEntry } from "@/components/preview/production-entry";
 import { reconciliationBoards } from "./boards";
 import { join } from "node:path";
-import type { Derived } from "@/components/page/how-made";
 import type { TopicParts } from "@/components/page/topic-page";
 import { CodeBlock } from "@/components/proto/cards/code-block";
 import { FlowStage } from "@/components/proto/stage/flow-stage";
@@ -48,7 +47,7 @@ const Sql = ({ path }: { path: string }) => (
 );
 
 export default function parts(): TopicParts {
-  const { moments, script, command } = loadListed(GENERATED, `reconciliation/${SLUG}.json`, (d) => d as Derived & { moments: Moment[] });
+  const { moments } = loadListed(GENERATED, `reconciliation/${SLUG}.json`, (d) => d as { moments: Moment[] });
   const traces = loadTraces();
   const traced = (id: string) => {
     const found = traces.find((t) => t.id === id);
@@ -69,7 +68,6 @@ export default function parts(): TopicParts {
 
   return {
     trace,
-    derived: { script, command },
     lede: "Compare what the source holds with what the target holds, so a load that lost or doubled rows cannot pass unnoticed. Step through six states of the hourly orders loads and watch the checks.",
     walk: { label: "Reconciliation walkthrough", empty: "No load has run yet.", fit: true },
     boards: <BoardDeck label="Reconciliation boards" boards={[...reconciliationBoards, productionEntry(SLUG, "Airflow runs a Spark check after each load, comparing PostgreSQL with the Iceberg table on S3.")]} />,

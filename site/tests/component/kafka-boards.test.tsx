@@ -61,20 +61,21 @@ it("names every connected system, with no disclaimer", () => {
   expect(text).not.toMatch(/not run|captured/i);
 });
 
-it("opens on the static view and keeps the walkthrough in the document, hidden", async () => {
+it("opens on the interactive view and keeps the boards in the document, hidden", async () => {
   render(
     <Lesson trace={trace} walk={{ label: "Kafka", empty: "Ready" }} stage={<p>drawing</p>} boards={<p>the boards</p>}>
       <h1>Kafka</h1>
     </Lesson>,
   );
-  expect(screen.getByRole("radio", { name: "Static" }).getAttribute("aria-checked")).toBe("true");
-  expect(screen.getByText("the boards").closest("[hidden]")).toBeNull();
-  // The checks of the built page read the walkthrough from the static HTML.
-  expect(document.querySelector('[data-section="walk"] [data-walkthrough-stage]')).not.toBeNull();
-  expect(screen.getByText("drawing").closest("[hidden]")).not.toBeNull();
-  await userEvent.click(screen.getByRole("radio", { name: "Interactive" }));
+  expect(screen.getByRole("radio", { name: "Interactive" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByText("drawing").closest("[hidden]")).toBeNull();
   expect(screen.getByText("the boards").closest("[hidden]")).not.toBeNull();
+  // The checks of the built page read the walkthrough from the static HTML.
+  expect(document.querySelector('[data-section="walk"] [data-walkthrough-stage]')).not.toBeNull();
+  await userEvent.click(screen.getByRole("radio", { name: "Static" }));
+  expect(screen.getByText("the boards").closest("[hidden]")).toBeNull();
+  expect(screen.getByText("drawing").closest("[hidden]")).not.toBeNull();
+  await userEvent.click(screen.getByRole("radio", { name: "Interactive" }));
   const walk = screen.getByRole("region", { name: "Kafka" });
   expect(within(walk).getByRole("button", { name: /^next$/i })).toBeTruthy();
 });

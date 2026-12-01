@@ -24,7 +24,6 @@ export default function parts(): TopicParts {
   };
   return {
     trace,
-    derived: { script: "scripts/capture_scd.py", command: "uv run python scripts/capture_scd.py" },
     lede: "A bike station moves to another zone. Decide what last month's report should say, then load the change so a rerun does no harm.",
     walk: { label: "A station moves zone", empty: "Station S1 has one version, in Harbor.", fit: true },
     boards: <BoardDeck label="Dimension history boards" boards={[...boards, { id: "streams", label: "Streams and tasks", caption: "A stream and a task in place of the batch load, with the app and the report around them.", content: <ProductionBoard topic={streams} /> }, productionEntry(slug, "The dimension load finishes before the ride load starts.")]} />,

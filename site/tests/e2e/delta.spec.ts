@@ -48,7 +48,7 @@ const BOARDS = [
 for (const width of [1440, 390]) {
   test(`at ${width} the page opens on the four static boards`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(PAGE);
+    await page.goto(`${PAGE}?view=static`);
     const deck = page.getByRole("region", { name: "Delta log boards" });
     const block = page.getByRole("group", { name: /^Delta table/ });
     await expect(page.getByRole("radio", { name: "Static" })).toBeChecked();
@@ -73,7 +73,7 @@ for (const width of [1440, 390]) {
       await deck.screenshot({ path: `../results/sprint-2/shots/bd-${i + 1}-${width}.png`, style: "nextjs-portal { display: none; }" });
     }
     await page.getByRole("radio", { name: "Interactive" }).click();
-    await expect(page).toHaveURL(/view=interactive/);
+    await expect(page).not.toHaveURL(/view=/);
     await expect(block).toBeVisible();
     await expect(deck).toBeHidden();
   });

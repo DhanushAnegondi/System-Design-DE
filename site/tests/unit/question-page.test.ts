@@ -44,8 +44,9 @@ describe("the question page's reading order", () => {
     expect(mdx.indexOf('<section data-section="practice">')).toBeGreaterThan(mdx.indexOf('<section data-section="scale">'));
   });
 
-  it("explains the capture method after How this was made, not under the title", () => {
-    expect(page.indexOf("write and commit frames reconstruct")).toBeGreaterThan(page.indexOf("note: ("));
+  it("holds no capture-method note and no old walkthrough label", () => {
+    expect(page).not.toContain("note: (");
+    expect(page).not.toContain("write and commit frames reconstruct");
     expect(page).not.toContain("Architecture walkthrough.");
   });
 });

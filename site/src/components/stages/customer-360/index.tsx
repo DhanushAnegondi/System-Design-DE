@@ -10,8 +10,8 @@ export default function parts(): PageParts {
   return {
     top: (
       <div data-wide className="mt-3 min-w-0 [&>div>:first-child]:mx-auto [&>div>:first-child]:w-fit">
-        <p data-try="" className="mx-auto mb-2 max-w-2xl text-center text-body">
-          Choose <b>Interactive</b>, then <b>Merge</b>, to see three of Sam&apos;s four records become one customer.
+        <p data-try="" className="mb-2 text-body">
+          Press <b>Merge</b> to see three of Sam&apos;s four records become one customer.
         </p>
         <BoardView
           staticView={

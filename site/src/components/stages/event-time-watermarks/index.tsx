@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Some bike-share rides report late. Follow eight of them and see which ones still make it into the count.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Eight rides and one watermark walkthrough", empty: "No ride events have arrived yet.", fit: true },

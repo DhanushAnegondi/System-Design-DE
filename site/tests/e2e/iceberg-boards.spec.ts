@@ -19,7 +19,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
     await page.setViewportSize(viewport);
-    await page.goto(URL);
+    await page.goto(`${URL}?view=static`);
     const deck = page.getByRole("region", { name: "Iceberg commit boards" });
     const walk = page.locator('section[aria-label="Commit walkthrough"]');
     await expect(page.getByRole("radio", { name: "Static", exact: true })).toBeChecked();
@@ -50,7 +50,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     }
 
     await page.getByRole("radio", { name: "Interactive", exact: true }).click();
-    await expect(page).toHaveURL(/view=interactive/);
+    await expect(page).not.toHaveURL(/view=/);
     await expect(walk).toBeVisible();
     await expect(deck).toBeHidden();
     await expect(page.getByRole("group", { name: /^Iceberg table/ })).toBeVisible();

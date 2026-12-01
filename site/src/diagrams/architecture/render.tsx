@@ -33,6 +33,8 @@ export type ArchitectureViewProps = {
   label?: string;
   /** Top to bottom, for a screen the left to right drawing does not fit. */
   vertical?: boolean;
+  /** Left to right at a narrower width, for a frame too small for the full drawing. */
+  compact?: boolean;
 };
 
 type Tier = "accent" | "dimmed" | "active";
@@ -75,8 +77,9 @@ export function ArchitectureView({
   itemProps,
   label = "Architecture diagram",
   vertical = false,
+  compact = false,
 }: ArchitectureViewProps) {
-  const { nodes, edges, heads, labels, width, height } = layout(data, vertical);
+  const { nodes, edges, heads, labels, width, height } = layout(data, vertical, compact);
   const logoHeight = vertical ? 24 : 32;
   const tier = (id: string): Tier => (accented.includes(id) ? "accent" : dimmed.includes(id) ? "dimmed" : "active");
   const names = Object.fromEntries(data.nodes.map((n) => [n.id, n.label]));

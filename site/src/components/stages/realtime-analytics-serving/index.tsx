@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! A station count read from two places can show 41 now and 43 a few minutes later. Watch one minute cross the seam from the serving store to the lake.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One minute crossing the seam", empty: "No minute has been read yet.", fit: true },

@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Storage, catalog, compute and orchestration each own one job. Follow one ride day and watch which of them changes the table.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One ride day, layer by layer, walkthrough", empty: "Nothing has run for this ride day yet.", fit: true },

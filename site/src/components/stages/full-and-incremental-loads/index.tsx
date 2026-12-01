@@ -19,7 +19,6 @@ const reportingEntry = {
 export default function parts(): TopicParts {
   return {
     trace,
-    derived: { script: "scripts/capture_patterns.py", command: "uv run python scripts/capture_patterns.py p01" },
     lede: "Finance wants a copy of the rides table. Learn to copy it all, or only what changed, without quietly losing rides.",
     walk: { label: "Seven load walkthrough", empty: "Step through the seven loads and watch the watermark.", fit: true, room: "min-h-50" },
     boards: <BoardDeck label="Load boards" boards={[...loadBoards, reportingEntry, productionEntry("full-and-incremental-loads", "From the rider's app to the finance report, with the two checks beside it.")]} />,

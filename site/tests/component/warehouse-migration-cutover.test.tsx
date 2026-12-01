@@ -321,8 +321,9 @@ describe("warehouse migration cutover", () => {
   });
 
   it("opens on the idea board and offers the production board", () => {
+    window.history.replaceState(null, "", "/?view=static");
     const { container } = render(<>{parts().top}</>);
-    expect(container.textContent).toContain("choose Interactive");
+    expect(container.textContent).toContain("Try it: press Next");
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["One idea", "The switch", "In production"]);
     for (const [name, topic] of [["In production", arch[SLUG]], ["The switch", switchBoard]] as const) {
       const tab = screen.getByRole("tab", { name });

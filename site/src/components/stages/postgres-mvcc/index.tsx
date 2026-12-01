@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         See how a report and a refund can use the same row at once, and what two writers must do to keep both changes.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One row, two readers walkthrough", empty: "One row for rider r7, one report, one refund.", fit: true },

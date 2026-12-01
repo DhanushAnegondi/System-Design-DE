@@ -191,8 +191,9 @@ describe("revenue table quality gate", () => {
   });
 
   it("opens on the idea board and offers the production board last", () => {
+    window.history.replaceState(null, "", "/?view=static");
     const { container } = render(<>{parts().top}</>);
-    expect(container.textContent).toContain("choose Interactive");
+    expect(container.textContent).toContain("Try it: press Next");
     const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
     expect(tabs.at(-1)).toBe("In production");
     expect(tabs).toEqual(["One idea", "In production"]);

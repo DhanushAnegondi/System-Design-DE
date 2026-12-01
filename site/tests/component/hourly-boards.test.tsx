@@ -75,12 +75,12 @@ it("states production scale with no disclaimer", () => {
   expect(text).not.toMatch(/not run/i);
 });
 
-it("puts the boards first and keeps the interactive walkthrough in the page", () => {
+it("opens in Interactive and keeps the boards in the page", () => {
   const entry = pages.find((p) => p.slug === "idempotent-hourly-orders-load")!;
   const { container, getByRole } = render(<>{parts(entry).top}</>);
-  expect((getByRole("radio", { name: "Static" }) as HTMLElement).getAttribute("aria-checked")).toBe("true");
-  expect(getByRole("tab", { name: "Architecture" })).toBeTruthy();
+  expect((getByRole("radio", { name: "Interactive" }) as HTMLElement).getAttribute("aria-checked")).toBe("true");
+  expect(getByRole("tab", { name: "Architecture", hidden: true })).toBeTruthy();
   const walk = container.querySelector('[data-section="arch"]')!;
-  expect(walk.closest("[hidden]")).toBeTruthy();
+  expect(walk.closest("[hidden]")).toBeNull();
   cleanup();
 });

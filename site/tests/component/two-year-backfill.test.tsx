@@ -158,8 +158,9 @@ describe("two-year backfill", () => {
   });
 
   it("opens on the production board, with the view moving to the new table after the switch", () => {
+    window.history.replaceState(null, "", "/?view=static");
     const { container } = render(<>{parts().top}</>);
-    expect(container.textContent).toContain("choose Interactive and press Next three times");
+    expect(container.textContent).toContain("Try it: press Next three times");
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Three phases", "In production", "After the switch"]);
     expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Three phases");
     // The wires each rendered tab draws, against the router's own paths for that variant.

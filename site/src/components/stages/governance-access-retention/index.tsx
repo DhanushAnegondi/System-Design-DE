@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         A rider asks to be deleted, and the delete only hides the rows. Follow one request through each layer that kept a copy.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One deletion request through the clocks walkthrough", empty: "No request has arrived yet.", fit: true },

@@ -230,8 +230,9 @@ describe("a data platform for a new company", () => {
   });
 
   it("opens on the idea board, offers the accounts board with two toggles, and the production board", () => {
+    window.history.replaceState(null, "", "/?view=static");
     const { container } = render(<>{parts().top}</>);
-    expect(container.textContent).toContain("choose Interactive");
+    expect(container.textContent).toContain("Try it: press Next");
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["One idea", "Accounts", "In production"]);
     act(() => void fireEvent.click(screen.getByRole("tab", { name: "Accounts" })));
     const panel = () => document.getElementById(screen.getByRole("tab", { name: "Accounts" }).getAttribute("aria-controls")!)!;

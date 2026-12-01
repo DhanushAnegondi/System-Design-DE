@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Our live station map is 20 minutes behind, yet the job is running. Read four numbers, one question each, and find the cause.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Four readings of a late map walkthrough", empty: "Nothing has been read yet.", fit: true },

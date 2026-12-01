@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! A load job and a delete job both want to change our rides table at version 7. Watch which one gets in.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Two writers on one table version walkthrough", empty: "Neither job has read the table yet.", fit: true },

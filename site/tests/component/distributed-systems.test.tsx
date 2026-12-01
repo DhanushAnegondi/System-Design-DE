@@ -120,7 +120,7 @@ describe("distributed systems", () => {
   it("says what to try above the view switch and draws the split and copy board first", () => {
     const made = parts();
     render(<>{made.lede}</>);
-    expect(document.body.textContent).toContain("Try it: choose Interactive and press Next");
+    expect(document.body.textContent).toContain("Try it: press Next");
     cleanup();
     render(<>{made.boards}</>);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Split and copy", "In production"]);

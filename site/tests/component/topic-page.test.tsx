@@ -29,8 +29,10 @@ const Text: Text = ({ components }) => {
     </p>
   );
 };
+// The name a question's h1 shows: its curriculum title, as the menu and the tab name it.
+const NAMES: Record<string, string> = { [concept.slug]: "One Iceberg commit", [question.slug]: "Hourly orders load" };
 const draw = (entry: typeof concept) =>
-  render(<TopicPage entry={entry} Text={Text} parts={{ trace: loadTraces()[0], walk: { label: "walk", empty: "empty" }, top: <p>top</p>, note: <p>the note</p> }} />);
+  render(<TopicPage entry={entry} name={NAMES[entry.slug] ?? entry.title} Text={Text} parts={{ trace: loadTraces()[0], walk: { label: "walk", empty: "empty" }, top: <p>top</p> }} />);
 
 describe("the topic routes", () => {
   // The page files are read, not imported: vitest has no MDX loader.
@@ -62,14 +64,12 @@ describe("the topic routes", () => {
     expect(container.querySelector("[data-section='sources'] details summary")!.textContent).toBe("Deep dive");
   });
 
-  // The concept is on content/made-pages.txt; the question left it on 2026-12-01 (item 7, page-check W13).
-  it.each([
-    [concept, ["How this was made", "Deep dive"]],
-    [question, ["Deep dive"]],
-  ] as const)("gives a page a contents list of its own sections (%#)", (entry, names) => {
-    draw(entry);
+  it.each([concept, question])("gives a $kind page a contents list of its own sections, with no How this was made", (entry) => {
+    const { container } = draw(entry);
     const list = within(screen.getByRole("navigation", { name: "Contents" })).getAllByRole("button");
-    expect(list.map((b) => b.textContent)).toEqual(names);
+    expect(list.map((b) => b.textContent)).toEqual(["Deep dive"]);
+    expect(container.querySelector("[data-section='made']")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "How this was made" })).toBeNull();
   });
 
   // Short titles read by hand from src/generated/curriculum.json: the crumb never repeats the h1.
@@ -85,11 +85,15 @@ describe("the topic routes", () => {
     expect(within(crumbs).queryByText(entry.title)).toBeNull();
   });
 
-  it("puts a question's note before Deep dive, with its meta line; a concept names its type", () => {
-    const { container } = draw(question);
-    const sources = container.querySelector("[data-section='sources']")!;
-    expect(screen.getByText("the note").compareDocumentPosition(sources) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "How this was made" })).toBeNull();
+  it("gives a question its curriculum title as the h1, then the prompt as one lead paragraph, then the meta line; a concept names its type", () => {
+    draw(question);
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.textContent).toBe("Hourly orders load");
+    const lead = screen.getByText(question.title);
+    expect(lead.tagName).toBe("P");
+    expect(lead.className).toContain("text-body");
+    expect(lead.previousElementSibling).toBe(h1);
+    expect(lead.nextElementSibling!.textContent).toMatch(/^Type: /);
     // One sentence, not a row of four badges.
     const { prompt_type, pattern, format, minutes } = question as Extract<typeof question, { kind: "question" }>;
     const line = `Type: ${prompt_type}. Pattern: ${pattern}. Format: ${format}, ${minutes} minutes.`;
@@ -99,30 +103,11 @@ describe("the topic routes", () => {
     expect(screen.getByText("Type: concept.").closest("[data-section]")!.getAttribute("data-section")).toBe("head");
   });
 
-  // A page that is in no list yet still needs its Deep dive links.
-  DEEP_DIVE["a-new-page"] = DEEP_DIVE[concept.slug];
-  // W13, U4: only content/made-pages.txt has the section. Hand-read from git: the 39 pages built before batch 13,
-  // less idempotent-hourly-orders-load (dropped 2026-12-01, item 7).
-  const listed = readFileSync(join(process.cwd(), "..", "content/made-pages.txt"), "utf-8").split(/\s+/).filter(Boolean);
-
-  it("lists the pages that have How this was made today, each a real page", () => {
-    expect(listed).toHaveLength(38);
-    expect(listed.filter((slug) => !pages.some((p) => p.slug === slug))).toEqual([]);
-  });
-
-  it.each([concept, question])("shows no How this was made on a new $kind page", (entry) => {
-    draw({ ...entry, slug: "a-new-page" });
-    const list = within(screen.getByRole("navigation", { name: "Contents" })).getAllByRole("button");
-    expect(list.map((b) => b.textContent)).toEqual(["Deep dive"]);
-    expect(screen.queryByRole("heading", { name: "How this was made" })).toBeNull();
-  });
-
-  it("draws a new question page with no trace, and asks one of a page with How this was made", () => {
+  it("draws a concept with a trace and a question with none, and asks a concept for both walk and trace", () => {
     const parts = { walk: { label: "walk", empty: "empty" } };
-    render(<TopicPage entry={{ ...question, slug: "a-new-page" }} Text={Text} parts={parts} />);
+    render(<TopicPage entry={question} name="x" Text={Text} parts={parts} />);
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
-    expect(() => render(<TopicPage entry={concept} Text={Text} parts={parts} />)).toThrow(/"How this was made" needs a trace/);
-    expect(() => render(<TopicPage entry={{ ...concept, slug: "a-new-page" }} Text={Text} parts={parts} />)).toThrow(/needs walk and a trace/);
+    expect(() => render(<TopicPage entry={concept} name="x" Text={Text} parts={parts} />)).toThrow(/needs walk and a trace/);
   });
 
   it("puts the one meta line of a question, with its time box, in the title block (SP-1, PA-1)", () => {
@@ -139,6 +124,7 @@ describe("the topic routes", () => {
     expect(pagePath({ ...question, kind } as typeof concept)).toBe(`/questions/${question.slug}/`);
   });
 
+  DEEP_DIVE["a-new-page"] = DEEP_DIVE[concept.slug];
   it("names the jump list of an incident page for what each section does, and skips a section it has no name for", () => {
     const Sections: Text = () => (
       <>
@@ -149,7 +135,7 @@ describe("the topic routes", () => {
       </>
     );
     const entry = { ...question, kind: "troubleshooting", slug: "a-new-page" } as typeof concept;
-    render(<TopicPage entry={entry} Text={Sections} parts={{ trace: loadTraces()[0], walk: { label: "walk", empty: "empty" }, top: <p>top</p> }} />);
+    render(<TopicPage entry={entry} name="x" Text={Sections} parts={{ trace: loadTraces()[0], walk: { label: "walk", empty: "empty" }, top: <p>top</p> }} />);
     const list = within(screen.getByRole("navigation", { name: "Contents" })).getAllByRole("button");
     expect(list.map((b) => b.textContent)).toEqual(["Hold first", "Repair and prove", "Stop it recurring", "Deep dive"]);
   });

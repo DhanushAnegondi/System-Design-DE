@@ -12,7 +12,6 @@ const slug = "physical-layout-for-models";
 export default function parts(): TopicParts {
   return {
     trace,
-    derived: { script: "scripts/capture_m7.py", command: "uv run python scripts/capture_m7.py" },
     lede: "Support, operations and finance read the same ride table with different filters. See how to turn that list of queries into partitions and indexes.",
     walk: { label: "Running six queries", empty: "No query has run yet.", fit: true },
     boards: <BoardDeck label="Physical layout boards" boards={[...boards, productionEntry(slug, "The layout serves the reads; jobs keep its partitions in step.")]} />,

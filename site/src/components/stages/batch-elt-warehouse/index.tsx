@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! A reader of last night&apos;s data should see one batch, not two. Follow batch b-0129 from files to readers, on a night when every test passes and a night when one fails.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One batch from files to readers", empty: "No batch has landed yet.", fit: true },

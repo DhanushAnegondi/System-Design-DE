@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! A deleted ride stays in the report, and a dashboard runs minutes behind. Watch one ride move through the log, the stream and the task.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One ride through the loader, the stream and the task", empty: "No change has landed yet.", fit: true },

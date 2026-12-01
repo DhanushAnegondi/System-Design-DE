@@ -5,6 +5,11 @@ import type { ArchitectureData } from "./types";
 const W = 168;
 const H = 128;
 const GAP_X = 56;
+// Mid-width screens (the frame is 900 to 1100 px): narrower boxes and gaps so five stages fit without a sideways scroll.
+// The gap clears the widest stacked edge label (tests/unit/architecture-layout.test.ts checks it from the data).
+const COMPACT = { w: 134, gapX: 58 };
+// Viewport minus the frame: sidebar 256 (lg:ml-64) + gutters 48 (sm:px-6) + border 2 + scrollbar 15 + 2 spare; a test reads the shell classes.
+export const FRAME_CHROME = 323;
 const GAP_Y = 40;
 const PAD = 24;
 
@@ -13,12 +18,13 @@ export type Box = { x: number; y: number; w: number; h: number };
 // Narrow screens: stages run top to bottom and lanes left to right, 340 px wide with two lanes.
 const V = { w: 160, h: 88, gapX: 12, gapY: 32, pad: 4 };
 
-export function layout(data: ArchitectureData, vertical = false) {
+export function layout(data: ArchitectureData, vertical = false, compact = false) {
+  const [w, gapX] = compact ? [COMPACT.w, COMPACT.gapX] : [W, GAP_X];
   const nodes: Record<string, Box> = {};
   for (const n of data.nodes) {
     nodes[n.id] = vertical
       ? { x: V.pad + n.lane * (V.w + V.gapX), y: V.pad + n.stage * (V.h + V.gapY), w: V.w, h: V.h }
-      : { x: PAD + n.stage * (W + GAP_X), y: PAD + n.lane * (H + GAP_Y), w: W, h: H };
+      : { x: PAD + n.stage * (w + gapX), y: PAD + n.lane * (H + GAP_Y), w, h: H };
   }
   const edges: Record<string, string> = {};
   const heads: Record<string, string> = {};

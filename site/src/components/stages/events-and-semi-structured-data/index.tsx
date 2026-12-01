@@ -13,7 +13,6 @@ const slug = "events-and-semi-structured-data";
 export default function parts(): TopicParts {
   return {
     trace,
-    derived: { script: "scripts/capture_events.py", command: "uv run python scripts/capture_events.py" },
     lede: "Fridges in a grocery send small JSON messages. See what to keep as text, what to turn into tables, and what to hold back.",
     walk: { label: "Nine delivery walkthrough", empty: "No delivery has arrived yet.", fit: true },
     boards: <BoardDeck label="Event boards" boards={[...boards, productionEntry(slug, "The raw text is stored first, and tables are built from it.")]} />,

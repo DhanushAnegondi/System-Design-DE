@@ -16,7 +16,6 @@ const slug = "cdc-wal-debezium";
 export default function parts(): TopicParts {
   return {
     trace,
-    derived: { script: "scripts/capture_cdc_methods.py", command: "uv run python scripts/capture_cdc_methods.py" },
     lede: "Keep a copy of your orders in step with every new, changed and removed row, and know what a failed or late run does.",
     walk: { label: "A stream and its task", empty: "The stream has not been read yet.", fit: true, ms: stepMs },
     boards: <BoardDeck label="Change data capture boards" boards={[...boards, productionEntry(slug, "Every load step has a program that does the writing.")]} />,

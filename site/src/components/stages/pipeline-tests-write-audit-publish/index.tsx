@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Our nightly load stores 297 of 300 rides. Step through one night and see what billing reads with a staging place and without one.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One night through staging, audit and publish walkthrough", empty: "No batch has been written yet.", fit: true },

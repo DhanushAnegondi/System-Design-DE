@@ -34,7 +34,6 @@ export default function parts(): TopicParts {
 
   return {
     trace: sceneTrace(scene),
-    derived: { script: buckets.script, command: buckets.command },
     lede: "Compare how four systems partition data, then see how key choice and partition count affect where rows land.",
     walk: { label: "Rows landing in partitions", empty: scene.frames[0].text, fit: true },
     stage: <PlacementStage scene={scene} />,

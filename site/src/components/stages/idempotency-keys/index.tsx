@@ -9,7 +9,6 @@ import { KeysStage } from "./stage";
 export default function parts(): TopicParts {
   return {
     trace,
-    derived: { script: "scripts/capture_patterns.py", command: "uv run python scripts/capture_patterns.py" },
     lede: "A job that retries a write cannot tell whether the first try worked, so the table has to.",
     walk: { label: "Idempotency keys walkthrough", empty: "One award is already in the ledger.", fit: true },
     boards: <BoardDeck label="Idempotency keys boards" boards={[...keyBoards, productionEntry("idempotency-keys", "Two stacks, unequal guarantees: Postgres enforces the key; the Iceberg merge needs a single writer.")]} />,

@@ -13,7 +13,7 @@ export default function parts(): PageParts {
     top: (
       <div data-wide className="mt-3 min-w-0 [&>div>:first-child]:mx-auto [&>div>:first-child]:w-fit">
         {/* First screen: the one thing to try and what it shows. A question page has no lede of its own. */}
-        <p className="mb-2 text-center text-body">Try it: choose Interactive, press Next through the migration, then pick a choice.</p>
+        <p className="mb-2 text-body">Try it: press Next through the migration, then pick a choice.</p>
         <BoardView
           staticView={
             <div className="mx-auto max-w-[1032px]">

@@ -196,8 +196,9 @@ describe("late clickstream events", () => {
   });
 
   it("opens on the idea board and offers the production and small setups", () => {
+    window.history.replaceState(null, "", "/?view=static");
     const { container } = render(<>{parts().top}</>);
-    expect(container.textContent).toContain("choose Interactive");
+    expect(container.textContent).toContain("Try it: press Next");
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["One hour", "Small setup", "In production"]);
     const drawn = (name: string) => {
       const tab = screen.getByRole("tab", { name });

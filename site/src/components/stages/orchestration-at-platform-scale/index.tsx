@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Finance waits on two of our datasets, and ingestion has just published three days of one. Watch how many runs start.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Three published days and one finance run walkthrough", empty: "Nothing has been published yet.", fit: true },

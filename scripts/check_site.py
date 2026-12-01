@@ -9,7 +9,7 @@ runs, the run report.
 Markup a built page carries: data-section="<id>" per template section, and inside the practice
 section data-practice-question on each question and data-reveal on each Reveal. A section holds
 text, and every question element is itself a Reveal. The "made" section ("How this was made") is
-required of the slugs in content/made-pages.txt and refused on any other page (playbook W13).
+refused on every page (playbook W13; user, 2026-12-01).
 External links sit only in the sources section
 ("Deep dive"), 10 at most, and no #src- citation link is left. No sentence of MIN_WORDS words or
 more is shown twice on a phone or on a desk. A hidden or inert block (the other view) is read on
@@ -32,9 +32,9 @@ from site_data import ROOT, curriculum, registry
 from sdde.trace.build import BuildError
 
 # Sections 3.1 and 3.2. Walkthrough and troubleshooting pages use the question template and route.
-CONCEPT = "head need walk flow size checks prod practice made sources".split()  # noqa: SIM905
+CONCEPT = "head need walk flow size checks prod practice sources".split()  # noqa: SIM905
 QUESTION = (  # noqa: SIM905
-    "prompt req size arch model transform quality observe resilience scale practice made sources"
+    "prompt req size arch model transform quality observe resilience scale practice sources"
 ).split()
 SECTIONS = {
     "concept": CONCEPT,
@@ -214,15 +214,13 @@ class _Built(HTMLParser):
                 self._practice = ""
 
 
-def _built(path: Path, kind: str, made: bool) -> list[str]:
+def _built(path: Path, kind: str) -> list[str]:
     if not path.is_file():
         return ["no built route"]
     page = _Built()
     html = path.read_text("utf-8")
     page.feed(html)
     optional = OPTIONAL.get(kind, set())
-    if not made:
-        optional = optional | {"made"}
     found = [f'no data-section="{s}"' for s in SECTIONS[kind] if s not in page.sections | optional]
     if kind == "concept" and not page.walkthrough_stage:
         found.append("walkthrough has no stage")
@@ -237,8 +235,8 @@ def _built(path: Path, kind: str, made: bool) -> list[str]:
     text.close()
     # By its section or by its heading, so a page cannot write it back by hand.
     written = any(run == "How this was made" for *_, run in text.runs)
-    if not made and (written or "made" in page.sections):
-        found.append('"How this was made" on a page not in content/made-pages.txt')
+    if written or "made" in page.sections:
+        found.append('"How this was made" on a page')
     # A pipe table the MDX build did not parse reaches the reader as raw text.
     if any(re.search(r"\|\s*:?-{3,}:?\s*\|", run) for *_, run in text.runs):
         found.append("a markdown table was built as plain text (|---)")
@@ -317,7 +315,6 @@ def check(root: Path, slug: str | None = None, final: bool = False) -> tuple[int
     else:
         chosen = topics if final else [t for t in topics if t["slug"] in pages]
     cards = _cards(root)
-    listed = set((root / "content" / "made-pages.txt").read_text("utf-8").split())
     problems: list[str] = []
     for topic in chosen:
         name, entry = topic["slug"], pages.get(topic["slug"])
@@ -326,7 +323,7 @@ def check(root: Path, slug: str | None = None, final: bool = False) -> tuple[int
             found.append(f"status is {topic['status']}, not approved")
         route = "concepts" if topic["type"] == "concept" else "questions"
         built = root / "site" / "out" / route / name / "index.html"
-        found += _built(built, topic["type"], name in listed)
+        found += _built(built, topic["type"])
         source = root / "site" / "src" / "content" / route / f"{name}.mdx"
         if built.is_file() and source.is_file() and source.stat().st_mtime > built.stat().st_mtime:
             found.append(f"built page is older than {source.name}")

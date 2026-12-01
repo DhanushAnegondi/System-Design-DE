@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Follow column chunks, compression, statistics and skipping.
-        <span className="mt-1 block">Try it: choose Interactive, pick One day, then switch from Day order to Shuffled.</span>
+        <span className="mt-1 block">Try it: pick One day, then switch from Day order to Shuffled.</span>
       </>
     ),
     walk: { label: "Which row groups a filter selects walkthrough", empty: "One file holds six days in six row groups.", fit: true },

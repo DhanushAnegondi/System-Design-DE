@@ -16,7 +16,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Read a query plan, find the step where the guess and the truth part, and fix what caused it.
-        <span className="mt-1 block">Try it: choose Interactive, step up the plan, then switch to After ANALYZE.</span>
+        <span className="mt-1 block">Try it: step up the plan, then switch to After ANALYZE.</span>
       </>
     ),
     walk: { label: "One query plan walkthrough", empty: "A report joins one day of rides to payments, right after a load.", fit: true },

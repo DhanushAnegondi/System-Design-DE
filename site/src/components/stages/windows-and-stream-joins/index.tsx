@@ -22,7 +22,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Welcome! Four bike rides, and one simple question about each: was it paid in time? Along the way you will learn how to choose a window, and how long a job has to remember.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "Four rides, three joins walkthrough", empty: "Four rides and their payments. No join chosen yet.", fit: true },

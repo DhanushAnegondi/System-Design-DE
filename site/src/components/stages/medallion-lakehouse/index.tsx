@@ -13,7 +13,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Finance asks where one fare in the dashboard came from. Follow one ride day through three layers, then back along its trace to the raw file.
-        <span className="mt-1 block">Try it: choose Interactive, then press next.</span>
+        <span className="mt-1 block">Try it: press next.</span>
       </>
     ),
     walk: { label: "One ride day through three hops and back walkthrough", empty: "No ride day has been loaded yet.", fit: true },

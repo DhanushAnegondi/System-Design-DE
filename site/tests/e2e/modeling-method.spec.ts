@@ -29,7 +29,7 @@ test("the method page holds its parts and keeps the step in the URL", async ({ p
 
 test("no horizontal overflow at 390 px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const suffix of ["", "?view=interactive"]) {
+  for (const suffix of ["?view=static", ""]) {
     await page.goto(url + suffix);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }

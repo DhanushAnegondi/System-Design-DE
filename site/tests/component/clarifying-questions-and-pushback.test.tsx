@@ -208,7 +208,7 @@ describe("clarifying questions and pushback", () => {
 
   it("shows the two ideas and the production board", () => {
     // The first screen sends the reader to the walkthrough, and the phone list keeps what each answer draws.
-    expect(parts().lede).toContain("choose Interactive, press Next");
+    expect(parts().lede).toContain("Try it: press Next");
     render(<>{parts().boards}</>);
     expect(shown().match(/so: /g)).toHaveLength(6);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Six questions", "Four moves", "In production"]);

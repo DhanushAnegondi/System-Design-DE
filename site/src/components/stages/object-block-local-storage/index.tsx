@@ -12,7 +12,7 @@ export default function parts(): TopicParts {
     lede: (
       <>
         Choose where each piece of data lives by who must reach it and what it must survive.
-        <span className="mt-1 block">Try it: choose Interactive, then press Stop to see what is left.</span>
+        <span className="mt-1 block">Try it: press Stop to see what is left.</span>
       </>
     ),
     walk: { label: "Reboot, stop and terminate walkthrough", empty: "Three stores are holding data.", fit: true, room: "max-sm:min-h-[22rem]" },

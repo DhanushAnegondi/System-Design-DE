@@ -45,7 +45,7 @@ const SHOTS = [
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test(`opens on the static boards and captures each at ${viewport.width}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
-    await page.goto(URL);
+    await page.goto(`${URL}?view=static`);
     const deck = page.getByRole("region", { name: "Errors and replay boards" });
     const walk = page.locator('section[aria-label="Errors and replay walkthrough"]');
     await expect(page.getByRole("radio", { name: "Static" })).toBeChecked();
@@ -66,7 +66,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       });
     }
     await page.getByRole("radio", { name: "Interactive" }).click();
-    await expect(page).toHaveURL(/view=interactive/);
+    await expect(page).not.toHaveURL(/view=/);
     await expect(walk).toBeVisible();
     await expect(deck).toBeHidden();
   });

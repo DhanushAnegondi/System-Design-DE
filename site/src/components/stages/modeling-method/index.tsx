@@ -23,7 +23,6 @@ export default function parts(): TopicParts {
 
   return {
     trace: { ...trace, phases: [{ id: "layout", label: "Eight steps" }] },
-    derived: { script: "scripts/capture_modeling.py", command: "uv run python scripts/capture_modeling.py" },
     lede: "Turn a business you have never seen into tables you can defend, in eight steps and 45 minutes.",
     walk: { label: "The eight steps on bike-share", empty, fit: true, room: "max-sm:min-h-140" },
     stage: <MethodStage />,

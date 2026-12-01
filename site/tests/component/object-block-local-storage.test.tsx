@@ -105,7 +105,7 @@ describe("object, block and local storage", () => {
   it("says what to try above the view switch and draws the three places first", () => {
     const made = parts();
     render(<>{made.lede}</>);
-    expect(document.body.textContent).toContain("Try it: choose Interactive, then press Stop");
+    expect(document.body.textContent).toContain("Try it: press Stop");
     cleanup();
     render(<>{made.boards}</>);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Three places", "In production"]);

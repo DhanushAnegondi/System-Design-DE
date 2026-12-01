@@ -1,15 +1,12 @@
 // The concept and question templates (10 section 3). A topic supplies its own parts from
 // components/stages/<slug>/index.tsx, its text from content/<kind>s/<slug>.mdx and its route from
 // app/<concepts|questions>/<slug>/page.tsx. One file per route, so a page ships only its own topic's client code.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { MDXComponents } from "mdx/types";
 import type { Metadata } from "next";
 import type { ComponentType, ReactNode } from "react";
 import { citeFor } from "@/components/page/cite";
 import { TopicCrumbs } from "@/components/page/crumbs";
 import { Contents, INCIDENT_NAMES, SECTION_NAMES } from "@/components/page/contents";
-import { HowMade, type Derived } from "@/components/page/how-made";
 import { Lesson, type Walk } from "@/components/page/lesson";
 import { DeepDive } from "@/components/page/sources-list";
 import { TrackNav } from "@/components/page/track-nav";
@@ -17,14 +14,9 @@ import curriculum from "@/generated/curriculum.json";
 import { pages, type PageEntry } from "@/content/registry";
 import type { Trace } from "@/player/types";
 
-// W13: only these pages, built before batch 13, have "How this was made". The build runs in site/.
-const MADE = new Set(readFileSync(join(process.cwd(), "..", "content/made-pages.txt"), "utf8").split(/\s+/));
-
 export type TopicParts = {
-  /** The trace "How this was made" describes; a concept page also steps it. */
+  /** The trace a concept page steps. */
   trace: Trace;
-  /** The script behind numbers the capture itself does not hold. */
-  derived?: Derived;
   /** What the topic's MDX names, besides Cite. */
   components?: MDXComponents;
   /** Concept: the sentence under the title. */
@@ -37,31 +29,20 @@ export type TopicParts = {
   boards?: ReactNode;
   /** Question template: what stands between the title and the chips. */
   top?: ReactNode;
-  /** Question template: after "How this was made". */
-  note?: ReactNode;
 };
 
 /** What the template takes: a question page not listed above needs no trace. */
 export type PageParts = Omit<TopicParts, "trace"> & { trace?: Trace };
 
-type Props = { entry: PageEntry; Text: ComponentType<{ components?: MDXComponents }>; parts: PageParts };
+/** `name` is the curriculum title: the h1 of a question page, whose entry title is the prompt. */
+type Props = { entry: PageEntry; name: string; Text: ComponentType<{ components?: MDXComponents }>; parts: PageParts };
 
-export function TopicPage({ entry, Text, parts }: Props) {
-  const { trace, derived, components, lede, walk, stage, boards, top, note } = parts;
+export function TopicPage({ entry, name, Text, parts }: Props) {
+  const { trace, components, lede, walk, stage, boards, top } = parts;
   // Checked against this page's own list; the global <Cite> takes the first page that lists the card.
   const text = <Text components={{ ...components, Cite: citeFor(entry) }} />;
-  // SP-2: previous and next close the lesson (Practice); how it was made and the sources are furniture after it.
+  // SP-2: previous and next close the lesson (Practice); the sources are furniture after it.
   const next = <TrackNav slug={entry.slug} />;
-  // data-section ids are what scripts/check_site.py asserts (10 section 3).
-  let made = null;
-  if (MADE.has(entry.slug)) {
-    if (!trace) throw new Error(`${entry.slug}: "How this was made" needs a trace`);
-    made = (
-      <section data-section="made">
-        <HowMade trace={trace} evidence={entry.evidence} derived={derived} />
-      </section>
-    );
-  }
   const sources = (
     <section data-section="sources">
       <DeepDive slug={entry.slug} />
@@ -93,7 +74,6 @@ export function TopicPage({ entry, Text, parts }: Props) {
           <Contents />
           {text}
           {next}
-          {made}
           {sources}
         </article>
       </main>
@@ -104,9 +84,11 @@ export function TopicPage({ entry, Text, parts }: Props) {
     <main data-tool={entry.tool} className="min-w-0">
       <article className="px-4 py-4 pb-16 max-sm:pt-2 wrap-anywhere sm:px-6 [&>:not([data-wide])]:mx-auto [&>:not([data-wide])]:max-w-2xl [&_code]:text-[0.9em] [&_h2]:text-h2 [&>h2]:mt-12 [&>section>h2]:mt-12 [&>p]:mt-4 [&>section>p]:mt-4 [&>ul]:mt-4 [&>ul]:list-disc [&>ul]:pl-6 [&>section>ul]:mt-4 [&>section>ul]:list-disc [&>section>ul]:pl-6 [&_details_ul]:list-disc [&_details_ul]:pl-6">
         {/* mb-2: the same 8 px crumb gap the concept header gets from its gap-1 plus the crumb's mb-1. */}
-        <header data-section="prompt" className="[&>nav]:mb-2">
+        {/* A page with a wide block (`top`) lines the title block up with that block's left edge, like its toggle and Try it line. */}
+        <header data-section="prompt" className={`[&>nav]:mb-2${top ? " mx-0!" : ""}`}>
           <TopicCrumbs slug={entry.slug} title={entry.title} />
-          <h1 className="text-h1 text-balance">{entry.title}</h1>
+          <h1 className="text-h1 text-balance">{name}</h1>
+          <p className="mt-2 text-body">{entry.title}</p>
           <p className="mt-2 text-body text-muted-foreground">{meta}</p>
         </header>
         {top}
@@ -115,9 +97,6 @@ export function TopicPage({ entry, Text, parts }: Props) {
 
         {text}
         {next}
-
-        {made}
-        {note}
         {sources}
       </article>
     </main>
@@ -128,9 +107,9 @@ export function TopicPage({ entry, Text, parts }: Props) {
 export function topicRoute(slug: string, Text: Props["Text"], parts: (entry: PageEntry) => PageParts) {
   const entry = pages.find((p) => p.slug === slug);
   if (!entry) throw new Error(`no registry entry ${slug}`);
-  // The tab names the topic as the menu does: a question's h1 is its whole prompt, too long for a tab or a search result.
+  // The tab and a question's h1 name the topic as the menu does; the prompt is the lead paragraph under it.
   const name = curriculum.topics.find((t) => t.slug === slug)?.title.replaceAll("`", "") ?? entry.title;
   const metadata: Metadata = { title: name, description: entry.summary };
-  const Page = () => <TopicPage entry={entry} Text={Text} parts={parts(entry)} />;
+  const Page = () => <TopicPage entry={entry} name={name} Text={Text} parts={parts(entry)} />;
   return { metadata, Page };
 }

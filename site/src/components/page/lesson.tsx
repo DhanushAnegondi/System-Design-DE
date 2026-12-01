@@ -31,9 +31,9 @@ export function StageBar({ playerId, empty, className = "" }: { playerId: string
       <StepControls playerId={playerId} />
       {/* Room for the usual sentence, so the controls hold still from step to step. */}
       <div ref={said} aria-live="polite" aria-atomic="true" className="flex min-h-18 max-w-5xl flex-col gap-1 max-sm:min-h-24">
-        <h2 className="text-name">{step ? step.title : "Before the first step"}</h2>
+        <p data-step-title className="text-name">{step ? step.title : "Before the first step"}</p>
         <p className="text-body text-muted-foreground wrap-anywhere">
-          {step ? step.caption : `${empty} Press next to take one step, or play to run them all.`}
+          {step ? step.caption : empty}
         </p>
       </div>
     </div>
