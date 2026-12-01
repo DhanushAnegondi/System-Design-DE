@@ -1,0 +1,26 @@
+# M8 claim 21 (content/claims/m8.md). Stated assumptions, not measurements.
+estimation:
+  fridges: 20000
+  minutes_a_day: 1440
+  message_bytes: 400
+  readings_a_message: 2
+
+terms:
+  fridges: fridges (assumed)
+  minutes_a_day: minutes a day, one message each (assumed)
+  message_bytes: per message, before compression (assumed)
+  readings_a_message: readings in a message (assumed)
+
+estimates:
+  messages_a_day:
+    expr: fridges * minutes_a_day
+    unit: messages
+    label: messages a day
+  raw_bytes_a_day:
+    expr: fridges * minutes_a_day * message_bytes
+    unit: bytes
+    label: raw text a day
+  reading_rows_a_day:
+    expr: fridges * minutes_a_day * readings_a_message
+    unit: rows
+    label: reading rows a day

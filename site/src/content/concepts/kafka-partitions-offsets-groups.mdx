@@ -1,0 +1,131 @@
+﻿<section data-section="need">
+
+## What the system needs
+
+Imagine orders arriving faster than one program can handle them.
+
+You want several programs to share the work, yet one customer's orders should stay in order. Kafka stores a stream of events in a named list called a topic. A topic is split into partitions. The programs that read are consumers, and consumers that share the work form a consumer group, which divides the partitions among its members. <Cite id="kafka--topics-partitioned-for-scalability" /> <Cite id="kafka--consumer-group-one-consumer-per-partition" />
+
+**Requirements**
+
+- Keep events for the same key together when the partition count and partitioning choice stay stable.
+- Give a group enough partitions for its desired parallelism, while checking whether a single hot key overwhelms its partition.
+- Recover after a consumer fails, with a deliberate choice about duplicate processing and lost work.
+
+</section>
+
+<section data-section="flow">
+
+## From producer to group
+
+A program that sends events is a producer.
+
+Each event can carry a key, for example a customer id. If you do not name a partition, the default producer turns the key into a number (a hash) and uses it to pick one. A custom partitioner can replace that choice. The run behind the drawing sends nine generated orders keyed by customer id to a topic with three partitions. Its Python client is set to use the `murmur2_random` rule for picking partitions, so these partitions come from that setting; another partitioner can place the same keys elsewhere. <Cite id="kafka--producer-default-partitioner" /> <Cite id="kafka--custom-partitioner" /> <Cite id="kafka--client-murmur2-random" />
+
+Each partition is an ordered log. A new event goes to one partition, and a reader sees that partition's events in the order they were written. Each event in a partition gets a number, its offset. Offsets count inside one partition, not across the topic. Each of the three partitions in the drawing therefore has its own offset 0. <Cite id="kafka--partition-read-order" /> <Cite id="kafka--consumer-offset-position" />
+
+<Sent />
+
+A group lets members share the work. Within one subscribing group, a partition has one consumer at a time. Another group can read the same topic independently. <Cite id="kafka--consumer-groups-deliver-once-per-group" /> More consumers than partitions cannot make every member useful for that topic at once. <Cite id="kafka--consumer-group-one-consumer-per-partition" />
+
+<h3 className="mt-8 text-name">Position and commit</h3>
+
+A broker is a Kafka server.
+
+When a consumer has no saved offset, or its saved offset no longer exists on the broker, its `auto.offset.reset` setting decides where it starts. The group in the run is set to start at the earliest record, and commits by hand. <Cite id="kafka--consumer-auto-offset-reset" />
+
+A consumer's position is the offset of the next message to consume. <Cite id="kafka--consumer-position-next-record" /> Saving that position is called committing. The committed offset is where the group resumes. In the run, each partition has offset 0 processed and the committed next offset 1. Consumer A then processes offset 1 of partition 1 and is killed before saving the new position. <Cite id="kafka--consumer-offset-position" /> <Cite id="kafka--consumer-commit-order-semantics" />
+
+The group hands A's partitions to B. This hand-over is a rebalance. B resumes at the saved offsets, so it processes offset 1 of partition 1 again. This is a possible consequence of processing before saving the position: the application must tolerate the duplicate if it uses this ordering. <Cite id="kafka--consumer-commit-order-semantics" />
+
+How does the group notice? A killed consumer stops sending heartbeats, its regular signs of life. When the session timeout (how long the broker waits for one) expires, the broker removes it and a rebalance starts. The run configured that timeout as 6 seconds; it did not measure the time taken. <Cite id="kafka--consumer-session-timeout" /> A consumer that stays alive but stops calling `poll()` for too long is also treated as failed. <Cite id="kafka--consumer-rebalance-max-poll-interval" /> These runs use the classic group protocol. With `group.protocol=consumer` the broker controls the session timeout instead. <Cite id="kafka--consumer-session-timeout-protocol" />
+
+The last four steps are a **separate run** with a second group on the same topic, not a continuation of the replay. If the application saves offset 2 before processing offset 1, and crashes before that work, the replacement resumes at 2. That record is skipped by this group in this scenario. Kafka names three delivery choices: at most once, at least once and exactly once. A commit alone does not tell you which one you have; look at where the work is done. Saving the position first is the at-most-once order. <Cite id="kafka--delivery-semantics-definitions" /> <Cite id="kafka--consumer-commit-before-process" />
+
+<h3 className="mt-8 text-name">What the two runs recorded</h3>
+
+After the takeover, B read every partition to its end, so the counts cover the whole topic.
+
+Lag is how far the group's committed position is behind the end of a partition. The broker reported no lag at the end of either run. Zero lag sits beside an omitted order: in the second run the group has no lag and never processed `ord_4804`. The walkthrough drains each run to its end.
+
+<Outcome />
+
+<h3 className="mt-8 text-name">Connected systems</h3>
+
+These two paragraphs describe expected behaviour, not part of the runs: no database, connector or cloud service was run.
+
+PostgreSQL can decode its change log into a stream of changes, and in our design a log capture service sends the row changes into Kafka topics. Kafka Connect, Kafka's tool for moving data in and out, has sink tasks that write records to another system. <Cite id="postgres--logical-decoding-wal" /> <Cite id="kafka--connect-sink-put-retriable" />
+
+On AWS, Amazon MSK (Managed Streaming for Apache Kafka) is a managed service for building and running applications that use Apache Kafka. <Cite id="aws--msk-managed-kafka" />
+
+</section>
+
+## Size the group
+
+This is planning arithmetic, not a throughput measurement.
+
+Assume even distribution and a sustainable processing rate per consumer. Divide peak events per second by that rate and round up. One partition can be assigned to only one member of the group, so the result is a starting partition count. Validate the assumptions under load, include headroom, and examine hot keys separately. <Cite id="kafka--consumer-group-one-consumer-per-partition" />
+
+<Sizing />
+
+<section data-section="checks">
+
+## Checks before relying on the estimate
+
+- Compare the actual distribution of keys and traffic with the even-spread assumption. A single busy key can concentrate work in one partition even when the total capacity looks adequate. <Cite id="kafka--same-key-same-partition" />
+- Record processing completion and the committed **next** offset separately. Work completed beyond the saved position can repeat. A position saved beyond completed work can skip. <Cite id="kafka--consumer-offset-position" /> <Cite id="kafka--consumer-commit-order-semantics" />
+- Exercise a failure after processing and before a commit, then exercise one after a commit and before processing. Verify effects at the destination as well as the offsets. The runs above did both. Checking a destination is a proposed step: these runs had none.
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+Plan partition count alongside the key and the group, not from throughput alone.
+
+Adding partitions can change a key's mapping, so an earlier event and a later event for the same key may be in different partitions. That matters when the application relies on per-key order. <Cite id="kafka--adding-partitions-remaps-keys" />
+
+A producer may send again when it is unsure a send worked. Producer idempotence deals with the duplicate writes to the stream that such retries cause. That promise is about copies written in the stream; it does not cover a consumer's processing or an external destination. Kafka transactions can atomically write to multiple topic partitions, but a claim about an external sink needs that sink's own evidence. <Cite id="kafka--producer-idempotent-delivery" /> <Cite id="kafka--producer-transactions-atomic" />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Answer first, then open the answer.
+
+<Reveal question="1. Can two events both have offset 0?">
+
+Yes, if they are in different partitions. An offset is a position within a partition. <Cite id="kafka--consumer-offset-position" />
+
+</Reveal>
+
+<Reveal question="2. Why was ord_4804 processed twice after the failure?">
+
+It was processed after the last saved position, then the new owner resumed from that saved position. <Cite id="kafka--consumer-commit-order-semantics" />
+
+</Reveal>
+
+<Reveal question="3. What happens if a group has more consumers than partitions?">
+
+Some members have no partition for that topic to read at that time. A partition has one owner within a group. <Cite id="kafka--consumer-group-one-consumer-per-partition" />
+
+</Reveal>
+
+<Reveal question="Problem. A service commits the next offset before writing to a destination, then crashes. What could happen?">
+
+The next consumer can resume beyond work that never reached the destination. <Cite id="kafka--consumer-commit-before-process" />
+
+A design to propose:
+
+- Make the durable write the boundary. Turn automatic commits off, and advance a partition's committed next offset only through work completed durably with no gap.
+- Expect repeats after a crash. Make the destination idempotent, or store the offset with the output in one atomic write where the destination supports it. <Cite id="kafka--consumer-commit-order-semantics" /> <Cite id="kafka--consumer-offset-stored-with-output" />
+- From Kafka to Kafka, commit the output and the consumed offsets in one transaction, and have readers use `read_committed`. <Cite id="kafka--transaction-offsets-with-output" /> <Cite id="kafka--consumer-isolation-level" />
+- Before adding consumers or partitions, look for lag on one hot (much busier) partition, and remember that new partitions can move a key. <Cite id="kafka--adding-partitions-remaps-keys" />
+- Decide what happens to work in flight when partitions are revoked: finish and commit it, or drop it and accept the repeat. <Cite id="kafka--consumer-revoke-callback" />
+
+</Reveal>
+
+</section>

@@ -1,0 +1,350 @@
+{
+ "server_version": "19.0",
+ "captured_at": "2026-11-27T02:34:41+00:00",
+ "sql": {
+  "001_schema.sql": "CREATE TABLE points_no_key (\n    entry_id    int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n    order_id    text NOT NULL,\n    customer_id text NOT NULL,\n    points      int  NOT NULL\n);\n\nCREATE TABLE points_ledger (\n    idempotency_key text PRIMARY KEY,\n    order_id        text NOT NULL,\n    customer_id     text NOT NULL,\n    points          int  NOT NULL\n);\n",
+  "delete_key.sql": "DELETE FROM points_ledger\nWHERE idempotency_key = %(key)s;\n",
+  "insert_keyed.sql": "INSERT INTO points_ledger (idempotency_key, order_id, customer_id, points)\nVALUES (%(key)s, %(order_id)s, %(customer_id)s, %(points)s)\nON CONFLICT (idempotency_key) DO NOTHING\nRETURNING idempotency_key, points;\n",
+  "insert_no_key.sql": "INSERT INTO points_no_key (order_id, customer_id, points)\nVALUES (%(order_id)s, %(customer_id)s, %(points)s)\nRETURNING entry_id, order_id, points;\n",
+  "insert_plain.sql": "INSERT INTO points_ledger (idempotency_key, order_id, customer_id, points)\nVALUES (%(key)s, %(order_id)s, %(customer_id)s, %(points)s);\n",
+  "read_key.sql": "SELECT idempotency_key, order_id, customer_id, points\nFROM points_ledger\nWHERE idempotency_key = %(key)s;\n",
+  "rows_ledger.sql": "SELECT idempotency_key, order_id, customer_id, points\nFROM points_ledger\nORDER BY idempotency_key;\n",
+  "rows_no_key.sql": "SELECT entry_id, order_id, customer_id, points\nFROM points_no_key\nORDER BY entry_id;\n",
+  "waiting.sql": "SELECT wait_event_type, wait_event, state\nFROM pg_stat_activity\nWHERE application_name = 'sender-b';\n"
+ },
+ "no_key": {
+  "deliveries": [
+   {
+    "sent": {
+     "key": "order-points:ord_4801",
+     "order_id": "ord_4801",
+     "customer_id": "cus_014",
+     "points": 251
+    },
+    "returned": [
+     {
+      "entry_id": 1,
+      "order_id": "ord_4801",
+      "points": 251
+     }
+    ]
+   },
+   {
+    "sent": {
+     "key": "order-points:ord_4802",
+     "order_id": "ord_4802",
+     "customer_id": "cus_014",
+     "points": 35
+    },
+    "returned": [
+     {
+      "entry_id": 2,
+      "order_id": "ord_4802",
+      "points": 35
+     }
+    ]
+   },
+   {
+    "sent": {
+     "key": "order-points:ord_4802",
+     "order_id": "ord_4802",
+     "customer_id": "cus_014",
+     "points": 35
+    },
+    "returned": [
+     {
+      "entry_id": 3,
+      "order_id": "ord_4802",
+      "points": 35
+     }
+    ]
+   },
+   {
+    "sent": {
+     "key": "order-points:ord_4803",
+     "order_id": "ord_4803",
+     "customer_id": "cus_038",
+     "points": 26
+    },
+    "returned": [
+     {
+      "entry_id": 4,
+      "order_id": "ord_4803",
+      "points": 26
+     }
+    ]
+   }
+  ],
+  "rows": [
+   {
+    "entry_id": 1,
+    "order_id": "ord_4801",
+    "customer_id": "cus_014",
+    "points": 251
+   },
+   {
+    "entry_id": 2,
+    "order_id": "ord_4802",
+    "customer_id": "cus_014",
+    "points": 35
+   },
+   {
+    "entry_id": 3,
+    "order_id": "ord_4802",
+    "customer_id": "cus_014",
+    "points": 35
+   },
+   {
+    "entry_id": 4,
+    "order_id": "ord_4803",
+    "customer_id": "cus_038",
+    "points": 26
+   }
+  ]
+ },
+ "keyed": {
+  "deliveries": [
+   {
+    "sent": {
+     "key": "order-points:ord_4801",
+     "order_id": "ord_4801",
+     "customer_id": "cus_014",
+     "points": 251
+    },
+    "returned": [
+     {
+      "idempotency_key": "order-points:ord_4801",
+      "points": 251
+     }
+    ],
+    "verdict": "new"
+   },
+   {
+    "sent": {
+     "key": "order-points:ord_4802",
+     "order_id": "ord_4802",
+     "customer_id": "cus_014",
+     "points": 35
+    },
+    "returned": [
+     {
+      "idempotency_key": "order-points:ord_4802",
+      "points": 35
+     }
+    ],
+    "verdict": "new"
+   },
+   {
+    "sent": {
+     "key": "order-points:ord_4802",
+     "order_id": "ord_4802",
+     "customer_id": "cus_014",
+     "points": 35
+    },
+    "returned": [],
+    "stored": [
+     {
+      "idempotency_key": "order-points:ord_4802",
+      "order_id": "ord_4802",
+      "customer_id": "cus_014",
+      "points": 35
+     }
+    ],
+    "verdict": "duplicate"
+   },
+   {
+    "sent": {
+     "key": "order-points:ord_4803",
+     "order_id": "ord_4803",
+     "customer_id": "cus_038",
+     "points": 26
+    },
+    "returned": [
+     {
+      "idempotency_key": "order-points:ord_4803",
+      "points": 26
+     }
+    ],
+    "verdict": "new"
+   }
+  ],
+  "rows": [
+   {
+    "idempotency_key": "order-points:ord_4801",
+    "order_id": "ord_4801",
+    "customer_id": "cus_014",
+    "points": 251
+   },
+   {
+    "idempotency_key": "order-points:ord_4802",
+    "order_id": "ord_4802",
+    "customer_id": "cus_014",
+    "points": 35
+   },
+   {
+    "idempotency_key": "order-points:ord_4803",
+    "order_id": "ord_4803",
+    "customer_id": "cus_038",
+    "points": 26
+   }
+  ]
+ },
+ "plain_insert_error": {
+  "sqlstate": "23505",
+  "message": "duplicate key value violates unique constraint \"points_ledger_pkey\"",
+  "detail": "Key (idempotency_key)=(order-points:ord_4802) already exists."
+ },
+ "reused_key": {
+  "sent": {
+   "key": "order-points:ord_4802",
+   "order_id": "ord_4802",
+   "customer_id": "cus_014",
+   "points": 70
+  },
+  "returned": [],
+  "stored": [
+   {
+    "idempotency_key": "order-points:ord_4802",
+    "order_id": "ord_4802",
+    "customer_id": "cus_014",
+    "points": 35
+   }
+  ],
+  "verdict": "conflict"
+ },
+ "race_commit": {
+  "sent": {
+   "key": "order-points:ord_4804",
+   "order_id": "ord_4804",
+   "customer_id": "cus_007",
+   "points": 251
+  },
+  "first_returned": [
+   {
+    "idempotency_key": "order-points:ord_4804",
+    "points": 251
+   }
+  ],
+  "second_blocked": true,
+  "waiting": [
+   {
+    "wait_event_type": "Lock",
+    "wait_event": "transactionid",
+    "state": "active"
+   }
+  ],
+  "first_ends_with": "commit",
+  "second_returned": [],
+  "rows": [
+   {
+    "idempotency_key": "order-points:ord_4801",
+    "order_id": "ord_4801",
+    "customer_id": "cus_014",
+    "points": 251
+   },
+   {
+    "idempotency_key": "order-points:ord_4802",
+    "order_id": "ord_4802",
+    "customer_id": "cus_014",
+    "points": 35
+   },
+   {
+    "idempotency_key": "order-points:ord_4803",
+    "order_id": "ord_4803",
+    "customer_id": "cus_038",
+    "points": 26
+   },
+   {
+    "idempotency_key": "order-points:ord_4804",
+    "order_id": "ord_4804",
+    "customer_id": "cus_007",
+    "points": 251
+   }
+  ]
+ },
+ "race_rollback": {
+  "sent": {
+   "key": "order-points:ord_4804",
+   "order_id": "ord_4804",
+   "customer_id": "cus_007",
+   "points": 251
+  },
+  "first_returned": [
+   {
+    "idempotency_key": "order-points:ord_4804",
+    "points": 251
+   }
+  ],
+  "second_blocked": true,
+  "waiting": [
+   {
+    "wait_event_type": "Lock",
+    "wait_event": "transactionid",
+    "state": "active"
+   }
+  ],
+  "first_ends_with": "rollback",
+  "second_returned": [
+   {
+    "idempotency_key": "order-points:ord_4804",
+    "points": 251
+   }
+  ],
+  "rows": [
+   {
+    "idempotency_key": "order-points:ord_4801",
+    "order_id": "ord_4801",
+    "customer_id": "cus_014",
+    "points": 251
+   },
+   {
+    "idempotency_key": "order-points:ord_4802",
+    "order_id": "ord_4802",
+    "customer_id": "cus_014",
+    "points": 35
+   },
+   {
+    "idempotency_key": "order-points:ord_4803",
+    "order_id": "ord_4803",
+    "customer_id": "cus_038",
+    "points": 26
+   },
+   {
+    "idempotency_key": "order-points:ord_4804",
+    "order_id": "ord_4804",
+    "customer_id": "cus_007",
+    "points": 251
+   }
+  ]
+ },
+ "per_attempt_key": [
+  {
+   "sent": {
+    "key": "order-points:ord_4802:attempt-1",
+    "order_id": "ord_4802",
+    "customer_id": "cus_014",
+    "points": 35
+   },
+   "returned": [
+    {
+     "idempotency_key": "order-points:ord_4802:attempt-1",
+     "points": 35
+    }
+   ]
+  },
+  {
+   "sent": {
+    "key": "order-points:ord_4802:attempt-2",
+    "order_id": "ord_4802",
+    "customer_id": "cus_014",
+    "points": 35
+   },
+   "returned": [
+    {
+     "idempotency_key": "order-points:ord_4802:attempt-2",
+     "points": 35
+    }
+   ]
+  }
+ ]
+}

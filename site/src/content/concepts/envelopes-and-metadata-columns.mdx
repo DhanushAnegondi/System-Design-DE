@@ -1,0 +1,247 @@
+<section data-section="need">
+
+## The problem
+
+Someone in finance finds a ride payment with the wrong amount, and asks a fair question: who wrote this?
+
+The payment says ride `r1`, 450 cents, and that is all it says. It does not name the **release** (the version of the program) that wrote it, or the input it came from.
+
+Think of a parcel. What you send goes inside the box. Who sent it goes on a label outside, so nobody has to open the box to find out.
+
+A message between two programs has the same two parts.
+
+- The **payload** is the contents of the box: here the ride ID and the amount.
+- The **context** is the label: an ID for this event, the release that produced it, and the version of its shape.
+
+You will see three places to put that label, and what to do when the same parcel turns up twice.
+
+**What we need**
+
+- Programs that read the payment today keep working after we add context.
+- For any payment we can say which release wrote it and where it came from.
+- A payment that arrives twice is counted once.
+
+</section>
+
+<section data-section="flow">
+
+## Three places for the label
+
+You can put context beside the record, around the payload, or into a table column, and each choice gives somebody different work.
+
+A **header** is a named value that travels with a message, outside the part a reader opens. An **envelope** is a wrapper that holds the context and, inside it, the payload. A **metadata column** is a table column that describes how a row arrived, rather than the ride itself.
+
+Try each one, and watch what a program that was written earlier gets back.
+
+<Places />
+
+<SameBytes />
+
+### Which one to choose
+
+Ask who needs the label, and at which moment.
+
+- **Header**: the payload must keep its shape, and your readers take messages straight from the log. The risk is a hop that forwards only key and value, and loses the headers.
+- **Envelope**: some hop keeps only the value, so the context has to be inside it. Every reader must learn to unwrap it first.
+- **Metadata column**: the question comes later and is asked of a table. The facts still have to reach the loader by header or envelope, except those it can see for itself, such as where it read the message.
+
+A fact that belongs to the business, such as the ride ID or the time the ride ended, goes in the payload. These three are not rivals: our design sends headers, then copies them into columns.
+
+## What the message carries and the table keeps
+
+Our payment sends three headers, and the loader copies them into columns so they can be queried next month.
+
+We use Kafka here, a system that keeps messages in named logs called **topics**. A message, called a **record**, can carry headers beside its key and value. Each header is a text key with a value of raw bytes. <Cite id="kafka--record-header-key-and-bytes" />
+
+A topic is split into ordered parts called **partitions**, and a record's position in its part is its **offset**. Topic, partition and offset together are the record's **coordinates**, its exact address.
+
+These are our six records, each printed as offset, headers and value.
+
+<Console />
+
+### One key, two values
+
+Adding a header puts it at the end of the list, so one key can end up holding two values. <Cite id="kafka--headers-add-appends" />
+
+`headers(key)` returns all of them in the order they were added, and `lastHeader(key)` returns only the last. <Cite id="kafka--headers-all-for-key-in-order kafka--headers-last-header" />
+
+A forwarder, a program that passes records on, copied `e1` and added `producer` again.
+
+<Repeated />
+
+Code that takes the first value gets the old one, and code that asks for the last gets the forwarder. Set a key once, or agree which one you read, and write that down.
+
+### The columns the loader keeps
+
+The loader, our program that reads the topic and writes a database table, puts payload and context side by side in one row.
+
+<Columns />
+
+<PaymentRows />
+
+Three times are easy to mix up. The ride's own time is a business fact and stays in the payload. `ingested_at` is when the row arrived. A record also has a timestamp of its own, which is the producer's create time or the broker's append time (the **broker** is the Kafka server), by topic setting `message.timestamp.type`. <Cite id="kafka--message-timestamp-create-or-append" />
+
+### Other tools on the way
+
+Check each tool on your path, because some hand you headers only when you ask.
+
+- **Spark**, an engine for processing data, gives its Kafka source a headers column only with `includeHeaders` set to true, and the default is false. <Cite id="spark--kafka-include-headers-default-false" /> Its Kafka output lists a headers column too: set the option and check that headers arrive. <Cite id="spark--kafka-sink-headers-column" />
+- **Kafka Connect**, Kafka's tool for moving data in and out, can add a header to each record with `InsertHeader`, or move or copy fields into headers with `HeaderFrom`. We copy, because a move changes the payload. <Cite id="kafka--connect-insertheader kafka--connect-headerfrom-moves-or-copies" />
+- Connect's `InsertField` goes the other way: it puts record details or a fixed value into the key or value, so the payload changes. <Cite id="kafka--connect-insertfield-metadata" />
+- **Snowflake**, a cloud data warehouse, has a classic Kafka connector that fills a column called `RECORD_METADATA`: by default topic, partition and offset among other things, plus headers where present. How much it records can be configured. <Cite id="snowflake--kafka-record-metadata-fields snowflake--kafka-metadata-configurable" />
+- When Snowflake loads files, it offers columns such as the file name and row number. `SELECT *` does not return them and they cannot be added to rows already loaded, so name them in the load. <Cite id="snowflake--staged-file-row-number snowflake--staged-metadata-by-name-only snowflake--staged-metadata-not-into-existing-rows" />
+
+## When the same payment arrives twice
+
+A payment can come back in two ways, and each needs its own check.
+
+A **redelivery** is the same record at the same address, read again because the loader stopped before saving its place. Saving that place is called **committing the offset**.
+
+A **resend** is the application sending the payment again, which creates a new record at a new offset. <Cite id="kafka--producer-app-resends-not-deduplicated" />
+
+Our loader asks two questions, in this order.
+
+- Have I handled these coordinates before? If so, skip: it is a redelivery.
+- Is this `event_id` already stored? With the same ride and amount it is a **duplicate**. With different ones it is **held** for a person to look at.
+
+It writes the payment and the outcome in one **transaction**, a group of writes kept or dropped together, and only then commits the offset. <Cite id="postgres--pg16-transaction-atomic" />
+
+A missing `producer` header does not stop a payment: the row is accepted with an empty producer, and we alert on how many there are. A missing `event_id` is different, because there is nothing safe to match on.
+
+<NoEventId />
+
+Step through the walkthrough at the top of the page to watch this happen. Then compare what two designs keep.
+
+<KeyedOrAppended />
+
+### What a crash does
+
+We stopped the loader on each side of the database commit, and reading again left one row for each record.
+
+<Crashes />
+
+Here commit means the database commit, and in both cases the offset was not yet committed. The second case uses the next record on the topic, so one earlier row was already there.
+
+### A trap when you compare rows
+
+A resent payment can look changed only because it arrived later.
+
+<SameRow />
+
+So we compare the business fields alone, leaving out `ingested_at` and headers, to tell a resend from a real change. We do not rely on offsets across a recreated or copied topic.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The "In production" board at the top follows one payment from the rider's tap to the finance screen.
+
+The payment API saves the payment together with an **outbox** row, a to-do list of events still to send, in one transaction. A publisher reads the list and sends each event. If it crashes after sending and before ticking the item off, it sends again, and `event_id` is what catches that.
+
+<section data-section="size">
+
+### What headers cost
+
+The smaller the event, the larger the share that headers take.
+
+<Estimate />
+
+In this estimate headers are 3 of every 7 bytes. The first limit to watch is record size: headers are part of the record, and `max.message.bytes` caps a **record batch** (records sent together) after compression. <Cite id="kafka--record-header-key-and-bytes kafka--max-message-bytes-record-batch" /> Keep header values short, and look up long details by `event_id` instead.
+
+</section>
+
+### What breaks, and how you repair it
+
+Each of these can run quietly for days, so alert on it.
+
+- **A hop drops the headers.** You notice a rising share of empty `producer`; compare headers on the topic with the column, partition by partition. Repair: set the option on that hop, which fixes only what is read from then on. For payments already stored, we would run a separate backfill (a job that fills in old rows) from something still kept that has the header, such as a topic from before that hop, matching on `event_id` and filling only empty values. Replaying through our loader will not fill them: it skips addresses it has handled and never overwrites a stored payment. If nothing kept still has the header, the column stays empty.
+- **A header is added twice.** You notice a key with more than one value. Repair: set it in one place, or read the last value everywhere.
+- **Money is counted twice.** You notice more than one row for an `event_id` or for one address. Repair: delete the extra rows, add unique keys, and rebuild the totals.
+
+### Keep secrets off the label
+
+Headers can travel on with a record into other systems, so we put no personal data or secrets in them.
+
+That includes a **dead-letter topic**, a side topic for records that could not be processed. Kafka Connect can also add error details to those records as headers, with `errors.deadletterqueue.context.headers.enable`, which is false by default. <Cite id="kafka--connect-dlq-context-headers" />
+
+### When not to use headers
+
+Sometimes the plain choice is better.
+
+- One service writes one database: write the context columns directly, with no topic and no headers.
+- A hop you do not control forwards only values: use an envelope.
+- Finance reports on the fact itself: then it is business data and belongs in the payload.
+
+<section data-section="checks">
+
+### Checks you can run
+
+Try these on a test topic and a test database.
+
+- Send one payment with headers and one without, then compare the value bytes.
+- Push one record through every hop and read its headers at the far end.
+- Send the same records twice, and count rows for each `event_id` and each address.
+- Query the share of rows with an empty producer over the last day.
+
+</section>
+
+### What this example leaves out
+
+It has one partition, one consumer (a program that reads a topic), and nothing more.
+
+There is no schema registry (a service that stores message shapes), no log compaction (keeping only the latest record for each key) and no copy between clusters. Test header behaviour for those before you lean on it.
+
+### Questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+- **Why not just add `producer` to the payload?** Strong: it describes the journey, not the payment, and it changes the shape every reader sees. If finance must report on it, it is business data and goes in. Weak: "Headers are faster."
+- **What do you dedup (remove repeats) on?** Strong: both. Coordinates stop a redelivery, a business event ID stops a resend, and a rule says what happens when the same ID disagrees. Weak: "The offset."
+- **Your producer column has been empty since Tuesday. Why?** Strong: a hop reads key and value only, or a release stopped setting it; compare the topic with the column, per partition. Weak: "Backfill it with a default."
+- **Can you fill metadata in later?** Strong: only from something you kept that still has it, such as a topic within its retention (how long it keeps records) or raw rows, through a backfill matched on `event_id`. Weak: "Add a column with a default."
+- **Where does a trace ID (one ID that follows a request across services) go?** Strong: in a header, copied into a column on arrival, and never in the dedup key, since a retry may carry a new one. Weak: "Make it the primary key."
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with the same rules and a fresh set of records.
+
+The headers are `event_id` and `producer`.
+
+- Offset 0: `e7`, 40 cents, producer A.
+- Offset 1: `e8`, 60 cents, producer A.
+- Offset 2: `e7`, 40 cents, producer A.
+- Offset 3: `e9`, 25 cents, with two producer headers, first `old` and then `new`.
+
+The loader writes all four, crashes before it commits its offset, and reads all four again.
+
+<Reveal question="1. How many payment rows are there, and what is their total?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. What would a table that appends every delivery hold?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. For e9, what does lastHeader give for producer, and what does taking the first give?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. A teammate wraps the value as meta plus payload. What does the old reader see?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+</section>

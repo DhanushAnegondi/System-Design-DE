@@ -1,0 +1,32 @@
+title: 'Readiness markers and triggers'
+summary: Start a job only when its whole input has arrived.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--s3-single-key-atomic
+- spark--object-store-rename-unknown-state
+- airflow--sensor-waits-only
+- airflow--sensor-succeeds-or-times-out
+- airflow--filesensor-directory-any-file
+- airflow--sensor-poke-holds-slot
+- airflow--sensor-reschedule-frees-slot
+- airflow--deferral-moves-to-triggerer
+- airflow--sensor-soft-fail-skips
+- airflow--dag-run-manual-cli
+- airflow--external-asset-events-rest
+- airflow--asset-updated-only-on-success
+- aws--s3-events-at-least-once
+- aws--s3-events-delay
+- aws--elasticache-lazy-loading
+- aws--lambda-web-api
+- postgres--pg16-transaction-atomic
+components: [C2, C3, C16]
+versions: {airflow: 'stable docs'}
+evidence: docs
+related: [idempotency-keys, late-data-into-closed-partitions, full-and-incremental-loads]
+listing:
+  media:
+    src: /stills/readiness-markers-and-triggers.png
+    alt: The folder after the first of three files has landed

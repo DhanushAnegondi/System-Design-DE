@@ -1,0 +1,1461 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-27T20:35:13+00:00",
+ "sql": {
+  "001_schema.sql": "-- One PostgreSQL stands for source and warehouse; the loader uses separate connections.\nDROP SCHEMA IF EXISTS p01_src CASCADE;\nDROP SCHEMA IF EXISTS p01_tgt CASCADE;\nCREATE SCHEMA p01_src;\nCREATE SCHEMA p01_tgt;\n\n-- Stamps are set by the capture script, not by a clock.\nCREATE TABLE p01_src.rides (\n    ride_id text PRIMARY KEY,\n    fare numeric(8, 2) NOT NULL,\n    updated_at timestamptz NOT NULL,\n    version integer NOT NULL\n);\n\nCREATE TABLE p01_tgt.rides_full (LIKE p01_src.rides INCLUDING ALL);\n\nCREATE TABLE p01_tgt.rides_inc (\n    LIKE p01_src.rides INCLUDING ALL,\n    is_deleted boolean NOT NULL DEFAULT false\n);\n\nCREATE TABLE p01_tgt.watermark (\n    job text PRIMARY KEY,\n    updated_at timestamptz\n);\nINSERT INTO p01_tgt.watermark (job) VALUES ('rides');\n\nCREATE TABLE p01_tgt.load_conflicts (\n    conflict_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n    ride_id text NOT NULL,\n    version integer NOT NULL,\n    fare numeric(8, 2) NOT NULL,\n    updated_at timestamptz NOT NULL,\n    found_by text NOT NULL\n);\n",
+  "load.sql": "-- The target side of the loads and of the reconcile.\n-- step: lock_watermark\nSELECT updated_at FROM p01_tgt.watermark WHERE job = 'rides' FOR UPDATE;\n-- The watermark only moves forward; greatest() ignores a NULL.\n-- step: advance\nUPDATE p01_tgt.watermark SET updated_at = greatest(updated_at, %(updated_at)s::timestamptz)\nWHERE job = 'rides';\n-- step: read_watermark\nSELECT updated_at FROM p01_tgt.watermark WHERE job = 'rides';\n-- step: stored\nSELECT fare, updated_at, version, is_deleted FROM p01_tgt.rides_inc WHERE ride_id = %(ride_id)s;\n-- Higher version wins; a ride marked deleted accepts nothing.\n-- step: upsert\nINSERT INTO p01_tgt.rides_inc AS t (ride_id, fare, updated_at, version)\nVALUES (%(ride_id)s, %(fare)s, %(updated_at)s, %(version)s)\nON CONFLICT (ride_id) DO UPDATE\nSET fare = excluded.fare, updated_at = excluded.updated_at, version = excluded.version\nWHERE t.version < excluded.version AND NOT t.is_deleted\nRETURNING ride_id;\n-- step: conflict\nINSERT INTO p01_tgt.load_conflicts (ride_id, version, fare, updated_at, found_by)\nVALUES (%(ride_id)s, %(version)s, %(fare)s, %(updated_at)s, %(found_by)s);\n-- step: live_ids\nSELECT ride_id FROM p01_tgt.rides_inc WHERE NOT is_deleted ORDER BY ride_id;\n-- step: mark_deleted\nUPDATE p01_tgt.rides_inc SET is_deleted = true WHERE ride_id = %(ride_id)s;\n-- step: full_delete\nDELETE FROM p01_tgt.rides_full;\n-- step: full_truncate\nTRUNCATE p01_tgt.rides_full;\n-- step: full_insert\nINSERT INTO p01_tgt.rides_full (ride_id, fare, updated_at, version)\nVALUES (%(ride_id)s, %(fare)s, %(updated_at)s, %(version)s);\n-- step: read_full\nSELECT ride_id, fare, updated_at, version FROM p01_tgt.rides_full ORDER BY ride_id;\n-- step: count_full\nSELECT count(*) FROM p01_tgt.rides_full;\n-- step: read_inc\nSELECT ride_id, fare, updated_at, version, is_deleted FROM p01_tgt.rides_inc ORDER BY ride_id;\n-- step: read_conflicts\nSELECT ride_id, version, fare, found_by FROM p01_tgt.load_conflicts ORDER BY conflict_id;\n-- step: waiting\nSELECT wait_event_type, wait_event FROM pg_stat_activity WHERE pid = %(pid)s;\n",
+  "source.sql": "-- Writes by the ride application, and the extract's reads.\n-- step: put\nINSERT INTO p01_src.rides (ride_id, fare, updated_at, version)\nVALUES (%(ride_id)s, %(fare)s, %(updated_at)s, %(version)s)\nON CONFLICT (ride_id) DO UPDATE\nSET fare = excluded.fare, updated_at = excluded.updated_at, version = excluded.version;\n-- step: delete\nDELETE FROM p01_src.rides WHERE ride_id = %(ride_id)s;\n-- step: repeatable_read\nSET TRANSACTION ISOLATION LEVEL REPEATABLE READ;\n-- step: read_all\nSELECT ride_id, fare, updated_at, version FROM p01_src.rides ORDER BY ride_id;\n-- step: read_since\nSELECT ride_id, fare, updated_at, version FROM p01_src.rides\nWHERE updated_at > %(since)s\nORDER BY ride_id;\n-- Also the first page of both paging methods.\n-- step: page_time\nSELECT ride_id, fare, updated_at, version FROM p01_src.rides\nWHERE updated_at > %(since)s\nORDER BY updated_at, ride_id\nLIMIT 2;\n-- step: page_key\nSELECT ride_id, fare, updated_at, version FROM p01_src.rides\nWHERE (updated_at, ride_id) > (%(updated_at)s, %(ride_id)s)\nORDER BY updated_at, ride_id\nLIMIT 2;\n"
+ },
+ "floor_rows": 2,
+ "overlap_minutes": 10,
+ "s1": {
+  "full": {
+   "extracted": 3,
+   "refused": false,
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00"
+    ],
+    [
+     "r02",
+     "3.00",
+     1,
+     "09:10"
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20"
+    ]
+   ]
+  },
+  "run": {
+   "since": null,
+   "watermark_before": null,
+   "read": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00"
+    ],
+    [
+     "r02",
+     "3.00",
+     1,
+     "09:10"
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20"
+    ]
+   ],
+   "outcomes": {
+    "r01": "inserted",
+    "r02": "inserted",
+    "r03": "inserted"
+   },
+   "watermark_after": "09:20",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     false
+    ],
+    [
+     "r02",
+     "3.00",
+     1,
+     "09:10",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ]
+   ]
+  }
+ },
+ "s2": {
+  "full": {
+   "extracted": 3,
+   "refused": false,
+   "copy": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20"
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02"
+    ]
+   ]
+  },
+  "run": {
+   "since": "09:10",
+   "watermark_before": "09:20",
+   "read": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20"
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02"
+    ]
+   ],
+   "outcomes": {
+    "r02": "updated",
+    "r03": "duplicate",
+    "r04": "inserted"
+   },
+   "watermark_after": "10:02",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     false
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ]
+   ]
+  }
+ },
+ "s3": {
+  "while_open": {
+   "since": "09:52",
+   "watermark_before": "10:02",
+   "read": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02"
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04"
+    ]
+   ],
+   "outcomes": {
+    "r02": "duplicate",
+    "r04": "duplicate",
+    "r06": "inserted"
+   },
+   "watermark_after": "10:04",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     false
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ]
+   ]
+  },
+  "without_overlap": {
+   "since": "10:04",
+   "watermark_before": "10:04",
+   "read": [],
+   "outcomes": {},
+   "watermark_after": "10:04",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     false
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ]
+   ]
+  },
+  "with_overlap": {
+   "since": "09:54",
+   "watermark_before": "10:04",
+   "read": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02"
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03"
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04"
+    ]
+   ],
+   "outcomes": {
+    "r02": "duplicate",
+    "r04": "duplicate",
+    "r05": "inserted",
+    "r06": "duplicate"
+   },
+   "watermark_after": "10:04",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     false
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ]
+   ]
+  },
+  "after_r07": {
+   "since": "09:54",
+   "watermark_before": "10:04",
+   "read": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02"
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03"
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04"
+    ]
+   ],
+   "outcomes": {
+    "r02": "duplicate",
+    "r04": "duplicate",
+    "r05": "duplicate",
+    "r06": "duplicate"
+   },
+   "watermark_after": "10:04",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     false
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ]
+   ]
+  }
+ },
+ "s4": {
+  "since": "09:54",
+  "watermark_before": "10:04",
+  "read": [
+   [
+    "r01",
+    "2.00",
+    1,
+    "09:00"
+   ],
+   [
+    "r02",
+    "3.00",
+    1,
+    "09:10"
+   ],
+   [
+    "r03",
+    "4.00",
+    1,
+    "09:20"
+   ]
+  ],
+  "outcomes": {
+   "r01": "duplicate",
+   "r02": "stale",
+   "r03": "duplicate"
+  },
+  "watermark_after": "10:04",
+  "copy": [
+   [
+    "r01",
+    "2.00",
+    1,
+    "09:00",
+    false
+   ],
+   [
+    "r02",
+    "3.50",
+    2,
+    "10:00",
+    false
+   ],
+   [
+    "r03",
+    "4.00",
+    1,
+    "09:20",
+    false
+   ],
+   [
+    "r04",
+    "5.00",
+    1,
+    "10:02",
+    false
+   ],
+   [
+    "r05",
+    "6.00",
+    1,
+    "10:03",
+    false
+   ],
+   [
+    "r06",
+    "7.00",
+    1,
+    "10:04",
+    false
+   ]
+  ]
+ },
+ "s5": {
+  "run": {
+   "since": "09:54",
+   "watermark_before": "10:04",
+   "read": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02"
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03"
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04"
+    ]
+   ],
+   "outcomes": {
+    "r02": "duplicate",
+    "r04": "duplicate",
+    "r05": "duplicate",
+    "r06": "duplicate"
+   },
+   "watermark_after": "10:04",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     false
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ]
+   ]
+  },
+  "source": [
+   [
+    "r02",
+    "3.50",
+    2,
+    "10:00"
+   ],
+   [
+    "r03",
+    "4.40",
+    1,
+    "09:20"
+   ],
+   [
+    "r04",
+    "5.00",
+    1,
+    "10:02"
+   ],
+   [
+    "r05",
+    "6.00",
+    1,
+    "10:03"
+   ],
+   [
+    "r06",
+    "7.00",
+    1,
+    "10:04"
+   ],
+   [
+    "r07",
+    "8.00",
+    1,
+    "09:50"
+   ]
+  ],
+  "copy": [
+   [
+    "r01",
+    "2.00",
+    1,
+    "09:00",
+    false
+   ],
+   [
+    "r02",
+    "3.50",
+    2,
+    "10:00",
+    false
+   ],
+   [
+    "r03",
+    "4.00",
+    1,
+    "09:20",
+    false
+   ],
+   [
+    "r04",
+    "5.00",
+    1,
+    "10:02",
+    false
+   ],
+   [
+    "r05",
+    "6.00",
+    1,
+    "10:03",
+    false
+   ],
+   [
+    "r06",
+    "7.00",
+    1,
+    "10:04",
+    false
+   ]
+  ]
+ },
+ "s6": {
+  "reconcile": {
+   "extracted": 6,
+   "refused": false,
+   "outcomes": {
+    "r01": "marked_deleted",
+    "r02": "duplicate",
+    "r03": "conflict",
+    "r04": "duplicate",
+    "r05": "duplicate",
+    "r06": "duplicate",
+    "r07": "inserted"
+   },
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     true
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ],
+    [
+     "r07",
+     "8.00",
+     1,
+     "09:50",
+     false
+    ]
+   ]
+  },
+  "replay_s1": {
+   "since": "09:54",
+   "watermark_before": "10:04",
+   "read": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00"
+    ],
+    [
+     "r02",
+     "3.00",
+     1,
+     "09:10"
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20"
+    ]
+   ],
+   "outcomes": {
+    "r01": "conflict",
+    "r02": "stale",
+    "r03": "duplicate"
+   },
+   "watermark_after": "10:04",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     true
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ],
+    [
+     "r07",
+     "8.00",
+     1,
+     "09:50",
+     false
+    ]
+   ]
+  },
+  "replay_higher": {
+   "since": "09:54",
+   "watermark_before": "10:04",
+   "read": [
+    [
+     "r01",
+     "9.99",
+     2,
+     "09:00"
+    ]
+   ],
+   "outcomes": {
+    "r01": "conflict"
+   },
+   "watermark_after": "10:04",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     true
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ],
+    [
+     "r07",
+     "8.00",
+     1,
+     "09:50",
+     false
+    ]
+   ]
+  },
+  "short_read": {
+   "extracted": 1,
+   "refused": true,
+   "outcomes": {},
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     true
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r05",
+     "6.00",
+     1,
+     "10:03",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ],
+    [
+     "r07",
+     "8.00",
+     1,
+     "09:50",
+     false
+    ]
+   ]
+  },
+  "again": {
+   "extracted": 6,
+   "refused": false,
+   "outcomes": {
+    "r02": "duplicate",
+    "r03": "conflict",
+    "r04": "duplicate",
+    "r05": "updated",
+    "r06": "duplicate",
+    "r07": "duplicate"
+   },
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     true
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02",
+     false
+    ],
+    [
+     "r05",
+     "6.50",
+     2,
+     "09:30",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ],
+    [
+     "r07",
+     "8.00",
+     1,
+     "09:50",
+     false
+    ]
+   ]
+  },
+  "conflicts": [
+   [
+    "r03",
+    1,
+    "4.40",
+    "reconcile"
+   ],
+   [
+    "r01",
+    1,
+    "2.00",
+    "load"
+   ],
+   [
+    "r01",
+    2,
+    "9.99",
+    "load"
+   ],
+   [
+    "r03",
+    1,
+    "4.40",
+    "reconcile"
+   ]
+  ]
+ },
+ "s7": {
+  "cut_run": {
+   "since": "09:54",
+   "watermark_before": "10:04",
+   "read": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r04",
+     "5.50",
+     2,
+     "10:10"
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04"
+    ]
+   ],
+   "outcomes": {
+    "r02": "duplicate",
+    "r04": "updated",
+    "r06": "duplicate"
+   },
+   "watermark_after": "10:10"
+  },
+  "inside": {
+   "r04": "5.50",
+   "watermark": "10:10"
+  },
+  "after_crash": {
+   "r04": "5.00",
+   "watermark": "10:04"
+  },
+  "rerun": {
+   "since": "09:54",
+   "watermark_before": "10:04",
+   "read": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r04",
+     "5.50",
+     2,
+     "10:10"
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04"
+    ]
+   ],
+   "outcomes": {
+    "r02": "duplicate",
+    "r04": "updated",
+    "r06": "duplicate"
+   },
+   "watermark_after": "10:10",
+   "copy": [
+    [
+     "r01",
+     "2.00",
+     1,
+     "09:00",
+     true
+    ],
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00",
+     false
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20",
+     false
+    ],
+    [
+     "r04",
+     "5.50",
+     2,
+     "10:10",
+     false
+    ],
+    [
+     "r05",
+     "6.50",
+     2,
+     "09:30",
+     false
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04",
+     false
+    ],
+    [
+     "r07",
+     "8.00",
+     1,
+     "09:50",
+     false
+    ]
+   ]
+  }
+ },
+ "s8": {
+  "watermark_before": "10:10",
+  "a": {
+   "since": "10:00",
+   "watermark_before": "10:10",
+   "read": [
+    [
+     "r04",
+     "5.50",
+     2,
+     "10:10"
+    ],
+    [
+     "r06",
+     "7.00",
+     1,
+     "10:04"
+    ],
+    [
+     "r08",
+     "9.00",
+     1,
+     "10:20"
+    ],
+    [
+     "r09",
+     "10.00",
+     1,
+     "10:20"
+    ],
+    [
+     "r10",
+     "11.00",
+     1,
+     "10:20"
+    ],
+    [
+     "r11",
+     "12.00",
+     1,
+     "10:21"
+    ]
+   ],
+   "outcomes": {
+    "r04": "duplicate",
+    "r06": "duplicate",
+    "r08": "inserted",
+    "r09": "inserted",
+    "r10": "inserted",
+    "r11": "inserted"
+   },
+   "watermark_after": "10:21"
+  },
+  "b_waiting": {
+   "wait_event_type": "Lock",
+   "wait_event": "transactionid"
+  },
+  "b_done_before_commit": false,
+  "b_read": "10:21"
+ },
+ "s9": {
+  "page_size": 2,
+  "since": "10:10",
+  "by_time": [
+   [
+    [
+     "r08",
+     "9.00",
+     1,
+     "10:20"
+    ],
+    [
+     "r09",
+     "10.00",
+     1,
+     "10:20"
+    ]
+   ],
+   []
+  ],
+  "by_key": [
+   [
+    [
+     "r08",
+     "9.00",
+     1,
+     "10:20"
+    ],
+    [
+     "r09",
+     "10.00",
+     1,
+     "10:20"
+    ]
+   ],
+   [
+    [
+     "r10",
+     "11.00",
+     1,
+     "10:20"
+    ]
+   ]
+  ],
+  "new_read": [
+   [
+    "r11",
+    "12.00",
+    1,
+    "10:21"
+   ]
+  ]
+ },
+ "s10": {
+  "before": [
+   [
+    "r02",
+    "3.50",
+    2,
+    "10:00"
+   ],
+   [
+    "r03",
+    "4.00",
+    1,
+    "09:20"
+   ],
+   [
+    "r04",
+    "5.00",
+    1,
+    "10:02"
+   ]
+  ],
+  "writer_during": [
+   [
+    "r02",
+    "3.50",
+    2,
+    "10:00"
+   ],
+   [
+    "r03",
+    "4.40",
+    1,
+    "09:20"
+   ],
+   [
+    "r04",
+    "5.50",
+    2,
+    "10:10"
+   ],
+   [
+    "r05",
+    "6.50",
+    2,
+    "09:30"
+   ],
+   [
+    "r06",
+    "7.00",
+    1,
+    "10:04"
+   ],
+   [
+    "r07",
+    "8.00",
+    1,
+    "09:50"
+   ],
+   [
+    "r08",
+    "9.00",
+    1,
+    "10:20"
+   ],
+   [
+    "r09",
+    "10.00",
+    1,
+    "10:20"
+   ],
+   [
+    "r10",
+    "11.00",
+    1,
+    "10:20"
+   ],
+   [
+    "r11",
+    "12.00",
+    1,
+    "10:21"
+   ]
+  ],
+  "reader_during": [
+   [
+    "r02",
+    "3.50",
+    2,
+    "10:00"
+   ],
+   [
+    "r03",
+    "4.00",
+    1,
+    "09:20"
+   ],
+   [
+    "r04",
+    "5.00",
+    1,
+    "10:02"
+   ]
+  ],
+  "after_crash": [
+   [
+    "r02",
+    "3.50",
+    2,
+    "10:00"
+   ],
+   [
+    "r03",
+    "4.00",
+    1,
+    "09:20"
+   ],
+   [
+    "r04",
+    "5.00",
+    1,
+    "10:02"
+   ]
+  ],
+  "empty": {
+   "extracted": 0,
+   "refused": true,
+   "copy": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20"
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02"
+    ]
+   ]
+  },
+  "one_row": {
+   "extracted": 1,
+   "refused": true,
+   "copy": [
+    [
+     "r02",
+     "3.50",
+     2,
+     "10:00"
+    ],
+    [
+     "r03",
+     "4.00",
+     1,
+     "09:20"
+    ],
+    [
+     "r04",
+     "5.00",
+     1,
+     "10:02"
+    ]
+   ]
+  },
+  "old_snapshot_rows": 0,
+  "rows_after_truncate_reload": 10
+ },
+ "estimate": {
+  "full_load_bytes": 2000000000,
+  "incremental_bytes_a_day": 25000000
+ }
+}

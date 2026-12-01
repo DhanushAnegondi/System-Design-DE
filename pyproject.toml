@@ -1,0 +1,44 @@
+[project]
+name = "sdde"
+version = "0.1.0"
+description = "Data side of the data-engineering system design site"
+# Python 3.11 is masterplan decision F-5.
+requires-python = "==3.11.*"
+dependencies = [
+    "confluent-kafka==2.16.2",
+    "deltalake>=1.7.0",
+    "duckdb==2.0.1",
+    "jsonschema==4.26.0",
+    "numpy==2.4.6",
+    "psycopg[binary]==3.3.9",
+    "pyiceberg[pyarrow,pyiceberg-core,sql-sqlite]==0.12.0",
+    "pyyaml==6.0.4",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "sqlfluff>=4.5.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = ["pg: needs Postgres in Docker, runs only with PG=1"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [".claude", "agent-skills", "components", "site"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "PTH"]
+
+[tool.pyright]
+include = ["src", "scripts", "tests"]
+typeCheckingMode = "strict"

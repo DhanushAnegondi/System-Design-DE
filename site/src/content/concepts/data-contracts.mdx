@@ -1,0 +1,215 @@
+<section data-section="need">
+
+## Fares that read as zero
+
+After a release, billing at our bike-share reads every ride's fare as 0 and no job fails.
+
+The ride app team sends one record per ride in Apache Avro (a data format whose files carry the schema they were written with). A record holds `ride_id` (text), `station_id` (text), `fare_cents` (a whole number) and `status`, an Avro enum (a field that holds one symbol from a fixed list), here `completed` or `cancelled`. Billing and a dashboard read it. In this release the app dropped `fare_cents`, and billing's reader filled the gap with a default of 0 instead of stopping.
+
+The app team now wants to ship five changes. Which ones can the consumers take without breaking, or silently reading wrong numbers? We want three things:
+
+- every consumer keeps reading correct numbers through each change
+- a change that cannot be accepted is refused before it ships, not found in a report
+- a batch that cannot be read is held, never loaded as zero
+
+A few words, used the same way all the way down:
+
+- A **producer** is the team that writes the data. A **consumer** is anyone who reads it.
+- A **contract** is the agreed columns, types, meanings, rules, owner and version.
+- The **writer schema** is the shape the data was written with. The **reader schema** is the shape a reader expects. An **old reader** has the previous schema and a **new reader** has the next one.
+- A **breaking change** is one where a consumer that does nothing fails or reads wrong.
+- **Held** means stored, not yet used.
+
+One idea carries the whole page: **a change is safe only for the consumers who were checked, and a missing value must not turn into zero.**
+
+</section>
+
+<section data-section="flow">
+
+## What each reader gets from a change
+
+A reader meets a change in one of two directions: an old reader takes new data, or a new reader takes old data.
+
+Say which one you mean when you talk about a change. A bare "compatible" does not say.
+
+An Avro data file has one schema, and every object in it is written with that schema. When a reader expects another schema, the resolution rules decide what it gets. <Cite id="avro--schema-stored-with-file" />
+
+<h3 className="mt-8 text-name">1. An old reader takes new data</h3>
+
+- A field the writer has and the reader does not is ignored, so an old reader takes an added field. <Cite id="avro--resolution-writer-field-ignored" />
+- A field the reader has and the writer lacks is an error when the reader's field has no default. So removing a field breaks every old reader whose schema gives it no default. <Cite id="avro--resolution-no-default-error" />
+- A new enum value, say `refunded`, read by an old reader takes that reader's enum default, or is an error without one. A default can hide the new meaning: if the old reader's default is `completed`, a refunded ride counts as completed. <Cite id="avro--enum-unknown-symbol" />
+- By our reading of Avro's list of promotions, `long` to `int` is not on it, so an old `int` reader is not given a way to read `long` data. <Cite id="avro--type-promotion" />
+
+<h3 className="mt-8 text-name">2. A new reader takes old data</h3>
+
+- A field the reader has and the writer lacks takes the reader's default, so a new reader can read old data if the new field has one. Without a default the read is an error. <Cite id="avro--resolution-reader-default avro--resolution-no-default-error" />
+- Avro lets `int` be read as `long`, `float` or `double`. So a new reader that declares `long` takes old `int` data. Nothing in that list promises the reverse, so our rule is to upgrade readers first. <Cite id="avro--type-promotion" />
+
+<Reveal label="Show how a rename is bridged">
+
+A rename may be bridged with aliases, but an implementation is allowed, not required, to use them. Test the reader you run before you rely on one. <Cite id="avro--aliases-optional" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. The five changes, decided</h3>
+
+These are our decisions for the ride record. The walkthrough at the top shows what each reader gets, and this table says what to do.
+
+<Verdicts />
+
+Roll out in the order each row needs: new readers first when old data stays readable to them, the producer second.
+
+<h3 className="mt-8 text-name">4. A shape check is not meaning</h3>
+
+A tool can check shape, and the meaning of a column is still up to the contract. In dbt (a tool that builds tables from SQL), an enforced contract (`contract: enforced: true`) makes the model name every column and data type. Before building, dbt checks that the query returns them, and the build fails if it does not. <Cite id="dbt--contract-enforced-true dbt--contract-lists-every-column dbt--contract-preflight-names-types dbt--contract-matches-or-fails-build" />
+
+That is a shape check. A contract's shape check does not check quality or meaning: sending `fare_cents` in dollars keeps the name and the type. <Cite id="dbt--contract-excludes-tests" />
+
+So our contract also holds the meaning and unit, the allowed values, the owner and the notice period. No single tool check covers all of them.
+
+<h3 className="mt-8 text-name">5. Hold what you cannot read</h3>
+
+This is our rule for the ride batches:
+
+- Each batch is sealed with a manifest (a small file of facts about it): the batch id, the day, the revision (higher for a correction), the contract version, the record count and a checksum. The consumer reads only sealed batches.
+- Before publishing, every record is read with a reader schema that is listed as compatible with the manifest's version. The raw bytes are kept before any conversion.
+- An unknown version, or a record that cannot be read, holds the whole batch. The published table keeps the earlier days and shows the held day as not available, never as 0 rides or 0 fare. A new numeric field has no default of 0: absent is empty. In Avro, our form is a union of `null` and the type with a default of `null`, because a union field's default corresponds to the first schema that matches in the union. <Cite id="avro--union-default-first-match" />
+- A day with a held batch is provisional. So is a day published under a version later found to be wrong.
+
+<Reveal label="Show how a held batch is reopened and a wrong day repaired">
+
+- When the contract or the consumer is fixed, the held batch is replayed from the raw copy. Keep the raw copy at least as long as the longest wait for a fix.
+- The replay is one transaction. It (a) inserts the day's publication row at revision 0 if the row is absent (one row per day, so a second inserter does nothing), (b) raises the stored revision and stores the batch's checksum only where the stored revision is lower than the batch's, and stops if no row changed, and (c) only then replaces the day's rows.
+- So a repeat changes nothing, also after a crash behind the commit, and an older correction never replaces a newer one.
+- A day already published wrong is repaired by the producer resending it as a new batch with a higher revision, also when the fault was the consumer's. A stop at (b) with the same revision and a different stored checksum is reported as a conflict.
+- The cost of this choice: if the producer cannot resend, for example after its own retention has ended, the kept raw copy cannot repair the day, because a replay at the same revision stops at (b).
+
+[Errors and replay](/concepts/errors-and-replay/) covers retrying and replaying in general.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">6. A missing fare is not a zero fare</h3>
+
+When a column is only part filled, a total shrinks without any error. In PostgreSQL, `sum` of no rows is null, not 0, and `sum` adds only the non-null values, so a part-filled column gives a smaller total. `count` of the column skips nulls too. <Cite id="postgres--sum-of-no-rows-is-null postgres--sum-adds-non-null-values postgres--count-skips-null-input" />
+
+So report the count of empty fares beside any total. Our rule holds a day when the share of empty fares is above a limit you agree, until someone explains it.
+
+For holding back what you cannot read, see [Events and semi-structured data](/concepts/events-and-semi-structured-data/).
+
+<h3 className="mt-8 text-name">7. What each system does with a change</h3>
+
+<Reveal label="Show Apache Iceberg">
+
+- Iceberg (a table format that keeps tables as files plus metadata) tracks each column by a unique id and changes a schema without rewriting files. An added column gets a new id, so an existing file's values are never read as another column's. <Cite id="iceberg--columns-tracked-by-id iceberg--schema-evolution-no-side-effects" />
+- Its type update widens a type. A safe table change can still break a query that names a renamed column. <Cite id="iceberg--update-widens-type" />
+
+</Reveal>
+
+<Reveal label="Show Delta Lake">
+
+- Delta Lake (a table format that adds a transaction log to files) raises an error by default on a written column the table does not have, and on a type that does not match. <Cite id="delta--write-extra-column-raises delta--write-type-mismatch-raises" />
+- A table column missing from the written data is set to null, with no error, unless the table has a constraint that null would break: Delta refuses new data that breaks a constraint. So a producer that drops `fare_cents` is accepted when no constraint guards it. [Constraint enforcement](/concepts/constraint-enforcement/) covers constraints, on PostgreSQL and Delta. <Cite id="delta--write-missing-column-null delta--constraint-violation-throws" />
+- Delta can evolve the schema. Enable it for each write, with the `mergeSchema` option or `WITH SCHEMA EVOLUTION`, and not for the whole session, which is not recommended. <Cite id="delta--schema-evolution-per-operation" />
+
+</Reveal>
+
+<Reveal label="Show dbt">
+
+- For an intended breaking change, dbt asks for a new model version. A non-breaking change does not need one, and during a migration window consumers can keep referencing the old version. <Cite id="dbt--versions-breaking-needs-new-version dbt--versions-migration-window" />
+- dbt counts removing a column, or changing a column's type, as breaking. It looks for such changes by comparing with a previous project state. <Cite id="dbt--contract-breaking-changes dbt--contract-compares-previous-state" />
+- An incremental model, one that on each run transforms only the rows you filter for and inserts them, or updates matching rows when it has a `unique_key`, does not by default add a new column to its table. `on_schema_change: fail` stops with an error instead. None of the `on_schema_change` settings fills the new column in old rows. <Cite id="dbt--incremental-unique-key-updates dbt--on-schema-change-ignore-default dbt--on-schema-change-fail dbt--on-schema-change-no-backfill" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What two versions cost
+
+Running two versions side by side costs storage and compute, and a migration lasts until the slowest consumer has moved.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test copy, these show how your own setup behaves.
+
+- Write a batch without `fare_cents` and confirm it is held, not loaded as empty.
+- Write one extra column to a Delta test table and see the write refused. An Avro reader ignores the same column instead.
+- Read last month's file with the new reader schema: expect an error if the new field has no default, and the default if it has one.
+- Read a new record with the previous reader schema: expect the added field to be ignored.
+- Send an unknown contract version and expect the batch to be held.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: the app seals each batch, a contract check reads it against the contract file, and the transform publishes the table only for what the check passed.
+
+<h3 className="mt-8 text-name">Change in place, or a new version?</h3>
+
+The choice is our judgement, from the condition each option needs:
+
+<Choices />
+
+A version beside the old one is the answer for a breaking change, as dbt's model versions are. If one team owns the producer and every consumer and ships them together, a second version is overhead: change in place and test.
+
+Roll out in the order each change needs, and test it against replayed old and new records before release.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+<Reveal question="1. A new reader adds the field bike_type with no default and reads last week's records, which were written without it. What happens?">
+
+An error. The writer lacks the field, and the reader's field has no default.
+
+</Reveal>
+
+<Reveal question="2. The producer adds bike_type. A reader still on the old schema does not know the field. What does that reader get?">
+
+The field is ignored.
+
+</Reveal>
+
+<Reveal question="3. A batch arrives with contract version 4, and the consumers know versions up to 3. What does the report show for that day?">
+
+Not available, because the batch is held. It is not 0 rides.
+
+</Reveal>
+
+<Reveal question="4. A batch of 1,000 rides arrives with 400 fares empty, and the sum of the fares is 3,000 over the 600 that are filled. A day with an unexplained share of empty fares is held. What do you publish for it?">
+
+Nothing as the day's total until the empty fares are explained, and show 400 unknown. The share is 40%, and 3,000 is the sum of the known 600 only.
+
+</Reveal>
+
+<Reveal question="5. A held batch is replayed after the fix. The replay is one transaction: it first inserts the day's publication row if it is absent, then raises the day's stored revision only where it is lower than the batch's and stops if no row changed, and only then replaces the day's rows. The job crashes after the commit, and the replay runs again. How many rows does the second run add?">
+
+None. The publication row exists, and its stored revision is no longer lower than the batch's, so no row changed and the transaction stops.
+
+</Reveal>
+
+</section>

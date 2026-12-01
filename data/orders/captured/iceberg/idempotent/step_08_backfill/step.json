@@ -1,0 +1,18 @@
+{
+  "variant": "idempotent",
+  "index": 8,
+  "id": "backfill",
+  "load_id": null,
+  "run_no": null,
+  "extract_rows": null,
+  "rows_updated": 0,
+  "rows_inserted": 149,
+  "new_snapshot_ids": [
+    2665494379904657424,
+    3358618828058505717
+  ],
+  "operations": [
+    "delete",
+    "append"
+  ]
+}

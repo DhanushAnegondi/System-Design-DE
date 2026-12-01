@@ -1,0 +1,39 @@
+title: 'Windowed deduplication'
+summary: Drop repeats within a window, and know what still gets through.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--producer-app-resends-not-deduplicated
+- kafka--producer-idempotence-single-session
+- kafka--librdkafka-idempotence-off-by-default
+- kafka--consumer-offset-stored-with-output
+- kafka--consumer-rewind-offset
+- kafka--same-key-same-partition
+- kafka--consumer-group-one-consumer-per-partition
+- kafka--adding-partitions-remaps-keys
+- postgres--pg16-transaction-atomic
+- aws--sqs-fifo-deduplication-window
+- aws--sqs-visibility-redelivery
+- aws--lambda-sqs-at-least-once
+- aws--dynamodb-conditional-put-no-overwrite
+- aws--dynamodb-ttl-deletes-late
+- spark--dedup-without-watermark-keeps-all
+- spark--dedup-watermark-threshold-longer-than-gap
+- flink--deduplication-row-number
+- flink--state-ttl-idle-minimum
+- snowflake--constraints-not-enforced
+- snowflake--merge-insert-source-duplicates
+- snowflake--row-number-unique-in-partition
+- snowflake--qualify-filters-window
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3, C16]
+versions: {postgres: '16', kafka: '4.4'}
+evidence: docs
+related: [idempotency-keys, merge-and-stateful-merge, late-data-into-closed-partitions]
+listing:
+  media:
+    src: /stills/windowed-deduplication.png
+    alt: Remembered event IDs and the outcome of a record

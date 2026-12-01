@@ -1,0 +1,33 @@
+title: 'Finance bills from a daily revenue table at 06:00: design the quality gate, the isolated publish and what happens when a check fails.'
+summary: 'Check each day against the billing ledger, publish through one statement that refuses a failed day, and restate only with an approval.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--constraints-not-enforced
+- postgres--numeric-for-money
+- postgres--float-use-numeric-for-money
+- postgres--integer-bigint-range
+- postgres--pg16-on-conflict-do-nothing
+- postgres--pg19-read-committed-recheck-where
+- postgres--is-not-true-false-or-unknown
+- postgres--pg16-comparison-with-null
+- duckdb--comparison-with-null
+- postgres--pg19-read-committed-query-snapshot
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/revenue-table-quality-gate.png
+    alt: One day through a failed attempt, a passing attempt and an approved restatement, with what finance sees at each step
+architecture:
+  id: revenue-table-quality-gate
+prompt_type: Design from scratch
+pattern: Quality gate
+format: Deep dive
+minutes: 25

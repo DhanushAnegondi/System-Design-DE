@@ -1,0 +1,30 @@
+.method-flow { position: relative; width: 100%; margin: 0 auto; }
+.method-narrow { display: none; }
+@media (max-width: 767px) {
+  .method-wide { display: none; }
+  .method-narrow { display: block; }
+}
+.method-flow svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.method-flow path { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-linecap: round; }
+.method-flow ol { margin: 0; padding: 0; list-style: none; }
+.method-flow li {
+  position: absolute; display: flex; flex-direction: column; justify-content: center; padding: 0 12px;
+  border: 1px solid var(--edge); border-radius: 8px; background: var(--plate);
+  font-size: 0.8125rem; line-height: 1.35;
+}
+.method-flow .minutes { color: var(--muted-foreground); }
+
+.method-stage { display: grid; gap: 24px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .method-stage { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); } }
+.method-stage svg { width: 100%; max-width: 460px; }
+.method-stage .join { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-linecap: round; }
+.method-stage .table rect { fill: var(--plate); stroke: var(--edge); }
+.method-stage .table[data-fact] rect { stroke: var(--accent); }
+.method-stage .table text { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; }
+.method-stage .empty { fill: var(--muted-foreground); font-size: 12px; }
+.method-stage .table, .method-stage .join { transition: opacity 200ms ease-out; }
+.method-stage [data-dim] { opacity: 0.3; }
+.method-stage dl { margin: 0; display: grid; gap: 12px; min-width: 0; }
+.method-stage dt { color: var(--muted-foreground); font-size: 0.8125rem; }
+.method-stage dd { margin: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .method-stage .table, .method-stage .join { transition: none; } }

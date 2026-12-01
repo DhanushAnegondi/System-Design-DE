@@ -1,0 +1,148 @@
+<section data-section="need">
+
+## The problem
+
+Finance at our bike-share asks for one revenue figure per start station, and the same six messages can give two answers.
+
+The rides feed sends one ride twice, a corrected fare, a fare written `3,00` and a ride from a station we do not know. These are the six messages, numbered in arrival order (`m1` to `m6`) and grouped by ride, with ride `r1` first:
+
+<Messages />
+
+The difference between the two figures comes from a repeated message and a fare that was later corrected.
+
+</section>
+
+<section data-section="flow">
+
+## Bronze, silver and gold
+
+Bronze, silver and gold are names for how far the data has been checked.
+
+Databricks uses bronze for raw data, silver for validated data and gold for enriched data, and calls this layering a recommended practice rather than a requirement. <Cite id="databricks--medallion-layers-quality" /> <Cite id="databricks--medallion-recommended-not-required" />
+
+### Bronze: keep what arrived
+
+Bronze is the record of what the source sent.
+
+It keeps the source's raw state in its original formats and grows as new data is appended. <Cite id="databricks--bronze-raw-state-appended" /> Microsoft Fabric words it more strictly: store everything as it arrives, with no changes. <Cite id="azure--fabric-bronze-no-changes" />
+
+Databricks recommends keeping most bronze fields loose, as string, VARIANT or binary, so that a change in the source's schema does not drop data. <Cite id="databricks--bronze-loose-types" /> That is why our fare stays text here, `3,00` included.
+
+Bronze is meant for the jobs that build silver, not for analysts. <Cite id="databricks--bronze-not-for-analysts" /> Databricks also advises against writing from ingestion straight into silver, because schema changes or corrupt records would then cause failures. <Cite id="databricks--silver-not-from-ingestion" />
+
+### Silver: one row per ride
+
+Silver is where a message becomes a checked ride.
+
+Databricks lists type casting, removing repeats, sorting out late and out-of-order data, and joins as work done here. <Cite id="databricks--silver-quality-operations" /> It also says silver should always keep at least one validated, non-aggregated copy of each record. <Cite id="databricks--silver-keeps-record-level" /> So our silver ride table has one row per ride, and any total can be rebuilt from it and checked.
+
+Our rules, applied in this order:
+
+- A fare that does not read as a number goes to quarantine, a table of rows we could not accept, with the reason.
+- Same ride, version and content as an earlier row: an exact repeat. A version is a number the source raises each time it corrects a ride.
+- The highest version wins, whatever order messages arrive in. Two different contents under one version number are held for a person.
+- A ride from an unknown station stays, pointed at an unknown station row, so its fare is not lost. <Cite id="azure--special-dimension-members" />
+
+<Silver />
+
+Every bronze row ends in exactly one of the five places, so the counts add up. A message that cannot be read never replaces a good row of the same ride, because it is set aside before versions are compared. If a correction fails to read, silver keeps the older version and quarantine shows the failure.
+
+Databricks also says the silver-layer warehouse often follows third normal form or a Data Vault model. <Cite id="databricks--data-vault-or-3nf-in-silver" />
+
+### Gold: the model readers use
+
+Gold is shaped by the questions people ask.
+
+Databricks puts the dimensional model for reporting, with its relationships and measures, here. <Cite id="databricks--gold-dimensional-model" /> Ours holds the ride fact, the station and rider dimensions, and a daily revenue table.
+
+<Gold />
+
+dbt, a tool for building models in SQL, calls this move going from source-conformed data, shaped by outside systems, to business-conformed data, shaped by your own definitions. <Cite id="dbt--source-to-business-conformed" />
+
+Its guide has its own names: **staging**, one model for each source table with no aggregations; **intermediate**, steps that prepare data for the marts; and **marts**, each one entity at its own level of detail. <Cite id="dbt--staging-one-to-one-with-source" /> <Cite id="dbt--staging-no-aggregations" /> <Cite id="dbt--intermediate-prepare-for-marts" /> <Cite id="dbt--marts-entity-at-its-grain" />
+
+We read staging and intermediate as work inside silver, and marts as gold. Neither source says the two sets of names correspond; that mapping is ours.
+
+</section>
+
+<section data-section="checks">
+
+## Rebuild and limits
+
+Because bronze keeps what arrived, you can fix a rule and build again.
+
+Silver and gold can be rebuilt from bronze with new rules, as far back as bronze is kept. A full rebuild that replaces both gives the same rows when run twice; our unit test of the rebuild function shows that, not a lake engine. Publishing it so readers never see a half-built table is a separate step.
+
+Keeping everything has a price. A request to delete a person's data has to reach bronze too, and that conflicts with the "no changes" rule. We think you should decide how before the first load.
+
+Deleted rides are not in this example. The change data capture page covers deletes.
+
+### How you notice trouble
+
+- The five counts no longer add up to the number of bronze rows.
+- The quarantine count rises.
+- Gold's total for a station differs from silver's total for the same station.
+
+### When not to build three layers
+
+With one clean source, one reader and no need to replay, three layers add copies, jobs and delay for little.
+
+A small team can keep bronze plus one modelled layer.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Follow one ride from a phone to a finance screen, as the production board at the top draws it.
+
+The ride API saves the ride and an outbox row in the same database transaction. A relay sends each ride version to a topic, ingest jobs write the messages and station rows to bronze, silver jobs check them, and a gold job builds the reporting model. The reporting API answers the dashboard, with a short-lived cache in front.
+
+### What grows at scale
+
+An estimate from stated assumptions:
+
+<Size />
+
+Incremental builds, which process only new rows, need a rule for versions that arrive late.
+
+### Questions an interviewer asks next
+
+- **Where would you fix the `3,00` fare?** At the source if you can; otherwise as a reading rule in the silver job, then rebuild. Bronze keeps the text.
+- **Which layer would a data scientist read?** Silver, for checked rows at ride level, or gold for agreed totals. Not bronze.
+- **What breaks if silver is built straight from the API?** A changed field or a bad record can fail the load, and there is no raw copy to rebuild from.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with the six messages above; the known stations are ST-01 and ST-02.
+
+<Reveal question="1. Which rides does silver hold, where does each other message go, and what is revenue per start station?">
+
+Silver: r1 version 2 (2.00), r3 (4.00, unknown station) and r4 (1.50). m3 is in quarantine, m2 is an exact repeat, m1 is replaced by m6: 3 + 1 + 1 + 1 = 6. Revenue: ST-01 2.00, ST-02 1.50, unknown 4.00, total 7.50.
+
+</Reveal>
+
+<Reveal question="2. Two more arrive: m7 is r2, version 2, ST-02, 3.00; m8 is an exact copy of m1. What changes after a rebuild?">
+
+Silver gains r2 version 2 (3.00). m8 is another exact repeat. m3 stays in quarantine as the history of a bad message. Counts: silver 4, quarantine 1, repeats 2, replaced 1, which is 8. Revenue: ST-01 2.00, ST-02 4.50, unknown 4.00, total 10.50.
+
+</Reveal>
+
+<Reveal question="3. A colleague builds silver as the last message to arrive for each ride. Which figure is wrong after m8?">
+
+r1 goes back to 2.50 because m8 arrived last. ST-01 shows 2.50 and the total 11.00 instead of 10.50.
+
+</Reveal>
+
+<Reveal question="4. m9 arrives: r4, version 1, ST-02, 9.50. What does the rebuild do?">
+
+r4 version 1 now has two contents, 1.50 and 9.50, and no higher version, so it is held with both messages until a person decides or a version 2 arrives. ST-02 shows 3.00 and the total 9.00. Counts: silver 3, quarantine 1, repeats 2, replaced 1, held 2, which is 9. A later version 2 of r4 would enter silver and move m5 and m9 to replaced.
+
+</Reveal>
+
+</section>

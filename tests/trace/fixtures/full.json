@@ -1,0 +1,46 @@
+{
+  "schema": "sdde.trace/1",
+  "id": "question-loads",
+  "case": "orders",
+  "title": "Two loads",
+  "engine": [{"name": "postgres", "version": "0.0"}, {"name": "pyiceberg", "version": "0.0.0"}],
+  "captured": {"at": "2026-11-25T00:00:00Z", "script": "scripts/x.py", "command": "make x", "inputs": ["a.csv"], "sha256": {"a.csv": "ab"}},
+  "phases": [{"id": "initial", "label": "Initial load"}, {"id": "rerun", "label": "Rerun"}],
+  "initial": {"files": {}, "pointers": {"watermark": null}, "rows": {}},
+  "steps": [
+    {
+      "id": "load-0001",
+      "index": 0,
+      "phase": "initial",
+      "title": "Load",
+      "caption": "One row is loaded.",
+      "cards": ["iceberg--files-immutable"],
+      "sql": {"path": "sql/source/extract.sql"},
+      "diff": {
+        "files": [{"op": "write", "path": "warehouse/db/orders/data/a.parquet", "kind": "data", "bytes": 10, "records": 1, "snapshot": "9223372036854775807", "view": "captured/iceberg/idempotent/step_01_load/a.json"}],
+        "pointers": [{"name": "watermark", "from": null, "to": "2026-11-25"}],
+        "rows": [{"table": "db.orders", "op": "insert", "key": "1", "after": {"order_id": 1, "amount": 9.5, "note": null, "status": "paid"}}]
+      },
+      "checks": [{"name": "row count", "expected": 1, "actual": 1, "pass": true}]
+    },
+    {
+      "id": "rerun-0001",
+      "index": 1,
+      "phase": "rerun",
+      "title": "Rerun",
+      "caption": "The same load runs again.",
+      "cards": ["postgres--a-card", "iceberg--files-immutable"],
+      "diff": {
+        "files": [{"op": "unreference", "path": "warehouse/db/orders/data/a.parquet", "kind": "data", "bytes": 10}, {"op": "delete", "path": "extract/old.csv", "kind": "extract", "bytes": 0}],
+        "pointers": [],
+        "rows": [{"table": "db.orders", "op": "update", "key": "1", "before": {"status": "paid"}, "after": {"status": "refunded"}}, {"table": "db.orders", "op": "delete", "key": "1", "before": {"status": "refunded"}}]
+      },
+      "checks": [{"name": "status", "expected": "refunded", "actual": "paid", "pass": false}]
+    }
+  ],
+  "final": {
+    "files": {"warehouse/db/orders/metadata/v1.json": {"op": "write", "path": "warehouse/db/orders/metadata/v1.json", "kind": "metadata", "bytes": 5}},
+    "pointers": {"watermark": "2026-11-25"},
+    "rows": {"db.orders": [{"order_id": "ord_4821", "amount": 9.5, "note": null}]}
+  }
+}

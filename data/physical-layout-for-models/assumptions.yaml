@@ -1,0 +1,36 @@
+# M7 claim 20 (content/claims/m7.md). Stated assumptions, not measurements.
+estimation:
+  rides: 1000000
+  row_bytes: 200
+  month_days: 30
+  year_days: 365
+  stations: 500
+
+terms:
+  rides: rides a day (assumed)
+  row_bytes: a row, before compression and indexes (assumed)
+  month_days: days in the month (assumed)
+  year_days: days in a year
+  stations: stations (assumed)
+
+estimates:
+  bytes_a_day:
+    expr: rides * row_bytes
+    unit: bytes
+    label: ride rows a day
+  bytes_a_month:
+    expr: rides * row_bytes * month_days
+    unit: bytes
+    label: one monthly partition
+  bytes_a_year:
+    expr: rides * row_bytes * year_days
+    unit: bytes
+    label: one year of rides
+  station_partitions_a_year:
+    expr: stations * year_days
+    unit: partitions
+    label: daily partitions per station, in a year
+  bytes_a_station_partition:
+    expr: rides * row_bytes / stations
+    unit: bytes
+    label: size of one daily partition per station

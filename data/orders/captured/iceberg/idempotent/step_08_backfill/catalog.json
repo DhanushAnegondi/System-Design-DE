@@ -1,0 +1,10 @@
+[
+  {
+    "catalog_name": "capture",
+    "table_namespace": "db",
+    "table_name": "orders",
+    "metadata_location": "warehouse/idempotent/db/orders/metadata/00004-91b57609-50e8-4b9b-a11a-22ce6a382cb4.metadata.json",
+    "previous_metadata_location": "warehouse/idempotent/db/orders/metadata/00003-57d05d64-5306-4c5e-a56c-9c12bf8ea47d.metadata.json",
+    "iceberg_type": "TABLE"
+  }
+]

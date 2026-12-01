@@ -1,0 +1,209 @@
+<section data-section="need">
+
+## The problem
+
+Our bike-share app prices every ride from a list of cents per minute per zone, and someone has to change that list while riders are reading it.
+
+Rewriting a table that people read means deciding what they see while it happens. We build a new table beside it instead.
+
+The words used all the way down:
+
+- A **version** is one complete table, such as `rates_v2`. Our rule: we do not change it after it is published.
+- A **view** is a saved query that you read like a table.
+- To **publish**, or **swap**, is to point the view at another version. To **roll back** is to point it at an earlier one.
+- A **lock** is a claim on a table that can make others wait.
+
+A view used this way is sometimes called a proxy: it stands between readers and the real table.
+
+**Requirements**
+
+- Riders keep reading one name.
+- A bad list is not published.
+- There is a way back.
+- A late or repeated publish changes nothing.
+
+</section>
+
+<section data-section="flow">
+
+## Build beside, then switch
+
+Riders read one name, and publishing changes which table that name reads.
+
+A PostgreSQL view stores no rows: its query runs each time the view is used. <Cite id="postgres--pg16-view-not-materialized" />
+
+`CREATE OR REPLACE VIEW` replaces a view of the same name. <Cite id="postgres--pg16-create-or-replace-view" /> In our design, riders keep reading `current_rates`.
+
+We build `rates_v2` while the view still reads `rates_v1`, then check it: all three zones present, every price above zero. A version that fails is not published.
+
+Each version table has `zone` as its primary key, so a zone cannot have two prices: in our run a second north price was refused. <Cite id="postgres--primary-key-unique-not-null" />
+
+We replace the view and record the live version in the `release` row, in one transaction. <Cite id="postgres--pg16-transaction-atomic" /> Here are the statements:
+
+<SwapSql />
+
+The second statement runs only if the first changed one row. In our run, `rates_v1` had the same rows after the swap, and a roll back cancelled before its commit left the view and the record as they were.
+
+Pick a moment of the run and read what the view returned.
+
+<Versions />
+
+Rolling back is the same switch pointed at a kept version. Rows written after that version was built are not in it.
+
+### The new query keeps the columns
+
+The new query must give the same column names, order and data types, and it may add columns at the end. <Cite id="postgres--pg16-view-same-columns" />
+
+<Columns />
+
+## What can go wrong with a swap
+
+Two things need a rule: a publish that arrives late, and a swap that has to wait.
+
+### A late or repeated publish
+
+Our rule: the record changes only if the live version is the one the publisher expected and the new number is above every number published before.
+
+Under Read Committed, PostgreSQL re-checks the `WHERE` after waiting for the other update. <Cite id="postgres--pg16-where-reevaluated" />
+
+So a publisher whose reply was lost can send the same publish again, then read the `release` row to see what is live.
+
+<Late />
+
+### A swap that has to wait
+
+A lock taken by a statement is normally held until the end of its transaction. <Cite id="postgres--pg16-lock-held-to-end" /> So a transaction that has read the view holds up our swap.
+
+`lock_timeout` aborts a statement that waits too long for a lock. <Cite id="postgres--pg16-lock-timeout" /> In our run, while a swap waited for an older reader, a new reader of the view waited too.
+
+<Waiting />
+
+</section>
+
+<section data-section="size">
+
+## Who can read what, and what to keep
+
+Readers go through the view, and old versions stay until you decide to drop them.
+
+A reader needs `SELECT` on the view and `USAGE` on its schema. <Cite id="postgres--pg16-select-privilege" /> <Cite id="postgres--pg16-schema-usage" />
+
+By default the tables under a view are accessed with the view owner's permissions, so the reader needs no access to the version tables. <Cite id="postgres--pg16-view-owner-permissions" /> Our reader role has those two grants only, and they stayed after each replace.
+
+<Permissions />
+
+### Keeping old versions
+
+PostgreSQL will not drop an object that others depend on unless you add `CASCADE`. <Cite id="postgres--pg16-drop-depended-refused" /> Dropping an old version also drops that way back.
+
+<Retention />
+
+<Estimate />
+
+### The trade-off
+
+A full copy per version costs space and build time and gives a quick way back. Updating in place does not copy, and has no earlier table to point at.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Run these against a test copy.
+
+- Query the view while the next version is being built. Expect the old prices.
+- Send one publish twice. Expect the second to change no row.
+- Keep a read transaction open and publish with a 1 s `lock_timeout`. Expect an error and the same live version.
+- Log in as the reader role and select from a version table. Expect a refusal.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+In a real system a small job builds, checks and switches, and an API serves what is live.
+
+The "In production" board at the top shows our design.
+
+The API reads prices and the live version in one query, because two separate reads can fall on different versions.
+
+It caches them for an assumed 60 seconds, so a roll back does not clear newer prices that are already cached.
+
+Snowflake offers another swap: `ALTER TABLE ... SWAP WITH` renames two tables in a single transaction. <Cite id="snowflake--alter-table-swap-with" />
+
+### What fails, and how you notice
+
+- A publish gives up on the lock. Count the tries and tell a person after the last.
+- The live version is older than the newest table built. Compare the live number with the tables that exist.
+- Writes made to the old version while the next one is built go missing. Keep one writer, or rebuild from the source.
+
+<Missing />
+
+### Behaviour at scale
+
+Space grows with the number of versions kept. The switch changes a definition, not rows.
+
+### When not to use it
+
+It does not fit a table that is written to all day.
+
+If the shape changes in a way a view replace refuses, publish a new view name and move readers to it.
+
+### One writer per version
+
+We propose one builder at a time for each version number.
+
+### Follow-up questions an interviewer asks
+
+- What do readers see during the swap?
+- How do you roll back?
+- What blocks the swap?
+- When do you drop old versions?
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes to run the swap by hand.
+
+`rates_v1` holds north 20, south 15, east 18 (cents a minute). Live is version 1, and the highest published number is 1.
+
+`rates_v2` holds north 25, south 15, east 18. `rates_v3` holds north 25 and south 0, with no east row.
+
+To publish (expected, new), live must equal expected and new must be above the highest. To roll back (expected, target), live must equal expected and target must be below it.
+
+<Reveal question="1. A rider queries current_rates while rates_v2 is being built. What is north's price?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. You publish (1, 2). Which price does north have now, and what is in rates_v1?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. You then publish (2, 3). What happens?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. You roll back (2, 1). Then the scheduler retries publish (1, 2) from the first run. What is live?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+<Reveal question="5. A colleague renames cents_per_minute to price with CREATE OR REPLACE VIEW. What is the result?">
+
+<PracticeAnswer only={5} />
+
+</Reveal>
+
+</section>

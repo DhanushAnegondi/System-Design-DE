@@ -1,0 +1,38 @@
+{
+  "3112105780003989953": [
+    {
+      "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.parquet",
+      "records": 155,
+      "bytes": 8408,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    }
+  ],
+  "2557886386618730972": [
+    {
+      "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.parquet",
+      "records": 155,
+      "bytes": 8408,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    },
+    {
+      "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-8e2c9eb9-989a-4187-bbea-dd5245fa44e8.parquet",
+      "records": 4,
+      "bytes": 4872,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    },
+    {
+      "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-8e2c9eb9-989a-4187-bbea-dd5245fa44e8.parquet",
+      "records": 3,
+      "bytes": 4826,
+      "partition": {
+        "placed_at_day": "2026-11-24"
+      }
+    }
+  ]
+}

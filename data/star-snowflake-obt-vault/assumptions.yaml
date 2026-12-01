@@ -1,0 +1,32 @@
+# M5 claim 23 (content/claims/m5.md). Stated assumptions, not measurements.
+estimation:
+  invoices: 100000000
+  accounts: 1000000
+  attribute_bytes: 100
+  moved_percent: 5
+  hundred: 100
+
+terms:
+  invoices: invoices (assumed)
+  accounts: accounts (assumed)
+  attribute_bytes: of account attributes, before compression (assumed)
+  moved_percent: percent of accounts and of invoices in the moved country (assumed)
+  hundred: for a percentage
+
+estimates:
+  attribute_bytes_one_big_table:
+    expr: invoices * attribute_bytes
+    unit: bytes
+    label: account attributes copied onto every invoice
+  attribute_bytes_dimension:
+    expr: accounts * attribute_bytes
+    unit: bytes
+    label: account attributes held once per account
+  rows_rewritten_star:
+    expr: accounts * moved_percent / hundred
+    unit: rows
+    label: moving one country in a star, one dimension row per account
+  rows_rewritten_one_big_table:
+    expr: invoices * moved_percent / hundred
+    unit: rows
+    label: moving one country in one big table

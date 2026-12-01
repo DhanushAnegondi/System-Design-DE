@@ -1,0 +1,63 @@
+title: 'Object, block, and local storage'
+summary: Choose where data lives by who must reach it and what it must survive.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--s3-object-key-unique
+- aws--ebs-use-like-local-drive
+- aws--ebs-same-az
+- aws--ebs-primary-storage-database
+- aws--ec2-instance-store-host-disks
+- aws--ec2-instance-store-use
+- aws--ec2-instance-store-no-move
+- aws--ec2-instance-store-lifetime
+- aws--ebs-persists-independently
+- aws--ec2-delete-on-termination
+- aws--ec2-delete-on-termination-cli-data
+- aws--s3-designed-to-sustain-az-loss
+- aws--ebs-replicated-within-az
+- aws--ebs-snapshot-all-azs
+- aws--ebs-no-automatic-backup
+- aws--ebs-snapshot-incremental
+- aws--s3-az-redundancy
+- aws--s3-one-zone-single-az
+- aws--s3-single-key-atomic
+- aws--s3-strong-read-after-write
+- aws--s3-no-atomic-across-keys
+- aws--s3-rename-copy-delete
+- aws--s3-concurrent-put-latest-wins
+- aws--s3-versioned-upload-new-version
+- aws--s3-versioning-delete-marker
+- aws--s3-simple-delete-inserts-marker
+- aws--s3-delete-version-id-permanent
+- aws--s3-conditional-create-no-overwrite
+- aws--s3-conditional-create-412
+- aws--s3-conditional-delete-marker-succeeds
+- aws--s3-conditional-409-retry
+- aws--s3-standard-durability-design
+- aws--ebs-durability-by-type
+- aws--s3-single-put-5gb
+- aws--s3-multipart-50tb
+- aws--s3-request-rate-per-prefix
+- aws--s3-scaling-503-slow-down
+- aws--ebs-gp3-baseline-iops
+- aws--ebs-gp3-baseline-throughput
+- aws--ebs-gp3-max-iops-needs-size
+- aws--ebs-gp3-max-throughput-needs-iops
+- aws--ebs-multi-attach-same-az
+- aws--ebs-multi-attach-file-systems
+- spark--local-dir-scratch
+- aws--ebs-snapshot-excludes-cached
+- postgres--pg16-snapshot-replays-wal
+- postgres--pg16-snapshot-multiple-volumes
+- aws--s3-if-match-etag
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [storage-choices, distributed-systems]
+listing:
+  media:
+    src: /stills/object-block-local-storage.png
+    alt: Amazon S3, an Amazon EBS volume and EC2 instance store, each marked kept, gone or depending on a setting

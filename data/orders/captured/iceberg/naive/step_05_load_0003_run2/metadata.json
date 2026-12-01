@@ -1,0 +1,243 @@
+{
+  "location": "warehouse/naive/db/orders_naive",
+  "table-uuid": "92a763cf-3556-497e-8ad9-7814bb7f39c4",
+  "last-updated-ms": 1795669946576,
+  "last-column-id": 12,
+  "schemas": [
+    {
+      "type": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "order_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "customer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "sku",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "quantity",
+          "type": "int",
+          "required": false
+        },
+        {
+          "id": 5,
+          "name": "unit_price",
+          "type": "decimal(10, 2)",
+          "required": false
+        },
+        {
+          "id": 6,
+          "name": "amount",
+          "type": "decimal(10, 2)",
+          "required": false
+        },
+        {
+          "id": 7,
+          "name": "currency",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 8,
+          "name": "status",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 9,
+          "name": "placed_at",
+          "type": "timestamptz",
+          "required": false
+        },
+        {
+          "id": 10,
+          "name": "updated_at",
+          "type": "timestamptz",
+          "required": false
+        },
+        {
+          "id": 11,
+          "name": "_load_id",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 12,
+          "name": "_extracted_at",
+          "type": "timestamptz",
+          "required": false
+        }
+      ],
+      "schema-id": 0,
+      "identifier-field-ids": []
+    }
+  ],
+  "current-schema-id": 0,
+  "partition-specs": [
+    {
+      "spec-id": 0,
+      "fields": [
+        {
+          "source-id": 9,
+          "field-id": 1000,
+          "transform": "day",
+          "name": "placed_at_day"
+        }
+      ]
+    }
+  ],
+  "default-spec-id": 0,
+  "last-partition-id": 1000,
+  "properties": {},
+  "current-snapshot-id": 1873173618768591558,
+  "snapshots": [
+    {
+      "snapshot-id": 3112105780003989953,
+      "sequence-number": 1,
+      "timestamp-ms": 1795669940829,
+      "manifest-list": "warehouse/naive/db/orders_naive/metadata/snap-3112105780003989953-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.avro",
+      "summary": {
+        "operation": "append",
+        "added-files-size": "8408",
+        "added-data-files": "1",
+        "added-records": "155",
+        "changed-partition-count": "1",
+        "total-data-files": "1",
+        "total-delete-files": "0",
+        "total-records": "155",
+        "total-files-size": "8408",
+        "total-position-deletes": "0",
+        "total-equality-deletes": "0"
+      },
+      "schema-id": 0
+    },
+    {
+      "snapshot-id": 2557886386618730972,
+      "parent-snapshot-id": 3112105780003989953,
+      "sequence-number": 2,
+      "timestamp-ms": 1795669942271,
+      "manifest-list": "warehouse/naive/db/orders_naive/metadata/snap-2557886386618730972-0-8e2c9eb9-989a-4187-bbea-dd5245fa44e8.avro",
+      "summary": {
+        "operation": "append",
+        "added-files-size": "9698",
+        "added-data-files": "2",
+        "added-records": "7",
+        "changed-partition-count": "2",
+        "total-data-files": "3",
+        "total-delete-files": "0",
+        "total-records": "162",
+        "total-files-size": "18106",
+        "total-position-deletes": "0",
+        "total-equality-deletes": "0"
+      },
+      "schema-id": 0
+    },
+    {
+      "snapshot-id": 5187845680770147620,
+      "parent-snapshot-id": 2557886386618730972,
+      "sequence-number": 3,
+      "timestamp-ms": 1795669944092,
+      "manifest-list": "warehouse/naive/db/orders_naive/metadata/snap-5187845680770147620-0-9c67a756-1f4d-44b2-8c94-9f397e69a1e9.avro",
+      "summary": {
+        "operation": "append",
+        "added-files-size": "9763",
+        "added-data-files": "2",
+        "added-records": "9",
+        "changed-partition-count": "2",
+        "total-data-files": "5",
+        "total-delete-files": "0",
+        "total-records": "171",
+        "total-files-size": "27869",
+        "total-position-deletes": "0",
+        "total-equality-deletes": "0"
+      },
+      "schema-id": 0
+    },
+    {
+      "snapshot-id": 1873173618768591558,
+      "parent-snapshot-id": 5187845680770147620,
+      "sequence-number": 4,
+      "timestamp-ms": 1795669946576,
+      "manifest-list": "warehouse/naive/db/orders_naive/metadata/snap-1873173618768591558-0-1aeff481-09e2-4538-8fe5-d6132518365a.avro",
+      "summary": {
+        "operation": "append",
+        "added-files-size": "9763",
+        "added-data-files": "2",
+        "added-records": "9",
+        "changed-partition-count": "2",
+        "total-data-files": "7",
+        "total-delete-files": "0",
+        "total-records": "180",
+        "total-files-size": "37632",
+        "total-position-deletes": "0",
+        "total-equality-deletes": "0"
+      },
+      "schema-id": 0
+    }
+  ],
+  "snapshot-log": [
+    {
+      "snapshot-id": 3112105780003989953,
+      "timestamp-ms": 1795669940829
+    },
+    {
+      "snapshot-id": 2557886386618730972,
+      "timestamp-ms": 1795669942271
+    },
+    {
+      "snapshot-id": 5187845680770147620,
+      "timestamp-ms": 1795669944092
+    },
+    {
+      "snapshot-id": 1873173618768591558,
+      "timestamp-ms": 1795669946576
+    }
+  ],
+  "metadata-log": [
+    {
+      "metadata-file": "warehouse/naive/db/orders_naive/metadata/00000-86648cef-aca9-4422-85ab-03b54ba1f437.metadata.json",
+      "timestamp-ms": 1795669940081
+    },
+    {
+      "metadata-file": "warehouse/naive/db/orders_naive/metadata/00001-5212891d-fad5-46ea-9e84-26023cd45078.metadata.json",
+      "timestamp-ms": 1795669940829
+    },
+    {
+      "metadata-file": "warehouse/naive/db/orders_naive/metadata/00002-ae29e81e-ca2c-4817-96d5-7c6d92f5fa5c.metadata.json",
+      "timestamp-ms": 1795669942271
+    },
+    {
+      "metadata-file": "warehouse/naive/db/orders_naive/metadata/00003-f5126e6f-7322-44e6-89d4-a3522ce889b0.metadata.json",
+      "timestamp-ms": 1795669944092
+    }
+  ],
+  "sort-orders": [
+    {
+      "order-id": 0,
+      "fields": []
+    }
+  ],
+  "default-sort-order-id": 0,
+  "refs": {
+    "main": {
+      "snapshot-id": 1873173618768591558,
+      "type": "branch"
+    }
+  },
+  "statistics": [],
+  "partition-statistics": [],
+  "format-version": 2,
+  "last-sequence-number": 4
+}

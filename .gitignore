@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+node_modules/
+site/.logs/
+site/.next/
+site/out/
+*.log
+.env
+.env.*
+.claude/settings.local.json
+.firecrawl/
+.cache/
+site/.production-build-*/
+site/tsconfig.next-*.json
+results/review-debt/shots*/
+
+# per-worker dev build folders
+site/.next-*/

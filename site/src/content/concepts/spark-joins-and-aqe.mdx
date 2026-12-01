@@ -1,0 +1,285 @@
+<section data-section="need">
+
+## The problem
+
+Welcome, and picture a bike-share team waiting for the morning report that shows each of yesterday's rides with its station name, the member's plan and the payment.
+
+Those facts sit in four tables, spread over many machines. One night the job that puts them together runs for hours, or fails, or hands the report more rides than there were.
+
+Apache Spark is an engine that splits such a job across machines, and here you will see how it joins tables and how to spot trouble.
+
+<FourTables />
+
+Each of payments, members and stations should hold at most one row per key. All three are **left joins** from rides, so a ride is kept even when nothing matches it.
+
+A few words are used the same way everywhere:
+
+- A **join** puts rows from two tables side by side where a key matches.
+- The **key** is that matching column, such as the station id.
+- A **partition** is one slice of the data, worked on by one **task** (a unit of work).
+- A **shuffle** moves rows between machines so that equal keys meet. For how a job is cut into stages around it, see [Spark batch](/concepts/spark-batch-shuffle/).
+- To **broadcast** a table is to send a copy of all of it to every worker machine.
+- An **executor** is a process on a worker machine that runs the work and holds data for it. <Cite id="spark--cluster-executors" />
+- A **plan** is the list of steps Spark chose.
+
+**Requirements**
+
+- One output row for every ride of the day.
+- The report is ready in the morning.
+- A retry or a rerun replaces the day and never adds a second copy.
+
+</section>
+
+<section data-section="flow">
+
+## Three ways to bring rows together
+
+To join two rows Spark must have them in the same place, so each way is mostly a choice about what has to move. <Cite id="spark--shuffle-key-values-colocated" />
+
+A shuffle costs disk, turning rows into bytes, and network. <Cite id="spark--shuffle-expensive-io" /> Here are three ways to join on equal keys; the Interactive view at the top steps through them.
+
+<WhichWay />
+
+A broadcast also needs no shuffle for the join itself. The "choose it when" column is our reading of AWS's guide. <Cite id="aws--glue-broadcast-to-workers aws--glue-broadcast-join-no-shuffle aws--glue-broadcast-fits-executor aws--glue-shuffle-hash-join aws--glue-sort-merge-join" />
+
+For our tables, we broadcast stations (4 MB) and use sort-merge for payments and members, as both sides are large. We would try shuffle hash only after measuring.
+
+These three need an equal-key condition. Without one, a broadcast hint gives a broadcast nested loop join instead, which compares rows without a key lookup. <Cite id="spark--broadcast-hint-nested-loop" />
+
+## Who chooses, and what changes mid-run
+
+Spark picks the join from its size estimates, and it may change its mind once it has measured the real sizes.
+
+### Before the run
+
+By default, Spark broadcasts a table by itself only up to 10 MB, set by `spark.sql.autoBroadcastJoinThreshold`; `-1` turns this off. <Cite id="spark--broadcast-threshold-default" />
+
+The estimate matters. Spark's size and row estimates are called **statistics**. Missing or wrong statistics can lead to a poor plan. <Cite id="spark--stats-missing-hinder" /> `EXPLAIN COST` shows the estimates, and `ANALYZE TABLE` collects or updates the statistics kept in the catalog (Spark's list of tables). <Cite id="spark--explain-cost-estimates spark--analyze-table-statistics" /> We would not assume the estimate equals the file size.
+
+You can also ask for a way with a **hint**, a note in the query:
+
+- `BROADCAST` broadcasts that side even when it is over the 10 MB limit. <Cite id="spark--broadcast-hint-ignores-threshold" />
+- `MERGE` asks for sort-merge, and `SHUFFLE_HASH` for shuffle hash. <Cite id="spark--merge-hint-sort-merge spark--shuffle-hash-hint" />
+- When hints differ, `BROADCAST` wins over `MERGE`, which wins over `SHUFFLE_HASH`. <Cite id="spark--join-hint-priority" />
+- A hint is a request, because a way may not support every kind of join. <Cite id="spark--join-hint-not-guaranteed" />
+
+### While it runs
+
+**Adaptive query execution** (AQE) re-works the plan during the run, using sizes it has measured. It has been on by default since Spark 3.2.0. <Cite id="spark--aqe-enabled-default spark--aqe-reoptimizes-mid-query" /> So the plan you printed before the run may not be what ran.
+
+Here are four changes it can make in Spark 4.3.
+
+- **Sort-merge becomes broadcast** when one side measures under `spark.sql.adaptive.autoBroadcastJoinThreshold`, whose default is the same 10 MB. It is not as efficient as planning the broadcast from the start. <Cite id="spark--aqe-smj-to-broadcast spark--aqe-broadcast-threshold-default" />
+- **Sort-merge becomes shuffle hash** only if every measured slice of the **build side** (the side a quick lookup is made from) is within a per-slice limit, plus one condition in the fine print. That limit is 0 by default, so with default settings this switch does not happen, as we read it. <Cite id="spark--aqe-smj-to-shuffled-hash spark--aqe-shuffled-hash-threshold-default" />
+- **Small slices are merged**, on by default. <Cite id="spark--aqe-coalesce-enabled-default" /> Because `spark.sql.adaptive.coalescePartitions.parallelismFirst` is true by default, Spark ignores the 64 MB advisory size while merging and respects only the 1 MB minimum. Spark recommends false on a busy cluster. <Cite id="spark--aqe-coalesce-parallelism-first spark--aqe-coalesce-busy-cluster" />
+- **A skewed slice is split**, on by default. Skewed means far bigger than usual: larger than 5.0 times the median (middle) slice and also larger than 256MB. This works on sort-merge joins, and the matching rows of the other side are copied if needed. <Cite id="spark--aqe-skew-join-enabled-default spark--aqe-skew-factor-default spark--aqe-skew-threshold-default" />
+
+<Reveal label="Show the fine print on shuffle hash and forced splits">
+
+For the shuffle hash switch, the per-slice limit is `spark.sql.adaptive.maxShuffledHashJoinLocalMapThreshold`. The other condition: the 64 MB advisory size must not be larger than that limit. <Cite id="spark--aqe-shuffled-hash-needs-advisory" />
+
+None of this says anything about a shuffle hash join chosen at the start or asked for by a hint.
+
+`spark.sql.adaptive.forceOptimizeSkewedJoin` is false by default. Set to true, it applies the skew split even if that adds a shuffle. <Cite id="spark--aqe-force-skew-default" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## How big does each slice get?
+
+Spark shuffles into a fixed number of partitions, 200 by default (`spark.sql.shuffle.partitions`), so ten times the data means slices about ten times bigger before AQE does anything. <Cite id="spark--shuffle-partitions-default" />
+
+<SliceSizes />
+
+Our target of 200 MB is a choice for this example. AQE's merging joins small slices; it is not a way to start with more. <Cite id="spark--aqe-coalesce-enabled-default" /> To start with more, raise the setting. If someone has set `spark.sql.adaptive.coalescePartitions.initialPartitionNum`, that is the starting number while AQE merging is on. <Cite id="spark--aqe-initial-partition-num" />
+
+Broadcast has its own bill, which grows with the number of workers, since each one gets a copy.
+
+<BroadcastCopies />
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Five quick looks tell you which join ran and whether its answer can be trusted.
+
+- **Before the run:** read the estimates with `EXPLAIN COST`.
+- **During the run:** in the SQL tab of Spark's web pages, open the query's Details and look for `Statistics(..., isRuntime=true)`. <Cite id="spark--stats-runtime-in-sql-ui" /> Then read which join the final plan used.
+- **After the run:** compare the join's number of output rows with the day's number of rides. <Cite id="spark--web-ui-join-output-rows" />
+- **For a broadcast:** watch the data size of the broadcast step, run after run. <Cite id="spark--web-ui-broadcast-data-size" />
+- **For one slow task:** on the stage page (a stage is a group of tasks), compare the slowest task with the middle one in the summary metrics, including spill to disk. <Cite id="spark--web-ui-task-summary spark--web-ui-shuffle-spill" />
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A fast join is only half the job, because the night run also has to be right after a retry.
+
+The "In production" board at the top shows who writes each store. The job reads one day of rides and payments, plus members and stations as the last extract wrote them, not as they were on the ride's day. So a rerun of an old day can show a member's new plan. If the report must show the plan at that time, keep [dimension history](/concepts/dimension-history/).
+
+### Replace the day, never add to it
+
+Each attempt writes the whole day in one commit (one all-or-nothing change), so a retry replaces what an earlier attempt wrote.
+
+In our design the output is an Apache Iceberg table (a table format) partitioned by a plain `ride_day` column. The job writes the day's complete result with a static `INSERT OVERWRITE` of that day's partition. Overwrites are atomic in Iceberg. <Cite id="iceberg--spark-insert-overwrite-atomic" />
+
+Static is Spark's default overwrite mode. Iceberg recommends the other mode, dynamic, but we name the day on purpose; both are on [overwrite a partition or table](/concepts/overwrite-partition-or-table/). <Cite id="iceberg--spark-overwrite-default-static" />
+
+<Reveal label="Show the conditions that make this safe">
+
+- In static mode the partition clause becomes a filter that deletes the day's rows. <Cite id="iceberg--spark-static-overwrite-filter" /> So we expect an empty result to empty the day.
+- That clause can only name table columns, not a hidden partition (one Iceberg derives from another column). <Cite id="iceberg--spark-static-overwrite-columns-only" /> That is why `ride_day` is a real column.
+- Dynamic mode replaces only partitions that receive rows, so an empty result would leave the old rows. <Cite id="iceberg--spark-dynamic-overwrite" /> Check that the job really runs in static mode.
+- One writer per day: a new attempt starts only after the earlier one is confirmed stopped.
+- If you cannot tell whether a commit happened, look at the table's published version first. A retry runs the whole replacement again.
+- The four inputs are Iceberg tables too. The extract replaces the day's rides and payments, and all members and stations, each table in one commit, and marks the day complete last.
+- The join job starts reading only after it sees that mark. Then an empty result means a day with no rides, not input that has not arrived. See [readiness markers](/concepts/readiness-markers-and-triggers/).
+- As it starts, the job notes each input's snapshot (one committed version). It reads that snapshot with `VERSION AS OF` for both the key check and the join, so a later commit cannot change what it checked. <Cite id="iceberg--time-travel-spark-sql iceberg--time-travel-by-id-branch-tag" />
+- A crashed extract leaves each table whole, old or new. The four may come from different extract runs.
+
+</Reveal>
+
+### Three ways it goes wrong
+
+Each one leaves a sign you can check.
+
+**1. A broadcast hint outlives its table.** Someone hinted `BROADCAST` when the table was small, and it grew. The size limit does not stop a hinted broadcast. <Cite id="spark--broadcast-hint-ignores-threshold" />
+
+- **Expect:** memory errors, or a wait past `spark.sql.broadcastTimeout`, which is 300 seconds by default. <Cite id="spark--broadcast-timeout-default" />
+- **Notice:** the broadcast step's data size climbing from run to run.
+- **Repair:** remove the hint, or ask for `MERGE`, and run again. Raising the timeout does not shrink the table.
+
+**2. Two rows for one station.** If `stations` holds one id twice, every ride from that station comes out twice. AQE does not remove duplicate keys.
+
+- **Prevent:** before writing, our job checks that payments, members and stations each have at most one row per key, and writes nothing if one does not.
+- **Notice:** the join puts out more rows than the rides it took in. With unique keys, a left join keeps the two equal.
+
+<Reveal label="Show the repair for duplicate stations">
+
+Keep one row per station id by a total order (one with no ties): newest change first, then a source row id that is unique and never changes. Set aside any tie that is left, and do not publish until it is resolved.
+
+Then check that station ids are unique, that the rides you expect to match do match, and that rows out equal rides in. Equal counts alone do not show that the right row was kept. Fix the source and replace the day.
+
+</Reveal>
+
+**3. One key far bigger than the rest.** Walk-up riders have no account, so their rides all carry the placeholder member id `guest`. A shuffle on member id puts them all in one partition. The numbers below also assume the other ids spread evenly.
+
+<GuestKey />
+
+The guest slice is over both limits, 5 times the normal slice and 256MB, so the default rule counts it as skewed.
+
+- **Notice:** one task far above the middle one in time, shuffle read and spill.
+- **Repair:** first let AQE split it, and check the final plan to see that it did.
+
+<Reveal label="Show the repair if AQE does not split it">
+
+You can skip the join for guest rides. Do this only for this left join on one equal key, after checking that `members` has no `guest` row and at most one row for every other id.
+
+1. Split rides with `member_id <=> 'guest'` and its opposite, `NOT (member_id <=> 'guest')`. The operator `<=>` is null-safe: it answers false, not unknown, when only one side is null. <Cite id="spark--null-safe-equal" />
+2. Left join only the second part to `members`.
+3. Add empty member columns to the guest rides, then union by column name.
+
+Check that rows out equal rides in. On a test day, also check ride by ride that ids and values equal those of the single left join.
+
+</Reveal>
+
+<Reveal label="Show what happens to a ride with no member id">
+
+Comparing a null (empty) value with `=` gives unknown. <Cite id="spark--null-comparison-unknown" /> So an inner join drops a ride with no member id, and our left join keeps it with empty member columns.
+
+`<=>` would treat two nulls as equal, which is rarely what you want when joining on an id. <Cite id="spark--null-safe-equal" />
+
+</Reveal>
+
+### When not to hint, and when not to use Spark
+
+A hint stays after the reason for it is gone, so we fix statistics first and hint only when we have measured why.
+
+If the data fits one database, we would run a scheduled SQL join there and add Spark only when that no longer fits the night.
+
+Streaming joins are on [enrichment joins](/concepts/enrichment-joins/). Joins that skip the shuffle because of how tables are stored are on [partitioning and bucketing](/concepts/partitioning-and-bucketing/).
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+<Reveal question="The table is 8 MB on disk. Will Spark broadcast it?">
+
+**Strong:** the limit applies to the size Spark works with, which may differ from the file size. I would check the estimate and the final plan.
+
+**Weak:** "Yes, it is under 10 MB."
+
+</Reveal>
+
+<Reveal question="AQE is on. Do you still need to think about joins?">
+
+**Strong:** yes. Its changes happen only under stated conditions, and it fixes neither duplicate keys nor a wrong join condition.
+
+**Weak:** "AQE handles it."
+
+</Reveal>
+
+<Reveal question="One task runs 40 minutes and the rest take 1. What do you do?">
+
+**Strong:** compare task sizes, find the key value that dominates, then see whether AQE split it. If not, split or skip that value.
+
+**Weak:** "Add executors."
+
+</Reveal>
+
+<Reveal question="Should you hint every small table?">
+
+**Strong:** no. A hint outlives the assumption behind it, so I fix statistics first.
+
+**Weak:** "Hints make it faster."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, write each answer before you open it, and have fun with the tricky ones.
+
+Every question uses Spark 4.3, with adaptive execution on and all other settings at their defaults.
+
+<Reveal question="1. A job inner joins rides (40 GB) to zones, a 6 MB table with one row per zone id, on equal zone id, with no hint. Spark also estimates zones at 6 MB. Which join do you expect, and what moves?">
+
+A broadcast hash join, since 6 MB is under the 10 MB limit. Copies of `zones` go to the workers, and the join needs no shuffle of `rides`. Check the plan all the same: an estimate or a join type can change it.
+
+</Reveal>
+
+<Reveal question="2. A sort-merge join has 200 shuffle partitions on one side. The middle one is 100 MB, one is 450 MB, one is 600 MB, and the rest are under 200 MB. Which does the default skew rule mark?">
+
+Only the 600 MB one. It must be over 5 times the median, which is 500 MB, and over 256MB. The 450 MB one passes only the second test.
+
+</Reveal>
+
+<Reveal question="3. There are 1,000,000 rides, each with a station id that exists in stations. stations has 300 ids; one id has two rows and every other id has one. That station has 5,000 rides. How many rows does an inner join return?">
+
+1,005,000. The 5,000 rides of that station match twice, which adds 5,000 rows.
+
+</Reveal>
+
+<Reveal question="4. rides has 1,000 rows: 300 with member id guest, 20 with a null id, and 680 whose ids each match one row of members, which has no guest row. A colleague splits on member_id = 'guest' and member_id <> 'guest', left joins the second part and unions the two. How many rows come out?">
+
+980. For a null id both tests are unknown, so those 20 rides are in neither part. With `member_id <=> 'guest'` and its opposite, the second part has 700 rows and the output has 1,000.
+
+</Reveal>
+
+<Reveal question="5. A night job appends to an Iceberg table partitioned by a ride day column. It fails while writing and the scheduler retries it. What can happen, and what do you change?">
+
+If rows from the first attempt were committed, they are there twice after the retry. Replace the whole day in one atomic commit instead, with a static `INSERT OVERWRITE` of that day's partition, which we expect to also empty the day when the result is empty. Let only one attempt write a day at a time, and if you cannot tell whether a commit happened, check the table before retrying.
+
+</Reveal>
+
+</section>

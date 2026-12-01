@@ -1,0 +1,307 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+Finance bills customers from a daily revenue table at 06:00, so a wrong day has to stay out of that table.
+
+Our bike-share's billing system closes each day at 01:00. A **line** is one money event, a charge or a refund, with its own `line_id`. A job copies the day's lines into `revenue_daily`, one row per day and currency, in whole pence. The example day is 2026-11-28: 305 lines, 300 charges of 420 pence and 5 refunds of minus 420 pence, so net revenue is 123,900 pence (1,239.00 pounds). The idea to repeat: **money is checked against what the billing system says it charged, not against the pipeline's own input, and the publish statement itself refuses anything the gate did not pass.**
+
+**Functional**
+
+- Publish revenue per day and currency.
+- Keep a wrong day out of the table.
+- Show each day's state, and allow a controlled correction.
+
+**Non-functional**
+
+- Published by 06:00 after a close at 01:00.
+- Exact to the penny.
+- Every publish traceable to an attempt, its results and its approver.
+
+These needs are assumed for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- A **manifest** is the billing system's closed list of the day's lines, with amount and currency. A **control total** is its own line count and sum per currency for the day.
+- A **revision** is 1 for the first close of a day and higher for a correction. An **attempt** is one build of one revision, in staging, with a new `attempt_id`.
+- The **gate** is six checks that must all pass. To **publish** is to make an attempt visible in one transaction, and to **restate** is to publish a newer revision of a published day. **Provisional** means may change, or not there yet.
+- SQL here shows parameters by name, such as `$day`; PostgreSQL numbers them `$1`. The statements are written for DuckDB.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">Sizing</h2>
+
+Between a 01:00 close and 06:00 there are 300 minutes, which leaves room for 7 whole runs of the build, gate and publish.
+
+<Size />
+
+The line count and the run time are assumed; in an interview, ask for them.
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Check against the ledger</h2>
+
+Start with a wrong total that looks fine, because it shows what the gate has to compare with.
+
+The first load of 28 November keeps only lines whose ride is marked completed. The 5 refunds are for rides of earlier days that are now marked cancelled, so it drops them. Its 300 charges are the day's 300 completed rides, so it shows 126,000 pence with one row for each of 300 rides, and a one-row-per-completed-ride test passes.
+
+<FirstLoad />
+
+A check of the output against the pipeline's own staging agrees with itself. The compare has to be with the manifest and the control total, which billing writes from its ledger.
+
+Pick what to do with a failed day by what the number is used for. We hold the whole day, because finance bills from it.
+
+<Reveal label="Show the five choices for a failed day">
+
+<Choices />
+
+</Reveal>
+
+The publish is the one-transaction form of [write-audit-publish](/concepts/pipeline-tests-write-audit-publish/): readers see the old day or the new one, the day's row starts at revision 0, a second publisher waits and rechecks, and a dbt test blocks downstream but is not a gate. This page adds what the publish condition checks. Learned volume checks are in [freshness, volume and anomalies](/concepts/freshness-volume-anomaly-checks/), the five check types in [quality dimension checks](/concepts/quality-dimension-checks/), and column meaning in [data contracts](/concepts/data-contracts/).
+
+The published totals are the ledger's control totals. The gate exists to prove that the lines the rest of the pipeline reads agree with the ledger line by line; it is not there to make the total.
+
+<Reveal label="Show what the design takes as given">
+
+- Billing writes, per day and revision, the manifest lines and the control totals from two separate queries on its ledger, after it closes the day. It never changes them: a correction is a new revision. A day with no money events still gets a control row of 0 lines and 0 sum.
+- A day is a business day in one stated time zone, the same for billing and the pipeline.
+- Amounts are whole pence in `bigint` columns, one row per currency, and currencies are never added together.
+- A refund counts on the day it happens, as a negative line. It does not rewrite the day of its ride.
+- Only the publisher's role can write `revenue_daily` and `publications`, and the rows of an attempt in staging are written once.
+- The publishing database enforces primary keys, as PostgreSQL does. On a standard Snowflake table a primary key is not enforced, so uniqueness there stays a check and one publisher. <Cite id="snowflake--constraints-not-enforced" />
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">The tables and the one publish</h2>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">Tables</h3>
+
+Billing writes its side, an attempt writes its own rows, and only the publisher writes what finance reads.
+
+Money is whole pence in `bigint`, which is exact.
+
+<Reveal label="Show the nine tables, the money type and their definitions">
+
+<BillingTables />
+
+<AttemptTables />
+
+<PublishTables />
+
+PostgreSQL recommends `numeric` for monetary amounts and says to use it in place of floating point when exact results are needed. <Cite id="postgres--numeric-for-money postgres--float-use-numeric-for-money" /> We store whole pence as `bigint`, which is exact. A day of 2,000,000 lines of 420 pence is 840,000,000 pence, and ten times that, 8,400,000,000, is past the 2,147,483,647 that an `integer` holds. <Cite id="postgres--integer-bigint-range" />
+
+<SchemaSql />
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">Publish</h3>
+
+One transaction publishes an attempt, and only if a test written inside the statement passes.
+
+The day's row is created at revision 0 first. `ON CONFLICT DO NOTHING` skips a row that would conflict, so creating it is safe to repeat. <Cite id="postgres--pg16-on-conflict-do-nothing" /> Then the day's row changes only when all three hold.
+
+1. All six results of this attempt exist and each has zero failing items. A missing result is not a pass: the test counts six, instead of looking for no failures.
+2. The revision is newer than the published one, so a rerun or a fixed attempt of the same revision changes nothing.
+3. A day that is already published has an approval for this attempt that names the revision it replaces.
+
+Every publish call uses a new `publish_id`, and every later statement acts only on a row that carries it. So a refused publish deletes nothing and inserts nothing, and finance's rows are the control totals the gate matched: changing staging after the gate cannot change them.
+
+<Reveal label="Show two publishers, the notice and the publish SQL">
+
+Two publishers meet on the day's row. Under Read Committed the second waits and rechecks the whole condition, so an approval for a revision that is no longer current does not pass. <Cite id="postgres--pg19-read-committed-recheck-where" />
+
+Until published, a day shows as not published. A restated day keeps showing its published revision until the new one commits. The outbox row is written in the same transaction and sent after the commit, at least once: the relay sets `sent_at` after a send, a crash before that sends again, and consumers drop a repeated `publish_id`.
+
+<PublishSql />
+
+</Reveal>
+
+</section>
+
+<h2 id="operate">Check it, watch it, repair it</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">The six checks</h3>
+
+The gate is one statement that writes six results for an attempt, each a count of failing items.
+
+<LineChecks />
+
+<TotalChecks />
+
+A rule is written so that unknown counts as failing. `(rule) IS NOT TRUE` is true when the rule is false or unknown, <Cite id="postgres--is-not-true-false-or-unknown" /> and a comparison with `NULL` is `NULL`. <Cite id="postgres--pg16-comparison-with-null duckdb--comparison-with-null" /> One unknown amount therefore fails three checks, by 1 each.
+
+A currency with no control total, or no control total at all, fails the last check. A day with nothing to charge has a control row of 0 lines and 0 sum, and publishes an explicit 0. That row is the confirmation that the day is empty, so no person has to confirm a zero.
+
+The line checks and the total check catch different faults.
+
+<Reveal label="Show which checks fail for each fault">
+
+<FailedChecks />
+
+</Reveal>
+
+Two wrong amounts that cancel leave the totals equal, so only the line checks see them. A manifest that is itself short agrees line by line with a short load, so only the control total sees it.
+
+The results are written once. A rerun after a crash does nothing on conflict, so the first six stand and the job goes on to publish. A build that stops part way is abandoned, and the rerun is a new attempt.
+
+<Reveal label="Show the gate SQL">
+
+<GateSql />
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Watching</h3>
+
+Two jobs watch for what the gate cannot see: a day that never got a verdict, and a difference that arrives later.
+
+The deadline check runs at 06:00 from a job separate from the build, returns the day if nothing is published, and pages on-call. It does not depend on the gate having run, because the publish refuses without six results anyway.
+
+The payment provider's settlement file arrives later, assumed two days, and cannot block a publish. A difference writes a `reviews` row for the published revision and tells its consumers. Finance sees "under review" while a row names the day's published revision, and a restatement clears it by publishing a newer revision.
+
+<Reveal label="Show the deadline query">
+
+<DeadlineSql />
+
+</Reveal>
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks, and what runs again</h3>
+
+Each failure has a sign and a repair through a new attempt or a new revision, and no override exists for a failed money check.
+
+<Faults />
+
+<Reveal label="Show what to do when">
+
+<Response />
+
+</Reveal>
+
+Who is told at 06:00, and when, is the finance case in [observability and lineage](/concepts/pipeline-observability-lineage/).
+
+A rerun is safe at each crash point. Before the commit, readers see the old state and the publish runs again. After the commit, a rerun with a new publish id passes no condition and changes nothing, even after staging has been cleaned up.
+
+A restatement needs an approval that names the attempt and the revision it replaces, given after the approver has seen the difference per currency.
+
+The difference query reads the published revision in the same statement as the amounts, because a query sees a snapshot as of its start. <Cite id="postgres--pg19-read-committed-query-snapshot" /> The approval stores that revision as `replaces_revision`. If another revision is published in between, the approval no longer passes.
+
+<Reveal label="Show what the approver sees and the difference query">
+
+<DifferenceRows />
+
+<DifferenceSql />
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">10 times the lines</h3>
+
+At 10 times the lines the window is missed first, and the totals still fit a `bigint`.
+
+<Scale />
+
+Splitting build and gate into 8 regions run side by side, assumed even and independent, gives about 50 minutes. It needs billing to close a manifest and a control total per region. Publication then has a grain of day and region, and a world total waits for all 8. The same gate runs on each region. Half the lines against the day's one control total would fail: `missing_lines` 152 and `control_totals` 1.
+
+A wrong billing rule found after 30 days means billing closes a new revision for each of the 30 days: 30 restatements, each with its difference approved.
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. The manifest has 305 lines, net 123,900 pence. Staging has 305 lines with the same ids and net 123,900 pence, but one 420 pence charge is stored as 840 and another as 0. Which checks fail?">
+
+`changed_lines` fails for 2 lines and `sign_rule` for 1, the zero charge. `control_totals` passes, because 840 + 0 equals 420 + 420.
+
+</Reveal>
+
+<Reveal question="2. At 06:00 billing has not closed the day. What does finance see and what runs?">
+
+Finance sees not published. No gate results exist, and a publish would refuse. The deadline query returns the day and pages.
+
+</Reveal>
+
+<Reveal question="3. Revision 1 is published. Attempts for revisions 2 and 3 are both approved as replacing revision 1. Revision 2 publishes, then someone publishes revision 3. What happens?">
+
+It is refused: its approval names revision 1 and the current revision is 2. Look at the new difference and approve again.
+
+</Reveal>
+
+<Reveal question="4. The publish commits and the job dies before reporting. It is run again with a new publish id, after staging was deleted. What is the effect?">
+
+None. The revision is not newer, so nothing is updated, deleted or inserted.
+
+</Reveal>
+
+<Reveal question="5. Two days later the payment provider's settlement shows 4.20 pounds less than published. Did the gate fail?">
+
+No, it could not see that file. Write a review row for the day, tell its consumers, find the line, close a new revision and approve it.
+
+</Reveal>
+
+<Reveal question="Follow-up: row counts match. Publish?">
+
+Strong: counts say nothing about amounts or which lines. Weak: "Yes."
+
+</Reveal>
+
+<Reveal question="Follow-up: the totals match. Are line checks needed?">
+
+Strong: errors can cancel. Weak: "Totals are enough."
+
+</Reveal>
+
+<Reveal question="Follow-up: can the on-call engineer force it through?">
+
+Strong: no override for a money check; a new attempt or a new revision. Weak: "Add a skip flag."
+
+</Reveal>
+
+<Reveal question="Follow-up: finance wants it at 06:00 and the gate fails.">
+
+Strong: show the state and a time, and give a separate labelled estimate if they accept one. Weak: "Publish what we have."
+
+</Reveal>
+
+<Reveal question="Follow-up: who checks the checker?">
+
+Strong: the publish requires the six results to exist, and a separate deadline job watches the day. Weak: "It always runs."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not floating point for money?">
+
+Strong: use an exact type. Weak: "Round at the end."
+
+</Reveal>
+
+</section>

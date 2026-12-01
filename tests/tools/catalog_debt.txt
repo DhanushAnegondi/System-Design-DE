@@ -1,0 +1,14 @@
+`site/tests/e2e/smoke.spec.ts`
+`tests/pg/test_capture_pg.py`
+`site/tests/e2e/architecture.spec.ts`
+`site/tests/unit/architecture-place.test.ts` (G-4)
+`site/tests/unit/iceberg-motion.test.ts`
+`site/tests/e2e/delta.spec.ts` (A3)
+`site/tests/component/cdc-stage.test.tsx`, `site/tests/e2e/cdc.spec.ts` (cdc-real)
+`site/tests/component/production-board.test.tsx` (R-A)
+`site/tests/component/home.test.tsx` (R-A redesign)
+`site/tests/component/reconciliation-boards.test.tsx`, `iceberg-boards.test.tsx` and the other `*-boards.test.tsx`
+`site/tests/e2e/schema-explorer.spec.ts` (atlas-port)
+`site/tests/e2e/query-lab.spec.ts` (atlas-port)
+`site/tests/e2e/modeling-method.spec.ts` (T7)
+`site/tests/e2e/board-threads.spec.ts` (threads-all)

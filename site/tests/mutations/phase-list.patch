@@ -1,0 +1,13 @@
+diff --git a/site/src/components/proto/readouts/phase-list.tsx b/site/src/components/proto/readouts/phase-list.tsx
+index 638ed4d..8afdb30 100644
+--- a/site/src/components/proto/readouts/phase-list.tsx
++++ b/site/src/components/proto/readouts/phase-list.tsx
+@@ -40,7 +40,7 @@ export function PhaseList() {
+                 data-state={state}
+                 aria-current={state === "on" ? "step" : undefined}
+                 aria-disabled={at === null || undefined}
+-                onClick={() => at !== null && seek(at)}
++                onClick={() => at !== null && seek(at + 1)}
+                 className={`relative inline-flex cursor-pointer items-center gap-2 whitespace-nowrap transition-colors duration-(--d-fast) ease-hl focus-visible:outline-1 focus-visible:outline-offset-3 focus-visible:outline-focus max-sm:min-h-11 max-sm:min-w-11 ${tone[state].text}`}
+               >
+                 <span

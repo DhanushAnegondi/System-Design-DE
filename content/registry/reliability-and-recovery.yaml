@@ -1,0 +1,43 @@
+title: 'Reliability and recovery'
+summary: A freshness objective, two burn-rate alerts, recovery objectives per data set, and a restore order that checks the copy before it replaces anything.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--sli-definition
+- azure--slo-definition
+- azure--sli-threshold-alerted
+- aws--cloudwatch-missing-data-default
+- aws--cw-budget-example
+- aws--cw-error-budget
+- aws--cw-burn-rate-formula
+- airflow--deadline-alert-dag-run-threshold
+- airflow--deadline-alerts-experimental
+- aws--rto-definition
+- aws--rpo-definition
+- aws--restore-not-checked-antipattern
+- snowflake--insert-not-blocked-by-lock
+- aws--rds-pitr-new-instance
+- aws--replication-not-corruption-protection
+- snowflake--time-travel-default-one-day
+- snowflake--time-travel-enterprise-90-days
+- snowflake--fail-safe-7-days
+- delta--time-travel-needs-log-and-files
+- delta--vacuum-default-retention
+- delta--log-retention-default
+- delta--restore-after-vacuum-fails
+- delta--restore-downstream-duplicates
+- aws--rds-logs-every-five-minutes
+- postgres--pg16-pitr-whole-cluster
+- postgres--pg16-archive-timeout
+- kafka--retention-is-a-read-deadline
+- kafka--producers-publish-events
+components: [C2, C3]
+versions: {postgres: '16', snowflake: 'latest', delta: 'docs', airflow: 'stable', aws: 'latest'}
+evidence: docs
+related: [pipeline-observability-lineage, freshness-volume-anomaly-checks, source-target-reconciliation]
+listing:
+  media:
+    src: /stills/reliability-and-recovery.png
+    alt: A stalled loader against the freshness budget, with the page, the ticket and the budget left

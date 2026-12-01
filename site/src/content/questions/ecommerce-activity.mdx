@@ -1,0 +1,378 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+An online shoe shop ships a new release, and on some phones the pay button is gone.
+
+The team wants to see checkout trouble within minutes. Next morning the owner wants to know how many visits reached each step and what was sold. These needs are assumed for the exercise; in an interview, ask for them first.
+
+**Functional**
+
+- Live, per minute: product views, cart adds, checkout starts and order confirmations.
+- A warning when confirmations fall far behind checkout starts, or when the numbers stop arriving.
+- Daily: visits per step, orders and revenue, and how much of the activity we caught.
+
+**Non-functional**
+
+- Yesterday is checked by 06:00. Days follow UTC (Coordinated Universal Time).
+- Live numbers may be approximate.
+- An event resent within 7 days of the kept copy is counted once in daily numbers.
+- Some events never reach us.
+
+<Reveal label="Show the words used on this page">
+
+- An **event** is one thing a shopper did. A **visit** is one session. The app gives each event an **event id** and resends it unchanged.
+- **Received time** is stamped by our collection API (application programming interface), the **collector**. A **rejected event** is one its checks refuse.
+- The **kept copy** is the row the daily path keeps for an event id. The **capture rate** is the share of a day's paid orders whose confirmation event we hold.
+- A **live number** is quick and approximate. A **daily number** is rebuilt from kept copies.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">Sizing</h2>
+
+Start by turning the shop's traffic into a rate and a size.
+
+The assumptions: 1,000,000 visits a day, 40 events a visit, 1 KB (1,000 bytes) an event, the busiest second 10 times the average, 50,000 orders a day, and one slot (a parallel worker) of the live job handling 2,000 events a second. Raw and event rows are kept 90 days, report tables longer. GB is a billion bytes and TB a thousand GB.
+
+<Rates />
+
+<Kept />
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The design: two paths, plus the orders</h2>
+
+Money comes from the order database; behaviour comes from events.
+
+An event can be lost (a closed tab, a blocker, no signal) or sent twice, so we read orders and revenue from the shop's order database. Events answer what people did.
+
+The apps send events to the collector, which writes them to Apache Kafka, a log split into partitions. Two readers use it:
+
+- **Daily:** Snowflake, a cloud data warehouse, loads the messages and keeps one copy per event id (resends within 7 days are skipped).
+- **Live:** Apache Flink, which computes over data as it arrives, counts by the minute.
+
+If numbers a few minutes old were enough, drop Flink and put a Snowflake dynamic table, refreshed for you, over the raw rows. Its minimum target lag is 60 seconds, and the lag is a target, not a guarantee. <Cite id="snowflake--dynamic-lag-exceeded-min-60s snowflake--dynamic-target-lag-staleness-target" />
+
+</section>
+
+<section data-section="model">
+
+<h2 id="model">Data model</h2>
+
+Raw rows keep every loaded message; the event table skips a resend that comes within 7 days of the kept copy.
+
+<EventTables />
+
+`event_id` is unique only within that 7 day window, by our task's rule; Snowflake does not enforce it.
+
+<Reveal label="Show the order, report and live tables">
+
+<ReportTables />
+
+DynamoDB is Amazon's key-value database.
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h2 id="flow">Follow one event</h2>
+
+Each hop has one job, and one way it can lose or repeat an event.
+
+<h3 className="mt-8 text-name">1. Send it</h3>
+
+The web and mobile apps give each event an `event_id` once, keep unsent events, and resend them unchanged until the collector answers success. Our apps drop an unsent event after 3 days. An event can still be lost before it reaches us.
+
+The collector checks each event and stamps the received time. Accepted events go to the events topic and refused ones to a rejected topic (a topic is a named stream in Kafka). The collector answers success only when Kafka has acknowledged every event of the request in one of the two topics. Otherwise it answers "try again" and the app resends the whole request.
+
+<Reveal label="Show what the collector checks">
+
+It checks that the event name is allowed, the ids are present and the size is within its limit, and keeps no unlisted fields in accepted events. A refused event is written with its body, reason and received time.
+
+Rejected bodies are unchecked data, so few people can read them.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">2. Keep it</h3>
+
+Both topics have 3 copies and `min.insync.replicas` 2, and the collector's producer sets `acks` (how many copies must confirm) to `all`. <Cite id="kafka--replication-factor-three-common kafka--min-insync-replicas-acks-all" />
+
+- With too few in-sync (caught-up) replicas the write fails and the collector answers "try again". <Cite id="kafka--not-enough-replicas-error" />
+- An acknowledged event is not lost while an in-sync replica stays alive; here the acknowledgement needs at least two. <Cite id="kafka--acks-all-in-sync-guarantee" />
+- It stays until retention removes it: 7 days for events (the Kafka broker default), 14 days for rejected ones (our setting). <Cite id="kafka--retention-hours-default" />
+
+Resends make duplicates: the collector may write an event, then crash or lose the reply, and the app sends it again. Kafka cannot remove an application's own resend, so we remove it later by event id. <Cite id="kafka--producer-app-resends-not-deduplicated" />
+
+<Reveal label="Show the message key, and which day an event counts on">
+
+The message key is the visit id, so one visit's events share a partition while the partition count is unchanged. Keying by product would put a popular shoe on one partition. <Cite id="kafka--same-key-same-partition kafka--adding-partitions-remaps-keys" />
+
+The day of an event is the UTC date of the kept copy's received time, because device clocks can be wrong and we control ours. The price: an event held on a phone with no signal counts on the day it arrives. If the business needs the day it happened, store device time too and [restate closed days](/concepts/late-data-into-closed-partitions/).
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Count it once</h3>
+
+The Snowflake Connector for Kafka v4 loads the events topic into a raw table with exactly-once, ordered delivery, and records partition and offset (position). <Cite id="snowflake--kafka-connector-v4-exactly-once snowflake--kafka-connector-offset-partition-metadata" /> That covers connector retries, not an app resend, which is a second Kafka record.
+
+An append-only stream, Snowflake's marker of new rows, feeds a task (a scheduled statement) that runs every 5 minutes and is skipped when the stream is empty. <Cite id="snowflake--stream-append-only-type snowflake--has-data-skips-task" />
+
+This **one-row task** (one row per event id) runs one MERGE, a statement that can insert only what does not match:
+
+1. From the new rows, take one per event id: the earliest received, then by partition and offset.
+2. Insert it, unless that id is already kept with a received time no earlier than this one's minus 7 days.
+3. Never update a kept row.
+
+Step 1 matters, because a MERGE inserts every unmatched repeat in its source. <Cite id="snowflake--merge-insert-source-duplicates" />
+
+So a resend within 7 days of the kept copy adds nothing: that is our promise. Within those 7 days, a resend with different content is ignored and the kept copy stays; a daily check lists ids whose raw rows differ. Try visit `v-81` in the **Interactive** view at the top.
+
+<Reveal label="Show later copies, crashes and second runs">
+
+A copy more than 7 days after the kept one is counted again when a later run reads it. Copies read by the same run give one row, so after a long stop it may not be. A copy that lands late, received before the kept one, is skipped.
+
+The stream position moves only when the transaction that read it commits. So a failed MERGE reads the same rows next run, and a committed one does not see them again. <Cite id="snowflake--stream-advance-on-commit" />
+
+Snowflake runs one instance of a scheduled task at a time, and in our design nothing else writes the event table. We run no manual copy of the task and no backfill while it is active. <Cite id="snowflake--task-one-instance-skips" />
+
+Snowflake does not enforce the table's key. <Cite id="snowflake--constraints-not-enforced" /> These rules of ours are what keep `event_id` unique within the 7 day window.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">4. Build the daily numbers</h3>
+
+An hourly Snowflake task calls a stored procedure. In one transaction it deletes the rows of today and the two days before (the **hourly window**) in the daily tables, then inserts them again from the event table, leaving out visits on a blocked list (bots, our testers). <Cite id="snowflake--task-explicit-transaction" />
+
+If it fails, nothing changes, and a reader sees the old rows until it commits. Running it again with the same input gives the same rows. <Cite id="snowflake--procedure-unhandled-error-rollback snowflake--read-committed-statement-view" />
+
+<Reveal label="Show how days are counted and how to rebuild an old one">
+
+`funnel_day` holds, per day and step, the distinct visits with such an event received that day, and the number of events. A visit that views at 23:59 and adds at 00:01 counts one step in each day, so a later step can be higher than an earlier one. Visits are not joined into people.
+
+A day older than the hourly window changes only when a person rebuilds it. Suspend the hourly Snowflake task, wait for its run to finish, run the procedure for the named days, then resume. One rebuild at a time. <Cite id="snowflake--alter-task-suspend-finishes-current-run" />
+
+- By our rule, a rebuild by hand of the Snowflake daily tables takes only days less than 85 days old. Nothing enforces this. An older day's event rows may be deleted already, and rebuilding it would wipe its report rows.
+- A daily check in Snowflake compares event counts per day and step (blocked visits left out) between the event table and `funnel_day` for the last 14 days, and names the days to rebuild.
+- After a late load or a replay, also rebuild the day before the first one touched: its capture rate reads the next day's events.
+- A day's capture rate is as of its last rebuild. A later order change shows in orders and revenue, not in that rate.
+- A day with no `funnel_day` row at all shows "no data". On a day that has other steps, a missing step is zero.
+- A nightly job deletes raw and kept rows in Snowflake received more than 90 days ago. The append-only stream does not record deletes.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">5. Show it live</h3>
+
+Flink reads the events topic and counts events per step in 1 minute windows on received time.
+
+**The dead pay button.** A window exists only once an event for it arrives, so a step with no events writes nothing. <Cite id="flink--window-created-on-first-element" /> A checker we run on the clock looks at minutes that ended at least 3 minutes ago:
+
+- No item for any step for 5 minutes: it warns "no live data".
+- In a minute that has items, a missing step counts as zero.
+- It warns when confirmations divided by checkout starts, over 10 minutes, falls below our threshold, given a minimum number of starts.
+
+It is a rough ratio: a checkout can start in one minute and finish later. A fault on only some phones moves the total less, so it may not cross the threshold. Splitting by app version is a follow-up.
+
+<Reveal label="Show the live store, late events and crashes">
+
+Each window's count is written to Amazon DynamoDB as one item per step and minute, and a write for the same step and minute replaces it. <Cite id="aws--dynamodb-putitem-replaces" />
+
+A **watermark** is its estimate of how far time has got. We make one per partition, allowing 30 seconds of disorder, and mark an input with no events for 1 minute as idle so the others advance. <Cite id="flink--watermark-lags-max-timestamp flink--kafka-per-partition-watermarks flink--with-idleness" />
+
+By default, allowed lateness is 0 and a record is dropped once the watermark has passed the end of its window. We send those to a side output and count them. <Cite id="flink--allowed-lateness-default-zero flink--late-data-side-output" />
+
+Our sink (the step that writes out) lets a checkpoint, a saved recovery point, complete only after the writes before it are confirmed. After a crash the job restores state and positions from its last checkpoint. <Cite id="flink--checkpoints-recover-state-positions" /> A minute written again replaces the old item, and its count can differ a little.
+
+Resent events are counted twice here. Live numbers are signals, never the record: a job started from some other position can overwrite a full minute with a partial one.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">6. Add the money</h3>
+
+Each night a scheduled job in Apache Airflow, a job scheduler, exports from the order database, PostgreSQL, every order created in the 35 full days before today.
+
+<Reveal label="Show how the export replaces those days, and changed orders">
+
+- One REPEATABLE READ transaction counts the orders and copies them, so both see the same data. <Cite id="postgres--pg16-repeatable-read-one-snapshot postgres--copy-query-result" />
+- The job loads a new Snowflake staging table. Only if the loaded count equals the exported count and is above zero does a Snowflake stored procedure, in one transaction, delete that date range from the order copy, insert it from staging and record the days as loaded.
+- We set Airflow `max_active_runs` to 1 and start no run by hand while one is running. <Cite id="airflow--max-active-runs-per-dag" /> A rerun replaces the range again.
+- A zero count over all 35 days cannot be right for this shop, so it is refused as a failure. If it ever were true, a person corrects the order copy and loaded days by hand.
+
+An order changed or deleted within the 35 days the Airflow export covers is corrected by the next successful run. A change to an older order needs a re-export of its day by hand. An order that commits after the export read its range is picked up the next night.
+
+</Reveal>
+
+Orders and revenue per day (orders marked paid) are a view over the order copy, for loaded days only, zero included.
+
+**Capture rate:** a day's paid orders whose order id appears on a confirmation event received that day or the next, divided by that day's paid orders. The hourly procedure rebuilds it for its three days. It is not shown for a day not yet loaded or with no orders.
+
+</section>
+
+<h2 id="operate">Check it, break it, grow it</h2>
+
+A design is judged by how it fails and what it does when it grows.
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Quality checks</h3>
+
+- **Capture rate** is never 100 percent (blockers, closed tabs). Alert on a drop from its recent level, not a fixed target. The cause may be lost or refused events, late confirmations, a slow load or a different order mix.
+- **Rejected events** rising: look at the latest release and the collector's checks.
+- **Same id, different content** in raw needs a person.
+- **Event rows against `funnel_day`** for the last 14 days names days to rebuild.
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Observability</h3>
+
+Watch the age of the one-row task's last successful run, the stream's staleness, the late count from the side output, and the live checker.
+
+At 06:00 a check names any order day still not loaded.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks</h3>
+
+<EventFaults />
+
+For bots the rows stay; only daily numbers leave them out. A day older than the hourly window is rebuilt by hand.
+
+<Reveal label="Show faults in the pipeline">
+
+<PipelineFaults />
+
+Events that expire in Kafka before the Snowflake loader reads them, or that a device cannot keep, are gone: expect a low capture rate. There is nothing to rebuild them from. Days loaded late and older than the hourly window need a rebuild. If a failed export's day has left that window, rebuild its capture rate by hand.
+
+</Reveal>
+
+<Reveal label="Show how to replay refused events">
+
+A release sends a broken field: rejected events rise, and the capture rate or the live confirmation ratio falls. Fix the collector's check or the app.
+
+If the stored bodies pass the fixed check, a replay job we write reads the rejected topic and writes the accepted ones to the events topic with their original received time, within the 14 days the Kafka rejected topic keeps them.
+
+Replaying twice does not change daily numbers: the same id with the same received time matches the kept copy. Then rebuild days older than the hourly window by hand, as for any older day.
+
+Live numbers for those minutes are not repaired, since replayed events are mostly late. An event the app never sent, such as a confirmation from a screen that could not show, cannot be replayed.
+
+</Reveal>
+
+<Reveal label="Show the repair for a stopped task or a stale stream">
+
+If the task only stopped, resume it: a stream that is not stale still holds the rows. <Cite id="snowflake--stream-stale" />
+
+A Snowflake stream whose source rows have passed the retention period is stale: what it had not consumed can no longer be read from it, and it must be recreated. <Cite id="snowflake--stream-stale-unconsumed-lost" /> By default Snowflake extends a shorter table retention for an unread stream, up to 14 days. <Cite id="snowflake--stream-retention-extension" />
+
+1. Suspend the one-row task and wait for its run to finish.
+2. Recreate the append-only stream; it tracks inserts from then on.
+3. Run the same insert-if-new MERGE over raw rows by received day, oldest first, from 30 days before the task's last successful run up to today, but start no earlier than 83 days ago: rows go after 90 days, and a kept copy can be 7 days older than its resend. If that moves the start, report the days before it as incomplete; this repair cannot recover them.
+4. A day must succeed before the next starts. Rows already kept match and add nothing, so run a failed day again.
+5. Resume the task.
+6. Rebuild every day of that range, and the day before it, as for any older day: never a day 85 days old or older.
+
+The 30 days cover a record already old when it landed (up to 7 days waiting in the Kafka events topic, 14 more if replayed), with room to spare.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">Ten times the traffic</h3>
+
+<TenTimes />
+
+**First limit: the hourly rebuild.** It reads three days of events, about 120 million rows today and 1.2 billion at 10 times. Measure its duration, then rebuild today hourly and the two earlier days once a night.
+
+<Reveal label="Show partitions, the MERGE load and the small tables">
+
+**Next: partitions.** At the assumed 2,000 events a second for each Flink slot, the busiest second needs 3 slots, and 24 at 10 times. Start with 30 partitions, because adding partitions later moves visits to other partitions. <Cite id="kafka--consumer-group-one-consumer-per-partition kafka--adding-partitions-remaps-keys" />
+
+Each 5 minute MERGE brings about 139,000 events on average today (about 1.39 million at the assumed peak) and matches against up to 7 days, about 280 million kept ids. Watch its duration against the schedule: a run still going makes the next scheduled time skip. <Cite id="snowflake--task-one-instance-skips" />
+
+The order copy is small: 35 days of 50,000 orders is 1,750,000 rows, about 1.75 GB at an assumed 1 KB each. The live store takes at most 5,760 items a day (4 steps times 1,440 minutes).
+
+</Reveal>
+
+Consent, deletion requests and pseudonyms (stand-in ids) are a separate design; start with [anonymize or pseudonymize](/concepts/anonymize-or-pseudonymize/).
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. 600,000 visits a day, 25 events each, 800 bytes an event, and ids are matched over 7 days. Events a day, average a second, bytes a day, ids in the match window?">
+
+15,000,000 events a day; about 174 a second; 12 GB a day; 105,000,000 ids.
+
+</Reveal>
+
+<Reveal question="2. All received the same day: view a (visit 1), add b (visit 1), add b resent, view c (visit 2), view d (visit 1). One row is kept per event id. Kept rows, distinct visits for view and for add, events counted for view?">
+
+4 kept rows; view 2 visits, add 1; 3 view events.
+
+</Reveal>
+
+<Reveal question="3. Capture rate is the share of paid orders whose confirmation event you hold. A day has 1,000 paid orders; last week the rate was steady near 0.88, today it is 0.61. Revenue comes from the order database. Is revenue wrong?">
+
+Not because of this. Revenue does not read events. The drop from the usual 0.88 may mean events are lost or refused. Rule out a slow load, late confirmations and a different order mix; check rejected events and recent releases.
+
+</Reveal>
+
+<Reveal question="4. A task reads a Snowflake stream and inserts new event ids with one MERGE. It fails halfway and succeeds on the next run. Lost or doubled?">
+
+Neither. The failed transaction did not move the stream position or keep rows. This needs the stream not to be stale.
+
+</Reveal>
+
+<Reveal question="5. A task keeps new events every 5 minutes. An event is kept on Monday. A resend is ignored if the kept copy was received at most 7 days before it. The same id arrives 3 days later, then 9 days after Monday. What do daily numbers count?">
+
+The second is ignored. The third is more than 7 days after the kept copy and a later run reads it, so it is counted again. Our apps give up after 3 days, so this needs another sender, such as a hand-made replay with new received times.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not take revenue from the confirmation events?">
+
+Strong: events are lost and repeated; the order database is the record, and comparing the two shows what we missed. Weak: "Deduplicate them and it is fine."
+
+</Reveal>
+
+<Reveal question="Follow-up: is this exactly once?">
+
+Strong: say it per hop. Apps resend, the connector does not duplicate its own loads, the task keeps one row per id within 7 days, and live counts resends. Weak: "Yes, Kafka is exactly once."
+
+</Reveal>
+
+<Reveal question="Follow-up: what if a whole day has no events at all?">
+
+Strong: in a shop this size that is a pipeline failure. Daily steps show no data; if events stopped arriving, the live checker has warned; orders still show sales once the day is loaded. Weak: "The funnel shows zero."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you follow one person across phone and laptop?">
+
+Strong: not from visit ids. A login mapping is a separate design with its own wrong-merge risk; see [customer 360](/questions/customer-360/). Weak: "Join on IP address."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not deduplicate everything in the stream job?">
+
+Strong: it would need state for the whole resend window and a second path for repairs; the warehouse already holds the ids, and live can stay approximate. Weak: "Flink is faster."
+
+</Reveal>
+
+</section>

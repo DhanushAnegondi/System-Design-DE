@@ -1,0 +1,13 @@
+diff --git a/site/next.config.ts b/site/next.config.ts
+index 90c5331..b233f43 100644
+--- a/site/next.config.ts
++++ b/site/next.config.ts
+@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
+   images: { unoptimized: true },
+   // Parallel dev servers each need their own build directory. With a non-default value,
+   // `next build` writes the export there instead of out/.
+-  distDir: process.env.NEXT_DIST_DIR || ".next",
++  distDir: ".next",
+   turbopack: {
+     rules: {
+       "*.css": {

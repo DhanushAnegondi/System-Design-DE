@@ -1,0 +1,62 @@
+trace: question-loads
+phases:
+  - {id: initial, label: Initial loads}
+  - {id: rerun, label: Rerun}
+  - {id: backfill, label: Backfill}
+steps:
+  create:
+    title: Fixture title of create
+    caption: Fixture caption of create.
+    cards: [iceberg--files-immutable]
+  extract-load-0001:
+    title: Fixture title of extract-load-0001
+    caption: Fixture caption of extract-load-0001.
+    cards: [iceberg--files-immutable]
+  load-0001:
+    title: Fixture title of load-0001
+    caption: Fixture caption of load-0001.
+    cards: [iceberg--files-immutable]
+  extract-load-0002:
+    title: Fixture title of extract-load-0002
+    caption: Fixture caption of extract-load-0002.
+    cards: [iceberg--files-immutable]
+  load-0002:
+    title: Fixture title of load-0002
+    caption: Fixture caption of load-0002.
+    cards: [iceberg--files-immutable]
+  extract-load-0003:
+    title: Fixture title of extract-load-0003
+    caption: Fixture caption of extract-load-0003.
+    cards: [iceberg--files-immutable]
+  load-0003-run1-write:
+    title: Fixture title of load-0003-run1-write
+    caption: Fixture caption of load-0003-run1-write.
+    cards: [iceberg--files-immutable]
+  load-0003-run1-commit:
+    title: Fixture title of load-0003-run1-commit
+    caption: Fixture caption of load-0003-run1-commit.
+    cards: [iceberg--files-immutable]
+  load-0003-run2:
+    title: Fixture title of load-0003-run2
+    caption: Fixture caption of load-0003-run2.
+    cards: [iceberg--files-immutable]
+  read:
+    title: Fixture title of read
+    caption: Fixture caption of read.
+    cards: [iceberg--files-immutable]
+  time-travel:
+    title: Fixture title of time-travel
+    caption: Fixture caption of time-travel.
+    cards: [iceberg--files-immutable]
+  backfill-write:
+    title: Fixture title of backfill-write
+    caption: Fixture caption of backfill-write.
+    cards: [iceberg--files-immutable]
+  backfill-commit:
+    title: Fixture title of backfill-commit
+    caption: Fixture caption of backfill-commit.
+    cards: [iceberg--files-immutable]
+  expire:
+    title: Fixture title of expire
+    caption: Fixture caption of expire.
+    cards: [iceberg--files-immutable]

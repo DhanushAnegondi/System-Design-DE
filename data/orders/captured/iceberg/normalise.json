@@ -1,0 +1,5 @@
+{
+  "rewritten": "readable copies under iceberg/ only; files in warehouse/ are raw",
+  "from": "<absolute path of the warehouse directory on the capture machine>",
+  "to": "warehouse/"
+}

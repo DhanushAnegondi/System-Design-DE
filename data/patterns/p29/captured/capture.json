@@ -1,0 +1,658 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T18:31:43+00:00",
+ "history": {
+  "results": [
+   "published",
+   "published",
+   "published",
+   "published",
+   "published",
+   "published",
+   "published"
+  ],
+  "rides": 280
+ },
+ "day8": {
+  "d8-cents": {
+   "result": "held",
+   "profile": [
+    40,
+    0,
+    0,
+    0,
+    0,
+    1200.0,
+    7,
+    40.0,
+    12.0,
+    [
+     "fare"
+    ]
+   ]
+  },
+  "d8-zones": {
+   "result": "held",
+   "profile": [
+    40,
+    10,
+    0,
+    0,
+    0,
+    12.0,
+    7,
+    40.0,
+    12.0,
+    [
+     "zones"
+    ]
+   ]
+  },
+  "d8-short": {
+   "result": "held",
+   "profile": [
+    20,
+    0,
+    0,
+    0,
+    0,
+    12.0,
+    7,
+    40.0,
+    12.0,
+    [
+     "rows"
+    ]
+   ]
+  },
+  "d8-empty": {
+   "result": "held",
+   "profile": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    null,
+    7,
+    40.0,
+    12.0,
+    [
+     "no_rows",
+     "rows"
+    ]
+   ]
+  },
+  "d8-good": {
+   "result": "published",
+   "profile": [
+    40,
+    0,
+    0,
+    0,
+    0,
+    12.0,
+    7,
+    40.0,
+    12.0,
+    []
+   ]
+  },
+  "override_cents": "stale",
+  "good_again": "duplicate",
+  "live": [
+   "2026-03-08",
+   "d8-good",
+   40,
+   "480.00"
+  ]
+ },
+ "first_empty": {
+  "result": "held",
+  "failed": [
+   "no_rows"
+  ]
+ },
+ "empty_baseline": {
+  "empty": "published",
+  "later": "published",
+  "usual_days": 3,
+  "usual_rows": 40.0
+ },
+ "history_depth": {
+  "2": [
+   "published",
+   []
+  ],
+  "3": [
+   "held",
+   [
+    "rows"
+   ]
+  ]
+ },
+ "limits": {
+  "rows_27": [
+   "held",
+   [
+    "rows"
+   ]
+  ],
+  "rows_28": [
+   "published",
+   []
+  ],
+  "rows_60": [
+   "published",
+   []
+  ],
+  "rows_61": [
+   "held",
+   [
+    "rows"
+   ]
+  ],
+  "fare_5.99": [
+   "held",
+   [
+    "fare"
+   ]
+  ],
+  "fare_6": [
+   "published",
+   []
+  ],
+  "fare_24": [
+   "published",
+   []
+  ],
+  "fare_24.01": [
+   "held",
+   [
+    "fare"
+   ]
+  ],
+  "zones_2": [
+   "published",
+   []
+  ],
+  "zones_3": [
+   "held",
+   [
+    "zones"
+   ]
+  ]
+ },
+ "invalid": {
+  "all_fares_missing": {
+   "result": "held",
+   "failed": [
+    "fare_missing"
+   ],
+   "after_override": "held"
+  },
+  "repeated_id": {
+   "result": "held",
+   "failed": [
+    "ids"
+   ],
+   "after_override": "held"
+  },
+  "missing_id": {
+   "result": "held",
+   "failed": [
+    "ids"
+   ],
+   "after_override": "held"
+  },
+  "other_day": {
+   "result": "held",
+   "failed": [
+    "other_day"
+   ],
+   "after_override": "held"
+  },
+  "no_day": {
+   "result": "held",
+   "failed": [
+    "other_day"
+   ],
+   "after_override": "held"
+  }
+ },
+ "replay": {
+  "result": "duplicate",
+  "status": "published",
+  "rides": 40
+ },
+ "stale": {
+  "older": "stale",
+  "live_after_older": [
+   "2026-03-08",
+   "v2",
+   40,
+   "480.00"
+  ],
+  "held_after_newer_staged": "stale",
+  "live_after_held": [
+   "2026-03-08",
+   "v2",
+   40,
+   "480.00"
+  ],
+  "older_than_a_held": "stale",
+  "live_day9": []
+ },
+ "two_publishers": {
+  "waiting": "advisory:1",
+  "first": "published",
+  "second": "duplicate",
+  "statuses": [
+   [
+    "v1",
+    "replaced"
+   ],
+   [
+    "v2",
+    "published"
+   ]
+  ],
+  "live": [
+   "2026-03-08",
+   "v2",
+   40,
+   "520.00"
+  ],
+  "profiles": [
+   "v1",
+   "v2"
+  ]
+ },
+ "stage_during_publish": {
+  "waiting": "advisory:1",
+  "first": "published",
+  "stage": "staged",
+  "next": "published",
+  "statuses": [
+   [
+    "v1",
+    "replaced"
+   ],
+   [
+    "v2",
+    "replaced"
+   ],
+   [
+    "v3",
+    "published"
+   ]
+  ],
+  "live": [
+   "2026-03-08",
+   "v3",
+   40,
+   "560.00"
+  ],
+  "profiles": [
+   "v1",
+   "v2",
+   "v3"
+  ]
+ },
+ "crash": {
+  "before": {
+   "statuses": [
+    [
+     "v1",
+     "published"
+    ],
+    [
+     "v2",
+     "staged"
+    ]
+   ],
+   "live": [
+    "2026-03-08",
+    "v1",
+    40,
+    "480.00"
+   ],
+   "profiles": [
+    "v1"
+   ]
+  },
+  "after_crash": {
+   "statuses": [
+    [
+     "v1",
+     "published"
+    ],
+    [
+     "v2",
+     "staged"
+    ]
+   ],
+   "live": [
+    "2026-03-08",
+    "v1",
+    40,
+    "480.00"
+   ],
+   "profiles": [
+    "v1"
+   ]
+  },
+  "retry": "published",
+  "lost_response": "duplicate",
+  "end": {
+   "statuses": [
+    [
+     "v1",
+     "replaced"
+    ],
+    [
+     "v2",
+     "published"
+    ]
+   ],
+   "live": [
+    "2026-03-08",
+    "v2",
+    40,
+    "520.00"
+   ],
+   "profiles": [
+    "v1",
+    "v2"
+   ]
+  }
+ },
+ "staged_twice": {
+  "sqlstate": "23505",
+  "stage_rows": 40
+ },
+ "cross_day": {
+  "rides_before": [
+   [
+    "2026-03-01",
+    "d1",
+    40,
+    "480.00"
+   ],
+   [
+    "2026-03-09",
+    "d9",
+    40,
+    "480.00"
+   ]
+  ],
+  "sqlstate": "23505",
+  "status": "staged",
+  "profile_rows": 0,
+  "rides_after": [
+   [
+    "2026-03-01",
+    "d1",
+    40,
+    "480.00"
+   ],
+   [
+    "2026-03-09",
+    "d9",
+    40,
+    "480.00"
+   ]
+  ]
+ },
+ "step_change": [
+  [
+   "held",
+   [
+    "fare"
+   ],
+   "published"
+  ],
+  [
+   "held",
+   [
+    "fare"
+   ],
+   "published"
+  ],
+  [
+   "held",
+   [
+    "fare"
+   ],
+   "published"
+  ],
+  [
+   "held",
+   [
+    "fare"
+   ],
+   "published"
+  ],
+  [
+   "published",
+   [],
+   null
+  ]
+ ],
+ "offline": {
+  "before": [
+   [
+    "d1",
+    "2026-03-01",
+    40,
+    12.0
+   ],
+   [
+    "d2",
+    "2026-03-02",
+    40,
+    12.0
+   ],
+   [
+    "empty",
+    "2026-03-03",
+    0,
+    null
+   ]
+  ],
+  "during_replacement": [
+   [
+    "d1",
+    "2026-03-01",
+    40,
+    12.0
+   ],
+   [
+    "d2",
+    "2026-03-02",
+    40,
+    12.0
+   ],
+   [
+    "empty",
+    "2026-03-03",
+    0,
+    null
+   ]
+  ],
+  "after": [
+   [
+    "d1",
+    "2026-03-01",
+    40,
+    12.0
+   ],
+   [
+    "d2b",
+    "2026-03-02",
+    40,
+    13.0
+   ],
+   [
+    "empty",
+    "2026-03-03",
+    0,
+    null
+   ]
+  ]
+ },
+ "repair": {
+  "old_id": "duplicate",
+  "held_replacement": "held",
+  "visible_while_held": [
+   "2026-03-02",
+   "d2b",
+   40,
+   "520.00"
+  ],
+  "restored": "published",
+  "visible_after": [
+   "2026-03-02",
+   "d2d",
+   40,
+   "480.00"
+  ]
+ },
+ "alerts": {
+  "waiting_early": [],
+  "waiting": [
+   [
+    "2026-03-02",
+    "held-day",
+    "held"
+   ]
+  ],
+  "not_published": [
+   [
+    "2026-03-02",
+    "held"
+   ],
+   [
+    "2026-03-03",
+    "no delivery"
+   ]
+  ],
+  "row_count_clean": [],
+  "row_count_changed_value": [],
+  "row_count_one_deleted": [
+   [
+    "d1",
+    40,
+    39
+   ]
+  ],
+  "row_count_all_deleted": [
+   [
+    "d1",
+    40,
+    0
+   ]
+  ],
+  "row_count_after_republish": []
+ },
+ "null_frac": {
+  "rides": 320,
+  "zone_null_frac": 0.03125
+ },
+ "ran": {
+  "schema": {
+   "sql": "CREATE TABLE batches (\n    batch_id text PRIMARY KEY,\n    ride_day date NOT NULL,\n    version int NOT NULL, -- numbered by the source only\n    status text NOT NULL CHECK (status IN ('staged', 'held', 'published', 'replaced')),\n    staged_at timestamptz NOT NULL DEFAULT now(),\n    UNIQUE (ride_day, version)\n);\nCREATE TABLE rides_stage (\n    batch_id text NOT NULL REFERENCES batches,\n    row_num int NOT NULL,\n    ride_id text,\n    ride_day date,\n    zone text,\n    fare numeric(10, 2),\n    PRIMARY KEY (batch_id, row_num)\n);\nCREATE TABLE rides (\n    ride_id text PRIMARY KEY,\n    ride_day date NOT NULL,\n    zone text,\n    fare numeric(10, 2) NOT NULL,\n    batch_id text NOT NULL REFERENCES batches\n);\nCREATE TABLE profiles (\n    batch_id text PRIMARY KEY REFERENCES batches,\n    row_count int NOT NULL,\n    zone_missing int NOT NULL,\n    fare_missing int NOT NULL,\n    id_problems int NOT NULL,\n    other_day int NOT NULL,\n    fare_middle double precision,\n    usual_days int NOT NULL,\n    usual_rows double precision,\n    usual_fare double precision,\n    failed text[] NOT NULL\n);\nCREATE TABLE overrides (\n    batch_id text NOT NULL REFERENCES batches,\n    rule text NOT NULL,\n    who text NOT NULL,\n    reason text NOT NULL,\n    PRIMARY KEY (batch_id, rule)\n);\nCREATE TABLE ride_calendar (ride_day date PRIMARY KEY, due_at timestamptz NOT NULL);",
+   "results": []
+  },
+  "stage_function": {
+   "sql": "CREATE FUNCTION stage_batch(p_batch text, p_day date, p_version int, p_rows jsonb)\nRETURNS text LANGUAGE plpgsql AS $$\nBEGIN\n    PERFORM pg_advisory_xact_lock(1, p_day - DATE '2000-01-01'); -- stage: the day's lock\n    INSERT INTO batches (batch_id, ride_day, version, status)\n    VALUES (p_batch, p_day, p_version, 'staged');\n    INSERT INTO rides_stage (batch_id, row_num, ride_id, ride_day, zone, fare)\n    SELECT p_batch, r.row_num, r.ride_id, r.ride_day, r.zone, r.fare\n    FROM jsonb_to_recordset(p_rows)\n        AS r (row_num int, ride_id text, ride_day date, zone text, fare numeric(10, 2));\n    RETURN 'staged';\nEND\n$$;",
+   "results": []
+  },
+  "publish_function": {
+   "sql": "CREATE FUNCTION publish_batch(p_batch text) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE\n    b batches%ROWTYPE;\n    p profiles%ROWTYPE;\nBEGIN\n    SELECT * INTO STRICT b FROM batches WHERE batch_id = p_batch;\n    PERFORM pg_advisory_xact_lock(1, b.ride_day - DATE '2000-01-01'); -- publish: the day's lock\n    -- read the status again: it may have changed while we waited\n    SELECT * INTO STRICT b FROM batches WHERE batch_id = p_batch;\n    IF b.status IN ('published', 'replaced') THEN\n        RETURN 'duplicate';\n    END IF;\n    IF EXISTS (SELECT 1 FROM batches WHERE ride_day = b.ride_day AND version > b.version) THEN\n        RETURN 'stale';\n    END IF;\n\n    SELECT count(*),\n           count(*) FILTER (WHERE zone IS NULL),\n           count(*) FILTER (WHERE fare IS NULL),\n           count(*) - count(DISTINCT ride_id),\n           count(*) FILTER (WHERE ride_day IS DISTINCT FROM b.ride_day),\n           percentile_cont(0.5) WITHIN GROUP (ORDER BY fare)\n    INTO p.row_count, p.zone_missing, p.fare_missing, p.id_problems, p.other_day, p.fare_middle\n    FROM rides_stage WHERE batch_id = p_batch;\n\n    -- the baseline: the last 7 earlier days that are published and not empty\n    SELECT count(*),\n           percentile_cont(0.5) WITHIN GROUP (ORDER BY row_count),\n           percentile_cont(0.5) WITHIN GROUP (ORDER BY fare_middle)\n    INTO p.usual_days, p.usual_rows, p.usual_fare\n    FROM (\n        SELECT pr.row_count, pr.fare_middle\n        FROM batches h JOIN profiles pr USING (batch_id)\n        WHERE h.status = 'published' AND h.ride_day < b.ride_day AND pr.row_count > 0\n        ORDER BY h.ride_day DESC\n        LIMIT 7\n    ) AS history;\n\n    p.failed := array_remove(ARRAY[\n        CASE WHEN p.id_problems > 0 THEN 'ids' END,\n        CASE WHEN p.other_day > 0 THEN 'other_day' END,\n        CASE WHEN p.fare_missing > 0 THEN 'fare_missing' END,\n        CASE WHEN p.row_count = 0 THEN 'no_rows' END,\n        CASE WHEN p.zone_missing * 20 > p.row_count THEN 'zones' END,\n        CASE WHEN p.usual_days >= 3\n              AND (p.row_count * 10 < p.usual_rows * 7 OR p.row_count * 2 > p.usual_rows * 3)\n             THEN 'rows' END,\n        CASE WHEN p.usual_days >= 3 AND p.row_count > 0\n              AND (p.fare_middle < p.usual_fare * 0.5 OR p.fare_middle > p.usual_fare * 2)\n             THEN 'fare' END\n    ], NULL);\n\n    INSERT INTO profiles\n    VALUES (p_batch, p.row_count, p.zone_missing, p.fare_missing, p.id_problems, p.other_day,\n            p.fare_middle, p.usual_days, p.usual_rows, p.usual_fare, p.failed)\n    ON CONFLICT (batch_id) DO UPDATE SET\n        row_count = excluded.row_count, zone_missing = excluded.zone_missing,\n        fare_missing = excluded.fare_missing, id_problems = excluded.id_problems,\n        other_day = excluded.other_day, fare_middle = excluded.fare_middle,\n        usual_days = excluded.usual_days, usual_rows = excluded.usual_rows,\n        usual_fare = excluded.usual_fare, failed = excluded.failed;\n\n    IF EXISTS (\n        SELECT 1 FROM unnest(p.failed) AS f (rule)\n        WHERE f.rule IN ('ids', 'other_day', 'fare_missing') -- never overridable\n           OR NOT EXISTS (\n               SELECT 1 FROM overrides o WHERE o.batch_id = p_batch AND o.rule = f.rule)\n    ) THEN\n        UPDATE batches SET status = 'held' WHERE batch_id = p_batch;\n        RETURN 'held';\n    END IF;\n\n    DELETE FROM rides WHERE ride_day = b.ride_day;\n    INSERT INTO rides (ride_id, ride_day, zone, fare, batch_id)\n    SELECT ride_id, ride_day, zone, fare, batch_id FROM rides_stage WHERE batch_id = p_batch;\n    UPDATE batches SET status = 'replaced' WHERE ride_day = b.ride_day AND status = 'published';\n    UPDATE batches SET status = 'published' WHERE batch_id = p_batch;\n    RETURN 'published';\nEND\n$$;",
+   "results": []
+  },
+  "call_publish": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT publish_batch('d8-cents');\nCOMMIT;",
+   "results": [
+    [
+     [
+      "stale"
+     ]
+    ]
+   ]
+  },
+  "override": {
+   "sql": "INSERT INTO overrides (batch_id, rule, who, reason)\nVALUES ('d8-cents', 'fare', 'on-call', 'checked with the source')\nON CONFLICT (batch_id, rule) DO NOTHING;",
+   "results": []
+  },
+  "offline_profiles": {
+   "sql": "SELECT b.batch_id, b.ride_day, count(r.ride_id) AS row_count,\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY r.fare) AS fare_middle\nFROM batches b LEFT JOIN rides r ON r.batch_id = b.batch_id\nWHERE b.status = 'published'\nGROUP BY b.batch_id, b.ride_day\nORDER BY b.ride_day;",
+   "results": [
+    [
+     [
+      "d1",
+      "2026-03-01",
+      40,
+      12.0
+     ],
+     [
+      "d2b",
+      "2026-03-02",
+      40,
+      13.0
+     ],
+     [
+      "empty",
+      "2026-03-03",
+      0,
+      null
+     ]
+    ]
+   ]
+  },
+  "alert_waiting": {
+   "sql": "SELECT b.ride_day, b.batch_id, b.status\nFROM batches b\nWHERE b.status IN ('staged', 'held')\n  AND b.staged_at <= TIMESTAMPTZ '2026-03-09 09:00+00' - INTERVAL '2 hours'\n  AND b.version = (SELECT max(version) FROM batches v WHERE v.ride_day = b.ride_day)\nORDER BY b.ride_day;",
+   "results": [
+    [
+     [
+      "2026-03-02",
+      "held-day",
+      "held"
+     ]
+    ]
+   ]
+  },
+  "alert_not_published": {
+   "sql": "SELECT c.ride_day,\n       coalesce((SELECT b.status FROM batches b WHERE b.ride_day = c.ride_day\n                 ORDER BY b.version DESC LIMIT 1), 'no delivery') AS latest_delivery\nFROM ride_calendar c\nWHERE c.due_at <= TIMESTAMPTZ '2026-03-09 09:00+00'\n  AND NOT EXISTS (\n      SELECT 1 FROM batches p WHERE p.ride_day = c.ride_day AND p.status = 'published')\nORDER BY c.ride_day;",
+   "results": [
+    [
+     [
+      "2026-03-02",
+      "held"
+     ],
+     [
+      "2026-03-03",
+      "no delivery"
+     ]
+    ]
+   ]
+  },
+  "alert_row_count": {
+   "sql": "SELECT b.batch_id, p.row_count AS published_rows, count(r.ride_id) AS rows_now\nFROM batches b\nJOIN profiles p USING (batch_id)\nLEFT JOIN rides r USING (batch_id)\nWHERE b.status = 'published'\nGROUP BY b.batch_id, p.row_count\nHAVING count(r.ride_id) <> p.row_count\nORDER BY b.batch_id;",
+   "results": [
+    []
+   ]
+  },
+  "engine_statistics": {
+   "sql": "ANALYZE rides;\nSELECT null_frac FROM pg_stats\nWHERE schemaname = 'public' AND tablename = 'rides' AND attname = 'zone';",
+   "results": [
+    [
+     [
+      0.03125
+     ]
+    ]
+   ]
+  }
+ }
+}

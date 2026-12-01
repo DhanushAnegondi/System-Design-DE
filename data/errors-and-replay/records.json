@@ -1,0 +1,39 @@
+{
+  "source": "data/orders/generated/orders.csv",
+  "script": "scripts/generate_errors_example.py",
+  "orders": [
+    {
+      "offset": 0,
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "status": "refunded"
+    },
+    {
+      "offset": 1,
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "status": "shipped"
+    },
+    {
+      "offset": 2,
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "status": "shipped"
+    },
+    {
+      "offset": 3,
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "status": "shipped"
+    }
+  ],
+  "planted": {
+    "order_id": "ord_4822",
+    "field": "amount",
+    "value": "abc"
+  }
+}

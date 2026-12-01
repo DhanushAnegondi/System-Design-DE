@@ -1,0 +1,30 @@
+# Sizing inputs for the one-commit concept page. Stated assumptions, not measurements, except the file counts
+# per append commit, which are what the captured load_0001 wrote.
+estimation:
+  commits_per_day: 1440 # assumed: one commit a minute
+  data_files_per_commit: 1 # assumed: one partition touched
+  metadata_files_per_commit: 3 # one manifest, one manifest list, one metadata.json
+  snapshot_retention_days: 7 # assumed
+
+terms:
+  commits_per_day: commits
+  data_files_per_commit: file each
+  metadata_files_per_commit: files each
+  snapshot_retention_days: days kept
+
+estimates:
+  data_files_per_day:
+    expr: commits_per_day * data_files_per_commit
+    unit: files/day
+    label: data files
+    decides: {headline: data files a day, text: "plan compaction before readers open them all."}
+  metadata_files_per_day:
+    expr: commits_per_day * metadata_files_per_commit
+    unit: files/day
+    label: metadata files
+    decides: {headline: metadata files a day, text: "decide how long old metadata.json files stay."}
+  snapshots_retained:
+    expr: commits_per_day * snapshot_retention_days
+    unit: snapshots
+    label: snapshots kept
+    decides: {headline: snapshots in the table metadata, text: "schedule snapshot expiry, or commit less often."}

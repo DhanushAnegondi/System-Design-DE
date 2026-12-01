@@ -1,0 +1,42 @@
+title: 'Tests and publish gates'
+summary: Write each batch where readers do not look, audit exactly that, and publish it in one step, with what a failed batch leaves behind.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- dbt--unit-test-static-inputs
+- dbt--data-test-passes-on-zero-rows
+- dbt--build-test-failure-skips-downstream
+- dbt--build-warn-does-not-skip
+- postgres--pg19-transaction-visible-at-once
+- postgres--read-committed-is-default
+- postgres--pg19-read-committed-two-selects
+- postgres--pg19-read-committed-updater-waits
+- postgres--pg19-read-committed-recheck-where
+- snowflake--alter-table-swap-with
+- iceberg--snapshot-refs-tags-branches
+- iceberg--wap-enable-property
+- iceberg--spark-wap-branch-conf
+- iceberg--branch-must-exist-before-write
+- iceberg--audit-branch-writes-independent
+- iceberg--branch-write-current-schema
+- iceberg--audit-then-fast-forward-main
+- iceberg--spark-fast-forward-procedure
+- iceberg--reader-uses-loaded-snapshot
+- iceberg--readers-consistent-snapshot
+- iceberg--fast-forward-diverged-unstated
+- iceberg--fast-forward-branch-requires-ancestor
+- iceberg--publish-changes-limits
+- iceberg--spark-cherrypick-limits
+- iceberg--audit-branch-ref-expiry
+- aws--lambda-web-api
+- aws--s3-strong-read-after-write
+components: [C2, C3]
+versions: {iceberg: '1.12.0', postgres: '19', dbt: 'docs', snowflake: 'latest'}
+evidence: docs
+related: [quality-dimension-checks, source-target-reconciliation, data-contracts]
+listing:
+  media:
+    src: /stills/pipeline-tests-write-audit-publish.png
+    alt: One night's batch through staging, audit and publish, with what billing reads at each step

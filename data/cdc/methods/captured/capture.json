@@ -1,0 +1,187 @@
+{
+ "server_version": "19.0",
+ "captured_at": "2026-11-27T11:11:47+00:00",
+ "sql": {
+  "changes.sql": "-- step: seed\nINSERT INTO shop.orders VALUES\n    (4821, 'new', 30, 1, '2026-07-01 09:00:00'),\n    (4822, 'new', 18, 1, '2026-07-01 09:00:00'),\n    (4823, 'new', 45, 1, '2026-07-01 09:00:00');\n-- step: pay\nUPDATE shop.orders SET status = 'paid', source_version = 2, changed_at = '2026-07-01 09:05:00'\nWHERE order_id = 4821;\n-- step: refund\nUPDATE shop.orders SET status = 'refunded', source_version = 3, changed_at = '2026-07-01 09:10:00'\nWHERE order_id = 4821;\n-- step: remove\nDELETE FROM shop.orders WHERE order_id = 4822;\n-- step: insert_held\nINSERT INTO shop.orders VALUES (4824, 'new', 12, 1, '2026-07-01 10:00:00');\n-- step: insert_fast\nINSERT INTO shop.orders VALUES (4825, 'new', 7, 1, '2026-07-01 10:00:05');\n",
+  "logical.sql": "-- step: create_slot\nSELECT slot_name FROM pg_create_logical_replication_slot('orders_slot', 'test_decoding');\n-- step: peek\nSELECT data FROM pg_logical_slot_peek_changes('orders_slot', NULL, NULL, 'include-xids', '0');\n-- step: get\nSELECT data FROM pg_logical_slot_get_changes('orders_slot', NULL, NULL, 'include-xids', '0');\n-- step: drop_slot\nSELECT pg_drop_replication_slot('orders_slot');\n-- step: slot_count\nSELECT count(*) FROM pg_replication_slots WHERE slot_name = 'orders_slot';\n",
+  "schema.sql": "DROP SCHEMA IF EXISTS shop CASCADE;\nCREATE SCHEMA shop;\nCREATE TABLE shop.orders (\n    order_id int PRIMARY KEY,\n    status text NOT NULL,\n    amount int NOT NULL,\n    source_version int NOT NULL,\n    changed_at timestamp NOT NULL\n);\n-- the warehouse copy the watermark extract feeds\nCREATE TABLE shop.orders_copy (LIKE shop.orders INCLUDING ALL);\n",
+  "watermark.sql": "-- step: extract\nSELECT order_id, status, amount, source_version, changed_at::text\nFROM shop.orders\nWHERE changed_at > %(since)s::timestamp\nORDER BY order_id;\n-- step: extract_overlap\nSELECT order_id, status, amount, source_version, changed_at::text\nFROM shop.orders\nWHERE changed_at >= %(since)s::timestamp - interval '5 seconds'\nORDER BY order_id;\n-- step: upsert\nINSERT INTO shop.orders_copy VALUES (%s, %s, %s, %s, %s)\nON CONFLICT (order_id) DO UPDATE\nSET status = EXCLUDED.status,\n    amount = EXCLUDED.amount,\n    source_version = EXCLUDED.source_version,\n    changed_at = EXCLUDED.changed_at;\n-- step: source\nSELECT order_id, status, amount, source_version FROM shop.orders ORDER BY order_id;\n-- step: target\nSELECT order_id, status, amount, source_version FROM shop.orders_copy ORDER BY order_id;\n-- step: keys_only_in_target\nSELECT order_id FROM shop.orders_copy\nEXCEPT\nSELECT order_id FROM shop.orders;\n"
+ },
+ "watermark": {
+  "first_extract": [
+   [
+    4821,
+    "new",
+    30,
+    1
+   ],
+   [
+    4822,
+    "new",
+    18,
+    1
+   ],
+   [
+    4823,
+    "new",
+    45,
+    1
+   ]
+  ],
+  "second_extract": [
+   [
+    4821,
+    "refunded",
+    30,
+    3
+   ]
+  ],
+  "source": [
+   [
+    4821,
+    "refunded",
+    30,
+    3
+   ],
+   [
+    4823,
+    "new",
+    45,
+    1
+   ]
+  ],
+  "target": [
+   [
+    4821,
+    "refunded",
+    30,
+    3
+   ],
+   [
+    4822,
+    "new",
+    18,
+    1
+   ],
+   [
+    4823,
+    "new",
+    45,
+    1
+   ]
+  ],
+  "keys_only_in_target": [
+   4822
+  ]
+ },
+ "late_commit": {
+  "extract_while_open": [
+   [
+    4825,
+    "new",
+    7,
+    1
+   ]
+  ],
+  "watermark": "2026-07-01 10:00:05",
+  "next_extract": [],
+  "overlap_extract": [
+   [
+    4824,
+    "new",
+    12,
+    1
+   ],
+   [
+    4825,
+    "new",
+    7,
+    1
+   ]
+  ],
+  "target_after_overlap": [
+   [
+    4821,
+    "refunded",
+    30,
+    3
+   ],
+   [
+    4822,
+    "new",
+    18,
+    1
+   ],
+   [
+    4823,
+    "new",
+    45,
+    1
+   ],
+   [
+    4824,
+    "new",
+    12,
+    1
+   ],
+   [
+    4825,
+    "new",
+    7,
+    1
+   ]
+  ]
+ },
+ "logical": {
+  "peek_first": [
+   "BEGIN",
+   "table shop.orders: INSERT: order_id[integer]:4821 status[text]:'new' amount[integer]:30 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "table shop.orders: INSERT: order_id[integer]:4822 status[text]:'new' amount[integer]:18 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "table shop.orders: INSERT: order_id[integer]:4823 status[text]:'new' amount[integer]:45 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: UPDATE: order_id[integer]:4821 status[text]:'paid' amount[integer]:30 source_version[integer]:2 changed_at[timestamp without time zone]:'2026-07-01 09:05:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: UPDATE: order_id[integer]:4821 status[text]:'refunded' amount[integer]:30 source_version[integer]:3 changed_at[timestamp without time zone]:'2026-07-01 09:10:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: DELETE: order_id[integer]:4822",
+   "COMMIT"
+  ],
+  "peek_second": [
+   "BEGIN",
+   "table shop.orders: INSERT: order_id[integer]:4821 status[text]:'new' amount[integer]:30 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "table shop.orders: INSERT: order_id[integer]:4822 status[text]:'new' amount[integer]:18 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "table shop.orders: INSERT: order_id[integer]:4823 status[text]:'new' amount[integer]:45 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: UPDATE: order_id[integer]:4821 status[text]:'paid' amount[integer]:30 source_version[integer]:2 changed_at[timestamp without time zone]:'2026-07-01 09:05:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: UPDATE: order_id[integer]:4821 status[text]:'refunded' amount[integer]:30 source_version[integer]:3 changed_at[timestamp without time zone]:'2026-07-01 09:10:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: DELETE: order_id[integer]:4822",
+   "COMMIT"
+  ],
+  "get_first": [
+   "BEGIN",
+   "table shop.orders: INSERT: order_id[integer]:4821 status[text]:'new' amount[integer]:30 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "table shop.orders: INSERT: order_id[integer]:4822 status[text]:'new' amount[integer]:18 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "table shop.orders: INSERT: order_id[integer]:4823 status[text]:'new' amount[integer]:45 source_version[integer]:1 changed_at[timestamp without time zone]:'2026-07-01 09:00:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: UPDATE: order_id[integer]:4821 status[text]:'paid' amount[integer]:30 source_version[integer]:2 changed_at[timestamp without time zone]:'2026-07-01 09:05:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: UPDATE: order_id[integer]:4821 status[text]:'refunded' amount[integer]:30 source_version[integer]:3 changed_at[timestamp without time zone]:'2026-07-01 09:10:00'",
+   "COMMIT",
+   "BEGIN",
+   "table shop.orders: DELETE: order_id[integer]:4822",
+   "COMMIT"
+  ],
+  "get_second": [],
+  "slots_after_drop": 0
+ }
+}

@@ -1,0 +1,12 @@
+diff --git a/src/sdde/cards.py b/src/sdde/cards.py
+--- a/src/sdde/cards.py
++++ b/src/sdde/cards.py
+@@ -122,7 +122,7 @@
+     parts = [p for p in parts if p]
+     if not parts or (not short and sum(len(p.split()) for p in parts) < MIN_WORDS):
+         return False
+-    return re.search(f".{{0,{MAX_GAP}}}?".join(map(re.escape, parts)), text) is not None
++    return all(part in text for part in parts)
+ 
+ 
+ def _front_matter(path: Path) -> dict[str, Any]:

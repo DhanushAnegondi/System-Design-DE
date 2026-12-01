@@ -1,0 +1,32 @@
+title: 'Idempotency keys'
+summary: Name each effect once, so a retried write lands once.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--on-conflict-do-nothing
+- postgres--on-conflict-alternative-action
+- postgres--returning-only-inserted-rows
+- postgres--unique-insert-waits-for-uncommitted
+- postgres--unique-constraint-nulls-not-equal
+- postgres--unique-on-partitioned-table
+- postgres--transaction-all-or-nothing
+- postgres--read-committed-is-default
+- postgres--select-never-sees-uncommitted
+- kafka--consumer-enable-auto-commit
+- iceberg--identifier-fields-not-unique
+- kafka--consumer-commit-order-semantics
+- iceberg--spark-merge-one-source-row
+- iceberg--spark-merge-rewrites-files
+- iceberg--commit-swaps-metadata-pointer
+- airflow--task-idempotent-rerun
+- aws--msk-managed-kafka
+components: [C3, C15, C16, C20]
+versions: {postgres: '19', kafka: '4.4', iceberg: '1.12', airflow: '3.4.0'}
+evidence: docs
+related: [errors-and-replay, cdc-wal-debezium]
+listing:
+  media:
+    src: /stills/idempotency-keys.png
+    alt: A retried points award refused by the key already in the table

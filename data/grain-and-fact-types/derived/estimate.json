@@ -1,0 +1,44 @@
+{
+  "estimates": [
+    {
+      "id": "ride_rows",
+      "value": 7300000,
+      "unit": "rows",
+      "formula": "rides_per_day * days_per_year",
+      "inputs": {
+        "rides_per_day": 20000,
+        "days_per_year": 365
+      },
+      "label": "transaction fact, one row per completed ride, in a year"
+    },
+    {
+      "id": "nightly_rows",
+      "value": 292000,
+      "unit": "rows",
+      "formula": "stations * days_per_year",
+      "inputs": {
+        "stations": 800,
+        "days_per_year": 365
+      },
+      "label": "snapshot read once a night, in a year"
+    },
+    {
+      "id": "hourly_rows",
+      "value": 7008000,
+      "unit": "rows",
+      "formula": "stations * hours_per_day * days_per_year",
+      "inputs": {
+        "stations": 800,
+        "hours_per_day": 24,
+        "days_per_year": 365
+      },
+      "label": "snapshot read every hour, in a year"
+    }
+  ],
+  "terms": {
+    "rides_per_day": "completed rides a day (assumed)",
+    "days_per_year": "days",
+    "stations": "stations with a reading every time (assumed)",
+    "hours_per_day": "readings a day"
+  }
+}

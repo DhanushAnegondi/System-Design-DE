@@ -1,0 +1,12 @@
+diff --git a/site/src/components/page/topic-page.tsx b/site/src/components/page/topic-page.tsx
+--- a/site/src/components/page/topic-page.tsx
++++ b/site/src/components/page/topic-page.tsx
+@@ -48,7 +48,7 @@
+   );
+   const sources = (
+     <section data-section="sources">
+-      <DeepDive slug={entry.slug} />
++      <p>none</p>
+       <TrackNav slug={entry.slug} />
+     </section>
+   );

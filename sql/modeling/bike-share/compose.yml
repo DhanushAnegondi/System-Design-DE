@@ -1,0 +1,18 @@
+# Capture only (scripts/capture_modeling.py). PostgreSQL 16; loopback, trust auth, no volume.
+name: sdde-modeling
+
+services:
+  postgres:
+    image: postgres:16.10
+    environment:
+      POSTGRES_USER: sdde
+      POSTGRES_DB: sdde
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:55436:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sdde", "-d", "sdde"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+      start_period: 120s # the first initdb after a cold Docker start can outlast the retries

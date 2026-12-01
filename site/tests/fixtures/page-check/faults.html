@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: 16px; font: 15px sans-serif; }
+  svg { max-width: 100%; height: auto; }
+  td { white-space: nowrap; }
+</style>
+<!-- One seeded fault per comment. The test names the line each one must produce. -->
+<main>
+  <h1>Faulty page</h1>
+  <!-- sideways scroll at both widths -->
+  <div style="width: 1600px">wide</div>
+  <!-- clipped: a scroll box around a table (the table itself measures clean) -->
+  <div id="scroller" style="width: 200px; overflow-x: auto"><table><tbody><tr><td>a very long cell that does not fit in two hundred pixels of width</td></tr></tbody></table></div>
+  <!-- clipped: an ancestor that cuts a table off with no scroll bar -->
+  <div id="cut" style="width: 200px; overflow-x: clip"><div><table><tbody><tr><td>another long cell that is simply cut off at two hundred pixels</td></tr></tbody></table></div></div>
+  <!-- clipped: words cut with an ellipsis, no table -->
+  <p id="ellipsis" style="width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">a label too long for its box</p>
+  <!-- a table of 6 rows -->
+  <table aria-label="Six"><thead><tr><th>id</th></tr></thead><tbody><tr><td>1</td></tr><tr><td>2</td></tr><tr><td>3</td></tr><tr><td>4</td></tr><tr><td>5</td></tr><tr><td>6</td></tr></tbody></table>
+  <!-- pre outside a code card -->
+  <pre>bare code</pre>
+  <!-- a repo path in text, a script name in a caption -->
+  <p>Run scripts/load_orders to rebuild.</p>
+  <figure><figcaption>Rows from reconcile.py</figcaption></figure>
+  <!-- a path only inside a closed answer -->
+  <details><summary>Answer</summary><p>See sql/verify for it.</p></details>
+  <!-- the dropped section -->
+  <section data-section="made"><h2>How this was made</h2></section>
+  <!-- board text under 9 px, on the second tab only: 12 units drawn at half size is 6 px -->
+  <div class="sd-board-deck">
+    <div role="tablist"><button role="tab" onclick="show('a')">Big</button><button role="tab" onclick="show('b')">Small</button></div>
+    <div role="tabpanel" id="a"><svg width="300" height="40" viewBox="0 0 300 40"><text x="0" y="20" font-size="12">Source</text></svg></div>
+    <div role="tabpanel" id="b" hidden><svg width="150" height="20" viewBox="0 0 300 40"><text x="0" y="20" font-size="12">tiny label</text></svg></div>
+  </div>
+  <!-- a picker: only its second choice has the long table -->
+  <div role="radiogroup" aria-label="Case"><button role="radio" onclick="pick(0)">One</button><button role="radio" onclick="pick(7)">Seven</button></div>
+  <table aria-label="Picked"><tbody id="picked"></tbody></table>
+  <!-- the last step only: a repo path -->
+  <div role="group" aria-label="Step controls"><button id="next" onclick="step()">Next</button></div>
+  <p id="at">Step 0</p>
+</main>
+<script>
+  // a console error
+  console.error("seeded console error");
+  const show = (id) => document.querySelectorAll("[role=tabpanel]").forEach((p) => (p.hidden = p.id !== id));
+  const pick = (n) => (document.getElementById("picked").innerHTML = "<tr><td>row</td></tr>".repeat(n));
+  let at = 0;
+  const step = () => {
+    document.getElementById("at").textContent = ++at < 3 ? `Step ${at}` : "Wrote results/last_step";
+    document.getElementById("next").disabled = at >= 3;
+  };
+</script>

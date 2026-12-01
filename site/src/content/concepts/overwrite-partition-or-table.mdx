@@ -1,0 +1,172 @@
+<section data-section="need">
+
+## The problem
+
+The nightly job failed, you are not sure whether it had written, so you run it again, and now yesterday shows every sensor twice.
+
+Our example is a cold-chain grocery that keeps one summary row per day and fridge sensor: how many readings arrived. The table is `fridge_daily(day, sensor_id, readings, input_revision)`. `input_revision` is a number the extract job raises each time it produces a new input for a day.
+
+The table is partitioned by `day`: here a partition is simply the set of rows of one day.
+
+**Requirements**
+
+- Running the same input again leaves the same rows.
+- A corrected day replaces the old one, including rows that should disappear.
+- Readers never need to know a load is running.
+
+</section>
+
+<section data-section="flow">
+
+## Replace one day
+
+Instead of adding rows, the job says which rows its input stands in for and writes the input in their place.
+
+Adding is called an append. <Cite id="pyiceberg--append" /> In our run, appending one day's input twice left two rows per sensor:
+
+<AppendTwice />
+
+We use Apache Iceberg, a table format that keeps a table's files and history. In PyIceberg, its Python library, `overwrite` takes a filter: it deletes the matching data and then appends the new data. <Cite id="pyiceberg--overwrite-filter" /> These are the calls this page compares:
+
+<Calls />
+
+With the filter `day = D` and input rows for day D only, a second run leaves the same rows. That pairing is our design. The files and the snapshots (the table's saved versions) still differ between runs:
+
+<FilterTwice />
+
+One call can produce zero or more snapshots, so do not count one snapshot per run. <Cite id="pyiceberg--overwrite-snapshot-count" />
+
+**The delete follows the filter; the append follows the data.** A row for another day in the input is added outside the replaced range, and PyIceberg 0.12.0 accepted it without complaint. Our loader therefore refuses any input unless every row has day D:
+
+<Mixed />
+
+### What a reader sees during the swap
+
+An Iceberg commit replaces the path of the table's current metadata file in one atomic step, and readers use a consistent snapshot without a lock. <Cite id="iceberg--commit-atomic-replace" /> <Cite id="iceberg--readers-consistent-snapshot" />
+
+We watched one seeded overwrite: an independent reader scanned the table just before the catalog write and again after the commit. There was one pointer update, and the snapshot operations were `delete` then `append`.
+
+<Swap />
+
+### Choose what gets replaced
+
+You can name the range with a filter, let the data name it, or replace the whole table.
+
+A dynamic partition overwrite takes the partitions to replace from the data you give it. <Cite id="pyiceberg--dynamic-partition-overwrite" /> So an empty correction names no partition, and the old rows stay. To empty a day, name it: overwrite with a filter, or delete. Switch the input and the scope:
+
+<ScopePicker />
+
+Replacing the whole table suits a small table rebuilt from a complete input. With a partial input it removes everything the input does not carry, as the one-day input did above. This guidance is ours.
+
+**Spark on Iceberg.** Spark's default overwrite mode is static, and Iceberg's documentation recommends dynamic. <Cite id="iceberg--spark-overwrite-default-static" /> In static mode an `INSERT OVERWRITE` with no `PARTITION` clause replaces all partitions, so by our reading a one-day input would leave one day in the table. <Cite id="iceberg--spark-static-overwrite-all" /> The statement is atomic. <Cite id="iceberg--spark-insert-overwrite-atomic" /> In dynamic mode, partitions that have rows in the result are replaced, and what that covers can change if the table's partitioning changes. <Cite id="iceberg--spark-dynamic-overwrite" /> <Cite id="iceberg--spark-dynamic-overwrite-partitioning-changes" />
+
+**Delta.** `replaceWhere` atomically replaces the rows that match a condition and leaves the rest; its documented example first checks that all new rows match. <Cite id="delta--replacewhere-atomic" /> <Cite id="delta--replacewhere-validates" /> Delta also has a dynamic mode that overwrites only the partitions receiving new data. <Cite id="delta--dynamic-partition-overwrite" /> In our delta-rs run, a predicate overwrite replaced only the matching rows and refused an input holding a row outside the predicate:
+
+<Delta />
+
+### Older inputs and failed runs
+
+Overwrite alone does not know which input is newer: run yesterday's file after today's correction and the old values are back.
+
+Our guard reads the day's current rows first, then compares input revisions. It assumes one loader at a time.
+
+<Loader />
+
+<Guard />
+
+The last line is the limit of this guard: a day emptied by a correction has no row to carry the revision, so a later older input is accepted.
+
+A job that fails part way can leave data files that no table metadata refers to. <Cite id="iceberg--orphan-files-causes" />
+
+<Failures />
+
+If the committed day still has rows, an identical retry finds the same revision and rows and writes nothing. After an empty correction the row-based guard cannot recognise a retry, which is why the second run added a snapshot, nor can it reject an older revision. The day and the revision are explicit input metadata, so an empty request still names them.
+
+### One run, one day
+
+An Airflow run has a data interval, the time range it works on. <Cite id="airflow--data-interval" /> We map one daily run to one day partition and take the day from the interval, never from the clock. Airflow can retry a failed task, so its documentation asks that a task produce the same outcome on every re-run. <Cite id="airflow--task-idempotent-rerun" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these on a test copy of the table.
+
+- Run one day twice. Count its rows each time.
+- Put one row of another day into the input. The loader should refuse it.
+- Send an empty correction. See whether the day is emptied or left alone.
+- Run an older input after a newer one. The old values should not return.
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+The idea needs no key matching, but it rewrites the whole range every time.
+
+### Solution and cost
+
+<Estimate />
+
+### What fails, and how you notice
+
+- Compare rows per day with the input after each run.
+- A day that did not change after a correction: check whether a dynamic overwrite named no partition for it.
+- Refused older or conflicting inputs: count them.
+- Unreferenced data files left by failed runs.
+
+### When not to use it
+
+- Only some rows of a large partition change: [merge them instead](/concepts/merge-and-stateful-merge/).
+- Several jobs own rows in one partition.
+- The input is not complete for the range it replaces.
+
+### Limits of this design
+
+One loader. The emptied-day gap above. Old snapshots keep the old data files until they are expired.
+
+### Follow-up questions an interviewer asks
+
+- Late readings arrive for a day already published. What now?
+- Two runs of one day start at once. What happens?
+- The partitioning changes from day to hour. What breaks?
+- How do you undo a wrong overwrite?
+
+Related pages: [idempotency keys](/concepts/idempotency-keys/) when a write cannot be replaced as a block, the [hourly orders load](/questions/idempotent-hourly-orders-load/) for a whole question, and [partitioning](/concepts/iceberg-partition-evolution/) for choosing the unit you replace. Late data is listed in the [patterns hub](/patterns/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes with the rows below and predict each result before you open an answer.
+
+<PracticeRows />
+
+Sensor C was a test device and must go.
+
+<Reveal question="1. Give rows and total readings for: (a) append, (b) overwrite with filter day = 07-02, (c) dynamic partition overwrite, (d) overwrite with no filter.">
+
+<PracticeAnswer />
+
+Appending leaves A and B twice and C still there. A filtered overwrite and a dynamic one agree because the input names 07-02, so that partition is replaced, C included. With no filter, 07-01 and 07-03 are gone.
+
+</Reveal>
+
+<Reveal question="2. Starting from the result of (b): all of 07-03 turns out invalid and its corrected input is empty. What does (c) do, and what do you run instead?">
+
+The dynamic overwrite names no partition, so 07-03 stays: 5 rows. A delete, or an overwrite with the filter `day = 07-03`, leaves 4 rows and 96 readings.
+
+</Reveal>
+
+<Reveal question="3. Which inputs should the loader refuse after the correction?">
+
+An input that holds a 07-01 row while it replaces 07-02, and a rerun of the original 07-02 file, whose revision is lower than the stored one.
+
+</Reveal>
+
+</section>

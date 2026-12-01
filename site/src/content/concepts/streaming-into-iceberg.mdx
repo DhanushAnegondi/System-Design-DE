@@ -1,0 +1,194 @@
+<section data-section="need">
+
+## Rides by the minute, a table that stays cheap
+
+An analyst at our bike-share wants to see finished rides within minutes, but each fresh write leaves more small files behind and makes the table slower to read.
+
+Docks send "ride ended" events to `ride-ended`, a topic (a named list of messages) in Apache Kafka. A streaming job writes them into `rides_raw`, an Apache Iceberg table (a table kept as files plus metadata that says which files belong). We want three things:
+
+- new rides visible within a few minutes
+- a table that stays cheap to read
+- no hour called complete when it is not
+
+A few words, used the same way all the way down:
+
+- A **commit** is the step that makes new files visible. A **snapshot** is the table as of one commit.
+- The **commit interval** is the time between commits.
+- A **small file** is one far below the target size. **Compaction** rewrites small files into larger ones.
+- **Expiry** removes old snapshots.
+- A **checkpoint** is the job's saved progress.
+- **Provisional** means a number may still change. **Final** means it was checked complete against what a check read.
+
+One idea carries the whole page: **readers see nothing until a commit, and every commit leaves files behind; choose the interval, then clean up.**
+
+</section>
+
+<section data-section="flow">
+
+## How a ride becomes visible
+
+A writer puts the rows in data files first, and readers see them when a commit atomically swaps the table's metadata.
+
+A reader works from one consistent snapshot and takes no lock, so it never sees half a commit. [One Iceberg commit](/concepts/iceberg-one-commit/) follows the metadata files themselves. <Cite id="iceberg--commit-atomic-replace iceberg--commit-swaps-metadata-pointer iceberg--readers-consistent-snapshot" />
+
+<h3 className="mt-8 text-name">1. Three writers, three commit clocks</h3>
+
+<Choices />
+
+The choice is our judgement. The commit behaviour behind it:
+
+- The **Flink** sink (Apache Flink is a stream processing engine) commits after a successful checkpoint, so the checkpoint interval is the expected commit interval. [Flink state and checkpoints](/concepts/flink-state-checkpoints/) covers recovery. <Cite id="iceberg--flink-commit-after-checkpoint" />
+- **Spark Structured Streaming** writes with `writeStream` in append or complete mode, with a trigger (when each batch starts) and a checkpoint location. Each batch written is a new snapshot. You create the table before starting the query. <Cite id="iceberg--spark-streaming-output-modes iceberg--streaming-snapshot-per-batch spark--ss-checkpoint-saves-progress-and-state iceberg--spark-streaming-create-table-first" />
+- The **Kafka Connect** sink (a connector that copies topics into tables) coordinates commits centrally. Its setting `iceberg.control.commit.interval-ms` is 300,000 by default, which is 5 minutes. <Cite id="iceberg--kc-commit-coordination iceberg--kc-commit-interval-default" />
+
+<h3 className="mt-8 text-name">2. A crash between writing and committing</h3>
+
+File `f2` is written, the writer dies before its next checkpoint completes, and no commit ever names it. The restarted job reads `r3` and `r4` again and writes `f3`.
+
+The Iceberg docs state **exactly-once** for the Flink sink and list it for the Kafka Connect sink. Read it as the sink's guarantee for the records it reads. It does not remove an event the producer sent twice: that is a second record. <Cite id="iceberg--flink-sink-exactly-once iceberg--kc-exactly-once kafka--producer-app-resends-not-deduplicated" />
+
+So `rides_raw` can hold two rows with one `event_id`. Any count built on it must deduplicate by `event_id`, not count raw rows.
+
+<h3 className="mt-8 text-name">3. Choose the commit interval</h3>
+
+Streaming writes are typically small, so the table can end up tracking many small files. <Cite id="iceberg--streaming-makes-small-files" />
+
+For Spark, the guide recommends a trigger of at least 1 minute. With the same steady traffic, and a fixed set of writers that each make one file per batch with data, a longer interval means fewer snapshots and files, and a longer wait before a ride is visible. The actual file count also depends on partitioning, volume and file-size limits. **Pick the longest interval that still meets the freshness you promised**: that rule is ours. <Cite id="iceberg--streaming-commit-rate iceberg--streaming-snapshot-per-batch" />
+
+The default target size of a data file, `write.target-file-size-bytes`, is 512 MB. A short interval at modest traffic writes far smaller files than that. <Cite id="iceberg--target-file-size-512mb" />
+
+<h3 className="mt-8 text-name">4. Clean up, one job at a time</h3>
+
+- **Compact data files** with `rewrite_data_files`. The old files stay for the older snapshots that name them. <Cite id="iceberg--compact-data-files iceberg--rewrite-data-files-compacts iceberg--compaction-keeps-old-files" />
+- **Rewrite manifests** (the lists of data files) with `rewrite_manifests`. <Cite id="iceberg--streaming-small-manifests" />
+- **Expire snapshots.** By default this removes those older than 5 days; the call's arguments can change that. With the expired snapshots go files that no remaining snapshot needs. <Cite id="iceberg--expire-default-five-days iceberg--expire-snapshots-keeps-needed-files" />
+- **Old metadata files** are deleted automatically only if you set `write.metadata.delete-after-commit.enabled`, which is false by default. <Cite id="iceberg--old-metadata-files-removal iceberg--metadata-delete-after-commit-default-false" />
+
+Run one maintenance operation per table at a time; Flink table maintenance uses a lock for this. <Cite id="iceberg--flink-maintenance-one-at-a-time" />
+
+Two commits based on the same version cannot both succeed. The losing one can often be retried on the new version, subject to validation and retry limits (the default retry count is 4). A compaction whose source files another commit removed must fail: find out why, then rerun if it still makes sense. We compact partitions the stream has mostly finished. <Cite id="iceberg--concurrent-commits-one-wins iceberg--commit-retry-num-retries iceberg--compaction-commit-validation" />
+
+<Reveal label="Show what cleanup must not delete">
+
+- A Flink streaming write job keeps its last committed checkpoint id in the snapshot summary and holds uncommitted data as temporary files. When you expire snapshots, keep the job's last snapshot. <Cite id="iceberg--flink-job-state-in-snapshot-summary iceberg--flink-keep-job-snapshot" />
+- A failed write can leave files no snapshot names, like `f2`. Orphan removal deletes them, but only give it an age longer than any write takes, or it can corrupt the table. <Cite id="iceberg--orphan-files-causes iceberg--orphan-removal-retention-warning" />
+
+</Reveal>
+
+<Reveal label="Show partitions, upserts and incremental readers">
+
+- A partitioned Spark write needs rows sorted by partition in each task, or the fanout writer (`fanout-enabled`), which keeps a file open per partition value until the task finishes. <Cite id="iceberg--spark-partitioned-write-needs-sort iceberg--spark-fanout-open-files" />
+- Flink's hash distribution routes rows by partition key on a partitioned table, and by equality fields (the columns that identify a row) otherwise. With few distinct values, writers get uneven traffic. <Cite id="iceberg--flink-hash-distribution-key iceberg--flink-hash-distribution-skew" />
+- Upsert (insert or replace by key) in Flink needs a format v2 table with a primary key or identifier fields, and on a partitioned table the partition source columns must be equality fields. It writes delete files that readers apply. Uniqueness of identifier fields is not enforced by the table format. We keep `rides_raw` append only. <Cite id="iceberg--flink-upsert-primary-key iceberg--flink-upsert-identifier-fields iceberg--flink-upsert-partition-equality iceberg--flink-upsert-writes-equality-deletes iceberg--deletes-applied-at-read iceberg--identifier-fields-not-unique" />
+- A Spark reader that follows the table incrementally gets appended data only, not updates or deletes. <Cite id="iceberg--spark-incremental-append-only" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">5. Know when an hour is complete</h3>
+
+A commit says files are visible, not that an hour is all there. This is our rule for `rides_raw`:
+
+- Each dock sends a **slot report** for the hour: the event ids it recorded, an empty list if none. Reports travel the same way as rides and land in their own table. The check keeps a list of the docks expected to report for the hour.
+- The check reads the reports present and the table at one snapshot, and stores both the report ids and the snapshot id.
+- The hour is **final** only when every dock on that list has reported, the ids agree with the table, and no conflict (one id with different contents) is open. A missing report means provisional, never zero.
+- An hour where every dock reports an empty list, and the table holds nothing, is final with zero rides.
+- The check stores the hour's count with that recorded snapshot id and those report ids. For a final hour the dashboard shows that stored count, with the snapshot and the time it was checked, never a fresh count of later rows. A later change to the hour is found by the next check, which turns it provisional until the check passes again.
+- Every night one check job rechecks the last 7 days and any hour on the rebuild list. It also looks up the event hours of the rows committed since its last run and puts any older hour among them on the rebuild list, so a late ride like `r6` is picked up at any age.
+
+[Event time and watermarks](/concepts/event-time-watermarks/) covers why rides arrive late.
+
+</section>
+
+<section data-section="size">
+
+## What the interval costs
+
+Shorter intervals buy freshness with more commits, more files and more snapshots to clean.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test table, these show how your own setup behaves.
+
+- Query the snapshots table and count commits per hour; compare with your interval.
+- List the data files with their sizes, and count how many are far below the target.
+- Stop the job between commits: expect readers to keep seeing the last snapshot.
+- Compact, then compare row counts and distinct event ids before and after: expect them to match.
+- Hold back one test dock report: expect that hour to stay provisional.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: one Flink job writes `rides_raw`, a maintenance job tidies it and checks hours, and a monitor watches the Flink job's commit age and the topic's lag.
+
+If readers only need these numbers once a day, we would not stream into the table at all: a scheduled batch load commits far less often and leaves less to tidy.
+
+<h3 className="mt-8 text-name">The signal that catches a stale table</h3>
+
+A checkpoint can succeed while the Iceberg commit fails or is never attempted, so a healthy job is not proof of fresh data. Alert on `elapsedSecondsSinceLastSuccessfulCommit`. <Cite id="iceberg--flink-commit-can-fail iceberg--flink-commit-age-metric" />
+
+No new snapshot can mean that no rides arrived or that the job is broken. Check source lag (how far the job is behind the topic) and commit age, and never read a missing snapshot as zero rides.
+
+The Kafka Connect sink behaves differently: by default one commit failure terminates its coordinator, and the commit timeout is 30 seconds. <Cite id="iceberg--kc-commit-failures-default iceberg--kc-commit-timeout-default" />
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<Cite id="kafka--retention-is-a-read-deadline" />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+Next to read: [small files and compaction](/concepts/small-files-and-compaction/) for the cleanup in detail.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+<Reveal question="1. A table takes 500 events a second, 200 bytes each as stored, with 2 writers that each write one file per commit. It commits every 2 minutes into one partition per day. How many commits and files a day, and how big is each file?">
+
+720 commits and 1,440 files. Each commit holds 500 x 120 x 200 = 12 MB, so each file is about 6 MB.
+
+</Reveal>
+
+<Reveal question="2. The same table (500 events a second, 200 bytes, 2 writers) moves to a commit every 10 minutes. What changes, and what does a reader lose?">
+
+144 commits and 288 files of about 30 MB each. A new event can now wait about 10 minutes plus the commit time before anyone sees it.
+
+</Reveal>
+
+<Reveal question="3. A Flink job checkpoints every 5 minutes and has been healthy for an hour, but its Iceberg table has no new rows. What do you check first?">
+
+The commit age and the commit errors, then the source lag. A green checkpoint does not prove a commit.
+
+</Reveal>
+
+<Reveal question="4. A stream writes upserts into today's partition. Compaction of that partition fails again and again. What do you change?">
+
+Compact the partitions the stream has mostly finished, rerun the failures and consider partial progress. Do not remove the commit check that makes compaction fail.
+
+</Reveal>
+
+<Reveal question="5. An hour is final only when every dock has sent its list of ride ids for it. One dock sends nothing for 09:00 to 10:00, and the table has no rows from that dock. What does the dashboard show for the hour?">
+
+The hour stays provisional or shows as unknown. A missing report is not zero rides.
+
+</Reveal>
+
+</section>

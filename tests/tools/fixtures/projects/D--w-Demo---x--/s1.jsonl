@@ -1,0 +1,7 @@
+{"type": "custom-title", "customTitle": "Demo title"}
+{"type": "user", "message": {"role": "user", "content": "SECRET prompt\nTRACE_CONTEXT: run_id=demo-run.1; budget_steps=1"}}
+{"type": "assistant", "message": {"id": "m1", "model": "claude-sonnet-5-5", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "SECRET"}}], "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 40}}}
+{"type": "assistant", "message": {"id": "m1", "model": "claude-sonnet-5-5", "content": [{"type": "tool_use", "id": "t2", "name": "Read", "input": {"command": "SECRET"}}], "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 40}}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "TRACE_CONTEXT: run_id=wrong"}]}}
+{"type": "assistant", "message": {"id": "m2", "model": "claude-sonnet-5-5", "content": [{"type": "tool_use", "id": "t3", "name": "Bash", "input": {"command": "SECRET"}}], "usage": {"input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 4}}}
+{"type": "assistant", "message": {"id": "m3", "model": "<synthetic>", "content": [{"type": "text", "text": "SECRET"}], "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}}

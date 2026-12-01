@@ -1,0 +1,39 @@
+title: 'Skew and late data detection'
+summary: Spot an uneven or late dataset before its readers do.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-percentile-cont-interpolates
+- postgres--pg16-comparison-with-null
+- postgres--pg16-advisory-xact-lock-waits
+- postgres--pg16-read-committed-statement-snapshot
+- postgres--pg16-now-is-transaction-start
+- postgres--pg16-on-conflict-do-nothing
+- flink--late-elements-dropped-default
+- flink--window-late-until-end-plus-lateness
+- flink--late-data-side-output
+- flink--late-records-dropped-metric
+- spark--watermark-never-drops-within-delay
+- spark--watermark-guarantee-one-direction
+- flink--idle-input-holds-watermark
+- flink--source-idle-timeout
+- flink--source-idle-timeout-off
+- spark--watermark-policy-max-drops-slow
+- spark--aqe-skewed-partition-definition
+- spark--aqe-skew-join-split
+- kafka--same-key-same-partition
+- kafka--adding-partitions-remaps-keys
+- kafka--records-lag-max-current-offset
+- flink--local-global-two-stages
+- flink--local-global-weak-for-distinct
+- aws--lambda-web-api
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [stalled-flow-sla-and-lag, late-data-into-closed-partitions, partitioning-and-bucketing]
+listing:
+  media:
+    src: /stills/skew-and-late-data-detection.png
+    alt: One day's events beside two ways of counting the late ones

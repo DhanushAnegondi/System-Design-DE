@@ -1,0 +1,1031 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-27T13:37:41+00:00",
+ "kafka": {
+  "image": "apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+  "broker": "4.4.0",
+  "confluent_kafka": "2.16.2",
+  "librdkafka": "2.16.0"
+ },
+ "producer_config": {
+  "enable.idempotence": true,
+  "partitioner": "murmur2_random"
+ },
+ "sql": {
+  "001_schema.sql": "DROP SCHEMA IF EXISTS dedup CASCADE;\nCREATE SCHEMA dedup;\n\nCREATE TABLE dedup.seen (\n    event_id text PRIMARY KEY,\n    first_received_at timestamptz NOT NULL,\n    content_hash text NOT NULL\n);\nCREATE TABLE dedup.readings (\n    topic text,\n    partition_no int,\n    offset_no bigint,\n    event_id text NOT NULL,\n    sensor_id text NOT NULL,\n    measured_at timestamptz NOT NULL,\n    temperature numeric(4, 1) NOT NULL,\n    received_at timestamptz NOT NULL,\n    CONSTRAINT readings_pkey PRIMARY KEY (topic, partition_no, offset_no)\n);\nCREATE TABLE dedup.outcome (\n    topic text,\n    partition_no int,\n    offset_no bigint,\n    event_id text NOT NULL,\n    outcome text NOT NULL CHECK (outcome IN ('accepted', 'repeat', 'conflict')),\n    content jsonb, -- kept for a conflict only\n    PRIMARY KEY (topic, partition_no, offset_no)\n);\nCREATE TABLE dedup.position (\n    topic text,\n    partition_no int,\n    next_offset bigint NOT NULL,\n    PRIMARY KEY (topic, partition_no)\n);\n",
+  "steps.sql": "-- step: start_at\nSELECT next_offset FROM dedup.position WHERE topic = %(topic)s AND partition_no = %(partition)s\n-- step: offset_done\nSELECT 1 FROM dedup.outcome\nWHERE topic = %(topic)s AND partition_no = %(partition)s AND offset_no = %(offset)s\n-- step: read_seen\nSELECT first_received_at, content_hash FROM dedup.seen WHERE event_id = %(event_id)s\n-- step: write_seen\nINSERT INTO dedup.seen (event_id, first_received_at, content_hash)\nVALUES (%(event_id)s, %(received_at)s, %(content_hash)s)\nON CONFLICT (event_id) DO UPDATE\nSET first_received_at = excluded.first_received_at, content_hash = excluded.content_hash\n-- step: add_reading\nINSERT INTO dedup.readings\nVALUES (\n    %(topic)s, %(partition)s, %(offset)s, %(event_id)s, %(sensor_id)s, %(measured_at)s,\n    %(temperature)s, %(received_at)s\n)\nON CONFLICT DO NOTHING\n-- step: add_outcome\nINSERT INTO dedup.outcome\nVALUES (%(topic)s, %(partition)s, %(offset)s, %(event_id)s, %(outcome)s, %(content)s::jsonb)\nON CONFLICT DO NOTHING\n-- step: set_position\nINSERT INTO dedup.position VALUES (%(topic)s, %(partition)s, %(offset)s + 1)\nON CONFLICT (topic, partition_no) DO UPDATE SET next_offset = excluded.next_offset\n-- step: outcomes\nSELECT offset_no, event_id, outcome FROM dedup.outcome ORDER BY offset_no\n-- step: reading_offsets\nSELECT offset_no FROM dedup.readings ORDER BY offset_no\n-- step: conflicts\nSELECT offset_no, content FROM dedup.outcome WHERE outcome = 'conflict' ORDER BY offset_no\n-- step: seen\nSELECT event_id, to_char(first_received_at AT TIME ZONE 'UTC', 'HH24:MI')\nFROM dedup.seen ORDER BY event_id\n-- step: next_offset\nSELECT next_offset FROM dedup.position\n"
+ },
+ "log": [
+  [
+   0,
+   "S1",
+   {
+    "event_id": "e1",
+    "sensor_id": "S1",
+    "measured_at": "2026-11-27T09:59:00+00:00",
+    "temperature": 3.0,
+    "received_at": "2026-11-27T10:00:00+00:00"
+   }
+  ],
+  [
+   1,
+   "S2",
+   {
+    "event_id": "e2",
+    "sensor_id": "S2",
+    "measured_at": "2026-11-27T10:00:00+00:00",
+    "temperature": 4.0,
+    "received_at": "2026-11-27T10:01:00+00:00"
+   }
+  ],
+  [
+   2,
+   "S1",
+   {
+    "event_id": "e1",
+    "sensor_id": "S1",
+    "measured_at": "2026-11-27T09:59:00+00:00",
+    "temperature": 3.0,
+    "received_at": "2026-11-27T10:02:00+00:00"
+   }
+  ],
+  [
+   3,
+   "S1",
+   {
+    "event_id": "e3",
+    "sensor_id": "S1",
+    "measured_at": "2026-11-27T10:04:00+00:00",
+    "temperature": 3.5,
+    "received_at": "2026-11-27T10:05:00+00:00"
+   }
+  ],
+  [
+   4,
+   "S2",
+   {
+    "event_id": "e2",
+    "sensor_id": "S2",
+    "measured_at": "2026-11-27T10:00:00+00:00",
+    "temperature": 4.0,
+    "received_at": "2026-11-27T10:11:00+00:00"
+   }
+  ],
+  [
+   5,
+   "S1",
+   {
+    "event_id": "e3",
+    "sensor_id": "S1",
+    "measured_at": "2026-11-27T10:04:00+00:00",
+    "temperature": 9.9,
+    "received_at": "2026-11-27T10:12:00+00:00"
+   }
+  ],
+  [
+   6,
+   "S1",
+   {
+    "event_id": "e1",
+    "sensor_id": "S1",
+    "measured_at": "2026-11-27T09:59:00+00:00",
+    "temperature": 3.0,
+    "received_at": "2026-11-27T10:15:00+00:00"
+   }
+  ],
+  [
+   7,
+   "S2",
+   {
+    "event_id": "e4",
+    "sensor_id": "S2",
+    "measured_at": "2026-11-27T10:00:00+00:00",
+    "temperature": 4.0,
+    "received_at": "2026-11-27T10:16:00+00:00"
+   }
+  ]
+ ],
+ "windows": {
+  "none": {
+   "outcomes": [
+    [
+     0,
+     "e1",
+     "accepted"
+    ],
+    [
+     1,
+     "e2",
+     "accepted"
+    ],
+    [
+     2,
+     "e1",
+     "accepted"
+    ],
+    [
+     3,
+     "e3",
+     "accepted"
+    ],
+    [
+     4,
+     "e2",
+     "accepted"
+    ],
+    [
+     5,
+     "e3",
+     "accepted"
+    ],
+    [
+     6,
+     "e1",
+     "accepted"
+    ],
+    [
+     7,
+     "e4",
+     "accepted"
+    ]
+   ],
+   "readings": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "conflicts": [],
+   "seen": [
+    [
+     "e1",
+     "10:15"
+    ],
+    [
+     "e2",
+     "10:11"
+    ],
+    [
+     "e3",
+     "10:12"
+    ],
+    [
+     "e4",
+     "10:16"
+    ]
+   ]
+  },
+  "1": {
+   "outcomes": [
+    [
+     0,
+     "e1",
+     "accepted"
+    ],
+    [
+     1,
+     "e2",
+     "accepted"
+    ],
+    [
+     2,
+     "e1",
+     "accepted"
+    ],
+    [
+     3,
+     "e3",
+     "accepted"
+    ],
+    [
+     4,
+     "e2",
+     "accepted"
+    ],
+    [
+     5,
+     "e3",
+     "accepted"
+    ],
+    [
+     6,
+     "e1",
+     "accepted"
+    ],
+    [
+     7,
+     "e4",
+     "accepted"
+    ]
+   ],
+   "readings": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "conflicts": [],
+   "seen": [
+    [
+     "e1",
+     "10:15"
+    ],
+    [
+     "e2",
+     "10:11"
+    ],
+    [
+     "e3",
+     "10:12"
+    ],
+    [
+     "e4",
+     "10:16"
+    ]
+   ]
+  },
+  "10": {
+   "outcomes": [
+    [
+     0,
+     "e1",
+     "accepted"
+    ],
+    [
+     1,
+     "e2",
+     "accepted"
+    ],
+    [
+     2,
+     "e1",
+     "repeat"
+    ],
+    [
+     3,
+     "e3",
+     "accepted"
+    ],
+    [
+     4,
+     "e2",
+     "repeat"
+    ],
+    [
+     5,
+     "e3",
+     "conflict"
+    ],
+    [
+     6,
+     "e1",
+     "accepted"
+    ],
+    [
+     7,
+     "e4",
+     "accepted"
+    ]
+   ],
+   "readings": [
+    0,
+    1,
+    3,
+    6,
+    7
+   ],
+   "conflicts": [
+    [
+     5,
+     {
+      "sensor_id": "S1",
+      "measured_at": "2026-11-27T10:04:00+00:00",
+      "temperature": 9.9
+     }
+    ]
+   ],
+   "seen": [
+    [
+     "e1",
+     "10:15"
+    ],
+    [
+     "e2",
+     "10:01"
+    ],
+    [
+     "e3",
+     "10:05"
+    ],
+    [
+     "e4",
+     "10:16"
+    ]
+   ]
+  },
+  "20": {
+   "outcomes": [
+    [
+     0,
+     "e1",
+     "accepted"
+    ],
+    [
+     1,
+     "e2",
+     "accepted"
+    ],
+    [
+     2,
+     "e1",
+     "repeat"
+    ],
+    [
+     3,
+     "e3",
+     "accepted"
+    ],
+    [
+     4,
+     "e2",
+     "repeat"
+    ],
+    [
+     5,
+     "e3",
+     "conflict"
+    ],
+    [
+     6,
+     "e1",
+     "repeat"
+    ],
+    [
+     7,
+     "e4",
+     "accepted"
+    ]
+   ],
+   "readings": [
+    0,
+    1,
+    3,
+    7
+   ],
+   "conflicts": [
+    [
+     5,
+     {
+      "sensor_id": "S1",
+      "measured_at": "2026-11-27T10:04:00+00:00",
+      "temperature": 9.9
+     }
+    ]
+   ],
+   "seen": [
+    [
+     "e1",
+     "10:00"
+    ],
+    [
+     "e2",
+     "10:01"
+    ],
+    [
+     "e3",
+     "10:05"
+    ],
+    [
+     "e4",
+     "10:16"
+    ]
+   ]
+  },
+  "forever": {
+   "outcomes": [
+    [
+     0,
+     "e1",
+     "accepted"
+    ],
+    [
+     1,
+     "e2",
+     "accepted"
+    ],
+    [
+     2,
+     "e1",
+     "repeat"
+    ],
+    [
+     3,
+     "e3",
+     "accepted"
+    ],
+    [
+     4,
+     "e2",
+     "repeat"
+    ],
+    [
+     5,
+     "e3",
+     "conflict"
+    ],
+    [
+     6,
+     "e1",
+     "repeat"
+    ],
+    [
+     7,
+     "e4",
+     "accepted"
+    ]
+   ],
+   "readings": [
+    0,
+    1,
+    3,
+    7
+   ],
+   "conflicts": [
+    [
+     5,
+     {
+      "sensor_id": "S1",
+      "measured_at": "2026-11-27T10:04:00+00:00",
+      "temperature": 9.9
+     }
+    ]
+   ],
+   "seen": [
+    [
+     "e1",
+     "10:00"
+    ],
+    [
+     "e2",
+     "10:01"
+    ],
+    [
+     "e3",
+     "10:05"
+    ],
+    [
+     "e4",
+     "10:16"
+    ]
+   ]
+  }
+ },
+ "memory_restart": {
+  "starts": [
+   0,
+   4
+  ],
+  "outcomes": [
+   [
+    0,
+    "e1",
+    "accepted"
+   ],
+   [
+    1,
+    "e2",
+    "accepted"
+   ],
+   [
+    2,
+    "e1",
+    "repeat"
+   ],
+   [
+    3,
+    "e3",
+    "accepted"
+   ],
+   [
+    4,
+    "e2",
+    "accepted"
+   ],
+   [
+    5,
+    "e3",
+    "accepted"
+   ],
+   [
+    6,
+    "e1",
+    "accepted"
+   ],
+   [
+    7,
+    "e4",
+    "accepted"
+   ]
+  ],
+  "readings": [
+   0,
+   1,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "conflicts": [],
+  "seen": []
+ },
+ "table_restart": {
+  "starts": [
+   0,
+   4
+  ],
+  "outcomes": [
+   [
+    0,
+    "e1",
+    "accepted"
+   ],
+   [
+    1,
+    "e2",
+    "accepted"
+   ],
+   [
+    2,
+    "e1",
+    "repeat"
+   ],
+   [
+    3,
+    "e3",
+    "accepted"
+   ],
+   [
+    4,
+    "e2",
+    "repeat"
+   ],
+   [
+    5,
+    "e3",
+    "conflict"
+   ],
+   [
+    6,
+    "e1",
+    "accepted"
+   ],
+   [
+    7,
+    "e4",
+    "accepted"
+   ]
+  ],
+  "readings": [
+   0,
+   1,
+   3,
+   6,
+   7
+  ],
+  "conflicts": [
+   [
+    5,
+    {
+     "sensor_id": "S1",
+     "measured_at": "2026-11-27T10:04:00+00:00",
+     "temperature": 9.9
+    }
+   ]
+  ],
+  "seen": [
+   [
+    "e1",
+    "10:15"
+   ],
+   [
+    "e2",
+    "10:01"
+   ],
+   [
+    "e3",
+    "10:05"
+   ],
+   [
+    "e4",
+    "10:16"
+   ]
+  ]
+ },
+ "crash": {
+  "killed_exit_code": 1,
+  "other_session": {
+   "outcome_offsets": [
+    0,
+    1,
+    2
+   ],
+   "reading_offsets": [
+    0,
+    1
+   ],
+   "seen_ids": [
+    "e1",
+    "e2"
+   ],
+   "next_offset": 3
+  },
+  "restart_from": 3,
+  "final": {
+   "outcomes": [
+    [
+     0,
+     "e1",
+     "accepted"
+    ],
+    [
+     1,
+     "e2",
+     "accepted"
+    ],
+    [
+     2,
+     "e1",
+     "repeat"
+    ],
+    [
+     3,
+     "e3",
+     "accepted"
+    ],
+    [
+     4,
+     "e2",
+     "repeat"
+    ],
+    [
+     5,
+     "e3",
+     "conflict"
+    ],
+    [
+     6,
+     "e1",
+     "accepted"
+    ],
+    [
+     7,
+     "e4",
+     "accepted"
+    ]
+   ],
+   "readings": [
+    0,
+    1,
+    3,
+    6,
+    7
+   ],
+   "conflicts": [
+    [
+     5,
+     {
+      "sensor_id": "S1",
+      "measured_at": "2026-11-27T10:04:00+00:00",
+      "temperature": 9.9
+     }
+    ]
+   ],
+   "seen": [
+    [
+     "e1",
+     "10:15"
+    ],
+    [
+     "e2",
+     "10:01"
+    ],
+    [
+     "e3",
+     "10:05"
+    ],
+    [
+     "e4",
+     "10:16"
+    ]
+   ]
+  }
+ },
+ "replay": {
+  "seen_kept": {
+   "start": 0,
+   "records_read": 8,
+   "before": {
+    "outcomes": [
+     [
+      0,
+      "e1",
+      "accepted"
+     ],
+     [
+      1,
+      "e2",
+      "accepted"
+     ],
+     [
+      2,
+      "e1",
+      "repeat"
+     ],
+     [
+      3,
+      "e3",
+      "accepted"
+     ],
+     [
+      4,
+      "e2",
+      "repeat"
+     ],
+     [
+      5,
+      "e3",
+      "conflict"
+     ],
+     [
+      6,
+      "e1",
+      "accepted"
+     ],
+     [
+      7,
+      "e4",
+      "accepted"
+     ]
+    ],
+    "readings": [
+     0,
+     1,
+     3,
+     6,
+     7
+    ],
+    "conflicts": [
+     [
+      5,
+      {
+       "sensor_id": "S1",
+       "measured_at": "2026-11-27T10:04:00+00:00",
+       "temperature": 9.9
+      }
+     ]
+    ],
+    "seen": [
+     [
+      "e1",
+      "10:15"
+     ],
+     [
+      "e2",
+      "10:01"
+     ],
+     [
+      "e3",
+      "10:05"
+     ],
+     [
+      "e4",
+      "10:16"
+     ]
+    ]
+   },
+   "after": {
+    "outcomes": [
+     [
+      0,
+      "e1",
+      "accepted"
+     ],
+     [
+      1,
+      "e2",
+      "accepted"
+     ],
+     [
+      2,
+      "e1",
+      "repeat"
+     ],
+     [
+      3,
+      "e3",
+      "accepted"
+     ],
+     [
+      4,
+      "e2",
+      "repeat"
+     ],
+     [
+      5,
+      "e3",
+      "conflict"
+     ],
+     [
+      6,
+      "e1",
+      "accepted"
+     ],
+     [
+      7,
+      "e4",
+      "accepted"
+     ]
+    ],
+    "readings": [
+     0,
+     1,
+     3,
+     6,
+     7
+    ],
+    "conflicts": [
+     [
+      5,
+      {
+       "sensor_id": "S1",
+       "measured_at": "2026-11-27T10:04:00+00:00",
+       "temperature": 9.9
+      }
+     ]
+    ],
+    "seen": [
+     [
+      "e1",
+      "10:15"
+     ],
+     [
+      "e2",
+      "10:01"
+     ],
+     [
+      "e3",
+      "10:05"
+     ],
+     [
+      "e4",
+      "10:16"
+     ]
+    ]
+   }
+  },
+  "seen_cleared": {
+   "start": 0,
+   "records_read": 8,
+   "before": {
+    "outcomes": [
+     [
+      0,
+      "e1",
+      "accepted"
+     ],
+     [
+      1,
+      "e2",
+      "accepted"
+     ],
+     [
+      2,
+      "e1",
+      "repeat"
+     ],
+     [
+      3,
+      "e3",
+      "accepted"
+     ],
+     [
+      4,
+      "e2",
+      "repeat"
+     ],
+     [
+      5,
+      "e3",
+      "conflict"
+     ],
+     [
+      6,
+      "e1",
+      "accepted"
+     ],
+     [
+      7,
+      "e4",
+      "accepted"
+     ]
+    ],
+    "readings": [
+     0,
+     1,
+     3,
+     6,
+     7
+    ],
+    "conflicts": [
+     [
+      5,
+      {
+       "sensor_id": "S1",
+       "measured_at": "2026-11-27T10:04:00+00:00",
+       "temperature": 9.9
+      }
+     ]
+    ],
+    "seen": []
+   },
+   "after": {
+    "outcomes": [
+     [
+      0,
+      "e1",
+      "accepted"
+     ],
+     [
+      1,
+      "e2",
+      "accepted"
+     ],
+     [
+      2,
+      "e1",
+      "repeat"
+     ],
+     [
+      3,
+      "e3",
+      "accepted"
+     ],
+     [
+      4,
+      "e2",
+      "repeat"
+     ],
+     [
+      5,
+      "e3",
+      "conflict"
+     ],
+     [
+      6,
+      "e1",
+      "accepted"
+     ],
+     [
+      7,
+      "e4",
+      "accepted"
+     ]
+    ],
+    "readings": [
+     0,
+     1,
+     3,
+     6,
+     7
+    ],
+    "conflicts": [
+     [
+      5,
+      {
+       "sensor_id": "S1",
+       "measured_at": "2026-11-27T10:04:00+00:00",
+       "temperature": 9.9
+      }
+     ]
+    ],
+    "seen": []
+   }
+  }
+ },
+ "estimate": {
+  "readings_per_second": 167,
+  "ids_10_minutes": 100000,
+  "bytes_10_minutes": 10000000,
+  "ids_24_hours": 14400000,
+  "bytes_24_hours": 1440000000
+ }
+}

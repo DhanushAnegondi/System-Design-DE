@@ -1,0 +1,457 @@
+{
+ "kind": "simulation",
+ "backfill_90": {
+  "1": {
+   "minutes": 1080,
+   "connections": 8
+  },
+  "4": {
+   "minutes": 276,
+   "connections": 32
+  },
+  "16": {
+   "minutes": 72,
+   "connections": 128
+  }
+ },
+ "connection_budget": {
+  "for_jobs": 40,
+  "pool": 32,
+  "runners": 4
+ },
+ "hourly": {
+  "minutes_by_hours": {
+   "1": 70,
+   "2": 120,
+   "3": 170
+  },
+  "behind_per_run": 10,
+  "keeps_up_from_hours": 2,
+  "keeps_up_at_60_per_hour": null
+ },
+ "practice": {
+  "1": {
+   "runners": 4,
+   "minutes": 75,
+   "one_runner": 300
+  },
+  "2": {
+   "runners": 3,
+   "minutes": 100,
+   "connections": 24
+  }
+ },
+ "balance": [
+  {
+   "case": "d1_before_its_file",
+   "result": "not ready",
+   "count": 10,
+   "last_day": 0,
+   "code": 1
+  },
+  {
+   "case": "d1",
+   "result": "applied",
+   "count": 8,
+   "last_day": 1,
+   "code": 1
+  },
+  {
+   "case": "d1_again",
+   "result": "duplicate",
+   "count": 8,
+   "last_day": 1,
+   "code": 1
+  },
+  {
+   "case": "d3_before_d2",
+   "result": "out of order",
+   "count": 8,
+   "last_day": 1,
+   "code": 1
+  },
+  {
+   "case": "d2",
+   "result": "applied",
+   "count": 12,
+   "last_day": 2,
+   "code": 1
+  },
+  {
+   "case": "d3",
+   "result": "applied",
+   "count": 11,
+   "last_day": 3,
+   "code": 1
+  },
+  {
+   "case": "d4_first_runner",
+   "result": "applied",
+   "count": 13,
+   "last_day": 4,
+   "code": 1
+  },
+  {
+   "case": "d4_second_runner",
+   "result": "duplicate",
+   "count": 13,
+   "last_day": 4,
+   "code": 1
+  },
+  {
+   "case": "d1_changed_input",
+   "result": "conflict",
+   "count": 13,
+   "last_day": 4,
+   "code": 1
+  },
+  {
+   "case": "rebuild_from_d1",
+   "result": "applied",
+   "count": 14,
+   "last_day": 4,
+   "code": 1
+  },
+  {
+   "case": "d5_crash",
+   "result": "crashed",
+   "count": 14,
+   "last_day": 4,
+   "code": 1
+  },
+  {
+   "case": "d5_rerun",
+   "result": "applied",
+   "count": 15,
+   "last_day": 5,
+   "code": 1
+  },
+  {
+   "case": "d6_code_2_before_rebuild",
+   "result": "rebuild first",
+   "count": 15,
+   "last_day": 5,
+   "code": 1
+  },
+  {
+   "case": "rebuild_code_2",
+   "result": "applied",
+   "count": 15,
+   "last_day": 5,
+   "code": 2
+  },
+  {
+   "case": "d6_code_1_after_rebuild",
+   "result": "stale",
+   "count": 15,
+   "last_day": 5,
+   "code": 2
+  },
+  {
+   "case": "d6_code_2",
+   "result": "applied",
+   "count": 18,
+   "last_day": 6,
+   "code": 2
+  }
+ ],
+ "rebuilt_counts": {
+  "1": 9,
+  "2": 13,
+  "3": 12,
+  "4": 14
+ },
+ "two_runners_d4": [
+  "applied",
+  "duplicate"
+ ],
+ "race_d7": {
+  "rebuild_first": {
+   "rebuild": "applied",
+   "d7": "applied",
+   "count_d6": 20,
+   "count_d7": 18
+  },
+  "day_first": {
+   "rebuild": "applied",
+   "d7": "applied",
+   "count_d6": 20,
+   "count_d7": 18
+  }
+ },
+ "repair_overlap": {
+  "unguarded": 16,
+  "wrong_before": {
+   "2": [
+    16,
+    12
+   ]
+  },
+  "d2_rerun_before_rebuild": [
+   "conflict",
+   16
+  ],
+  "rebuild_crash": "crashed",
+  "count_after_crash": 16,
+  "rebuild": "applied",
+  "count": 12,
+  "wrong_after": {},
+  "d2_after": "duplicate",
+  "two_rebuilds": [
+   "applied",
+   "applied",
+   12
+  ],
+  "d1_after": "conflict"
+ },
+ "repair_bad_input": {
+  "d5_without_file": "not ready",
+  "d6_while_d5_waits": "out of order",
+  "d5_crash": "crashed",
+  "d5_two_runners": [
+   "applied",
+   "duplicate"
+  ],
+  "d6_after": "applied",
+  "count_d5": 14,
+  "count_d6": 17
+ },
+ "repair_bad_code": {
+  "rebuild_first": {
+   "rebuild": "applied",
+   "old_d5": "stale",
+   "rerun_d5": "applied",
+   "d5_computed_by": 2,
+   "code": 2
+  },
+  "day_first": {
+   "rebuild": "applied",
+   "old_d5": "applied",
+   "rerun_d5": "duplicate",
+   "d5_computed_by": 2,
+   "code": 2
+  },
+  "crash": {
+   "first": "crashed",
+   "code_after_crash": 1,
+   "retry": "applied",
+   "code": 2
+  }
+ },
+ "rebuild_missing_file": {
+  "result": "not ready",
+  "counts": {
+   "1": 8,
+   "2": 12,
+   "3": 11,
+   "4": 13
+  },
+  "code": 1
+ },
+ "shadow": {
+  "days_applied_meanwhile": {
+   "result": "applied",
+   "code": 2,
+   "wrong": {},
+   "hashes_match_files": true,
+   "rebuilt_by": [
+    2
+   ]
+  },
+  "earlier_rebuild_moved_the_start": {
+   "result": "applied",
+   "code": 2,
+   "wrong": {},
+   "hashes_match_files": true,
+   "rebuilt_by": [
+    2
+   ]
+  },
+  "a_built_day_changed": {
+   "result": "applied",
+   "code": 2,
+   "wrong": {},
+   "hashes_match_files": true,
+   "rebuilt_by": [
+    2
+   ]
+  },
+  "newer_code_already_stored": {
+   "result": "aborted",
+   "code": 3,
+   "wrong": {},
+   "hashes_match_files": true,
+   "rebuilt_by": [
+    3
+   ]
+  },
+  "crash_then_retry": {
+   "result": "applied",
+   "code": 2,
+   "wrong": {},
+   "hashes_match_files": true,
+   "rebuilt_by": [
+    2
+   ]
+  },
+  "race": [
+   "applied",
+   "stale"
+  ]
+ },
+ "day": [
+  {
+   "case": "no_file_yet_on_a_new_day",
+   "result": "not ready",
+   "rows": null
+  },
+  {
+   "case": "code1_input1",
+   "result": "applied",
+   "rows": 5
+  },
+  {
+   "case": "same_again",
+   "result": "duplicate",
+   "rows": 5
+  },
+  {
+   "case": "input2",
+   "result": "applied",
+   "rows": 6
+  },
+  {
+   "case": "older_input",
+   "result": "stale",
+   "rows": 6
+  },
+  {
+   "case": "same_versions_other_content",
+   "result": "conflict",
+   "rows": 6
+  },
+  {
+   "case": "higher_code_lower_input",
+   "result": "stale",
+   "rows": 6
+  },
+  {
+   "case": "code_fix_backfill",
+   "result": "applied",
+   "rows": 6
+  },
+  {
+   "case": "older_code_higher_input",
+   "result": "stale",
+   "rows": 6
+  },
+  {
+   "case": "both_higher",
+   "result": "applied",
+   "rows": 8
+  },
+  {
+   "case": "no_input_file",
+   "result": "not ready",
+   "rows": 8
+  },
+  {
+   "case": "crash_before_commit",
+   "result": "crashed",
+   "rows": 8
+  },
+  {
+   "case": "retry_after_crash",
+   "result": "applied",
+   "rows": 4
+  },
+  {
+   "case": "quiet_day",
+   "result": "applied",
+   "rows": 0
+  }
+ ],
+ "first_writers": {
+  "newer_first": {
+   "first": "applied",
+   "second": "stale",
+   "versions": [
+    1,
+    2
+   ],
+   "rows": 6
+  },
+  "older_first": {
+   "first": "applied",
+   "second": "applied",
+   "versions": [
+    1,
+    2
+   ],
+   "rows": 6
+  }
+ },
+ "retry_staging": {
+  "first_attempt": "crashed",
+  "staged_by_first": 5,
+  "published_after_crash": null,
+  "retry": "applied",
+  "rows": 8,
+  "distinct_rows": 8,
+  "staging_left": 1,
+  "rerun": "duplicate"
+ },
+ "cleanup": {
+  "crashed": {
+   "open_before": [
+    "run-1/1"
+   ],
+   "rows_before": 5,
+   "open_after": [],
+   "rows_after": 0,
+   "rows_after_a_late_write_and_sweep": 0
+  },
+  "cleanup_first": {
+   "publish": "closed",
+   "published_rows": null,
+   "rows_left": 0
+  },
+  "publish_first": {
+   "cleanup_waited": true,
+   "publish": "applied",
+   "published_rows": 8,
+   "rows_left": 0
+  },
+  "answers": [
+   [
+    "applied",
+    0,
+    0
+   ],
+   [
+    "duplicate",
+    0,
+    0
+   ],
+   [
+    "stale",
+    0,
+    0
+   ],
+   [
+    "conflict",
+    0,
+    0
+   ],
+   [
+    "applied",
+    0,
+    0
+   ]
+  ],
+  "part_sent_twice": {
+   "publish": "applied",
+   "published_rows": 8
+  }
+ }
+}

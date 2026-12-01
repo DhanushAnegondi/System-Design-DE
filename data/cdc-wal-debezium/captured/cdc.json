@@ -1,0 +1,510 @@
+{
+ "engine": [
+  {
+   "name": "postgres",
+   "version": "19.0"
+  },
+  {
+   "name": "debezium",
+   "version": "3.7.0.Final"
+  },
+  {
+   "name": "apache/kafka",
+   "version": "4.4.0"
+  },
+  {
+   "name": "confluent-kafka",
+   "version": "2.16.2"
+  }
+ ],
+ "images": [
+  "postgres:19@sha256:aaa10f7ba7328b4a221a6c3184d83eef885bd16bf1f6de864757863156b0a4d1",
+  "apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+  "quay.io/debezium/connect:3.7.0.Final@sha256:b9b983eda59570c526ddffa86ff73e56c53180d2676158ba5a5184cfd1b59a79"
+ ],
+ "captured": {
+  "at": "2026-11-26T20:32:03Z",
+  "script": "scripts/capture_cdc.py",
+  "command": "make capture-cdc",
+  "inputs": [
+   "data/orders/generated/orders.csv",
+   "data/orders/generated/order_changes.csv"
+  ],
+  "sha256": {
+   "data/orders/generated/orders.csv": "80ba07989418d43b677daa57cb3c0ab9e024460d767b0fc9deb1db0ce8a1bcb5",
+   "data/orders/generated/order_changes.csv": "f36934609f52cd231afdb80048c83d6ecb70386104ae84bc72bc66021e5bbe8e"
+  }
+ },
+ "connector": {
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "database.hostname": "cdc-postgres",
+  "database.port": "5432",
+  "database.user": "sdde",
+  "database.password": "unused-trust-auth",
+  "database.dbname": "sdde",
+  "topic.prefix": "cdc",
+  "table.include.list": "public.orders",
+  "plugin.name": "pgoutput",
+  "slot.name": "cdc_orders",
+  "publication.autocreate.mode": "filtered",
+  "snapshot.mode": "initial",
+  "decimal.handling.mode": "string",
+  "tombstones.on.delete": "true"
+ },
+ "offset_flush_ms": {
+  "until_stop": 1000,
+  "crash_run": 600000
+ },
+ "initial": [
+  {
+   "id": "ord_4821",
+   "customer": "cus_021",
+   "amount": "237.51",
+   "currency": "USD",
+   "status": "placed"
+  },
+  {
+   "id": "ord_4822",
+   "customer": "cus_035",
+   "amount": "55.27",
+   "currency": "USD",
+   "status": "placed"
+  },
+  {
+   "id": "ord_4823",
+   "customer": "cus_019",
+   "amount": "45.01",
+   "currency": "USD",
+   "status": "placed"
+  }
+ ],
+ "steps": [
+  {
+   "id": "snapshot",
+   "records": [
+    {
+     "offset": 0,
+     "op": "r",
+     "lsn": "0/01BF7DC8",
+     "row": {
+      "id": "ord_4821",
+      "customer": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "placed"
+     }
+    },
+    {
+     "offset": 1,
+     "op": "r",
+     "lsn": "0/01BF7DC8",
+     "row": {
+      "id": "ord_4822",
+      "customer": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed"
+     }
+    },
+    {
+     "offset": 2,
+     "op": "r",
+     "lsn": "0/01BF7DC8",
+     "row": {
+      "id": "ord_4823",
+      "customer": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "placed"
+     }
+    }
+   ],
+   "source": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "placed"
+    },
+    {
+     "id": "ord_4822",
+     "customer": "cus_035",
+     "amount": "55.27",
+     "currency": "USD",
+     "status": "placed"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "placed"
+    }
+   ],
+   "sink": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "placed"
+    },
+    {
+     "id": "ord_4822",
+     "customer": "cus_035",
+     "amount": "55.27",
+     "currency": "USD",
+     "status": "placed"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "placed"
+    }
+   ],
+   "slot": {
+    "active": true,
+    "restart_lsn": "0/01BF7D90",
+    "confirmed_flush_lsn": "0/01BF7DC8",
+    "current_lsn": "0/01C4ADF0",
+    "retained_bytes": 340064,
+    "behind_bytes": 340008
+   }
+  },
+  {
+   "id": "update",
+   "records": [
+    {
+     "offset": 3,
+     "op": "u",
+     "lsn": "0/01C4B168",
+     "row": {
+      "id": "ord_4821",
+      "customer": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "paid"
+     }
+    }
+   ],
+   "source": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "paid"
+    },
+    {
+     "id": "ord_4822",
+     "customer": "cus_035",
+     "amount": "55.27",
+     "currency": "USD",
+     "status": "placed"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "placed"
+    }
+   ],
+   "sink": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "paid"
+    },
+    {
+     "id": "ord_4822",
+     "customer": "cus_035",
+     "amount": "55.27",
+     "currency": "USD",
+     "status": "placed"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "placed"
+    }
+   ],
+   "slot": {
+    "active": true,
+    "restart_lsn": "0/01C4ADB8",
+    "confirmed_flush_lsn": "0/01C4B168",
+    "current_lsn": "0/01C4B228",
+    "retained_bytes": 1136,
+    "behind_bytes": 192
+   }
+  },
+  {
+   "id": "delete",
+   "records": [
+    {
+     "offset": 4,
+     "op": "d",
+     "lsn": "0/01C4B2F8",
+     "row": {
+      "id": "ord_4822",
+      "customer": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed"
+     }
+    },
+    {
+     "offset": 5,
+     "op": "null",
+     "id": "ord_4822"
+    }
+   ],
+   "source": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "paid"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "placed"
+    }
+   ],
+   "sink": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "paid"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "placed"
+    }
+   ],
+   "slot": {
+    "active": true,
+    "restart_lsn": "0/01C4ADB8",
+    "confirmed_flush_lsn": "0/01C4B228",
+    "current_lsn": "0/01C4B3C0",
+    "retained_bytes": 1544,
+    "behind_bytes": 408
+   }
+  },
+  {
+   "id": "stop",
+   "records": [],
+   "source": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "refunded"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "paid"
+    }
+   ],
+   "sink": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "paid"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "placed"
+    }
+   ],
+   "slot": {
+    "active": false,
+    "restart_lsn": "0/01C4ADB8",
+    "confirmed_flush_lsn": "0/01C4B228",
+    "current_lsn": "0/01C4B5F0",
+    "retained_bytes": 2104,
+    "behind_bytes": 968
+   },
+   "slot_before_writes": {
+    "active": false,
+    "restart_lsn": "0/01C4ADB8",
+    "confirmed_flush_lsn": "0/01C4B228",
+    "current_lsn": "0/01C4B470",
+    "retained_bytes": 1720,
+    "behind_bytes": 584
+   },
+   "connector_state": "STOPPED"
+  },
+  {
+   "id": "crash",
+   "records": [
+    {
+     "offset": 6,
+     "op": "u",
+     "lsn": "0/01C4B470",
+     "row": {
+      "id": "ord_4821",
+      "customer": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded"
+     }
+    },
+    {
+     "offset": 7,
+     "op": "u",
+     "lsn": "0/01C4B530",
+     "row": {
+      "id": "ord_4823",
+      "customer": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "paid"
+     }
+    }
+   ],
+   "source": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "refunded"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "paid"
+    }
+   ],
+   "sink": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "refunded"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "paid"
+    }
+   ],
+   "slot": {
+    "active": false,
+    "restart_lsn": "0/01C4ADB8",
+    "confirmed_flush_lsn": "0/01C4B228",
+    "current_lsn": "0/01C4EB38",
+    "retained_bytes": 15744,
+    "behind_bytes": 14608
+   }
+  },
+  {
+   "id": "redeliver",
+   "records": [
+    {
+     "offset": 8,
+     "op": "u",
+     "lsn": "0/01C4B470",
+     "row": {
+      "id": "ord_4821",
+      "customer": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded"
+     }
+    },
+    {
+     "offset": 9,
+     "op": "u",
+     "lsn": "0/01C4B530",
+     "row": {
+      "id": "ord_4823",
+      "customer": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "paid"
+     }
+    }
+   ],
+   "source": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "refunded"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "paid"
+    }
+   ],
+   "sink": [
+    {
+     "id": "ord_4821",
+     "customer": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "refunded"
+    },
+    {
+     "id": "ord_4823",
+     "customer": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "paid"
+    }
+   ],
+   "slot": {
+    "active": true,
+    "restart_lsn": "0/01C4B388",
+    "confirmed_flush_lsn": "0/01C4B530",
+    "current_lsn": "0/01C4ED10",
+    "retained_bytes": 14728,
+    "behind_bytes": 14304
+   },
+   "slot_before_stop": {
+    "active": true,
+    "restart_lsn": "0/01C4ADB8",
+    "confirmed_flush_lsn": "0/01C4B228",
+    "current_lsn": "0/01C4ED10",
+    "retained_bytes": 16216,
+    "behind_bytes": 15080
+   }
+  }
+ ]
+}

@@ -1,0 +1,580 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-27T13:12:06+00:00",
+ "sql": {
+  "001_schema.sql": "-- M5: one set of source rows, loaded into a star, a snowflake shape and one big table.\nDROP SCHEMA IF EXISTS shapes CASCADE;\nCREATE SCHEMA shapes;\n\nCREATE TABLE shapes.src_country (country text PRIMARY KEY, region text NOT NULL);\nCREATE TABLE shapes.src_plan (plan text PRIMARY KEY, billing_period text NOT NULL);\nCREATE TABLE shapes.src_account (\n    account_key int PRIMARY KEY,\n    account_id text NOT NULL,\n    country text NOT NULL,\n    seats int NOT NULL,\n    is_current boolean NOT NULL\n);\nCREATE TABLE shapes.src_invoice (\n    invoice_id text PRIMARY KEY,\n    account_key int NOT NULL,\n    plan text NOT NULL,\n    euros int NOT NULL\n);\n\n-- Primary keys are the only indexes. Autovacuum is off so that the dead row versions an update\n-- leaves stay until the capture runs VACUUM itself.\nCREATE TABLE shapes.fct_invoice (\n    invoice_id text PRIMARY KEY,\n    account_key int NOT NULL,\n    plan text NOT NULL,\n    euros int NOT NULL\n) WITH (autovacuum_enabled = false);\nCREATE TABLE shapes.dim_plan (\n    plan text PRIMARY KEY,\n    billing_period text NOT NULL\n) WITH (autovacuum_enabled = false);\nCREATE TABLE shapes.dim_account (\n    account_key int PRIMARY KEY,\n    account_id text NOT NULL,\n    country text NOT NULL,\n    region text NOT NULL,\n    seats int NOT NULL,\n    is_current boolean NOT NULL\n) WITH (autovacuum_enabled = false);\nCREATE TABLE shapes.dim_account_snow (\n    account_key int PRIMARY KEY,\n    account_id text NOT NULL,\n    country text NOT NULL,\n    seats int NOT NULL,\n    is_current boolean NOT NULL\n) WITH (autovacuum_enabled = false);\nCREATE TABLE shapes.dim_country (\n    country text PRIMARY KEY,\n    region text NOT NULL\n) WITH (autovacuum_enabled = false);\nCREATE TABLE shapes.obt_invoice (\n    invoice_id text PRIMARY KEY,\n    account_key int NOT NULL,\n    account_id text NOT NULL,\n    country text NOT NULL,\n    region text NOT NULL,\n    seats int NOT NULL,\n    plan text NOT NULL,\n    billing_period text NOT NULL,\n    euros int NOT NULL\n) WITH (autovacuum_enabled = false);\n\n-- The two queries a derived wide table could be built from (a dynamic table in Snowflake).\nCREATE VIEW shapes.wide_at_time AS\nSELECT f.invoice_id, a.account_id, a.country, a.region, f.plan, f.euros\nFROM shapes.fct_invoice AS f\nINNER JOIN shapes.dim_account AS a ON a.account_key = f.account_key;\n\nCREATE VIEW shapes.wide_today AS\nSELECT f.invoice_id, cur.account_id, cur.country, cur.region, f.plan, f.euros\nFROM shapes.fct_invoice AS f\nINNER JOIN shapes.dim_account AS a ON a.account_key = f.account_key\nINNER JOIN shapes.dim_account AS cur ON cur.account_id = a.account_id AND cur.is_current;\n",
+  "002_seed_practice.sql": "-- The practice rows of content/claims/m5.md.\nINSERT INTO shapes.src_country (country, region)\nVALUES ('DE', 'EMEA'), ('FR', 'EMEA'), ('US', 'AMER');\n\nINSERT INTO shapes.src_plan (plan, billing_period)\nVALUES ('team', 'monthly'), ('annual', 'annual');\n\nINSERT INTO shapes.src_account (account_key, account_id, country, seats, is_current)\nVALUES\n    (1, 'A1', 'DE', 10, true),\n    (2, 'A2', 'FR', 5, true),\n    (3, 'A3', 'US', 2, true),\n    (4, 'A4', 'DE', 1, true);\n\nINSERT INTO shapes.src_invoice (invoice_id, account_key, plan, euros)\nVALUES\n    ('i1', 1, 'team', 100),\n    ('i2', 1, 'team', 50),\n    ('i3', 2, 'annual', 1200),\n    ('i4', 3, 'team', 70),\n    ('i5', 3, 'annual', 600),\n    ('i6', 1, 'annual', 300),\n    ('i7', 4, 'team', 80);\n",
+  "changes.sql": "-- step: correct_star\nUPDATE shapes.dim_account SET region = 'DACH' WHERE country = 'DE'\n-- step: correct_snowflake\nUPDATE shapes.dim_country SET region = 'DACH' WHERE country = 'DE'\n-- step: correct_obt\nUPDATE shapes.obt_invoice SET region = 'DACH' WHERE country = 'DE'\n-- step: close_old_version\nUPDATE shapes.dim_account SET is_current = false WHERE account_key = 1\n-- step: add_new_version\nINSERT INTO shapes.dim_account VALUES (5, 'A1', 'US', 'AMER', 10, true)\n-- step: add_fact\nINSERT INTO shapes.fct_invoice VALUES ('i8', 5, 'team', 40)\n-- step: add_obt_row\nINSERT INTO shapes.obt_invoice\nVALUES ('i8', 5, 'A1', 'US', 'AMER', 10, 'team', 'monthly', 40)\n-- step: obt_old_rows\nSELECT * FROM shapes.obt_invoice WHERE invoice_id <> 'i8' ORDER BY invoice_id\n-- step: at_time\nSELECT a.region, sum(f.euros)::int AS euros\nFROM shapes.fct_invoice AS f\nINNER JOIN shapes.dim_account AS a ON a.account_key = f.account_key\nGROUP BY a.region ORDER BY a.region\n-- step: today\nSELECT cur.region, sum(f.euros)::int AS euros\nFROM shapes.fct_invoice AS f\nINNER JOIN shapes.dim_account AS a ON a.account_key = f.account_key\nINNER JOIN shapes.dim_account AS cur ON cur.account_id = a.account_id AND cur.is_current\nGROUP BY cur.region ORDER BY cur.region\n-- step: wide_query_at_time\nSELECT region, sum(euros)::int AS euros FROM shapes.wide_at_time GROUP BY region ORDER BY region\n-- step: wide_query_today\nSELECT region, sum(euros)::int AS euros FROM shapes.wide_today GROUP BY region ORDER BY region\n-- step: obt_by_region\nSELECT region, sum(euros)::int AS euros FROM shapes.obt_invoice GROUP BY region ORDER BY region\n-- step: obt_joined_to_current_account\nSELECT cur.region, sum(o.euros)::int AS euros\nFROM shapes.obt_invoice AS o\nINNER JOIN shapes.dim_account AS cur ON cur.account_id = o.account_id AND cur.is_current\nGROUP BY cur.region ORDER BY cur.region\n-- step: obt_rewrite_for_today\nUPDATE shapes.obt_invoice AS o SET country = cur.country, region = cur.region\nFROM shapes.dim_account AS cur\nWHERE\n    cur.account_id = o.account_id AND cur.is_current\n    AND (o.country, o.region) IS DISTINCT FROM (cur.country, cur.region)\n-- step: seats_one_big_table\nSELECT sum(seats)::int FROM shapes.obt_invoice\n-- step: seats_one_row_per_account\nSELECT sum(seats)::int FROM shapes.dim_account WHERE is_current\n",
+  "load.sql": "-- All three layouts from the same source rows, so they cannot drift.\nTRUNCATE shapes.fct_invoice, shapes.dim_plan, shapes.dim_account, shapes.dim_account_snow,\n    shapes.dim_country, shapes.obt_invoice;\n\nINSERT INTO shapes.fct_invoice SELECT * FROM shapes.src_invoice;\nINSERT INTO shapes.dim_plan SELECT * FROM shapes.src_plan;\nINSERT INTO shapes.dim_country SELECT * FROM shapes.src_country;\nINSERT INTO shapes.dim_account_snow SELECT * FROM shapes.src_account;\n\nINSERT INTO shapes.dim_account\nSELECT a.account_key, a.account_id, a.country, c.region, a.seats, a.is_current\nFROM shapes.src_account AS a\nINNER JOIN shapes.src_country AS c ON c.country = a.country;\n\nINSERT INTO shapes.obt_invoice\nSELECT\n    i.invoice_id, a.account_key, a.account_id, a.country, c.region, a.seats,\n    p.plan, p.billing_period, i.euros\nFROM shapes.src_invoice AS i\nINNER JOIN shapes.src_account AS a ON a.account_key = i.account_key\nINNER JOIN shapes.src_country AS c ON c.country = a.country\nINNER JOIN shapes.src_plan AS p ON p.plan = i.plan;\n",
+  "q_obt.sql": "SELECT region, billing_period, sum(euros)::int AS euros\nFROM shapes.obt_invoice\nGROUP BY region, billing_period\nORDER BY region, billing_period\n",
+  "q_snowflake.sql": "SELECT c.region, p.billing_period, sum(f.euros)::int AS euros\nFROM shapes.fct_invoice AS f\nINNER JOIN shapes.dim_account_snow AS a ON a.account_key = f.account_key\nINNER JOIN shapes.dim_country AS c ON c.country = a.country\nINNER JOIN shapes.dim_plan AS p ON p.plan = f.plan\nGROUP BY c.region, p.billing_period\nORDER BY c.region, p.billing_period\n",
+  "q_star.sql": "SELECT a.region, p.billing_period, sum(f.euros)::int AS euros\nFROM shapes.fct_invoice AS f\nINNER JOIN shapes.dim_account AS a ON a.account_key = f.account_key\nINNER JOIN shapes.dim_plan AS p ON p.plan = f.plan\nGROUP BY a.region, p.billing_period\nORDER BY a.region, p.billing_period\n"
+ },
+ "practice": {
+  "queries": {
+   "star": {
+    "sql": "SELECT a.region, p.billing_period, sum(f.euros)::int AS euros\nFROM shapes.fct_invoice AS f\nINNER JOIN shapes.dim_account AS a ON a.account_key = f.account_key\nINNER JOIN shapes.dim_plan AS p ON p.plan = f.plan\nGROUP BY a.region, p.billing_period\nORDER BY a.region, p.billing_period",
+    "joins": 2,
+    "rows": [
+     [
+      "AMER",
+      "annual",
+      600
+     ],
+     [
+      "AMER",
+      "monthly",
+      70
+     ],
+     [
+      "EMEA",
+      "annual",
+      1500
+     ],
+     [
+      "EMEA",
+      "monthly",
+      230
+     ]
+    ]
+   },
+   "snowflake": {
+    "sql": "SELECT c.region, p.billing_period, sum(f.euros)::int AS euros\nFROM shapes.fct_invoice AS f\nINNER JOIN shapes.dim_account_snow AS a ON a.account_key = f.account_key\nINNER JOIN shapes.dim_country AS c ON c.country = a.country\nINNER JOIN shapes.dim_plan AS p ON p.plan = f.plan\nGROUP BY c.region, p.billing_period\nORDER BY c.region, p.billing_period",
+    "joins": 3,
+    "rows": [
+     [
+      "AMER",
+      "annual",
+      600
+     ],
+     [
+      "AMER",
+      "monthly",
+      70
+     ],
+     [
+      "EMEA",
+      "annual",
+      1500
+     ],
+     [
+      "EMEA",
+      "monthly",
+      230
+     ]
+    ]
+   },
+   "obt": {
+    "sql": "SELECT region, billing_period, sum(euros)::int AS euros\nFROM shapes.obt_invoice\nGROUP BY region, billing_period\nORDER BY region, billing_period",
+    "joins": 0,
+    "rows": [
+     [
+      "AMER",
+      "annual",
+      600
+     ],
+     [
+      "AMER",
+      "monthly",
+      70
+     ],
+     [
+      "EMEA",
+      "annual",
+      1500
+     ],
+     [
+      "EMEA",
+      "monthly",
+      230
+     ]
+    ]
+   }
+  },
+  "correction": {
+   "star": {
+    "sql": "UPDATE shapes.dim_account SET region = 'DACH' WHERE country = 'DE'",
+    "rows_changed": 2,
+    "rows": [
+     [
+      "AMER",
+      "annual",
+      600
+     ],
+     [
+      "AMER",
+      "monthly",
+      70
+     ],
+     [
+      "DACH",
+      "annual",
+      300
+     ],
+     [
+      "DACH",
+      "monthly",
+      230
+     ],
+     [
+      "EMEA",
+      "annual",
+      1200
+     ]
+    ]
+   },
+   "snowflake": {
+    "sql": "UPDATE shapes.dim_country SET region = 'DACH' WHERE country = 'DE'",
+    "rows_changed": 1,
+    "rows": [
+     [
+      "AMER",
+      "annual",
+      600
+     ],
+     [
+      "AMER",
+      "monthly",
+      70
+     ],
+     [
+      "DACH",
+      "annual",
+      300
+     ],
+     [
+      "DACH",
+      "monthly",
+      230
+     ],
+     [
+      "EMEA",
+      "annual",
+      1200
+     ]
+    ]
+   },
+   "obt": {
+    "sql": "UPDATE shapes.obt_invoice SET region = 'DACH' WHERE country = 'DE'",
+    "rows_changed": 4,
+    "rows": [
+     [
+      "AMER",
+      "annual",
+      600
+     ],
+     [
+      "AMER",
+      "monthly",
+      70
+     ],
+     [
+      "DACH",
+      "annual",
+      300
+     ],
+     [
+      "DACH",
+      "monthly",
+      230
+     ],
+     [
+      "EMEA",
+      "annual",
+      1200
+     ]
+    ]
+   }
+  },
+  "history": {
+   "at_time": [
+    [
+     "AMER",
+     710
+    ],
+    [
+     "EMEA",
+     1730
+    ]
+   ],
+   "today": [
+    [
+     "AMER",
+     1160
+    ],
+    [
+     "EMEA",
+     1280
+    ]
+   ],
+   "wide_query_at_time": [
+    [
+     "AMER",
+     710
+    ],
+    [
+     "EMEA",
+     1730
+    ]
+   ],
+   "wide_query_today": [
+    [
+     "AMER",
+     1160
+    ],
+    [
+     "EMEA",
+     1280
+    ]
+   ],
+   "obt_written_at_load": [
+    [
+     "AMER",
+     710
+    ],
+    [
+     "EMEA",
+     1730
+    ]
+   ],
+   "obt_old_rows_changed_by_the_move": 0,
+   "obt_joined_to_current_account": [
+    [
+     "AMER",
+     1160
+    ],
+    [
+     "EMEA",
+     1280
+    ]
+   ],
+   "obt_rows_rewritten_for_today": 3,
+   "obt_after_rewrite": [
+    [
+     "AMER",
+     1160
+    ],
+    [
+     "EMEA",
+     1280
+    ]
+   ]
+  },
+  "seats": {
+   "one_big_table_sum": 40,
+   "one_row_per_account_sum": 18
+  }
+ },
+ "sized": {
+  "tables": {
+   "dim_account": {
+    "rows": 20,
+    "relation_size": 8192,
+    "total_size": 65536,
+    "indexes": [
+     "dim_account_pkey"
+    ]
+   },
+   "dim_account_snow": {
+    "rows": 20,
+    "relation_size": 8192,
+    "total_size": 65536,
+    "indexes": [
+     "dim_account_snow_pkey"
+    ]
+   },
+   "dim_country": {
+    "rows": 3,
+    "relation_size": 8192,
+    "total_size": 65536,
+    "indexes": [
+     "dim_country_pkey"
+    ]
+   },
+   "dim_plan": {
+    "rows": 3,
+    "relation_size": 8192,
+    "total_size": 65536,
+    "indexes": [
+     "dim_plan_pkey"
+    ]
+   },
+   "fct_invoice": {
+    "rows": 300,
+    "relation_size": 16384,
+    "total_size": 73728,
+    "indexes": [
+     "fct_invoice_pkey"
+    ]
+   },
+   "obt_invoice": {
+    "rows": 300,
+    "relation_size": 24576,
+    "total_size": 81920,
+    "indexes": [
+     "obt_invoice_pkey"
+    ]
+   }
+  },
+  "layouts": {
+   "star": [
+    "fct_invoice",
+    "dim_account",
+    "dim_plan"
+   ],
+   "snowflake": [
+    "fct_invoice",
+    "dim_account_snow",
+    "dim_country",
+    "dim_plan"
+   ],
+   "obt": [
+    "obt_invoice"
+   ]
+  },
+  "results": {
+   "star": [
+    [
+     "AMER",
+     "annual",
+     1500
+    ],
+    [
+     "AMER",
+     "monthly",
+     1200
+    ],
+    [
+     "AMER",
+     "quarterly",
+     1800
+    ],
+    [
+     "EMEA",
+     "annual",
+     3470
+    ],
+    [
+     "EMEA",
+     "monthly",
+     2770
+    ],
+    [
+     "EMEA",
+     "quarterly",
+     4170
+    ]
+   ],
+   "snowflake": [
+    [
+     "AMER",
+     "annual",
+     1500
+    ],
+    [
+     "AMER",
+     "monthly",
+     1200
+    ],
+    [
+     "AMER",
+     "quarterly",
+     1800
+    ],
+    [
+     "EMEA",
+     "annual",
+     3470
+    ],
+    [
+     "EMEA",
+     "monthly",
+     2770
+    ],
+    [
+     "EMEA",
+     "quarterly",
+     4170
+    ]
+   ],
+   "obt": [
+    [
+     "AMER",
+     "annual",
+     1500
+    ],
+    [
+     "AMER",
+     "monthly",
+     1200
+    ],
+    [
+     "AMER",
+     "quarterly",
+     1800
+    ],
+    [
+     "EMEA",
+     "annual",
+     3470
+    ],
+    [
+     "EMEA",
+     "monthly",
+     2770
+    ],
+    [
+     "EMEA",
+     "quarterly",
+     4170
+    ]
+   ]
+  },
+  "explain": {
+   "star": [
+    "Sort (actual rows=6 loops=1)",
+    "  Sort Key: a.region, p.billing_period",
+    "  Sort Method: quicksort  Memory: 25kB",
+    "  Buffers: shared hit=4",
+    "  ->  HashAggregate (actual rows=6 loops=1)",
+    "        Group Key: a.region, p.billing_period",
+    "        Batches: 1  Memory Usage: 24kB",
+    "        Buffers: shared hit=4",
+    "        ->  Hash Join (actual rows=300 loops=1)",
+    "              Hash Cond: (f.plan = p.plan)",
+    "              Buffers: shared hit=4",
+    "              ->  Hash Join (actual rows=300 loops=1)",
+    "                    Hash Cond: (f.account_key = a.account_key)",
+    "                    Buffers: shared hit=3",
+    "                    ->  Seq Scan on fct_invoice f (actual rows=300 loops=1)",
+    "                          Buffers: shared hit=2",
+    "                    ->  Hash (actual rows=20 loops=1)",
+    "                          Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+    "                          Buffers: shared hit=1",
+    "                          ->  Seq Scan on dim_account a (actual rows=20 loops=1)",
+    "                                Buffers: shared hit=1",
+    "              ->  Hash (actual rows=3 loops=1)",
+    "                    Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+    "                    Buffers: shared hit=1",
+    "                    ->  Seq Scan on dim_plan p (actual rows=3 loops=1)",
+    "                          Buffers: shared hit=1",
+    "Planning:",
+    "  Buffers: shared hit=8"
+   ],
+   "snowflake": [
+    "Sort (actual rows=6 loops=1)",
+    "  Sort Key: c.region, p.billing_period",
+    "  Sort Method: quicksort  Memory: 25kB",
+    "  Buffers: shared hit=5",
+    "  ->  HashAggregate (actual rows=6 loops=1)",
+    "        Group Key: c.region, p.billing_period",
+    "        Batches: 1  Memory Usage: 24kB",
+    "        Buffers: shared hit=5",
+    "        ->  Hash Join (actual rows=300 loops=1)",
+    "              Hash Cond: (f.plan = p.plan)",
+    "              Buffers: shared hit=5",
+    "              ->  Hash Join (actual rows=300 loops=1)",
+    "                    Hash Cond: (a.country = c.country)",
+    "                    Buffers: shared hit=4",
+    "                    ->  Hash Join (actual rows=300 loops=1)",
+    "                          Hash Cond: (f.account_key = a.account_key)",
+    "                          Buffers: shared hit=3",
+    "                          ->  Seq Scan on fct_invoice f (actual rows=300 loops=1)",
+    "                                Buffers: shared hit=2",
+    "                          ->  Hash (actual rows=20 loops=1)",
+    "                                Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+    "                                Buffers: shared hit=1",
+    "                                ->  Seq Scan on dim_account_snow a (actual rows=20 loops=1)",
+    "                                      Buffers: shared hit=1",
+    "                    ->  Hash (actual rows=3 loops=1)",
+    "                          Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+    "                          Buffers: shared hit=1",
+    "                          ->  Seq Scan on dim_country c (actual rows=3 loops=1)",
+    "                                Buffers: shared hit=1",
+    "              ->  Hash (actual rows=3 loops=1)",
+    "                    Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+    "                    Buffers: shared hit=1",
+    "                    ->  Seq Scan on dim_plan p (actual rows=3 loops=1)",
+    "                          Buffers: shared hit=1",
+    "Planning:",
+    "  Buffers: shared hit=12"
+   ],
+   "obt": [
+    "Sort (actual rows=6 loops=1)",
+    "  Sort Key: region, billing_period",
+    "  Sort Method: quicksort  Memory: 25kB",
+    "  Buffers: shared hit=3",
+    "  ->  HashAggregate (actual rows=6 loops=1)",
+    "        Group Key: region, billing_period",
+    "        Batches: 1  Memory Usage: 24kB",
+    "        Buffers: shared hit=3",
+    "        ->  Seq Scan on obt_invoice (actual rows=300 loops=1)",
+    "              Buffers: shared hit=3",
+    "Planning:",
+    "  Buffers: shared hit=2"
+   ]
+  },
+  "correction": {
+   "dim_country": {
+    "rows_changed": 1,
+    "before_update": {
+     "relation_size": 8192,
+     "total_size": 65536,
+     "dead_tuples": 0
+    },
+    "after_update": {
+     "relation_size": 8192,
+     "total_size": 65536,
+     "dead_tuples": 1
+    },
+    "after_vacuum": {
+     "relation_size": 8192,
+     "total_size": 65536,
+     "dead_tuples": 0
+    }
+   },
+   "dim_account": {
+    "rows_changed": 7,
+    "before_update": {
+     "relation_size": 8192,
+     "total_size": 65536,
+     "dead_tuples": 0
+    },
+    "after_update": {
+     "relation_size": 8192,
+     "total_size": 65536,
+     "dead_tuples": 7
+    },
+    "after_vacuum": {
+     "relation_size": 8192,
+     "total_size": 65536,
+     "dead_tuples": 0
+    }
+   },
+   "obt_invoice": {
+    "rows_changed": 105,
+    "before_update": {
+     "relation_size": 24576,
+     "total_size": 81920,
+     "dead_tuples": 0
+    },
+    "after_update": {
+     "relation_size": 32768,
+     "total_size": 90112,
+     "dead_tuples": 105
+    },
+    "after_vacuum": {
+     "relation_size": 32768,
+     "total_size": 90112,
+     "dead_tuples": 0
+    }
+   }
+  }
+ },
+ "estimate": {
+  "attribute_bytes_one_big_table": 10000000000,
+  "attribute_bytes_dimension": 100000000,
+  "rows_rewritten_star": 50000,
+  "rows_rewritten_one_big_table": 5000000
+ }
+}

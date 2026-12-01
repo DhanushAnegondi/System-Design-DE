@@ -1,0 +1,39 @@
+# M4 claim 26 and the production load sizes (content/claims/m4.md). Stated assumptions, not measurements.
+estimation:
+  stations: 800
+  changes: 2
+  years: 5
+  days: 365
+  mid_members: 50000
+  month_days: 30
+  big_members: 500000000
+  year_seconds: 31536000
+
+terms:
+  stations: stations (assumed)
+  changes: versioning changes per station a year (assumed)
+  years: years (assumed)
+  hours_per_day: hours a day
+  days: days a year
+  mid_members: members changing 1 time a month (assumed)
+  month_days: days a month (assumed)
+  big_members: members changing 1 time a year (assumed)
+  year_seconds: seconds a year
+
+estimates:
+  version_rows:
+    expr: stations + stations * changes * years
+    unit: rows
+    label: versioned station dimension after five years
+  hourly_rows:
+    expr: stations * hours_per_day * days
+    unit: rows/year
+    label: new rows if a value changing every hour got versions
+  mid_changes:
+    expr: mid_members / month_days
+    unit: events/day
+    label: changes the mid-size load takes, on average
+  big_changes:
+    expr: big_members / year_seconds
+    unit: events/second
+    label: changes the large load takes, on average

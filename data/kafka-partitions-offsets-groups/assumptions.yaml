@@ -1,0 +1,14 @@
+﻿estimation:
+  peak_events_per_second: 50000
+  consumer_events_per_second: 4000
+terms:
+  peak_events_per_second: peak events per second (assumed)
+  consumer_events_per_second: sustainable events per second per consumer (assumed)
+estimates:
+  partitions:
+    expr: ceil(peak_events_per_second / consumer_events_per_second)
+    unit: partitions
+    label: minimum partitions for the assumed workload
+    decides:
+      headline: partitions as a starting point
+      text: This assumes even traffic and one consumer per partition. Measure throughput and allow headroom; a hot key can overload one partition.

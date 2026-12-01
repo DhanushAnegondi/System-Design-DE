@@ -1,0 +1,212 @@
+<section data-section="need">
+
+## The report for 8 March shows 7 March
+
+Every night our bike-share makes a revenue report for the day that just ended, and one morning finance opens the report for 8 March and finds the rides of 7 March in it, although nothing failed.
+
+The report takes four steps, in order: `extract` copies the day's rides, `load` puts them in the warehouse, `totals` adds up the money and `report` sends it.
+
+We need three things from whatever runs these steps:
+
+- The report is for the right day.
+- A failed step can run again without harm.
+- A past day can be made again when someone asks.
+
+**Apache Airflow** schedules and monitors work like this. <Cite id="airflow--platform-schedules-workflows" /> This page describes Airflow 3.
+
+Words to start with:
+
+- **Task**: one step.
+- **Dag** (directed acyclic graph): Airflow's word for the whole workflow of tasks. Directed means each link between tasks points one way; acyclic means following the links never brings you back to a task.
+- **Run**: one execution of the Dag at a point in time. <Cite id="airflow--dag-run-instance-in-time" />
+- **Ride day**: the day the data is about.
+
+</section>
+
+<section data-section="flow">
+
+## Which day is a run for?
+
+Each run carries a **data interval**, a time range, and the Dag's **timetable**, the rule that turns a schedule into runs, decides what that range is. <Cite id="airflow--data-interval" />
+
+The run also carries a **logical date**. It is a label, equal to the start of the data interval, and not the time the run executes. <Cite id="airflow--logical-date-is-interval-start" />
+
+A daily cron schedule can use either of two scheduled timetables:
+
+- **Trigger timetable**, the Airflow 3 default for `@daily` or a plain cron string. In this default form the interval has zero width: it starts and ends at the scheduled time. <Cite id="airflow--bare-cron-trigger-timetable airflow--trigger-timetable-zero-width" />
+- **Data-interval timetable**. The interval runs from one scheduled time to the next, and the run is triggered at its end. A run covering 8 March generally does not start until after 9 March 00:00. <Cite id="airflow--cron-data-interval-timetable airflow--interval-run-starts-after-end" />
+
+The setting `create_cron_data_intervals` chooses between them for a plain cron string, and it is `False` by default. Think before flipping it on a live Dag: going from trigger to data-interval, the next scheduled run skips one period so that two runs do not get the same logical date. <Cite id="airflow--create-cron-data-intervals" />
+
+So the run scheduled for 9 March 00:00 (it can actually be created and start later) has logical date **9 March** with the trigger timetable and **8 March** with the data-interval timetable. The walkthrough at the top switches between the two.
+
+Code written for one and run with the other reports the wrong day with no error. Our rule: work out the ride day in one place, test it, and print it on the report. We keep all dates in UTC, an assumption.
+
+- Default zero-width trigger timetable, scheduled runs: ride day = logical date minus one day.
+- Data-interval timetable: ride day = the date of `data_interval_start`.
+
+Which to pick is our call: the trigger timetable when the moment of running is what matters, the data-interval timetable when you want each run to carry the window it reports.
+
+<Reveal label="Show two things that surprise people">
+
+`start_date` is the earliest trigger time the scheduler will create, not the time tasks start. With a data-interval timetable, the first run waits for its window to close. <Cite id="airflow--start-date-earliest-trigger airflow--interval-run-starts-after-end" />
+
+For a manual run, one you start by hand, do not assume its data interval comes from, or equals, the logical date you typed. <Cite id="airflow--manual-run-interval-may-differ" />
+
+</Reveal>
+
+## What waits for what, and what a failure does
+
+By default a task starts only after every task directly before it, its **upstream** tasks, has succeeded. <Cite id="airflow--default-waits-for-all-upstream" />
+
+Here that is a straight line: `extract`, then `load`, then `totals`, then `report`. Each task is told which ride day to read, and never takes "the latest". <Cite id="airflow--never-read-latest" />
+
+These are the states you meet most on the way. <Cite id="airflow--task-scheduled-queued airflow--task-up-for-retry-state airflow--upstream-failed-state" />
+
+<TaskStates />
+
+<h3 className="mt-8 text-name">When a task fails</h3>
+
+A failed task runs again by itself only if you gave it retries, and by default it has none.
+
+The setting `default_task_retries` is 0 and `default_task_retry_delay` is 300 seconds. A task that failed with attempts left waits as `up_for_retry`. <Cite id="airflow--default-task-retries-zero airflow--default-retry-delay-300 airflow--task-up-for-retry-state" />
+
+`execution_timeout` limits how long each attempt may take. A task that still looks like it is running after its job died is found and failed, or retried if it has retries. <Cite id="airflow--execution-timeout airflow--heartbeat-timeout-fails-or-retries" />
+
+A retried task should give the same outcome every time. <Cite id="airflow--task-idempotent-rerun" /> Our design gets part of the way there with an **input version**, a name for one exact copy of the day's input:
+
+- `extract` writes the input as a new file that is never rewritten, and hands that file's name, the input version, to `load`, `totals` and `report`. The version is named after the run and the file appears only when whole, so a retried `extract` hands on a finished file instead of writing a second one from rows that have since changed.
+- `load`, in one transaction, takes a lock for the ride day, replaces that day's rows from that file and stamps the version on them.
+- `totals`, in its own transaction under the same lock, checks that the day's rows carry its version. If they do, it replaces the totals and stamps the same version. If not, it fails and publishes nothing.
+
+So while the run keeps its version and no other version of that day is loaded in between, a retry of `load` or `totals` gives the same result.
+
+This has limits. The two transactions are separate: between them, or after `totals` fails, a day's rides and totals can carry different versions. If another version is loaded in between, a retried `totals` fails, and a retried `load` with the first version puts the older rows back. An older run that runs late can still load its older version. Where that matters, read [job sequencing and isolation](/concepts/job-sequencing-and-isolation/) and [transformation steps](/concepts/transformation-layers/).
+
+`report` reads the totals and their stamp in one query and sends only if that stamp is its own version. It is still not safe to repeat: if it crashes after sending and runs again, finance can get the email twice.
+
+One more choice is ours: on an empty ride day, `extract` fails with a clear message, so an empty report never goes out as zero revenue. An earlier publication of that day, if there is one, stays visible.
+
+<h3 className="mt-8 text-name">Green does not always mean everything worked</h3>
+
+A run's state is decided by its **leaf tasks**, the ones with nothing after them.
+
+The run is success if every leaf is success or skipped, and failed if any leaf is failed or `upstream_failed`. <Cite id="airflow--dag-run-success-leaves airflow--dag-run-leaf-state" />
+
+A task can have a different **trigger rule**. With `all_done` it runs whatever happened before it. If such a clean-up task is a leaf and succeeds, the run can show success although something failed in the middle. <Cite id="airflow--success-leaf-can-hide-failure" /> Our repair: do not let a clean-up task be the only leaf.
+
+</section>
+
+<section data-section="size">
+
+## How long retries and catching up take
+
+Retries and missed runs both cost time you can estimate before they happen.
+
+<RetryTime />
+
+<Catchup />
+
+<Cite id="airflow--max-active-runs-per-dag" />
+
+With a longer outage or a slower run, that limit of runs at once is what we expect to meet first. Other caps, such as pools, can be tighter: see [concurrency limits](/concepts/concurrency-limits/).
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these five checks after any change to the schedule or the steps.
+
+- After a run succeeds, with no other run of that day in progress, its rides and totals carry the same input version. A mismatch that stays needs reconciling: choose the right version and rerun `load` and `totals` with it.
+- The report prints its ride day.
+- There is exactly one scheduled run for each date you expect.
+- Every failed task raises an alert, not only a failed run. This is our monitoring requirement, and callbacks alone may not meet it: they run only when a worker's execution changes the state, not for changes made in the UI or CLI. <Cite id="airflow--callbacks-worker-only" />
+- Before a backfill, a dry run prints the dates it would consider, and they are the ones you meant.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The board at the top shows our setup, where Airflow starts the tasks and the tasks do all the reading and writing.
+
+<h3 className="mt-8 text-name">Missed days: catchup</h3>
+
+**Catchup** means Airflow creates the missed scheduled runs by itself, and it is off by default.
+
+The setting `catchup_by_default` is `False`. With catchup off, activating a Dag does not create the missed runs; the timetable picks the most recent one. With `catchup=True` the scheduler creates a run for each scheduled time since the last run that has not been run (or has been cleared). <Cite id="airflow--catchup-off-by-default airflow--catchup-off-picks-latest airflow--catchup-true-creates-missed" />
+
+Catchup also applies when you turn a Dag off and on again. <Cite id="airflow--catchup-on-reenable" />
+
+An example with the trigger timetable: the last run was 5 March 00:00, and the Dag is switched on again on 8 March at 08:00. With catchup off we expect one run, for 8 March 00:00, so ride days 5 and 6 March, which are logical dates 6 and 7 March, have no run.
+
+Our rule: turn catchup on only when each run reads only its own day and many runs at once are safe. Otherwise leave it off and start a backfill yourself, so you choose the dates and see them first.
+
+<h3 className="mt-8 text-name">Missed days: backfill</h3>
+
+A **backfill** is you asking for runs for past dates, from a start date to an end date, for a Dag with a time-based schedule. <Cite id="airflow--backfill-definition airflow--backfill-needs-time-schedule" />
+
+You choose what happens to dates that already ran: create missing runs only, missing and failed ones, or all that completed or failed. A date whose latest run is still running or queued gets no new run. <Cite id="airflow--backfill-reprocess-behavior" />
+
+Use a **dry run** first: it prints the dates the backfill would consider, so you can confirm which logical dates stand for which ride days. <Cite id="airflow--backfill-dry-run" />
+
+A backfill has its own `max_active_runs`, separate from the Dag's. Its tasks are not otherwise pushed behind other runs, so set that limit with the nightly work in mind. <Cite id="airflow--backfill-concurrency-control airflow--backfill-not-deprioritized" />
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes; every question uses Airflow 3 with a Dag scheduled daily at 00:00 UTC.
+
+<Reveal question="1. The Dag uses the data-interval timetable. What are the logical date and the earliest start of the run covering 14 May?">
+
+The logical date is 14 May 00:00. It is eligible to start after 15 May 00:00, when its window has ended; the actual start can be later.
+
+</Reveal>
+
+<Reveal question="2. The Dag uses the default zero-width trigger timetable. Each run reports the day that just ended. For the run scheduled for 14 May 00:00, what is its data interval and which ride day does it report?">
+
+The interval starts and ends at 14 May 00:00. The ride day is 13 May.
+
+</Reveal>
+
+<Reveal question="3. Tasks run in a chain: a, then b, then c, all with the default trigger rule. b uses all its retries and fails. What is the state of c, and of the run?">
+
+`c` is `upstream_failed`. The run is failed, because the only leaf, `c`, is `upstream_failed`.
+
+</Reveal>
+
+<Reveal question="4. In a chain a, b, c, you add clean_up after c with trigger rule all_done. b fails for good and clean_up succeeds. What is the run's state, and what would you change?">
+
+The run is success, because `clean_up` is the only leaf, although `b` failed. Alert on task failure as well, or add a second task after `c`, with the default rule, so that another leaf turns the run failed.
+
+</Reveal>
+
+<Reveal question="5. Trigger timetable, catchup off, each run reports the previous day. The last run was 1 June 00:00. The Dag is switched on again on 4 June at 09:00. Which ride days are missing, and what do you do?">
+
+We expect one run, for 4 June 00:00, which reports 3 June. So ride days 1 and 2 June are missing. Those are logical dates 2 and 3 June. Do a dry run, compare its dates with those two, then backfill.
+
+</Reveal>
+
+<Reveal question="6. A task has 2 retries, a 5 minute execution timeout and 300 seconds between attempts. Every attempt times out. How long until it is failed, counting only attempts and fixed waits?">
+
+Three attempts and two waits: 3 x 5 + 2 x 5 = 25 minutes. Queue, scheduling and cleanup time come on top.
+
+</Reveal>
+
+</section>

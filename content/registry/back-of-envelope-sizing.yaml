@@ -1,0 +1,36 @@
+title: 'Back-of-envelope sizing'
+summary: Turn stated assumptions into throughput, storage and partitions.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--kinesis-provisioned-mode
+- aws--kinesis-shard-limits
+- aws--kinesis-read-total-per-shard
+- aws--kinesis-shared-read-throughput
+- aws--kinesis-five-read-transactions
+- kafka--consumer-group-one-consumer-per-partition
+- kafka--retention-is-a-read-deadline
+- kafka--retention-hours-default
+- kafka--replication-factor-three-common
+- kafka--memory-estimate-30-seconds
+- iceberg--target-file-size-512mb
+- spark--files-max-partition-bytes
+- spark--files-max-partition-num-suggested
+- aws--kinesis-write-throttle-metric
+- aws--kinesis-putrecords-partial-failure
+- kafka--new-brokers-get-no-partitions
+- aws--kinesis-partition-key-hash
+- kafka--same-key-same-partition
+- aws--kinesis-shard-metrics-off-by-default
+- aws--kinesis-enhanced-fan-out
+- aws--lambda-web-api
+components: [C2, C3]
+versions: {kafka: '4.4', spark: '4.3'}
+evidence: docs
+related: [interview-method, kafka-partitions-offsets-groups, kafka-partition-sizing]
+listing:
+  media:
+    src: /stills/back-of-envelope-sizing.png
+    alt: Five lines of arithmetic from riders to disk, with the first one filled in

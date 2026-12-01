@@ -1,0 +1,51 @@
+title: 'Airflow DAG run'
+summary: Which day a nightly run is for, when it starts, and what retries and missed days do.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--platform-schedules-workflows
+- airflow--dag-run-instance-in-time
+- airflow--data-interval
+- airflow--logical-date-is-interval-start
+- airflow--bare-cron-trigger-timetable
+- airflow--trigger-timetable-zero-width
+- airflow--cron-data-interval-timetable
+- airflow--interval-run-starts-after-end
+- airflow--create-cron-data-intervals
+- airflow--start-date-earliest-trigger
+- airflow--manual-run-interval-may-differ
+- airflow--default-waits-for-all-upstream
+- airflow--never-read-latest
+- airflow--task-scheduled-queued
+- airflow--task-up-for-retry-state
+- airflow--upstream-failed-state
+- airflow--default-task-retries-zero
+- airflow--default-retry-delay-300
+- airflow--execution-timeout
+- airflow--heartbeat-timeout-fails-or-retries
+- airflow--task-idempotent-rerun
+- airflow--dag-run-success-leaves
+- airflow--dag-run-leaf-state
+- airflow--success-leaf-can-hide-failure
+- airflow--catchup-off-by-default
+- airflow--catchup-off-picks-latest
+- airflow--catchup-true-creates-missed
+- airflow--catchup-on-reenable
+- airflow--backfill-definition
+- airflow--backfill-needs-time-schedule
+- airflow--backfill-reprocess-behavior
+- airflow--backfill-dry-run
+- airflow--backfill-concurrency-control
+- airflow--backfill-not-deprioritized
+- airflow--max-active-runs-per-dag
+- airflow--callbacks-worker-only
+components: [C2, C3]
+versions: {airflow: '3.4.0'}
+evidence: docs
+related: [job-sequencing-and-isolation, concurrency-limits]
+listing:
+  media:
+    src: /stills/airflow-dag-run.png
+    alt: Two days on a timeline, one run, and the date labels each timetable gives it

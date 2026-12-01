@@ -1,0 +1,13 @@
+diff --git a/scripts/doctor.py b/scripts/doctor.py
+index 9b2192a..d7bda40 100644
+--- a/scripts/doctor.py
++++ b/scripts/doctor.py
+@@ -30,7 +30,7 @@ def check_path_quoting(root: Path) -> None:
+         probe.write_text("quoted", encoding="utf-8")
+         python = Path(sys.executable).as_posix()
+         code = "import sys; sys.stdout.write(open(sys.argv[1]).read())"
+-        makefile = f'read:\n\t@"{python}" -c "{code}" "$(CURDIR)/data/{probe.name}"\n'
++        makefile = f'read:\n\t@"{python}" -c "{code}" $(CURDIR)/data/{probe.name}\n'
+         result = subprocess.run(
+             ["make", "-s", "--no-print-directory", "-f", "-", "read"],
+             cwd=root,

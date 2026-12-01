@@ -1,0 +1,134 @@
+{
+  "estimates": [
+    {
+      "id": "change_rows_per_day",
+      "value": 1500000,
+      "unit": "rows/day",
+      "formula": "orders_per_day * changes_per_order",
+      "inputs": {
+        "orders_per_day": 500000,
+        "changes_per_order": 3
+      },
+      "label": "change rows a day"
+    },
+    {
+      "id": "rows_per_hour_mean",
+      "value": 62500,
+      "unit": "rows/hour",
+      "formula": "change_rows_per_day / hours_per_day",
+      "inputs": {
+        "change_rows_per_day": 1500000,
+        "hours_per_day": 24
+      },
+      "label": "mean hour"
+    },
+    {
+      "id": "rows_per_hour_peak",
+      "value": 187500,
+      "unit": "rows/hour",
+      "formula": "rows_per_hour_mean * peak_to_average_ratio",
+      "inputs": {
+        "rows_per_hour_mean": 62500,
+        "peak_to_average_ratio": 3
+      },
+      "label": "peak hour",
+      "decides": {
+        "headline": "rows in the peak hour",
+        "text": "the batch one PyIceberg process has to read and merge before the next load. This page did not time that size, so time it before you settle on one process."
+      }
+    },
+    {
+      "id": "bytes_per_row",
+      "value": 120,
+      "unit": "bytes/row",
+      "formula": "bytes_per_row_parquet",
+      "inputs": {
+        "bytes_per_row_parquet": 120
+      }
+    },
+    {
+      "id": "change_volume_proxy_at_assumed_parquet_row_size",
+      "value": 180000000,
+      "unit": "bytes/day",
+      "formula": "change_rows_per_day * bytes_per_row",
+      "inputs": {
+        "change_rows_per_day": 1500000,
+        "bytes_per_row": 120
+      },
+      "label": "change volume (proxy)",
+      "decides": {
+        "headline": "of changes a day",
+        "text": "a proxy, small enough to start with CSV staging files. Measure the real row width before you trust it."
+      }
+    },
+    {
+      "id": "data_files_per_day",
+      "value": 48,
+      "unit": "files/day",
+      "formula": "loads_per_day * data_files_per_load",
+      "inputs": {
+        "loads_per_day": 24,
+        "data_files_per_load": 2
+      },
+      "label": "data files written",
+      "decides": {
+        "headline": "data files a day",
+        "text": "small files pile up, so plan compaction."
+      }
+    },
+    {
+      "id": "snapshots_per_day",
+      "value": 24,
+      "unit": "snapshots/day",
+      "formula": "loads_per_day * snapshots_per_load",
+      "inputs": {
+        "loads_per_day": 24,
+        "snapshots_per_load": 1
+      },
+      "label": "snapshots written"
+    },
+    {
+      "id": "snapshots_retained",
+      "value": 168,
+      "unit": "snapshots",
+      "formula": "snapshots_per_day * snapshot_retention_days",
+      "inputs": {
+        "snapshots_per_day": 24,
+        "snapshot_retention_days": 7
+      },
+      "label": "snapshots kept",
+      "decides": {
+        "headline": "snapshots kept",
+        "text": "schedule snapshot expiry to match the retention audits need, or old snapshots and their files keep growing."
+      }
+    },
+    {
+      "id": "metadata_bytes_per_month",
+      "value": 14400000,
+      "unit": "bytes/month",
+      "formula": "snapshots_per_day * metadata_bytes_per_snapshot * days_per_month",
+      "inputs": {
+        "snapshots_per_day": 24,
+        "metadata_bytes_per_snapshot": 20000,
+        "days_per_month": 30
+      },
+      "label": "metadata growth"
+    }
+  ],
+  "terms": {
+    "orders_per_day": "orders",
+    "changes_per_order": "changes each",
+    "change_rows_per_day": "rows",
+    "hours_per_day": "hours",
+    "rows_per_hour_mean": "rows",
+    "peak_to_average_ratio": "peak ratio",
+    "bytes_per_row": "a row",
+    "loads_per_day": "loads",
+    "data_files_per_load": "files each",
+    "snapshots_per_load": "snapshot each",
+    "snapshots_per_day": "snapshots",
+    "snapshot_retention_days": "days kept",
+    "metadata_bytes_per_snapshot": "each",
+    "days_per_month": "days"
+  }
+}

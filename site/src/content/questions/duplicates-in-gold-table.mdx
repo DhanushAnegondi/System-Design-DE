@@ -1,0 +1,327 @@
+<h2 id="symptom">Symptom</h2>
+
+On 13 November finance reports that revenue for 10 to 12 November is too high, and ride `r103` appears twice in the gold table.
+
+Our bike-share keeps `silver_rides`, one row per ride, current with streams and tasks. A task merges the changes on `silver_rides`, joined to `stations` for the station name, into `gold_rides`: it inserts a new ride and updates a ride only for a higher `version`. On 10 November a station was renamed, and the stations load added a second row for `s7` instead of updating it.
+
+<section data-section="req">
+
+<h3 id="hold" className="mt-8 text-name">Hold first</h3>
+
+Stop more wrong numbers from leaving and new copies from arriving before you look for the cause.
+
+1. Tell finance and the owners of exports and billing that 10 to 12 November is **provisional** (published, and it may change), and hold the exports and billing runs that read those days.
+2. Stop every **writer** of `gold_rides` and `silver_rides`, which is anything that changes a table. Suspend the task graph, wait until no run is executing, and stop backfills and hand jobs. Suspending a task lets its current run finish, so read the task history until nothing is executing. <Cite id="snowflake--alter-task-suspend-finishes-current-run" /> The repair reads `stations`, so pause the stations load too, until the cause is fixed.
+3. The input waits in the stream. Check that the repair can finish before the stream goes stale.
+
+<Reveal label="Show how long the stream keeps the input">
+
+A stream moves forward when the transaction that consumes it commits, so while the task is suspended the changes wait, until the stream goes stale. <Cite id="snowflake--stream-advance-on-commit snowflake--stream-stale-unconsumed-lost" /> For a table whose retention is under 14 days, Snowflake extends it to the stream's offset, up to 14 days by default. <Cite id="snowflake--stream-retention-extension" />
+
+</Reveal>
+
+Finance and the owners of exports and billing are told at the hold. Correct data is back when the per-key check passes after the first resumed run and the tables built from gold are rebuilt for the three days.
+
+**Must stay true while we fix it**
+
+- No ride is lost: every ride in silver keeps one gold row.
+- Readers see committed data only, never half of a delete.
+- Running the repair twice leaves the same table.
+
+These needs are assumed for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- A **duplicate** is more than one row for one ride id, in a table whose grain is one row per ride.
+- The **boundary** is the first step whose input has one row per key and whose output has more.
+- **Bad keys** are the ride ids with more than one gold row.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h3 id="estimate" className="mt-8 text-name">How much is wrong</h3>
+
+Then estimate the damage in rows and money, because it sets who must be told and how long the hold can last.
+
+<Blast />
+
+The tables on the rest of this page are a small copy of the same shape: 3 days and 108 rides, 60 of them at `s7`, so there are 60 bad keys, holding 120 of the 168 gold rows.
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Where it breaks</h2>
+
+One row becomes two where a table with one row per key is joined to a table that holds two.
+
+<Reveal label="Show who reads and writes each table">
+
+- The load jobs write `silver_rides` and `stations`.
+- The build task reads both and merges into `gold_rides`.
+- The revenue task reads `gold_rides` and writes the daily revenue table.
+- The repair job reads silver, stations and gold, and writes gold.
+- The key check reads `stations` and `gold_rides`, and alerts the on-call person.
+
+</Reveal>
+
+The failing part is `stations`, marked red on the In production board above: it holds two rows for `s7`.
+
+Nothing stopped the second row. A primary key on a standard Snowflake table is optional and not enforced, so declaring one would not have stopped it. <Cite id="snowflake--constraints-not-enforced" /> A join returns a row for every matching row on the other side, so two `stations` rows for `s7` give each of its rides two rows. <Cite id="snowflake--inner-join-row-per-match" /> A merge that inserts unmatched rows gets one target row for each duplicate in its source. <Cite id="snowflake--merge-insert-source-duplicates" />
+
+<Reveal label="Show the next symptom, a failing merge">
+
+Once a gold ride has two rows and the source again yields two rows for it, each target row joins several source rows. <Cite id="snowflake--merge-target-row-many-sources" /> With the default `ERROR_ON_NONDETERMINISTIC_MERGE`, the merge returns an error when the outcome would be nondeterministic, which an update clause can cause. <Cite id="snowflake--merge-multiple-source-error" /> The task may then start failing in place of adding rows.
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">First look</h2>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">The grain of each table</h3>
+
+Each of the three tables should hold one row per key, and nothing enforces that.
+
+<Reveal label="Show the grain of each table">
+
+<Tables />
+
+</Reveal>
+
+So the grain is a rule we check, not one the tables keep.
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">Count copies per key</h3>
+
+Count the rows per key in every table, from the source side down, because a total can hide a copy.
+
+The incident is on Snowflake, and these queries run on DuckDB 2.0.1, an in-process SQL database, on the 108-ride sample.
+
+<Sql of="first_look" />
+
+The query returns one line for each key that has more than one row.
+
+<FirstLook />
+
+Silver returns no line, so each ride enters the build once. `stations` returns `s7` with 2 copies, and gold returns every ride at `s7` with 2 copies. For rides the boundary is the build, where one silver row becomes two gold rows, and the second `s7` row is why.
+
+<GoldCopies />
+
+The two copies differ in `station_name`, so `SELECT DISTINCT` would keep both.
+
+</section>
+
+<h2 id="cause">Find the cause</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Ranked causes</h3>
+
+Try four causes in this order, each with the one check that separates it from the others.
+
+<Hypotheses />
+
+In our case the first check matches and the other three do not, so the cause is the join fan-out.
+
+<Reveal label="Show the raw file and second writer cases">
+
+- Copies in raw files that silver removes are not this incident.
+- A raw file can be loaded twice: `COPY` with `FORCE` reloads files. <Cite id="snowflake--copy-force-duplicates" /> Load metadata expires after 64 days, <Cite id="snowflake--copy-load-metadata-64-days" /> and a file whose load status is then unknown is skipped by default. <Cite id="snowflake--copy-skips-uncertain-files" /> It is loaded again only with `LOAD_UNCERTAIN_FILES` or `FORCE`. <Cite id="snowflake--copy-load-uncertain-files" />
+- If silver and `stations` have one row per key and gold has identical copies, look for a second writer. Inserts often run alongside each other, and sometimes alongside an update, delete or merge, so a lock does not keep a second writer out. <Cite id="snowflake--insert-not-blocked-by-lock" />
+- `UPDATE`, `DELETE` and `MERGE` generally do not run in parallel with each other. <Cite id="snowflake--update-delete-merge-locks" />
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Where to look</h3>
+
+Read the task history, the query history and a count per key and day before you touch a row.
+
+<Reveal label="Show what each one tells you">
+
+- Task history shows which runs wrote gold in the window and whether one is still executing.
+- Query history shows any writer other than the build task and the repair job.
+- A count per key for 10 to 12 November shows whether the bad keys stop at those days.
+
+</Reveal>
+
+</section>
+
+<section data-section="resilience">
+
+<h2 id="repair">Repair and prove</h2>
+
+Fix the cause before the rows, or the next run makes them again.
+
+<h3 id="choose" className="mt-8 text-name">Choose the repair</h3>
+
+<Reveal label="Show the three ways to repair">
+
+<RepairChoice />
+
+</Reveal>
+
+We rebuild the bad keys from silver, because silver is clean and the bad keys are a small part of the table. Rebuilding the whole table keeps the table object, because recreating `gold_rides` makes its streams stale. <Cite id="snowflake--stream-recreated-table-stale" /> That rule is about `gold_rides`; the temporary helper tables the repair creates carry no stream.
+
+<h3 id="cause-fix" className="mt-8 text-name">Fix the cause</h3>
+
+Change the build to take one station row per id, the one with the latest `updated_at`, and change the stations load to update by `station_id`. A tie on station and `updated_at` stops the build, because a tie would pick either row. Before the repair this must return nothing:
+
+<Sql of="tie_check" />
+
+Then remove the stale `s7` row, after saving a copy of it.
+
+<h3 id="run" className="mt-8 text-name">Run the repair</h3>
+
+Run the blocks below step by step, with every writer stopped.
+
+1. Clone `gold_rides` as an undo copy, because a clone is a cheap undo copy that shares storage with its source. <Cite id="snowflake--clone-shares-storage" /> Then build the bad keys and the rebuilt rows in temporary tables. Do both before `BEGIN`, because DDL commits an open transaction. <Cite id="snowflake--ddl-commits-active-transaction" />
+2. Check before writing. The second query returns the bad keys, the rebuilt rows and the distinct rebuilt ride ids, and all three must be equal. A bad key with no rebuilt row stops the repair, because deleting it would discard a ride.
+3. Note the gold rows that belong to the bad keys. Then, in one transaction, delete the bad keys and insert the rebuilt rows. Readers see committed data only, so nobody sees the half-done delete. <Cite id="snowflake--read-committed-statement-view" />
+
+<Reveal label="Show the repair SQL">
+
+<Sql of="repair" />
+
+</Reveal>
+
+If the delete reports another number than the one noted, roll back in place of the rest.
+
+A transaction alone does not protect against a job left running, because an insert can run alongside the repair's delete. <Cite id="snowflake--insert-not-blocked-by-lock" /> The safety is the hold at the start, and the count is our second line: it catches an added or removed row, not an updated one.
+
+<Reveal label="Show what a rerun and a crash do">
+
+After a commit there are no bad keys, so a second run changes nothing. A crash before the commit leaves the old committed rows. Confirm that no transaction is left open, then start again at step 1 and build the temporary tables again. Keep the first undo copy: do not clone over it on a rerun.
+
+</Reveal>
+
+<Reveal label="Show what a stream on gold sees">
+
+A stream on `gold_rides` records the repair as changes, so its consumer must accept a removed and re-added ride. <Cite id="snowflake--stream-records-dml-changes" /> An append-only stream there would show only the re-inserted row, so its consumer would count the ride again. <Cite id="snowflake--stream-append-only-type" /> That is why the tables built from gold are rebuilt for the three days.
+
+</Reveal>
+
+<h3 id="prove" className="mt-8 text-name">Prove it</h3>
+
+Prove the repair per key and per day, never by a total, and read it after the first resumed run.
+
+<Proof />
+
+<Reveal label="Show the per-day check">
+
+<PerDay />
+
+</Reveal>
+
+Each repaired row equals silver in fare and date, and the per-day sum equals silver's for rides at known stations. The key check runs after every run, so any key with two rows reopens the incident. A late newer version of a repaired ride updates its single row, because the task updates only for a higher version.
+
+Then lift the hold in this order: resume the stations load, resume the task graph, read the per-key check after its first run, rebuild the tables built from gold for the three days, release the exports and billing runs, and tell finance the days are final.
+
+<h3 id="breaks" className="mt-8 text-name">What breaks</h3>
+
+Each failure has a sign and a repair.
+
+<Faults />
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">Stop it recurring</h2>
+
+Stop a second row at the build, before any reader can see it.
+
+- Run a per-key check on `stations`, and on the build's own source, one row per ride id after the station join, before the merge. A key with two rows stops the run before it writes, and the stream keeps the input.
+- After every run, run the per-key check on `gold_rides`. A key with two rows there reopens the incident, because another writer put a copy in.
+- Add a test with a station that has two rows, expecting the build to stop or to return one row per ride.
+- Let one role write gold.
+
+<Reveal label="Show where a dbt unique test fits">
+
+dbt ships a `unique` data test. <Cite id="dbt--data-tests-four-generic" /> On `gold_rides` it reports a duplicate only after readers can see it, so there it reopens the incident. What stops the write is the check on the build's source before the merge.
+
+</Reveal>
+
+<Reveal label="Show what each check reads at scale">
+
+<Checks />
+
+The narrow check is smaller but misses a copy on an old key, so it runs after every run and the full check runs weekly.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. Silver has 1 row for ride r500, stations has 1 row for its station, and gold has 2 identical rows for r500. Where do you look?">
+
+At a second writer, such as an insert run by hand or a backfill. The join cannot be the cause, because both inputs have one row.
+
+</Reveal>
+
+<Reveal question="2. There are 50 bad keys and the rebuilt table holds 49 rows. Do you run the delete?">
+
+No: one ride would be discarded. Find why it is missing from silver or from its station first.
+
+</Reveal>
+
+<Reveal question="3. The repair commits and the job crashes before it reports, and someone runs it again. What happens?">
+
+Nothing: there are no bad keys, so the second run deletes and inserts nothing.
+
+</Reveal>
+
+<Reveal question="4. Two stations rows for s7 have the same updated_at. What do you do?">
+
+Stop: ordering cannot choose between them. Get the right row from the source.
+
+</Reveal>
+
+<Reveal question="5. Silver itself holds r103 twice, as versions 2 and 3. How do you repair it?">
+
+Repair silver first and keep version 3, then rebuild gold for r103.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not SELECT DISTINCT?">
+
+Strong: the copies differ here, and it hides the join. Weak: "That fixes it."
+
+</Reveal>
+
+<Reveal question="Follow-up: there is a primary key.">
+
+Strong: it is not enforced on a standard table. Weak: "Then it cannot happen."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you know it is fixed?">
+
+Strong: per-key counts, the key set and per-day sums, after one resumed run. Weak: "The total looks right."
+
+</Reveal>
+
+<Reveal question="Follow-up: what if the task runs during the repair?">
+
+Strong: stop the writers, because an insert can still run beside the repair. Weak: "Use a transaction."
+
+</Reveal>
+
+</section>

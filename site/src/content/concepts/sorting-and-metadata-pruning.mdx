@@ -1,0 +1,247 @@
+<section data-section="need">
+
+## The problem
+
+A support agent asks for one rider's trips, and the query engine opens every file of the table to find a handful of rows.
+
+Welcome, and good news: this is one of the friendlier puzzles in data engineering, and you can follow it with a pencil. Our bike-share keeps 300 rides, `x000` to `x299`, in a table of 6 files with 50 rides each. There are 100 rides on each day from 2026-03-01 to 2026-03-03, by 50 riders. Rider `r007` is the one we keep looking for.
+
+It is an Apache Iceberg table: data files, plus a record of which files belong to it. It has no partitions, so every skip you see here comes from order and statistics alone.
+
+**Requirements**
+
+- Looking up one rider's trips reads little.
+- The daily total stays cheap too.
+- Tidying up the table never loses a ride.
+
+</section>
+
+<section data-section="flow">
+
+## Order, bounds, skip
+
+Files get skipped when the order of the rows keeps each file's range of values narrow.
+
+A **data file** holds some of a table's rows. Next to it, the table can keep **statistics**: for each column, a lower and an upper bound, in plain words the smallest and largest value. <Cite id="iceberg--data-file-column-stats" /> An engine uses them to drop files that cannot match before opening them. <Cite id="iceberg--scan-skips-files-by-column-stats" /> To **skip** a file is simply never to open it.
+
+Bounds can only say no. A lower bound only has to be at or below every value, <Cite id="iceberg--lower-bound-may-be-below-values" /> so a file that is kept may hold no match. Asking for a rider who does not exist, `r007m`, still opened 1 file of the rider-sorted table and returned nothing. A day with no rides, 2026-03-04, opened none.
+
+### The same rides, three orders
+
+The **sort order** is simply the order the rows are written in, and it decides how well skipping works. <Cite id="delta--data-skipping-depends-on-layout" />
+
+<FilesOpened />
+
+- **As they arrived.** Every file holds riders `r001` to `r050`, so `r007` opens all 6. The day opens only 2, because arrival order is day order.
+- **By rider.** `r007` opens 1 file. A rider whose rides cross a file boundary needs two: `r009` straddles two files, so it opens 2. The day now opens all 6.
+- **By day, then rider.** The first sort column gets narrow ranges. A later column is narrow only within one value of the earlier ones, so `r007` opens one file on each day.
+- **A column no order follows** gets nothing: `fare = 12` opens all 6 every time.
+
+**Overlap** is the word to remember: two files overlap on a column when their ranges cover some of the same values. The more files overlap on your value, the more get opened.
+
+<Reveal label="Show the same effect inside one file">
+
+A Parquet file is cut into **row groups**, blocks of rows with their own statistics, so the idea repeats one level down. With row groups of 50 rides, `r007` needs 6, 1 and 3 row groups in the three orders, and the day needs 2, 6 and 2. A file written without statistics gave nothing to skip: all 6 row groups were needed.
+
+</Reveal>
+
+### Sort, look, re-sort
+
+Sorting is a few lines: sort the rows, then cut them into files. The code below uses PyIceberg and PyArrow, the Python libraries for Iceberg tables and in-memory tables.
+
+<Card step="write_sorted" />
+
+This one adds rows, so running it a second time writes the rides a second time.
+
+Then check the result instead of trusting it, by asking the table which files a filter would open.
+
+<Reveal label="Show the code that lists the files a filter opens">
+
+<Card step="files_opened" />
+
+</Reveal>
+
+### Two columns, no favourite
+
+**Z-ordering** keeps related values in the same files across several columns at once. <Cite id="delta--z-ordering-colocates" /> Each extra column weakens it, <Cite id="delta--zorder-locality-drops" /> and a column with no statistics gains nothing. <Cite id="delta--zorder-needs-stats" /> Equality lookups on a column that no order can serve have another option: a **bloom filter**, an extra hint kept in the data file when it is in the Parquet format. Iceberg asks for it per column, and it is off unless you set it. <Cite id="iceberg--bloom-filter-column-hint" />
+
+<WhichOrder />
+
+<WhichBeyond />
+
+This is our judgement, and a good place to start. Partitions, from the lesson before, suit coarse columns that also decide when data is deleted; a rider id, with many values, is better served by sorting or hash buckets.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Count the files an actual filter opens, because a successful job tells you nothing about skipping.
+
+- Files opened against files in the table, for each filter people actually use.
+- The lower and upper bound of each file for those columns. A bound that is missing, or the same everywhere, is your answer.
+- Rides by `ride_id` before and after any rewrite: none missing, none doubled, none back from a delete.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A good order is easy to make once and needs a little care to keep.
+
+### What breaks, and how you repair it
+
+Every table drifts, so no blame here. Each of these shows up as more files opened, or as a ride that went missing.
+
+- **New files spread out again.** After a rider sort, appending two files of new rides in arrival order took `r007` from 1 file to 3 of 8. Sort as you write, and rewrite ranges that have stopped changing.
+- **No usable bounds.** With `write.metadata.metrics.default` set to `none`, our sorted table opened 6 of 6. Setting it to `full` afterwards gave old files no bounds. Change the setting, then rewrite.
+- **A long shared prefix.** By default Iceberg keeps only 16 characters of a string bound, `truncate(16)`. <Cite id="iceberg--metrics-default-truncate16" /> Looking up one of 300 ride ids that share their first 21 characters opened 6 of 6 files, and 1 of 6 with `full`. Set `full`, or a longer `truncate(n)`, for that column, then rewrite.
+- **The order was only declared.** Iceberg writers should use a table's sort order but need not when that is too expensive, as for streaming writes. <Cite id="iceberg--writers-sort-order-not-required" /> A PyIceberg 0.12.0 append to a table declared sorted by rider stored the rows in the order given. Check the bounds per file, not the table setting, and sort in the write job or rewrite.
+- **One huge file.** Writing all the sorted rows back as one write gave one file, and then every filter that matches opens it. Order inside a file does not skip files, so you need several files with separate ranges. Iceberg targets 512 MB per file by default, <Cite id="iceberg--target-file-size-512mb" /> with 128 MB row groups. <Cite id="iceberg--row-group-size-128mb" />
+
+<Reveal label="Show two more places statistics go missing">
+
+Iceberg by default collects statistics for at most 100 columns. <Cite id="iceberg--metrics-first-100-columns" /> Delta Lake collects them for columns placed before `delta.dataSkippingNumIndexedCols`. <Cite id="delta--stats-indexed-columns-property" />
+
+The filter itself matters too: Snowflake does not prune on a condition that holds a subquery, even one that returns a constant. <Cite id="snowflake--no-pruning-on-subquery" />
+
+</Reveal>
+
+### Re-sorting without losing a ride
+
+A re-sort replaces every row, so the commit has to notice anything that changed since the job read.
+
+This is worth slowing down for, and it is only a few lines. To load a table is to pick up its current version. To commit is to publish your change, all at once. Our job loads once, reads through that load, and commits the delete and the new files together through the same load.
+
+<Card step="resort" />
+
+Call it as `resort(catalog.load_table(name), order)`. With PyIceberg 0.12.0, the commit was refused when, after the load, someone added a ride, deleted one ride or a whole file of rides, or another re-sort committed first. The table kept the other writer's result. With nobody else writing, it committed 6 files with the same rides, and readers saw the old files until then.
+
+When refused, start again: load, read, sort, commit. A crash inside the transaction left the table as it was, and running it on an empty table wrote nothing.
+
+The tempting shortcut is the dangerous one: never load the table again just before the commit. A job that did so reported success, and the ride added in between was gone. The check covers changes since the load you commit through, not since you read the rows.
+
+<Reveal label="Show our plan if a ride has already been lost">
+
+**Our plan to get the ride back**, after a rewrite built from an old read. You would notice it when the ride count falls short of the source after maintenance.
+
+1. Stop that rewrite job, and pause every other job that writes this table until the repair is done.
+2. While the old snapshot, a saved earlier version of the table, is still kept, compare the table just before the rewrite with what the rewrite wrote, by `ride_id` and values.
+3. Look for rides that went missing, rides that came back after being deleted, and values that returned to an older version.
+4. Check each against the table as it is now and against the source, so a later delete or correction wins.
+5. Fix only what still differs, in one transaction, with one repair running at a time. If nothing differs, write nothing.
+6. Count by `ride_id` again. Appending adds rows and replaces none, so look again before any second try. Then start the writers.
+
+If the old snapshot has expired, keep the writers paused and compare the table as it is now with the source, over every ride the rewrite covered, by `ride_id` and values. Apply only what differs, again in one transaction, and count before the writers start.
+
+</Reveal>
+
+A rewrite that is refused again and again on a busy table is a sign to move it. Aim it at ranges that no longer receive writes, and run it when the writer is not writing. Our table has no partitions and the code rewrites all of it. Picking a range that has stopped changing is our advice for staying out of the writer's way. It is not a promise that a rewrite of one range will go through.
+
+Old files stay on storage until their snapshots expire, <Cite id="iceberg--expiry-file-deletion-rule" /> so a re-sort needs spare space for a while. A failed or refused job can also leave files that no snapshot points at. <Cite id="iceberg--orphan-files-causes" />
+
+### What it costs at scale
+
+The first limit here is overlap: each separately sorted write that covers the same riders can add one more file to open.
+
+<ScaleCounts />
+
+A rider on a file boundary adds one file. Keeping everything in one global sort means rewriting all of it after each new day. Sorting each month is usually the calmer middle, in our judgement.
+
+<Reveal label="Show rewrite settings and systems that cluster for you">
+
+In Spark, Iceberg's `rewrite_data_files` uses `binpack`, which does not sort, unless you pass `strategy => 'sort'` <Cite id="iceberg--rewrite-strategy-binpack-default" /> with a `sort_order`, which can be `zorder(c1,c2)`. <Cite id="iceberg--rewrite-zorder-argument" /> A group of 5 or more files is rewritten by default. <Cite id="iceberg--rewrite-min-input-files-5" /> Delta's Z-order is not idempotent: each run clusters the files again. <Cite id="delta--zorder-not-idempotent" />
+
+Delta recommends liquid clustering for high-cardinality filters and changing access patterns, <Cite id="delta--liquid-clustering-recommended-scenarios" /> and it clusters incrementally when `OPTIMIZE` runs. <Cite id="delta--clustering-incremental-optimize" /> Snowflake's micro-partitions can overlap, <Cite id="snowflake--micro-partitions-overlap" /> and a smaller clustering depth means a better clustered table. <Cite id="snowflake--clustering-depth-smaller-better" />
+
+In PostgreSQL, `CLUSTER` orders a table once and does not keep it so. <Cite id="postgres--pg16-cluster-one-time" /> A block range index (BRIN) suits very large tables whose values follow their physical order. <Cite id="postgres--pg16-brin-correlated-columns" />
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer aloud first. It is fine to be rough; then compare.
+
+<Reveal question="You sorted the table and queries still read every file. Why?">
+
+**Strong:** I look at the bounds per file: no statistics on the column, shortened strings, new unsorted files, a filter the engine cannot compare, or an order that was only declared.
+
+**Weak:** "Sorting does not work on lakes."
+
+</Reveal>
+
+<Reveal question="Why not sort by both columns people filter on?">
+
+**Strong:** the second is narrow only inside one value of the first. Z-order shares the benefit and each column gets less. I say which query pays.
+
+**Weak:** "Add every filter column to the sort."
+
+</Reveal>
+
+<Reveal question="How do you re-sort a table that is being written?">
+
+**Strong:** read and commit through one loaded version, so changed data refuses the commit. Prefer ranges that have stopped changing, and never reload just before committing.
+
+**Weak:** "Run the compaction job at night."
+
+</Reveal>
+
+<Reveal question="Would you partition or sort by rider?">
+
+**Strong:** a rider id has many values, so sorting or hash buckets, not a partition per rider. Partitions are for coarse columns that drive retention.
+
+**Weak:** "Partition by whatever is filtered."
+
+</Reveal>
+
+<Reveal question="How do you know a layout change worked?">
+
+**Strong:** files or bytes read for the production filters, before and after, with the same results.
+
+**Weak:** "The job finished and it feels faster."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, knowing there are no trick questions and a wrong first guess is a fine way to learn.
+
+For all questions: a lake table has no partitions and holds 8 files. Files 1 to 8 were written in day order, one per day, and each file's rider ids range from `r001` to `r900`. Statistics are collected for `day` and `rider_id`.
+
+<Reveal question="1. How many files does rider_id = 'r420' open, and how many does day = 3?">
+
+The rider opens all 8, since every range covers `r420`. The day opens 1.
+
+</Reveal>
+
+<Reveal question="2. You sort all rows by rider_id into 8 files of equal size. What happens to the two queries?">
+
+The rider opens 1 file, or 2 if their rows straddle a boundary. The day can open all 8, because each rider range now holds rides from many days. If both matter, sort by day then rider: with about one file per day, the day opens 1, the rider up to 8, and both together 1.
+
+</Reveal>
+
+<Reveal question="3. After the sort in question 2, a job appends one unsorted file the next day. How many files can rider_id = 'r420' open now?">
+
+Usually 2: the sorted file plus the new one, whose range probably covers the rider. It is 3 if the rider already straddled two sorted files, and one fewer if the new file's range misses the rider.
+
+</Reveal>
+
+<Reveal question="4. A nightly job reads the table, then 20 minutes later loads it again and replaces everything with the sorted rows. A ride was added in between. What happens, and how would you write the job?">
+
+The new ride is erased. The commit is checked against the second load, which already held it, so nothing looks wrong. A ride deleted in between would return too. Load once, read through that load and commit through it. Then a change in between refuses the commit, and the job starts again from a fresh load.
+
+</Reveal>
+
+<Reveal question="5. Ids look like 2026-bikeshare-city-000123, the first 20 characters are the same in every row, statistics keep 16 characters and the table is sorted by id. How many files does a lookup of one id open?">
+
+All 8. The kept characters are identical in every file. Keep the full value for that column, or a prefix long enough to differ, then rewrite, because existing files do not gain bounds.
+
+</Reveal>
+
+</section>

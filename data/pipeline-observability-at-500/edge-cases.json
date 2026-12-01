@@ -1,0 +1,96 @@
+{
+ "partial_index": {
+  "printed_index_error": "Not implemented Error: Creating partial indexes is not supported currently",
+  "index_without_where_builds": true
+ },
+ "chain_all_late": {
+  "roots": [
+   "A"
+  ]
+ },
+ "chain_gap": {
+  "roots": [
+   "A",
+   "C"
+  ]
+ },
+ "daily_on_hourly": {
+  "hour_inside_day": [
+   "H"
+  ],
+  "hour_outside_day": [
+   "D",
+   "H"
+  ]
+ },
+ "double_success": {
+  "first_mark_rows": 1,
+  "second_mark_rows": 0
+ },
+ "withdrawn": {
+  "slo_before": [
+   [
+    "Q",
+    1,
+    1,
+    1
+   ]
+  ],
+  "late_after_withdrawal": [
+   "Q"
+  ],
+  "corrected_mark_rows": 1,
+  "slo_after": [
+   [
+    "Q",
+    1,
+    1,
+    0
+   ]
+  ]
+ },
+ "unwatched": {
+  "30h_after_stop": [],
+  "35h_after_stop": [],
+  "36h_after_stop": [
+   "U1",
+   "U2",
+   "U3"
+  ],
+  "40h_after_stop": [
+   "U1",
+   "U2",
+   "U3"
+  ]
+ },
+ "cycle": {
+  "members": [
+   "A",
+   "B",
+   "C"
+  ],
+  "page_tiers": {
+   "A": 1,
+   "B": 1,
+   "C": 1,
+   "D": 1
+  },
+  "roots_of_all_late_cycle": []
+ },
+ "generator_rerun": {
+  "first_run_rows": 57,
+  "rerun_rows": 0,
+  "rerun_unchanged": true,
+  "an_hour_later_rows": 1
+ },
+ "deadline_rule": {
+  "daily_due_6h": [],
+  "daily_due_equal_20m": [],
+  "daily_due_10m": [
+   [
+    "H",
+    "D"
+   ]
+  ]
+ }
+}

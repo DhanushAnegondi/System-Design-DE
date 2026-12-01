@@ -1,0 +1,63 @@
+title: Small files and compaction
+summary: See why files multiply, what they cost, and when to compact.
+tool: delta
+register: explainer
+dataset: orders
+traces: []
+cards:
+- iceberg--streaming-makes-small-files
+- iceberg--file-not-larger-than-task
+- iceberg--small-files-metadata-and-open-cost
+- delta--many-small-files-hurt
+- aws--athena-many-small-files-slower
+- aws--athena-small-files-request-quota
+- aws--athena-small-columnar-files
+- spark--files-open-cost
+- spark--files-max-partition-bytes
+- iceberg--files-table-shows-sizes
+- iceberg--compact-data-files
+- iceberg--operation-replace
+- delta--optimize-coalesces-small-files
+- delta--optimize-no-data-change
+- delta--optimize-readers-not-interrupted
+- iceberg--rewrite-strategy-binpack-default
+- iceberg--target-file-size-512mb
+- iceberg--rewrite-min-file-size
+- iceberg--rewrite-min-input-files-5
+- iceberg--rewrite-where-selects-files
+- delta--binpack-idempotent
+- iceberg--rewrite-partial-progress
+- delta--conflict-matrix-datachange-false
+- delta--conflict-disjoint-files
+- delta--conflicting-write-fails
+- delta--compaction-conflict-same-files
+- iceberg--compaction-commit-validation
+- iceberg--commit-atomic-replace
+- iceberg--compaction-keeps-old-files
+- iceberg--expire-default-five-days
+- iceberg--expire-keeps-referenced-snapshots
+- iceberg--expire-min-snapshots-to-keep
+- iceberg--expire-snapshots-keeps-needed-files
+- delta--vacuum-default-retention
+- iceberg--expired-snapshots-no-time-travel
+- delta--vacuum-ends-time-travel
+- delta--vacuum-short-retention-danger
+- iceberg--orphan-removal-retention-warning
+- iceberg--orphan-files-causes
+- iceberg--orphan-files-spark-action
+- delta--auto-compaction-synchronous
+- delta--auto-compaction-128mb
+- delta--auto-compaction-min-files
+- iceberg--streaming-commit-rate
+- delta--optimized-write-latency
+- iceberg--write-distribution-hash
+- iceberg--write-distribution-hash-since-120
+- iceberg--write-distribution-range-sorted
+components: [C2, C3]
+versions: {deltalake: '1.7.0'}
+evidence: docs
+related: [partitioning-and-bucketing, sorting-and-metadata-pruning, iceberg-partition-evolution]
+listing:
+  media:
+    src: /stills/small-files-and-compaction.png
+    alt: Thirty small files replaced by three, with the old ones still stored

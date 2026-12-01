@@ -1,0 +1,235 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "cases": {
+  "before_due": {
+   "as_of": "2026-11-29T02:30:00",
+   "judged": {
+    "data_day": "2026-11-28",
+    "arrival": "waiting",
+    "rides": null,
+    "usual": 400.0,
+    "days": 8,
+    "volume": null,
+    "minutes_behind": null,
+    "newest": "not_judged"
+   }
+  },
+  "no_expectation": {
+   "data_day": "2026-11-29",
+   "arrival_rows": 0,
+   "error": "NotExpected"
+  },
+  "running_only": {
+   "as_of": "2026-11-29T04:00:00",
+   "judged": {
+    "data_day": "2026-11-25",
+    "arrival": "missing",
+    "rides": null,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": null,
+    "minutes_behind": null,
+    "newest": "not_judged"
+   }
+  },
+  "new_feed": {
+   "as_of": "2026-11-29T04:00:00",
+   "judged": {
+    "data_day": "2026-11-28",
+    "arrival": "on_time",
+    "rides": 400,
+    "usual": 400.0,
+    "days": 3,
+    "volume": "no_baseline",
+    "minutes_behind": 10,
+    "newest": "ok"
+   }
+  },
+  "stale_file": {
+   "as_of": "2026-11-29T04:00:00",
+   "judged": {
+    "data_day": "2026-11-28",
+    "arrival": "on_time",
+    "rides": 400,
+    "usual": 400.0,
+    "days": 8,
+    "volume": "ok",
+    "minutes_behind": 1450,
+    "newest": "stale"
+   },
+   "normal_day": {
+    "data_day": "2026-11-26",
+    "arrival": "late",
+    "rides": 1000,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": "ok",
+    "minutes_behind": 10,
+    "newest": "ok"
+   }
+  },
+  "zero_row_retry": {
+   "as_of": "2026-11-29T04:00:00",
+   "judged": {
+    "data_day": "2026-11-24",
+    "arrival": "on_time",
+    "rides": 0,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": "short",
+    "minutes_behind": null,
+    "newest": "not_judged"
+   },
+   "plain_arg_max_minutes": 10
+  },
+  "correction": {
+   "as_of": "2026-11-29T04:00:00",
+   "before": {
+    "data_day": "2026-11-24",
+    "arrival": "on_time",
+    "rides": 610,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": "short",
+    "minutes_behind": 10,
+    "newest": "ok"
+   },
+   "after": {
+    "data_day": "2026-11-24",
+    "arrival": "on_time",
+    "rides": 1000,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": "ok",
+    "minutes_behind": 10,
+    "newest": "ok"
+   }
+  },
+  "older_finishes_last": {
+   "only_attempt_2": {
+    "data_day": "2026-11-24",
+    "arrival": "late",
+    "rides": 1000,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": "ok",
+    "minutes_behind": 10,
+    "newest": "ok"
+   },
+   "both": {
+    "data_day": "2026-11-24",
+    "arrival": "late",
+    "rides": 1000,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": "ok",
+    "minutes_behind": 10,
+    "newest": "ok"
+   }
+  },
+  "missing_then_late": {
+   "at_07_00": {
+    "data_day": "2026-11-25",
+    "arrival": "late",
+    "rides": 1000,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": "ok",
+    "minutes_behind": 10,
+    "newest": "ok"
+   },
+   "at_04_00": {
+    "data_day": "2026-11-25",
+    "arrival": "missing",
+    "rides": null,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": null,
+    "minutes_behind": null,
+    "newest": "not_judged"
+   }
+  },
+  "success_without_count": {
+   "error": "ConstraintException",
+   "rows_added": 0
+  },
+  "lasting_drop": {
+   "tuesdays": [
+    {
+     "data_day": "2026-11-24",
+     "arrival": "on_time",
+     "rides": 700,
+     "usual": 1000.0,
+     "days": 8,
+     "volume": "short",
+     "minutes_behind": 10,
+     "newest": "ok",
+     "as_of": "2026-11-26T04:00:00",
+     "limit": 800
+    },
+    {
+     "data_day": "2026-12-01",
+     "arrival": "on_time",
+     "rides": 700,
+     "usual": 1000.0,
+     "days": 8,
+     "volume": "short",
+     "minutes_behind": 10,
+     "newest": "ok",
+     "as_of": "2026-12-03T04:00:00",
+     "limit": 800
+    },
+    {
+     "data_day": "2026-12-08",
+     "arrival": "on_time",
+     "rides": 700,
+     "usual": 995.0,
+     "days": 8,
+     "volume": "short",
+     "minutes_behind": 10,
+     "newest": "ok",
+     "as_of": "2026-12-10T04:00:00",
+     "limit": 796
+    },
+    {
+     "data_day": "2026-12-15",
+     "arrival": "on_time",
+     "rides": 700,
+     "usual": 985.0,
+     "days": 8,
+     "volume": "short",
+     "minutes_behind": 10,
+     "newest": "ok",
+     "as_of": "2026-12-17T04:00:00",
+     "limit": 788
+    },
+    {
+     "data_day": "2026-12-22",
+     "arrival": "on_time",
+     "rides": 700,
+     "usual": 840.0,
+     "days": 8,
+     "volume": "ok",
+     "minutes_behind": 10,
+     "newest": "ok",
+     "as_of": "2026-12-24T04:00:00",
+     "limit": 672
+    }
+   ]
+  },
+  "double_load": {
+   "as_of": "2026-11-29T04:00:00",
+   "judged": {
+    "data_day": "2026-11-26",
+    "arrival": "late",
+    "rides": 2000,
+    "usual": 1000.0,
+    "days": 8,
+    "volume": "high",
+    "minutes_behind": 10,
+    "newest": "ok"
+   }
+  }
+ }
+}

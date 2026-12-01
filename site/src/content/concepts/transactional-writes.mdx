@@ -1,0 +1,272 @@
+<section data-section="need">
+
+## The problem
+
+A night job adds up what each rider owes for the day's rides, and it can stop with only part of the bill written.
+
+The bill is one row for each charge, one total, and one record that the night was billed.
+
+In our run the job saved each row on its own. The third row was refused, and the two rows before it stayed in the table.
+
+A **transaction** is a group of writes that is kept or dropped as one. To **commit** is to keep them, and to **abort**, or **roll back**, is to drop them.
+
+**Requirements**
+
+- A report gets the whole bill of a night or none of it.
+- Running the job again for the same night does not bill that night twice.
+- A fare receipt and its total update are committed in one transaction.
+
+</section>
+
+<section data-section="flow">
+
+## All or nothing in one database
+
+Our night bill writes the charges, the total and the run record in one transaction, so they become readable together.
+
+In PostgreSQL, a transaction bundles several steps into one all-or-nothing operation, and other transactions do not see the states in between. <Cite id="postgres--pg16-transaction-bundles-steps postgres--pg16-intermediate-not-visible" />
+
+Our three charges are c1 for 200 cents, c2 for 350 and c3 for 150. To break the bill on purpose, we send c3 as -150, which a check on the table refuses with the error code `23514`.
+
+<Writes />
+
+### After an error, the transaction is stuck
+
+An error inside a transaction block leaves the block in an aborted state, and you roll it back before going on. <Cite id="postgres--pg16-aborted-state" />
+
+The rollback can be of the whole block, or back to a savepoint, a mark set inside it. In our run, the next statement after the refusal was itself refused, with error code `25P02`.
+
+### A job that disappears
+
+From the point of view of other transactions, a transaction happens completely or not at all. <Cite id="postgres--pg16-transaction-atomic" />
+
+We closed the job's session after it had written the bill and before it committed. All three tables were still empty.
+
+### One commit does not make two reads agree
+
+A report that reads twice can see the bill arrive between its two reads.
+
+Under Read Committed, the default isolation level (what a reader may see of other people's transactions), two `SELECT` statements in one transaction can see different data, if other transactions commit changes in between. <Cite id="postgres--read-committed-is-default postgres--pg16-two-selects-differ" />
+
+Here the report reads the charges, the job commits, and the report then reads the total.
+
+<TwoReads />
+
+Under Repeatable Read, successive `SELECT` commands in one transaction do not see changes that others committed after it started, so the report's two reads agree. <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
+
+### One big transaction or several
+
+One transaction publishes the whole result together, and holds back all of it until the end.
+
+Smaller batches publish sooner, and then you need a rule for work that is only partly finished.
+
+## All is not once
+
+A transaction keeps one bill whole, and it does not stop the same bill from being written a second time.
+
+We committed the same bill twice without a run record. Every ride was billed twice.
+
+The fix is to write a **run record** in the same transaction. It is keyed by the bill night and holds a hash, a short fingerprint computed from the input rows.
+
+<KeyedStep />
+
+The job fills in `:night` and `:input_hash`. This statement goes first. `ON CONFLICT DO NOTHING` skips the insert when the night is already there, so no row comes back. <Cite id="postgres--pg16-on-conflict-do-nothing" />
+
+When no row comes back, our job compares hashes. The same hash means the night is already billed. A different hash means the input changed, and the job refuses it.
+
+<SecondRun />
+
+If a conflicting row was inserted by a transaction that has not committed yet, the second insert has to wait and see whether it commits. <Cite id="postgres--unique-insert-waits-for-uncommitted" />
+
+Changing a published bill is a separate job. See [merge and stateful merge](/concepts/merge-and-stateful-merge/).
+
+### When the reply to commit is lost
+
+Our job runs again, and the run record shows whether the night is there.
+
+PostgreSQL also has `pg_xact_status`, which an application can use to ask whether a recent transaction committed after losing the connection during `COMMIT`. <Cite id="postgres--pg16-xact-status-after-disconnect" />
+
+
+
+## All or nothing in Kafka
+
+A Kafka producer can send records to several topics and partitions in one transaction, which commits all of them or none. <Cite id="kafka--producer-transactions-atomic" />
+
+Committed together is not read together. Records of an aborted transaction can still be in the log, so a consumer needs `read_committed` to leave them out, and two consumers of two topics can read at different moments. <Cite id="kafka--consumer-isolation-level" />
+
+A **topic** is a named log, a **partition** is one ordered part of it, and an **offset** is a record's position in a partition. A **producer** writes records and a **consumer** reads them.
+
+The producer needs a setting called `transactional.id`, a name for it. <Cite id="kafka--transactional-id-required" />
+
+<WhatKafkaRuns only="both" />
+
+### Aborted records stay in the log
+
+Which records you are given depends on the consumer's `isolation.level`.
+
+In our run a producer committed a1 and a2, then wrote b1 and b2 and aborted. A second producer, with no transaction, wrote p1.
+
+<Consumers />
+
+A `read_committed` consumer is not given aborted records, while a `read_uncommitted` one is. The Java consumer uses `read_uncommitted` unless you change it. <Cite id="kafka--consumer-isolation-level" />
+
+Other client libraries may choose another default, so set it yourself.
+
+### Offsets have gaps
+
+Commit and abort are written into the partition as **markers**.
+
+Applications are not given the markers, yet they take offsets, so the offsets you consume can skip numbers. <Cite id="kafka--markers-take-offsets" />
+
+### An open transaction holds readers back
+
+A `read_committed` consumer stops before the first record of a transaction that is still open. <Cite id="kafka--read-committed-stops-at-open" />
+
+<WhatKafkaRuns only="open" />
+
+If a producer leaves a transaction open, the coordinator, the broker that manages it, aborts it after `transaction.timeout.ms`, 60 seconds by default. <Cite id="kafka--transaction-timeout" />
+
+A long transaction delays every `read_committed` reader of that partition.
+
+### Commit the read position with the output
+
+A service that reads one topic and writes another can commit its read position inside the same transaction as its output. <Cite id="kafka--transaction-offsets-with-output" />
+
+Our pricing step reads a ride and writes its fare. We aborted its second transaction on purpose.
+
+<ReadPosition />
+
+The running consumer does not step back by itself. After an abort, the application must reset its position to process those records again. <Cite id="kafka--abort-reset-position" />
+
+### Two copies with one id
+
+Starting a producer completes or aborts what an earlier one with the same `transactional.id` left open. <Cite id="kafka--init-completes-previous" />
+
+<WhatKafkaRuns only="fenced" />
+
+Give each running copy its own id, and keep that id the same when the copy restarts.
+
+### What a Kafka transaction does not cover
+
+A Kafka transaction covers Kafka.
+
+When output goes to another system, the consumer's position has to be kept in step with what is stored there. <Cite id="kafka--external-system-limitation" />
+
+Our design for the night bill uses the run record, not a Kafka transaction.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The night bill and the live fare receipts start from one app and use a different transaction each.
+
+The "In production" board at the top shows our design. The receipt is information, and the bill is what is charged.
+
+### Preparing a transaction
+
+We do not use `PREPARE TRANSACTION`.
+
+PostgreSQL's documentation says it is not intended for use in applications. <Cite id="postgres--pg16-prepare-not-for-apps" />
+
+<section data-section="size">
+
+### How long readers wait
+
+A big night keeps its transaction open for longer.
+
+<Estimate />
+
+</section>
+
+### What fails and how you notice
+
+Alert on the thing that is missing, as well as on errors.
+
+- A bill night with no run record by the deadline.
+- A `read_committed` consumer that falls further behind while a producer holds a transaction open.
+- A producer refused because a second copy started with its id.
+
+### When not to use one transaction
+
+It is the wrong tool for some results.
+
+- A result spread over two systems that cannot share a transaction.
+- A replace of a whole table that readers should switch to at once.
+- Rows that are useful one by one.
+
+<section data-section="checks">
+
+### Checks you can run
+
+Try these on a test database and a test topic.
+
+- Make one row of a batch fail, then count the rows from a second session.
+- Run the same night twice, then once more with one amount changed.
+- Abort a producer transaction, then read the topic with both isolation levels.
+- Start a second producer with the same id while the first has a transaction open.
+
+</section>
+
+### Limits
+
+One database and one Kafka broker with one copy of each partition is not a durability setup.
+
+### Follow-up questions an interviewer asks
+
+Try answering these out loud before you move on.
+
+- Is this exactly once? Ask for which output, and where the read position is kept.
+- What happens to the consumer's position after an abort?
+- Why do the offsets of a topic have gaps?
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes to work out what is left after each failure.
+
+The database: night `2026-11-26` has charges c1 200, c2 350 and c3 150 cents, a total of 700.
+
+Kafka: one empty topic with one partition. Producer A, with transactions, writes a1 and a2 and commits. It then writes b1 and b2 and aborts. A producer without transactions then writes p1.
+
+<Reveal question="1. Saved row by row, c3 arrives as -150 and is refused. How many charges stay? And in one transaction?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. The good bill commits, and the job runs again with the same rows. How many charges are there, with and without the run record?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. The same night arrives again with c3 at 175. What happens?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. Which records does a read_committed consumer get, and which does a read_uncommitted one get?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+<Reveal question="5. At which offsets does the read_committed consumer get them?">
+
+<PracticeAnswer only={5} />
+
+</Reveal>
+
+<Reveal question="6. A service committed its read position after its first input. It aborted the next transaction, which held a new position, and keeps reading without resetting. What is at risk?">
+
+<PracticeAnswer only={6} />
+
+</Reveal>
+
+</section>

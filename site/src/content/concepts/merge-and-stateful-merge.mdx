@@ -1,0 +1,152 @@
+<section data-section="need">
+
+## The problem
+
+A store sends stock changes, the network resends some and delivers some out of order, and one night a unit bug writes cases as bottles.
+
+Our example is the cold-chain grocery's current stock per store and product. Each change carries the stock level after the change, not a difference, and a source version that rises for each store and product.
+
+**Requirements**
+
+- A resent or late change leaves stock as it is.
+- A disagreement is noticed, not silently picked.
+- A bad run can be taken back.
+
+</section>
+
+<section data-section="flow">
+
+## Merge by version
+
+An upsert (update the row if it exists, insert it if not) needs one extra rule: the change must be newer than what is stored.
+
+In PostgreSQL 16, `MERGE` is one statement that can insert, update or delete, chosen by conditions, and for each candidate row only the first `WHEN` clause that is true runs. <Cite id="postgres--pg16-merge-conditional" /> <Cite id="postgres--pg16-merge-one-when-clause" /> Ours inserts a new key and updates only on a higher version:
+
+<Statement />
+
+An upsert keyed on store and product does not by itself stop an older change from overwriting a newer one; the version condition does. That is our design. The same version with the same content is a duplicate, with other content a conflict, and a lower version is stale. None of the three changes stock.
+
+### One candidate per key
+
+When two source rows try to modify the same existing row, PostgreSQL 16 raises a cardinality violation, so we first reduce a batch to one candidate per key. <Cite id="postgres--pg16-merge-one-source-row" />
+
+Our rule: if any store, product and version group disagrees on operation or quantity, even below the highest version, the whole batch is rejected. Otherwise the highest version wins, identical ties go to the lowest input number, and every other input is recorded as superseded or duplicate:
+
+<Dedupe />
+
+Only the chosen row is compared with stock. `MERGE` has no `RETURNING` clause in PostgreSQL 16, so a query classifies every input before the `MERGE`, in the same transaction, with one loader. <Cite id="postgres--pg16-merge-no-returning" /> If a `MERGE` inserts while another session inserts the same key under a unique index, it raises a uniqueness error. We assume one loader. <Cite id="postgres--pg16-merge-concurrent-insert" />
+
+### Deletes keep their version
+
+We mark a deleted row instead of removing it, and keep its version.
+
+<Deletes />
+
+A removed row leaves nothing to compare with, so the late upsert inserts it again. For the same reason, a delete for a key we never saw also writes a marked row.
+
+### Keep enough to go back
+
+We call it a stateful merge when each run also records what it overwrote; the name is ours.
+
+Each run writes, in one transaction: the stock changes, the old values of every row it changed (before-images), one outcome per input and a run record. Other sessions see all of it or none of it. <Cite id="postgres--pg16-transaction-atomic" /> A partial unique index allows only one applied run per batch ID, while undone runs stay on record. <Cite id="postgres--pg16-partial-unique-index" />
+
+A batch that was already applied, sent again with the same input fingerprint (a hash), returns the stored outcomes and writes nothing. The same ID with other input is rejected:
+
+<Resend />
+
+<Crashes />
+
+### Undo a run
+
+Fixing the code does not repair a wrong value: under the old batch ID the stored outcomes come back, and under a new ID the equal version with other content is a conflict.
+
+So a person undoes first. Pause the scheduled applies and let an active one finish. Undo the newest applied runs, one by one, back to the faulty one; runs are undone newest first because later decisions were made against earlier results. Undo restores the before-images and removes rows that run created. Then apply the kept batches again in their original order, and only then resume. Apply and undo go through one writer.
+
+<Recovery />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these on a test copy.
+
+- Send one batch twice. Expect no second write.
+- Send an older version after a newer one. Expect it to be counted as stale.
+- Delete a key, then replay an older upsert. The row should stay deleted.
+- Undo the latest run and compare every row with the copy taken before it.
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+The version check and the marked deletes cost a column, and rows that never leave without a clean-up.
+
+### Solution and cost
+
+<Estimate />
+
+### What fails, and how you notice
+
+- Count stale and conflict outcomes per run.
+- A rejected batch has one of two causes. Tied versions with different content go back to the source. For a batch ID reused with other input, find which input the sender meant. Our run returns only `batch_rejected`, so record the cause when you reject.
+- A uniqueness violation from `MERGE` points at duplicate inserts or concurrent writers.
+- Watch the before-image table grow. Undo reaches only as far back as before-images are kept.
+
+### When not to use it
+
+- The feed is a complete snapshot of a partition: [overwrite it](/concepts/overwrite-partition-or-table/) instead.
+- Events add or subtract: a version check on a running total needs another design, such as [idempotency keys](/concepts/idempotency-keys/).
+- The history is append-only.
+
+### The same pattern in table formats
+
+A Delta merge can fail when several source rows would update one target row, and Iceberg's Spark `MERGE INTO` also allows only one source row per updated target row. <Cite id="delta--merge-multiple-source-rows" /> <Cite id="iceberg--spark-merge-one-source-row" />
+
+Delta's `RESTORE` takes a table back to an earlier state, and Iceberg has a Spark procedure that rolls a table back to a snapshot ID. <Cite id="delta--restore-earlier-state" /> <Cite id="iceberg--spark-rollback-to-snapshot" /> By our reading both act on the whole table, not on one run's rows, so changes made after that point must be applied again. A streaming job reading a Delta table can treat restored data as new and produce duplicates. <Cite id="delta--restore-downstream-duplicates" /> A restore to a version whose data files were vacuumed away or deleted by hand fails, though a partial restore is possible with `spark.sql.files.ignoreMissingFiles` set to `true`. <Cite id="delta--restore-after-vacuum-fails" /> Iceberg's rollback target must be an ancestor of the current table state, and still listed in the metadata, from which expiry removes snapshots. <Cite id="iceberg--spark-rollback-needs-ancestor" /> <Cite id="iceberg--expiry-removes-snapshots-from-metadata" />
+
+### Limits of this design
+
+One writer for apply and undo, with scheduled applies paused during recovery. The source must raise the version on every change. Marked rows are never purged here; purging one reopens the late-upsert hole. Undo does not recall values that reports already read or that were sent downstream.
+
+### Follow-up questions an interviewer asks
+
+- How long do you keep delete markers?
+- What changes with two loaders?
+- What did downstream systems see before the undo?
+- Why not undo only the bad rows?
+
+Related pages: [change data capture](/concepts/cdc-wal-debezium/) for where redelivery comes from, and [dimension history](/concepts/dimension-history/) for history kept in a dimension.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes to write the outcome of every input, the table after run 1, and how to undo run 1 once run 2 has applied.
+
+<PracticeRows />
+
+<Reveal question="1. What outcome does each input of run 1 get, and what does the table hold afterwards?">
+
+<PracticeAnswer />
+
+</Reveal>
+
+<Reveal question="2. Run 2 has applied. Someone asks to undo run 1. What do you do?">
+
+Undoing run 1 is refused while run 2 is applied. Pause applies, undo run 2, then run 1, which brings back the five starting rows. Then apply batch 1 and batch 2 again.
+
+</Reveal>
+
+<Reveal question="3. What happens to a resent delete, a second undo of run 1, and the juice and yogurt rows?">
+
+A delete resent with the same version is a duplicate. Undoing an already undone run changes nothing. Undo also removes the juice and yogurt rows, because run 1 created them.
+
+</Reveal>
+
+</section>

@@ -1,0 +1,28 @@
+title: Wide first, then zoom
+summary: Six steps for a data design interview, on one worked case.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--same-key-same-partition
+- kafka--events-decoupled-durable-replay
+- kafka--consumer-rewind-offset
+- iceberg--hidden-partitioning-transforms
+- iceberg--s3fileio-writes-s3
+- flink--kafka-connector-reads-writes
+- iceberg--flink-commit-after-checkpoint
+- iceberg--flink-commit-can-fail
+- iceberg--flink-upsert-primary-key
+- iceberg--flink-upsert-partition-equality
+- airflow--task-idempotent-rerun
+- airflow--backfill-definition
+- airflow--platform-schedules-workflows
+components: [C3, C15]
+versions: {}
+evidence: docs
+related: [source-target-reconciliation]
+listing:
+  media:
+    src: /stills/interview-method.png
+    alt: Six design steps joined by curved threads to a board of answers

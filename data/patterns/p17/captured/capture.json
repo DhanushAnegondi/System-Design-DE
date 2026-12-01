@@ -1,0 +1,282 @@
+{
+ "kind": "simulation",
+ "minutes": {
+  "pull": 20,
+  "load": 10,
+  "facts": 30,
+  "totals": 5,
+  "report": 1
+ },
+ "failures": [
+  {
+   "fail_at": "load",
+   "one_task": {
+    "repeated_minutes": 30,
+    "sent_log": false,
+    "emails": 1
+   },
+   "five_tasks": {
+    "repeated_minutes": 10,
+    "sent_log": true,
+    "emails": 1
+   }
+  },
+  {
+   "fail_at": "facts",
+   "one_task": {
+    "repeated_minutes": 60,
+    "sent_log": false,
+    "emails": 1
+   },
+   "five_tasks": {
+    "repeated_minutes": 30,
+    "sent_log": true,
+    "emails": 1
+   }
+  },
+  {
+   "fail_at": "totals",
+   "one_task": {
+    "repeated_minutes": 65,
+    "sent_log": false,
+    "emails": 1
+   },
+   "five_tasks": {
+    "repeated_minutes": 5,
+    "sent_log": true,
+    "emails": 1
+   }
+  },
+  {
+   "fail_at": "report",
+   "one_task": {
+    "repeated_minutes": 66,
+    "sent_log": false,
+    "emails": 2
+   },
+   "five_tasks": {
+    "repeated_minutes": 1,
+    "sent_log": true,
+    "emails": 1
+   }
+  }
+ ],
+ "cases": [
+  {
+   "case": "run_v1",
+   "result": "applied",
+   "version": 1,
+   "facts": 3,
+   "totals": {
+    "A": 2,
+    "B": 1
+   }
+  },
+  {
+   "case": "same_v1_again",
+   "result": "duplicate",
+   "version": 1,
+   "facts": 3,
+   "totals": {
+    "A": 2,
+    "B": 1
+   }
+  },
+  {
+   "case": "crash_before_commit_v2",
+   "result": "crashed",
+   "version": 1,
+   "facts": 3,
+   "totals": {
+    "A": 2,
+    "B": 1
+   }
+  },
+  {
+   "case": "rerun_v2",
+   "result": "applied",
+   "version": 2,
+   "facts": 4,
+   "totals": {
+    "A": 2,
+    "B": 2
+   }
+  },
+  {
+   "case": "retry_after_commit_v2",
+   "result": "duplicate",
+   "version": 2,
+   "facts": 4,
+   "totals": {
+    "A": 2,
+    "B": 2
+   }
+  },
+  {
+   "case": "older_version_new_attempt",
+   "result": "stale",
+   "version": 2,
+   "facts": 4,
+   "totals": {
+    "A": 2,
+    "B": 2
+   }
+  },
+  {
+   "case": "v2_other_content",
+   "result": "conflict",
+   "version": 2,
+   "facts": 4,
+   "totals": {
+    "A": 2,
+    "B": 2
+   }
+  },
+  {
+   "case": "older_attempt_same_v2",
+   "result": "stale",
+   "version": 2,
+   "facts": 4,
+   "totals": {
+    "A": 2,
+    "B": 2
+   }
+  }
+ ],
+ "race": {
+  "a_read": "applied",
+  "b": "applied",
+  "a_commit": "lost",
+  "a_reread": "stale",
+  "version": 3,
+  "facts": 5,
+  "totals": {
+   "A": 3,
+   "B": 2
+  }
+ },
+ "fix": {
+  "cases": [
+   {
+    "case": "fixed_code_same_fix_number",
+    "result": "conflict",
+    "input": 2,
+    "fix": 0,
+    "totals": {
+     "A": 3,
+     "B": 1
+    }
+   },
+   {
+    "case": "stopped_before_commit",
+    "result": "crashed",
+    "input": 2,
+    "fix": 0,
+    "totals": {
+     "A": 3,
+     "B": 1
+    }
+   },
+   {
+    "case": "older_input_new_attempt",
+    "result": "stale",
+    "input": 2,
+    "fix": 0,
+    "totals": {
+     "A": 3,
+     "B": 1
+    }
+   },
+   {
+    "case": "fixed_rerun",
+    "result": "applied",
+    "input": 2,
+    "fix": 1,
+    "totals": {
+     "A": 2,
+     "B": 2
+    }
+   },
+   {
+    "case": "late_old_attempt",
+    "result": "stale",
+    "input": 2,
+    "fix": 1,
+    "totals": {
+     "A": 2,
+     "B": 2
+    }
+   },
+   {
+    "case": "newer_input_old_fix_number",
+    "result": "stale",
+    "input": 2,
+    "fix": 1,
+    "totals": {
+     "A": 2,
+     "B": 2
+    }
+   },
+   {
+    "case": "same_rows_fix_number_2",
+    "result": "applied",
+    "input": 2,
+    "fix": 2,
+    "totals": {
+     "A": 2,
+     "B": 2
+    }
+   }
+  ],
+  "downstream": [
+   {
+    "after": "old_code_run",
+    "facts_version": 1,
+    "totals_answer": "applied",
+    "report_version": 1,
+    "emails": 1
+   },
+   {
+    "after": "fixed_rerun",
+    "facts_version": 2,
+    "totals_answer": "applied",
+    "report_version": 2,
+    "emails": 2
+   },
+   {
+    "after": "same_rows_fix_number_2",
+    "facts_version": 2,
+    "totals_answer": "duplicate",
+    "report_version": 2,
+    "emails": 2
+   }
+  ]
+ },
+ "mail": [
+  {
+   "case": "retry_after_record",
+   "emails": 1
+  },
+  {
+   "case": "crash_before_record_service_checks_key",
+   "emails": 1
+  },
+  {
+   "case": "crash_before_record_no_key_check",
+   "emails": 2
+  },
+  {
+   "case": "changed_report_new_version",
+   "emails": 2
+  }
+ ],
+ "estimate": {
+  "total_minutes": 66,
+  "slack_at_1x": 294,
+  "run_at_5x": 330,
+  "slack_at_5x": 30,
+  "repeat_facts_on_at_5x": 180,
+  "run_at_10x": 660,
+  "final_failure_minutes": 100
+ }
+}

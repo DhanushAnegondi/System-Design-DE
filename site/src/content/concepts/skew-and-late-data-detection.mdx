@@ -1,0 +1,356 @@
+<section data-section="need">
+
+## The problem
+
+A duty manager opens the morning dashboard, sees half the usual bike trips, and only then learns that one dock station sent almost nothing.
+
+The job that loaded the data said it had succeeded. That is the catch: a job can succeed on a dataset that is far too small, lopsided or still filling. Welcome, and take it one step at a time. Our bike-share has five dock stations, `S1` to `S5`, that send events, and we follow Monday 23 and Tuesday 24 November.
+
+A few words first, used the same way all through:
+
+- **Event time** is when something happened. A day here means a day of event time, in UTC.
+- To **close** a day is to publish it for readers.
+- A day is **held** when its size looks wrong, so we do not publish it yet.
+- An event is **late** when its day is closed and the event was not among those published with it.
+
+**Requirements**
+
+- A day of unusual size is stopped before readers see it, and someone is told.
+- A station unlike the others is pointed out, including one that sent nothing.
+- Every event that missed its day is found, so someone can decide what to do.
+
+</section>
+
+<section data-section="flow">
+
+## Catch it before the readers do
+
+Compare the day with earlier days, compare its stations, and write down exactly which events you published.
+
+### Is the day the usual size?
+
+We compare a day with the same weekday in the weeks before it, because a Tuesday and a Sunday are different animals.
+
+<Tuesdays />
+
+Take the **median**, the middle value, of the same weekday in the previous 4 weeks. PostgreSQL's `percentile_cont` computes it, and can interpolate between the two middle values. <Cite id="postgres--pg16-percentile-cont-interpolates" /> Only closed days count, at the sizes they have today. Here the middle value is 40, and 20 is 0.50 times 40.
+
+Our rule, with limits we chose:
+
+- Hold the day below 0.7 or above 1.5 times the middle value: below 28 or above 60 here. Exactly 28 or 60 passes, and so does a size a person has approved.
+- When fewer than 3 of those days are closed, there is too little history, so only the next rule applies.
+- An empty day always holds, whatever the history says and whatever was approved.
+
+So Tuesday, with 20 events, is held.
+
+### Is one station drowning out the others?
+
+Count each station's events and divide by the middle station count; a day can have a normal total and still be lopsided.
+
+<Stations />
+
+The Times column is the station's count divided by the middle count. We flag a station above 3 times, and exactly 3 times passes. `S1` sent 12 where the middle station sent 3.
+
+One trap is easy to fall into. If you group the events by station, a station that sent nothing has no row, so it simply vanishes. Start from the list of expected stations, join the events onto it, and count event ids. That is how `S5` shows up with a zero.
+
+<Reveal label="Show the second trap: when the middle station sent nothing">
+
+If the middle station sent nothing, no ratio can be computed. Our query turns that into a null, and comparing a null with 3 is neither true nor false. <Cite id="postgres--pg16-comparison-with-null" /> So it carries its own flag for "no ratio". With `S1` sending 90, `S2` sending 10 and the rest nothing, that flag is the only one `S1` and `S2` get. When no station sent anything, the share has no value either.
+
+</Reveal>
+
+<Reveal label="Show the tables and the station query">
+
+<Card step="schema" />
+
+<Card step="station_shape" />
+
+</Reveal>
+
+The close judges only the total. This station check is a separate question, so run it too, and decide whether a flag should stop a person.
+
+### Close the day, once
+
+Closing writes down two things together: the day's count, and the id of every event counted.
+
+It happens in one transaction, a group of changes that all land or none do, at the Read Committed level. Inside it:
+
+1. Take the day's **advisory lock**, a lock your own code names. A second caller asking for the same lock waits. <Cite id="postgres--pg16-advisory-xact-lock-waits" />
+2. If the day is already closed, answer `already closed`.
+3. Read the day's event ids in one statement, which sees the data committed before it began. <Cite id="postgres--pg16-read-committed-statement-snapshot" />
+4. Judge that set and publish that same set, clearing any old hold. Or save a hold row and answer `held`; a repeat keeps the time the hold began.
+
+Commit first, then tell anyone about a hold. The function returns `held` instead of raising an error, because an error would roll the hold row back too. A caller that rolls back on `held` loses it just the same.
+
+If the process dies before the commit, no day is written and you run it again. If the commit published the day but the reply was lost, the retry answers `already closed`. A committed hold leaves the day open, so a retry judges it again.
+
+When two closers run at once, the second waits for the first. If the first published the day, the second answers `already closed`; if not, it judges again with the events and any acceptance it can see then.
+
+<Reveal label="Show the close function and the call">
+
+<Card step="close_function" />
+
+<Card step="call_close" />
+
+</Reveal>
+
+Loaders do not take this lock, so they keep writing while a close runs. If the day closes, whatever they commit after the ids were read is late. Only the close and the restate below write the published days.
+
+### Which events missed the day?
+
+Ask which events of a closed day are not on that day's published list.
+
+<Card step="late_events" />
+
+This needs no clocks. It keeps naming an event until a restate adds it, which holds as long as events are only inserted and a resend keeps its id.
+
+The tempting shortcut is "arrived after the day was closed". It goes wrong, because `now()` gives the time the transaction started. <Cite id="postgres--pg16-now-is-transaction-start" /> The arrival stamp says when the loader began, and the close stamp says when the close began. Neither says which rows the close read.
+
+- A load that began before the close did, and committed after the ids were read, is **missed**. In our example the id list names 4 late events and the shortcut only 3.
+- A load that began after the close did, and committed before the ids were read, is published and **still flagged**.
+
+<Reveal label="Show the shortcut, and what arrival times are still good for">
+
+<Card step="arrival_shortcut" />
+
+Arrival time minus event time is still useful as a rough measure of delay, for choosing when to close. It cannot see the wait before the commit; for true arrival time, stamp each event as it is received. A delayed event is not always late: one that was two hours old when its load started was published, because it was there when the ids were read.
+
+</Reveal>
+
+### What to do with a late event
+
+You have three honest answers.
+
+- **Restate** the day: its published number changes, and readers can see that the revision moved.
+- **Carry** it into the next period: keep its original event time and record it, once per event id, as a labelled adjustment.
+- **Count it and leave it**: the published number stays.
+
+One catch for the last two: an event that nobody restates stays on the list, so record what you have handled. And do not restate a day after carrying one of its events, or the report counts it twice.
+
+A restate takes the same day lock and refuses a day that is not closed. It inserts the missing ids with `ON CONFLICT DO NOTHING`, which skips an id that is already there. <Cite id="postgres--pg16-on-conflict-do-nothing" /> It counts the rows it truly inserted, and only if there are some does it add them to the count and raise the revision.
+
+Run it twice and the second run adds nothing, unless new events became visible in between. If it dies before the commit, ids, count and revision all roll back together. A second restate that starts meanwhile waits its turn.
+
+<Reveal label="Show the restate function and the call">
+
+<Card step="restate_function" />
+
+<Card step="restate" />
+
+</Reveal>
+
+The late query counts by station, which suits monitoring; group it by day as well to see which days need a decision. Before you repair a day, list the ids themselves. A restate does not judge the day again: it publishes every event of that day still unpublished when it runs, so it can add more ids than you listed, and it answers with the number it added.
+
+<Reveal label="Show the late ids of one day, and later arrivals">
+
+<Card step="late_ids" />
+
+Our rule is that we choose once for the whole day: an event that arrives between looking and repairing gets the same choice. If you carry or leave events, handle exactly the ids you listed and record them. Later ones show up the next time you list.
+
+</Reveal>
+
+### Fix a held day
+
+Pick the repair by why the day looks wrong, then call the close again.
+
+- **Events are missing.** Have the sender resend them with the same ids, and insert with `ON CONFLICT DO NOTHING` so a second resend adds nothing.
+- **The unusual size is true.** Record an acceptance: a lowest and highest count, who, and why. It covers only that range for that day, and never covers an empty day.
+- **There is a wrong extra event.** Pause the loaders for that source and let them finish. Correct the sender. Then remove the event, and only after that restart the loaders.
+
+<Reveal label="Show how an acceptance is recorded">
+
+<Card step="accept" />
+
+</Reveal>
+
+The removal runs under the same day lock and refuses a closed day. Removing the same event again answers `absent`, and removing the last event leaves a day that holds. This is safe only if the bad id cannot arrive again after the loaders restart. If it can, you need a stored list of rejected ids that the loaders obey, which is more than this lesson builds.
+
+<Reveal label="Show the removal function">
+
+It takes the day and the event id.
+
+<Card step="drop_function" />
+
+</Reveal>
+
+Corrected events, a wrong event found after its day closed, and other deletes are outside this lesson.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Use a test copy of the database, and expect these answers.
+
+- With at least 3 earlier closed same weekdays, close a day of the usual size, then one with half of it: `closed`, then `held` with a hold row.
+- Close an empty day, with and without an acceptance that starts at 0: `held` both times.
+
+<Reveal label="Show three more checks, and the query for days nobody closed">
+
+- On a day that has events, open one more load without committing, close the day, then commit: the late query counts that row.
+- After a day has closed, close it again: `already closed`. Restate it twice: the second adds 0 if nothing new arrived.
+- Add a day to the expected list, never run its close, and after its deadline run the query below: it lists that day.
+
+The query carries a fixed check time; in your job, use the current time. It cannot see a day that was never added to the list of expected days, so fill that list ahead.
+
+<Card step="days_not_closed" />
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Here is how we would choose; the board at the top shows the pieces together.
+
+<WhichOne />
+
+### What breaks, and how you notice
+
+Each of these has a plain symptom and a plain repair.
+
+- **A station goes silent.** The station check shows 0. Fix the sender and have it resend, then close the day if it is open, or restate it if it is closed.
+- **A held day is forgotten.** Alert on a hold older than a limit you pick, such as 2 hours. Then repair the day as above.
+
+<Reveal label="Show three more ways it breaks">
+
+- **A sender sends wrong events.** The count or the station shape looks odd before the close. Remove them as above, while the day is open.
+- **Late events pile up.** The late list stays non-empty for over a day. Restate, unless you carried one of that day's events, and tell readers which revision changed.
+- **Someone used the arrival-time shortcut.** It reports nothing, yet a recount of a day is larger than its published count. Switch to the id list from the next close. For days closed without a list, a recount shows a difference, not which rows.
+- **The history thins out.** If 2 of the 4 earlier days were never closed, only the empty rule is left. Watch for old holds, and note that an accepted small day counts as history too.
+- **The close never ran.** The calendar query lists the day. Run the close for it. A held day is not listed there, so alert on holds as well.
+
+</Reveal>
+
+### What it costs at scale
+
+The first thing to grow is the id list.
+
+<ScaleCost />
+
+<Reveal label="Show how to keep the late check affordable">
+
+Read each day by a range of event time, so an index can serve it. A 35-day check never sees something that arrives for an older day, so run the full check on a slower schedule, over data you still keep. The close holds one day's ids in memory; for much bigger days we would stage them in a table first.
+
+</Reveal>
+
+### When the data is a stream
+
+A stream has no closed table to compare with, so it uses a **watermark**: a marker of how far event time has got.
+
+In Flink, with the default allowed lateness of 0, an event-time window drops an event that arrives after the watermark has passed the window's end. <Cite id="flink--late-elements-dropped-default flink--window-late-until-end-plus-lateness" /> A side output can collect what was dropped, <Cite id="flink--late-data-side-output" /> and `numLateRecordsDropped` counts drops. <Cite id="flink--late-records-dropped-metric" />
+
+Spark behaves differently, and a silent input can freeze things.
+
+<Reveal label="Show Spark, silent inputs and several streams">
+
+Spark's watermarked aggregation never drops data that is less than the delay you set behind the newest data processed, <Cite id="spark--watermark-never-drops-within-delay" /> while older data may or may not be counted. <Cite id="spark--watermark-guarantee-one-direction" />
+
+A silent input can freeze things, because the watermark is the minimum over parallel inputs. <Cite id="flink--idle-input-holds-watermark" /> In Flink SQL and the Table API, `table.exec.source.idle-timeout` marks a source that sends nothing for that long as idle, so the others can move on. <Cite id="flink--source-idle-timeout" /> It is 0 by default, which means off. <Cite id="flink--source-idle-timeout-off" /> What the idle source sends afterwards may then be late, so watch your late counter: the dropped metric, or your own count of the side output.
+
+With several streams in Spark, setting `spark.sql.streaming.multipleWatermarkPolicy` to `max` follows the fastest one and drops slower data aggressively. <Cite id="spark--watermark-policy-max-drops-slow" />
+
+</Reveal>
+
+### When one key makes the work uneven
+
+Lopsided data can also slow the processing itself, and adding workers or partitions is not always the cure.
+
+<Reveal label="Show what Spark and Kafka do with a hot key">
+
+Spark's adaptive execution calls a join partition skewed when it is over 5.0 times the median size and also over 256 MB, <Cite id="spark--aqe-skewed-partition-definition" /> and can split such sort-merge join tasks. <Cite id="spark--aqe-skew-join-split" /> So 600 MB beside a 100 MB median counts, while 200 MB beside a 20 MB median does not, although it is 10 times bigger.
+
+In Kafka, events with the same key go to the same partition, <Cite id="kafka--same-key-same-partition" /> so with key-based partitioning and a fixed partition count one busy key stays on one partition. Adding partitions can change where later writes go, and existing records are not moved. <Cite id="kafka--adding-partitions-remaps-keys" />
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer aloud first; rough is fine.
+
+<Reveal question="How do you know a day is complete?">
+
+**Strong:** you do not. You choose a close rule from the delays you see, then detect what arrives afterwards.
+
+**Weak:** "The job finished."
+
+</Reveal>
+
+<Reveal question="How do you find late rows?">
+
+**Strong:** compare with what was published, by ids or by a position the source assigns in commit order.
+
+**Weak:** "Rows created after the last run."
+
+</Reveal>
+
+<Reveal question="One key holds 60% of the data. What do you do?">
+
+**Strong:** first ask whether it breaks the processing, the meaning or neither. We would look at how long each task takes, or how far each partition lags; Kafka consumers can report the largest lag of any partition. <Cite id="kafka--records-lag-max-current-offset" /> If the numbers are true and nothing falls behind, keep it.
+
+If one worker holds everything up, ask whether the key can be split. For a count or a sum, you can spread it over sub-keys and merge the partial results. Flink's local-global aggregation also works in two stages against skew, <Cite id="flink--local-global-two-stages" /> and its docs say it does poorly with distinct counts. <Cite id="flink--local-global-weak-for-distinct" />
+
+We would not split it when its events must be handled in order, or when each one needs the state the one before left, such as a running balance. Kafka consumers read each partition in write order, <Cite id="kafka--same-key-same-partition" /> and sub-keys can land in different partitions, where no one order covers them. Then keep the key whole and make its one path faster, or accept the delay.
+
+**Weak:** "Add partitions."
+
+</Reveal>
+
+<Reveal question="Your volume alert fires every Sunday. Why?">
+
+**Strong:** it compares unlike days. Compare Sunday with Sundays, and say how much history the rule needs.
+
+**Weak:** "Mute it on Sundays."
+
+</Reveal>
+
+<Reveal question="A source went silent and the windows stopped. What now?">
+
+**Strong:** the watermark is a minimum over inputs. An idle timeout lets it move, at the price of that source's data possibly being late afterwards.
+
+**Weak:** "Restart the job."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with these rules: a day is held below 0.7 or above 1.5 times the median of its earlier same weekdays, and a station is flagged above 3 times the median station count, when it sent nothing, or when the median is 0 so no ratio exists.
+
+<Reveal question="1. Four earlier Tuesdays had 500, 520, 40 (an outage) and 510 events. All four are closed, and nobody has accepted a size for today. Today has 300. Is today held?">
+
+All four count. In order they are 40, 500, 510, 520, so the median is 505 and the lower limit is 353.5. Today is held, because 300 is below it. From the other side, only a day above 1.5 times 505, which is 757.5, would be held. An average, 392.5, would put the lower limit at 274.75 and let 300 through, because the outage drags the average down.
+
+</Reveal>
+
+<Reveal question="2. Stations A to E sent 90, 5, 5, 0 and 0 events. Which are flagged? And if they sent 90, 10, 0, 0 and 0?">
+
+First: the median is 5, so A is flagged at 18 times, and D and E for sending nothing. B and C are at 1. Second: the median is 0, so no ratio can be computed and all five are flagged: A and B for having no ratio, C, D and E for being empty too.
+
+</Reveal>
+
+<Reveal question="3. A close began at 00:30:00, had read its ids before 00:30:05, and then published the day. A load began at 00:29:59 and committed at 00:30:05. Does 'arrived after the close stamp', both stamps from now(), find the row?">
+
+No. The row is stamped 00:29:59, earlier than the close stamp of 00:30:00, yet it was not committed when the ids were read, so it is not published. The id list does find it.
+
+</Reveal>
+
+<Reveal question="4. A day is closed with 30 events at revision 1. Exactly 4 late events are committed. A restate inserts them, the process dies before commit, and it runs again. What does the day show?">
+
+34 events, revision 2. The first run left nothing behind, so the second adds all 4.
+
+</Reveal>
+
+<Reveal question="5. A median join partition is 60 MB and one is 280 MB. Does Spark's default adaptive rule call it skewed?">
+
+No. It is over 256 MB, but it must also be over 5.0 times the median, which is 300 MB.
+
+</Reveal>
+
+</section>

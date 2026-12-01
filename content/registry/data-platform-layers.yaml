@@ -1,0 +1,43 @@
+title: 'Platform layers'
+summary: What storage, the table format and catalog, compute and the orchestrator each own, where the commit boundary sits, and how a day gets published without a false 0.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--s3-single-key-atomic
+- aws--s3-no-atomic-across-keys
+- iceberg--catalog-tracks-current-metadata
+- iceberg--catalog-shared-by-engines
+- airflow--platform-schedules-workflows
+- airflow--scheduler-submits-tasks
+- airflow--metadata-database-state
+- iceberg--commit-swaps-metadata-pointer
+- iceberg--reader-uses-loaded-snapshot
+- iceberg--orphan-files-causes
+- airflow--task-idempotent-rerun
+- airflow--never-read-latest
+- airflow--xcom-lets-tasks-talk
+- airflow--xcom-small-only
+- airflow--pass-large-data-by-path
+- iceberg--spark-overwrite-isolation-level
+- iceberg--spark-validate-from-snapshot
+- iceberg--commit-retry-on-stale-base
+- iceberg--retry-validation
+- snowflake--three-key-layers
+- snowflake--virtual-warehouse-compute-cluster
+- snowflake--cloud-services-coordinates
+- snowflake--iceberg-external-storage
+- airflow--max-active-tasks-per-dag
+- airflow--parallelism-per-scheduler
+- airflow--default-pool-128
+- airflow--default-task-retries-zero
+- airflow--heartbeat-timeout-fails-or-retries
+components: [C2, C3]
+versions: {iceberg: 'latest', airflow: 'stable', snowflake: 'latest', aws: 'latest'}
+evidence: docs
+related: [iceberg-one-commit, storage-choices, airflow-dag-run]
+listing:
+  media:
+    src: /stills/data-platform-layers.png
+    alt: One ride day layer by layer, with the input list, the task record, the job, the catalog pointer and the dashboard

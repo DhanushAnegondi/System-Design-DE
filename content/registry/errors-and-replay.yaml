@@ -1,0 +1,32 @@
+title: 'Errors and replay'
+summary: Retry what will pass, set aside what will not, and replay without duplicates.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--connect-errors-tolerance
+- kafka--connect-fail-fast-default
+- kafka--connect-dead-letter-queue-topic
+- kafka--connect-dlq-context-headers
+- kafka--connect-errors-retry-timeout
+- kafka--connect-errors-retry-delay-jitter
+- airflow--task-up-for-retry-state
+- airflow--task-retry-policies
+- airflow--task-fail-exception-skips-retries
+- airflow--clear-task-to-rerun
+- airflow--backfill-definition
+- airflow--task-idempotent-rerun
+- airflow--backfill-concurrency-control
+- airflow--backfill-reprocess-behavior
+- kafka--connect-retry-retriable-only
+- kafka--connect-sink-put-retriable
+- kafka--connect-errant-record-reporter
+components: [C3, C15, C16, C20]
+versions: {kafka: '4.4', airflow: '3.4.0'}
+evidence: docs
+related: [kafka-partitions-offsets-groups]
+listing:
+  media:
+    src: /stills/errors-and-replay.png
+    alt: A malformed order set aside in a dead letter topic

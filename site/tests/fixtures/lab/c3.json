@@ -1,0 +1,92 @@
+{
+  "schema": "sdde.trace/1",
+  "id": "lab-c3",
+  "case": "orders",
+  "title": "orders ingestion",
+  "engine": [{ "name": "pyiceberg", "version": "0.12.0" }],
+  "captured": {
+    "at": "2026-11-26T05:12:03Z",
+    "script": "scripts/capture_iceberg.py",
+    "command": "python scripts/capture_iceberg.py",
+    "inputs": [
+      "data/orders/captured/iceberg/idempotent/step_01_create/catalog.json",
+      "data/orders/captured/iceberg/idempotent/step_02_load_0001/catalog.json",
+      "data/orders/captured/iceberg/idempotent/step_02_load_0001/files.json",
+      "data/orders/captured/iceberg/idempotent/step_03_load_0002/catalog.json",
+      "data/orders/captured/iceberg/idempotent/step_03_load_0002/files.json"
+    ],
+    "sha256": {
+      "data/orders/captured/iceberg/idempotent/step_01_create/catalog.json": "1c38c148010d7133f602932946fd77909cc4928d5dbf8f99ccf9ebf8dcf2b0bf",
+      "data/orders/captured/iceberg/idempotent/step_02_load_0001/catalog.json": "d89f32400ed4e82d46499417b518605aeaea90e074368bfdb48a5a8c5ce1c23c",
+      "data/orders/captured/iceberg/idempotent/step_02_load_0001/files.json": "8d20cd292e3497861fab6494c474fd019ce1ad3a73720d1a2b891562000933d8",
+      "data/orders/captured/iceberg/idempotent/step_03_load_0002/catalog.json": "26314da588496ee2b020165a22f8978cc791ec661e76b0e6d13cc65dc4d2e099",
+      "data/orders/captured/iceberg/idempotent/step_03_load_0002/files.json": "df27bd909b6265487f1c733162151e2f135b831c099e78c77b70f2dfd899ce9d"
+    }
+  },
+  "phases": [{ "id": "initial", "label": "Initial loads" }],
+  "initial": { "files": {}, "pointers": { "db.orders": null }, "rows": {} },
+  "steps": [
+    {
+      "id": "create",
+      "index": 0,
+      "phase": "initial",
+      "title": "Create db.orders",
+      "caption": "PyIceberg creates db.orders, partitioned by day of placed_at, and a local SQL catalog records where its first metadata file is.",
+      "cards": ["iceberg--catalog-tracks-current-metadata", "iceberg--transform-day", "pyiceberg--sql-catalog-sqlite-local"],
+      "diff": {
+        "files": [],
+        "pointers": [
+          { "name": "db.orders", "from": null, "to": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json" }
+        ],
+        "rows": []
+      }
+    },
+    {
+      "id": "load-0001",
+      "index": 1,
+      "phase": "initial",
+      "title": "Load load_0001",
+      "caption": "The first load appends 155 rows to the empty table in one snapshot, and moving the catalog pointer makes them visible.",
+      "cards": ["pyiceberg--append", "iceberg--operation-append", "iceberg--commit-swaps-metadata-pointer"],
+      "diff": {
+        "files": [
+          { "op": "write", "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet", "kind": "data", "bytes": 8408, "records": 155, "snapshot": "1673427146111657993" }
+        ],
+        "pointers": [
+          { "name": "db.orders", "from": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json", "to": "warehouse/idempotent/db/orders/metadata/00001-27653bf5-4a43-4273-9d55-e9e5ebe8a8d6.metadata.json" }
+        ],
+        "rows": []
+      }
+    },
+    {
+      "id": "load-0002",
+      "index": 2,
+      "phase": "initial",
+      "title": "Merge load_0002",
+      "caption": "An upsert on order_id updates 4 rows and inserts 3 by rewriting and adding files; this run made 3 snapshots and moved the catalog pointer once.",
+      "cards": ["pyiceberg--upsert", "pyiceberg--upsert-join-columns", "pyiceberg--overwrite-rewrites-files", "iceberg--commit-swaps-metadata-pointer"],
+      "diff": {
+        "files": [
+          { "op": "unreference", "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet", "kind": "data", "bytes": 8408, "records": 155, "snapshot": "1673427146111657993" },
+          { "op": "write", "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet", "kind": "data", "bytes": 8286, "records": 151, "snapshot": "7950645744031753034" },
+          { "op": "write", "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet", "kind": "data", "bytes": 4872, "records": 4, "snapshot": "8042897600183973047" },
+          { "op": "write", "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet", "kind": "data", "bytes": 4826, "records": 3, "snapshot": "5414115120369836327" }
+        ],
+        "pointers": [
+          { "name": "db.orders", "from": "warehouse/idempotent/db/orders/metadata/00001-27653bf5-4a43-4273-9d55-e9e5ebe8a8d6.metadata.json", "to": "warehouse/idempotent/db/orders/metadata/00002-53e237b0-5889-4229-8bc5-cccfceb7a13d.metadata.json" }
+        ],
+        "rows": []
+      }
+    }
+  ],
+  "final": {
+    "files": {
+      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet": {"op":"unreference","path":"warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet","kind":"data","bytes":8408,"records":155,"snapshot":"1673427146111657993"},
+      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet": {"op":"write","path":"warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet","kind":"data","bytes":8286,"records":151,"snapshot":"7950645744031753034"},
+      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet": {"op":"write","path":"warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet","kind":"data","bytes":4872,"records":4,"snapshot":"8042897600183973047"},
+      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet": {"op":"write","path":"warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet","kind":"data","bytes":4826,"records":3,"snapshot":"5414115120369836327"}
+    },
+    "pointers": { "db.orders": "warehouse/idempotent/db/orders/metadata/00002-53e237b0-5889-4229-8bc5-cccfceb7a13d.metadata.json" },
+    "rows": {}
+  }
+}

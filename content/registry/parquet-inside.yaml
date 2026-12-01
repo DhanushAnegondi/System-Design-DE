@@ -1,0 +1,32 @@
+title: 'Parquet inside'
+summary: Follow column chunks, compression, statistics and skipping.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- parquet--row-group-column-chunk
+- parquet--footer-length-magic
+- parquet--metadata-after-data
+- parquet--readers-read-metadata-first
+- parquet--metadata-holds-chunk-locations
+- parquet--encoding-compression-per-page
+- parquet--page-compression
+- parquet--dictionary-per-column-chunk
+- parquet--dictionary-falls-back-plain
+- spark--parquet-compression-default-snappy
+- parquet--column-chunk-statistics
+- spark--parquet-filter-pushdown-default
+- parquet--page-size-tradeoff
+- parquet--page-index-optional
+- parquet--bloom-filter-high-cardinality
+- parquet--large-row-groups-recommended
+- parquet--corrupt-metadata-file-lost
+components: [C2, C3]
+versions: {pyarrow: '26.0.1'}
+evidence: docs
+related: [row-vs-columnar-formats, sorting-and-metadata-pruning]
+listing:
+  media:
+    src: /stills/parquet-inside.png
+    alt: Six row groups of one file, only the fourth selected for one day

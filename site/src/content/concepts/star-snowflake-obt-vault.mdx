@@ -1,0 +1,171 @@
+<section data-section="need">
+
+## The problem
+
+Finance at a software company asks a simple question: how many euros did we invoice, by region and billing period?
+
+You have invoices, the accounts they belong to and the plans they bill. You can lay those facts out in more than one way. The layout decides how many tables the question has to join, and how many rows one correction has to rewrite.
+
+This page compares three layouts on the same rows, run on PostgreSQL.
+
+</section>
+
+<section data-section="flow">
+
+## Same rows, same question
+
+Start with two kinds of table.
+
+A **fact table** holds the events you add up, here one row per invoice.
+
+A **dimension** describes something you filter or group by, here the accounts and the plans. A design that sorts its tables into these two kinds is called a **star schema**. <Cite id="azure--star-schema-dimension-and-fact" /> <Cite id="azure--star-dimensions-filter-facts-summarize" />
+
+Microsoft Fabric describes this design as optimised for analytic queries. <Cite id="azure--star-optimized-analytics" />
+
+A **snowflake shape** goes one step further and splits a dimension into several smaller tables. Here the account points to a country, and the country holds the region. The name is about the drawing, not the Snowflake product. <Cite id="azure--star-schema-snowflake-dimension" />
+
+**One big table** is our name for the opposite choice: one row per invoice with the account and plan columns copied onto it, so the question needs no join.
+
+Switch the layout. The query changes, the answer does not:
+
+<Layouts />
+
+Which should you start with? Fabric's guidance is that dimension tables should almost always be flattened, as in the star. <Cite id="azure--dimensions-denormalized" /> It lists when to consider splitting one: <Cite id="azure--snowflake-dimension-conditions" />
+
+- the dimension is extremely large and storage cost outweighs query speed;
+- you need a key that other facts, recorded at a broader level, can point to;
+- you need to keep history at that broader level.
+
+### One big table, and what it costs
+
+Copying makes reading easy and changing harder. A value stored in several places has to be changed the same way in all of them. <Cite id="azure--normalization-change-everywhere" />
+
+Say Germany (`DE`) was filed under region `EMEA` and should read `DACH`, a new region name in our example, in all history:
+
+<Correction />
+
+### Value then, or value now
+
+Account A1 moves from Germany to the US. The star keeps a new account row and closes the old one, and each invoice keeps the **row key** of the account version it was issued under. <Cite id="azure--scd2-version-reference" />
+
+Group by that row key and you get the **value at the time**. Go on from that row to the account's current row and you get the **value today**.
+
+<History />
+
+A one big table written at load time holds the value at the time. For today's value you join it to a current account table, or rewrite the old rows.
+
+### Adding up a number that was copied
+
+Seats belong to an account, not to an invoice. Once seats are copied onto every invoice row, a plain sum counts them once per invoice. Break the sum yourself:
+
+<Seats />
+
+Keep a fact table at one level of detail, called its **grain**, and total account numbers from a table with one row per account. With version history, use only the current rows. <Cite id="azure--star-schema-consistent-grain" />
+
+</section>
+
+<section data-section="checks">
+
+## What changes the choice
+
+**How often values change, and who needs which history.**
+
+The more rows carry a copy, the more rows a change touches.
+
+**The engine.** Databricks says star and snowflake schemas perform well there, because ordinary queries have fewer joins and fewer keys to keep in step than in third normal form, the fully split style used by application databases. <Cite id="databricks--star-snowflake-fewer-joins-than-3nf" /> It also says its query planner can struggle when one query joins many tables. <Cite id="databricks--joins-many-tables-optimizer" />
+
+Snowflake stores each column separately and reads only the columns a query names. <Cite id="snowflake--columnar-scans-referenced-columns" /> So our reading is that a wide table there is not read in full when a query asks for a few columns.
+
+Our rule of thumb: start with a star. Split a dimension only for one of the reasons above. Publish a wide table as a copy for a fixed set of reports, and keep the source of truth where a change is written once.
+
+### Size and rewrites in the run
+
+These numbers come from a second, larger set of rows: 300 invoices, 20 accounts, 3 countries and 3 plans, on PostgreSQL 16. <Cite id="postgres--pg16-total-relation-size" /> They say nothing about speed or cost on a warehouse that stores columns separately.
+
+<Sizes />
+
+PostgreSQL does not remove an old row version as soon as an update replaces it. <Cite id="postgres--pg16-update-keeps-old-row-version" /> So we corrected Germany's region on the 300 rows and measured each table before, after, and after cleaning:
+
+<Rewrite />
+
+### How you notice a wrong shape
+
+Compare the wide table with the star **group by group** for the same period. A grand total can match while two groups are wrong in opposite directions. An account-level sum that is larger than the account table's own total is the other sign.
+
+All of this is one fact table, 300 rows and one engine. Clustering and partitioning are not covered here.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Think of the whole path.
+
+A customer changes a plan in the web app, the billing API writes it to PostgreSQL, a job copies it to the warehouse, and finance reads it on a dashboard. The production board at the top draws that path.
+
+In Snowflake you can keep the star and publish the wide table from it as a **dynamic table**: you give it a query and a target lag (how far behind it may run), and Snowflake refreshes it. <Cite id="snowflake--dynamic-table-query-and-target-lag" /> Readers do not see a half-finished refresh. <Cite id="snowflake--dynamic-table-refresh-atomic" />
+
+The query you give it decides what it shows. Join on the invoice's row key for the value at the time. Join to the account's current row for the value today.
+
+On standard Snowflake tables a declared primary key is not enforced. <Cite id="snowflake--constraints-not-enforced" /> The load must check that each row key appears once in the dimension, because a duplicate there repeats invoices in the join.
+
+**Data Vault** is a fourth shape you may be asked about. Databricks says the integrated middle layer of a warehouse (its "silver" layer) often follows third normal form or a Data Vault model. <Cite id="databricks--data-vault-or-3nf-in-silver" /> Reporting tables (data marts), often dimensional, sit on top of it. This page does not teach how to build a vault.
+
+### What copying costs at scale
+
+An estimate from stated assumptions, counting only the account attributes, not whole tables:
+
+<Size />
+
+### Trade-offs
+
+- Fewer joins means more places to change.
+- A derived wide table adds a refresh you have to watch.
+- Do not make one big table your only copy when attributes change often and reports need today's value, or when facts come at more than one grain.
+
+### Questions an interviewer asks next
+
+- **Which shape answers "value at the time" with no extra work?** A one big table written at load time, and a star grouped by the invoice's row key.
+- **A second fact table arrives, say support tickets. What breaks?** A single wide table has no row for it at the same grain. A star adds a fact table and reuses the account dimension.
+- **How do you stop the wide table and the star from disagreeing?** Build one from the other, and compare per group at the same data time, or a refresh still on its way looks like a mismatch.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+Countries map to regions: DE and FR to EMEA, US to AMER. Plan `team` bills monthly, `annual` bills yearly.
+
+Accounts as (row key, account, country, seats): (1, A1, DE, 10), (2, A2, FR, 5), (3, A3, US, 2), (4, A4, DE, 1).
+
+Invoices as (invoice, account row key, plan, euros): (i1, 1, team, 100), (i2, 1, team, 50), (i3, 2, annual, 1200), (i4, 3, team, 70), (i5, 3, annual, 600), (i6, 1, annual, 300), (i7, 4, team, 80).
+
+<Reveal question="1. For euros by region and billing period, how many joins does each shape need, and what is the result?">
+
+Star 2 (`dim_account`, `dim_plan`), snowflake shape 3, one big table none. EMEA monthly 230, EMEA annual 1500, AMER monthly 70, AMER annual 600: total 2400.
+
+</Reveal>
+
+<Reveal question="2. DE is corrected to region DACH for all history. How many existing rows change in each shape?">
+
+Snowflake shape 1 (`dim_country`), star 2 (row keys 1 and 4), one big table 4 (i1, i2, i6, i7). Then DACH monthly 230, DACH annual 300, EMEA annual 1200, AMER monthly 70, AMER annual 600. EMEA monthly has no row.
+
+</Reveal>
+
+<Reveal question="3. From the original rows, A1 moves to the US as row key 5, and invoice i8 (row key 5, team, 40) arrives. Give euros by region at the time and today.">
+
+At the time: EMEA 1730, AMER 710. Today: EMEA 1280, AMER 1160. Both total 2440. In the one big table, i8 arrives with US and AMER and no old row changes. Showing today's value needs a join, or a rewrite of i1, i2 and i6.
+
+</Reveal>
+
+<Reveal question="4. From the original rows, a colleague runs SUM(seats) over the one big table. What do they get, and what is right?">
+
+They get 40: A1's 10 seats three times, A2's 5 once, A3's 2 twice and A4's 1 once. The right total is 18, one row per account.
+
+</Reveal>
+
+</section>

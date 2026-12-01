@@ -1,0 +1,70 @@
+title: 'Security and governance'
+summary: Who may read rider data, which record shows who did, and how long each layer keeps a copy after a delete, with one deletion request followed through the clocks.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--iam-grant-only-required
+- aws--iam-last-accessed-remove
+- snowflake--privileges-inherited-up
+- snowflake--roles-aligned-business-functions
+- postgres--default-privileges-future-only
+- postgres--default-privileges-by-creator
+- aws--iam-workloads-use-roles
+- aws--kms-deleted-key-data-unrecoverable
+- aws--kms-disable-instead-of-delete
+- aws--cloudtrail-event-history-90-days
+- aws--cloudtrail-data-events-off
+- aws--cloudtrail-s3-object-level-data-events
+- aws--cloudtrail-data-events-charged
+- aws--cloudtrail-data-events-high-volume
+- aws--lf-getobject-trace-role
+- snowflake--access-history-enterprise
+- snowflake--access-history-365-days
+- snowflake--access-history-latency
+- aws--cloudtrail-log-validation
+- aws--s3-object-lock-compliance
+- aws--s3-object-lock-retention-not-shortened
+- iceberg--compaction-keeps-old-files
+- iceberg--expired-snapshots-no-time-travel
+- iceberg--expire-snapshots-keeps-needed-files
+- iceberg--snapshots-accumulate-until-expired
+- iceberg--history-expire-max-age-default
+- iceberg--expire-default-five-days
+- iceberg--expire-keeps-referenced-snapshots
+- iceberg--write-delete-mode-default
+- iceberg--deletes-applied-at-read
+- aws--athena-iceberg-delete-merge-on-read
+- iceberg--rewrite-delete-file-threshold
+- iceberg--rewrite-delete-ratio-threshold
+- iceberg--metrics-column-mode
+- iceberg--metrics-default-truncate16
+- iceberg--metrics-max-inferred-column-defaults
+- iceberg--data-file-column-stats
+- iceberg--orphan-files-causes
+- aws--s3-versioning-delete-marker
+- aws--s3-expiration-versioned-marker
+- aws--s3-lifecycle-noncurrent-expiration
+- aws--s3-delete-version-id-permanent
+- aws--s3-noncurrent-days-midnight-utc
+- aws--s3-lifecycle-no-completion-time
+- aws--s3-lifecycle-not-for-deadlines
+- delta--delete-rewrites-file-by-default
+- delta--deletion-vectors-no-rewrite
+- delta--vacuum-default-retention
+- snowflake--time-travel-default-one-day
+- snowflake--time-travel-enterprise-90-days
+- snowflake--fail-safe-7-days
+- snowflake--fail-safe-only-snowflake-recovers
+- snowflake--transient-no-fail-safe
+- snowflake--long-query-delays-fail-safe
+- iceberg--spark-rollback-to-snapshot
+components: [C2, C3]
+versions: {iceberg: 'latest', aws: 'latest', snowflake: 'latest', postgres: 'latest', delta: 'latest'}
+evidence: docs
+related: [catalogs, row-and-column-access, encryption-and-envelope-keys]
+listing:
+  media:
+    src: /stills/governance-access-retention.png
+    alt: One deletion request followed through the current tables, an old snapshot, old file versions and raw files

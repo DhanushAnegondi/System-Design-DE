@@ -1,0 +1,119 @@
+# docs/plan/04-data-and-engines.md section 6.1. Every sentence says no more than its cards.
+# Cards are per node and edge, not per variant, so merge and merge-to-iceberg cite both loads.
+schema: sdde.architecture/1
+id: idempotent-hourly-orders-load
+nodes:
+  - id: scheduler
+    label: Airflow scheduler
+    logo: airflow
+    role: "Proposed: a cron data-interval timetable on an hourly schedule. A bare cron string resolves to a trigger timetable by default, whose data interval has zero width."
+    cards: [airflow--cron-data-interval-timetable, airflow--bare-cron-trigger-timetable, airflow--schedule-hourly, airflow--data-interval]
+    concept: null
+    tables: []
+    stage: 0
+    lane: 0
+    evidence: docs
+  - id: postgres
+    label: Postgres
+    logo: postgresql
+    role: "Source database of the orders table. It stores a timestamp with time zone as UTC, and its default isolation level is Read Committed."
+    cards: [postgres--timestamptz-stored-utc, postgres--read-committed-is-default]
+    concept: null
+    tables: [public.orders]
+    stage: 0
+    lane: 1
+    evidence: captured
+  - id: extract
+    label: Extract
+    logo: postgresql
+    role: "Exports the result of a SELECT query with COPY TO, in CSV format."
+    cards: [postgres--copy-query-result, postgres--copy-formats]
+    concept: null
+    tables: []
+    stage: 1
+    lane: 1
+    evidence: captured
+  - id: staging
+    label: CSV staging file
+    logo: store  # a CSV file has no official mark: the store role icon
+    role: "Holds the extract as CSV, one of the formats COPY has."
+    cards: [postgres--copy-formats]
+    concept: null
+    tables: []
+    stage: 2
+    lane: 1
+    evidence: captured
+  - id: merge
+    label: PyIceberg load
+    logo: python
+    role: "Both loads append the bootstrap. The naive load appends subsequent inputs. The idempotent load upserts new or newer rows, skips an unchanged rerun, and overwrites the corrected day."
+    cards: [pyiceberg--upsert, pyiceberg--upsert-join-columns, pyiceberg--upsert-condition, pyiceberg--append, pyiceberg--overwrite-filter]
+    concept: null
+    tables: []
+    stage: 3
+    lane: 1
+    evidence: captured
+  - id: iceberg
+    label: Iceberg table
+    logo: iceberg
+    role: "A catalog tracks the table's current metadata, and data and metadata files are never edited."
+    cards: [iceberg--catalog-tracks-current-metadata, iceberg--files-immutable]
+    concept: iceberg-one-commit
+    tables: [db.orders, db.orders_naive]
+    stage: 4
+    lane: 1
+    evidence: captured
+edges:
+  - id: scheduler-to-extract
+    from: scheduler
+    to: extract
+    moves: "Proposed: the start and end of the completed hour."
+    label: completed hourly interval
+    cards: [airflow--cron-data-interval-timetable, airflow--data-interval]
+    evidence: docs
+  - id: postgres-to-extract
+    from: postgres
+    to: extract
+    moves: "Rows whose updated_at falls in the requested window."
+    label: query result
+    cards: [postgres--copy-query-result]
+    evidence: captured
+  - id: extract-to-staging
+    from: extract
+    to: staging
+    moves: "The exported rows, in CSV format."
+    label: exported rows
+    cards: [postgres--copy-formats]
+    evidence: captured
+  - id: staging-to-merge
+    from: staging
+    to: merge
+    moves: "CSV rows."
+    label: CSV rows
+    cards: [postgres--copy-formats]
+    evidence: captured
+  - id: merge-to-iceberg
+    from: merge
+    to: iceberg
+    moves: "A table write: an append adds only data files, an upsert updates or inserts by key, an overwrite deletes matching data before appending. A commit changes the metadata file pointer."
+    label: table write
+    cards: [pyiceberg--upsert, iceberg--commit-swaps-metadata-pointer, iceberg--operation-append, pyiceberg--overwrite-filter]
+    evidence: captured
+variants:
+  - axis: load
+    id: naive
+    label: naive load
+    trace: question-naive
+    active: [scheduler, postgres, extract, staging, merge, iceberg, scheduler-to-extract, postgres-to-extract, extract-to-staging, staging-to-merge, merge-to-iceberg]
+    dimmed: []
+    hidden: []
+  - axis: load
+    id: idempotent
+    label: idempotent load
+    trace: question-loads
+    active: [scheduler, postgres, extract, staging, merge, iceberg, scheduler-to-extract, postgres-to-extract, extract-to-staging, staging-to-merge, merge-to-iceberg]
+    dimmed: []
+    hidden: []
+  - { axis: run, id: initial, label: initial load, phase: initial }
+  - { axis: run, id: rerun, label: rerun, phase: rerun }
+  - { axis: run, id: backfill, label: backfill, phase: backfill }

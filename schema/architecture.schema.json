@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Architecture",
+  "description": "docs/plan/04-data-and-engines.md section 6.1. Not expressible here and checked by src/sdde/arch/validate.py: node and edge ids are unique, edge ends are nodes, variants name nodes or edges, card ids and traces resolve, run phases exist.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "nodes", "edges", "variants"],
+  "properties": {
+    "schema": { "const": "sdde.architecture/1" },
+    "id": { "$ref": "#/$defs/Id" },
+    "nodes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Node" } },
+    "edges": { "type": "array", "items": { "$ref": "#/$defs/Edge" } },
+    "variants": { "type": "array", "items": { "$ref": "#/$defs/Variant" } },
+    "steps": {
+      "description": "A topic's default stage: per walkthrough step id, the node and edge ids lit at that step.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/Ids" }
+    }
+  },
+  "$defs": {
+    "Id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "Ids": { "type": "array", "items": { "$ref": "#/$defs/Id" } },
+    "Text": { "type": "string", "minLength": 1 },
+    "Cards": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[a-z0-9-]+--[a-z0-9-]+$" }
+    },
+    "Evidence": { "enum": ["captured", "docs"] },
+    "Node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "logo", "role", "cards", "concept", "tables", "stage", "lane", "evidence"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "label": { "$ref": "#/$defs/Text" },
+        "logo": { "type": ["string", "null"] },
+        "role": { "$ref": "#/$defs/Text" },
+        "cards": { "$ref": "#/$defs/Cards" },
+        "concept": { "type": ["string", "null"] },
+        "tables": { "type": "array", "items": { "type": "string" } },
+        "stage": { "type": "integer", "minimum": 0 },
+        "lane": { "type": "integer", "minimum": 0 },
+        "evidence": { "$ref": "#/$defs/Evidence" }
+      }
+    },
+    "Edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "moves", "cards", "evidence"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "from": { "$ref": "#/$defs/Id" },
+        "to": { "$ref": "#/$defs/Id" },
+        "moves": { "$ref": "#/$defs/Text" },
+        "label": { "type": "string", "pattern": "^[^ ]+( [^ ]+){0,2}$" },
+        "cards": { "$ref": "#/$defs/Cards" },
+        "evidence": { "$ref": "#/$defs/Evidence" }
+      }
+    },
+    "Variant": {
+      "type": "object",
+      "required": ["axis", "id", "label"],
+      "properties": { "axis": { "enum": ["load", "run"] } },
+      "if": { "properties": { "axis": { "const": "load" } } },
+      "then": {
+        "additionalProperties": false,
+        "required": ["trace", "active", "dimmed", "hidden"],
+        "properties": {
+          "axis": true,
+          "id": { "$ref": "#/$defs/Id" },
+          "label": { "$ref": "#/$defs/Text" },
+          "trace": { "$ref": "#/$defs/Id" },
+          "active": { "$ref": "#/$defs/Ids" },
+          "dimmed": { "$ref": "#/$defs/Ids" },
+          "hidden": { "$ref": "#/$defs/Ids" }
+        }
+      },
+      "else": {
+        "additionalProperties": false,
+        "required": ["phase"],
+        "properties": {
+          "axis": true,
+          "id": { "$ref": "#/$defs/Id" },
+          "label": { "$ref": "#/$defs/Text" },
+          "phase": { "type": "string" }
+        }
+      }
+    }
+  }
+}

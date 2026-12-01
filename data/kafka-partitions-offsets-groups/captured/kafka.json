@@ -1,0 +1,886 @@
+{
+ "engine": [
+  {
+   "name": "apache/kafka",
+   "version": "4.4.0"
+  },
+  {
+   "name": "confluent-kafka",
+   "version": "2.16.2"
+  },
+  {
+   "name": "librdkafka",
+   "version": "2.16.0"
+  }
+ ],
+ "image": "apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+ "captured": {
+  "at": "2026-11-26T19:06:47Z",
+  "script": "scripts/capture_kafka.py",
+  "command": "make capture-kafka",
+  "inputs": [
+   "data/orders/generated/orders.csv"
+  ],
+  "sha256": {
+   "data/orders/generated/orders.csv": "80ba07989418d43b677daa57cb3c0ab9e024460d767b0fc9deb1db0ce8a1bcb5"
+  }
+ },
+ "topic": {
+  "name": "orders",
+  "partitions": 3,
+  "partitioner": "murmur2_random"
+ },
+ "group": {
+  "enable_auto_commit": false,
+  "auto_offset_reset": "earliest",
+  "assignor": "range",
+  "session_timeout_ms": 6000
+ },
+ "orders": [
+  {
+   "order_id": "ord_4801",
+   "customer_id": "cus_014",
+   "amount": "251.09",
+   "currency": "USD",
+   "status": "shipped",
+   "partition": 0,
+   "offset": 0
+  },
+  {
+   "order_id": "ord_4802",
+   "customer_id": "cus_014",
+   "amount": "35.66",
+   "currency": "USD",
+   "status": "shipped",
+   "partition": 0,
+   "offset": 1
+  },
+  {
+   "order_id": "ord_4803",
+   "customer_id": "cus_038",
+   "amount": "26.04",
+   "currency": "USD",
+   "status": "shipped",
+   "partition": 1,
+   "offset": 0
+  },
+  {
+   "order_id": "ord_4804",
+   "customer_id": "cus_007",
+   "amount": "251.09",
+   "currency": "USD",
+   "status": "shipped",
+   "partition": 1,
+   "offset": 1
+  },
+  {
+   "order_id": "ord_4805",
+   "customer_id": "cus_023",
+   "amount": "138.52",
+   "currency": "USD",
+   "status": "shipped",
+   "partition": 1,
+   "offset": 2
+  },
+  {
+   "order_id": "ord_4806",
+   "customer_id": "cus_004",
+   "amount": "116.40",
+   "currency": "USD",
+   "status": "shipped",
+   "partition": 1,
+   "offset": 3
+  },
+  {
+   "order_id": "ord_4807",
+   "customer_id": "cus_009",
+   "amount": "753.27",
+   "currency": "USD",
+   "status": "paid",
+   "partition": 2,
+   "offset": 0
+  },
+  {
+   "order_id": "ord_4808",
+   "customer_id": "cus_012",
+   "amount": "58.20",
+   "currency": "USD",
+   "status": "paid",
+   "partition": 2,
+   "offset": 1
+  },
+  {
+   "order_id": "ord_4809",
+   "customer_id": "cus_006",
+   "amount": "237.51",
+   "currency": "USD",
+   "status": "shipped",
+   "partition": 2,
+   "offset": 2
+  }
+ ],
+ "runs": {
+  "process_then_commit": {
+   "group": "billing",
+   "assignments": {
+    "before": {
+     "a": [
+      0,
+      1
+     ],
+     "b": [
+      2
+     ]
+    },
+    "after": {
+     "b": [
+      0,
+      1,
+      2
+     ]
+    }
+   },
+   "events": [
+    {
+     "step": "read",
+     "member": "a",
+     "op": "read",
+     "partition": 0,
+     "offset": 0,
+     "order_id": "ord_4801"
+    },
+    {
+     "step": "read",
+     "member": "a",
+     "op": "read",
+     "partition": 1,
+     "offset": 0,
+     "order_id": "ord_4803"
+    },
+    {
+     "step": "read",
+     "member": "b",
+     "op": "read",
+     "partition": 2,
+     "offset": 0,
+     "order_id": "ord_4807"
+    },
+    {
+     "step": "read",
+     "member": "a",
+     "op": "process",
+     "partition": 0,
+     "offset": 0,
+     "order_id": "ord_4801"
+    },
+    {
+     "step": "read",
+     "member": "a",
+     "op": "process",
+     "partition": 1,
+     "offset": 0,
+     "order_id": "ord_4803"
+    },
+    {
+     "step": "read",
+     "member": "b",
+     "op": "process",
+     "partition": 2,
+     "offset": 0,
+     "order_id": "ord_4807"
+    },
+    {
+     "step": "commit",
+     "member": "a",
+     "op": "commit",
+     "partition": 0,
+     "offset": 1
+    },
+    {
+     "step": "commit",
+     "member": "a",
+     "op": "commit",
+     "partition": 1,
+     "offset": 1
+    },
+    {
+     "step": "commit",
+     "member": "b",
+     "op": "commit",
+     "partition": 2,
+     "offset": 1
+    },
+    {
+     "step": "commit",
+     "member": "a",
+     "op": "read",
+     "partition": 1,
+     "offset": 1,
+     "order_id": "ord_4804"
+    },
+    {
+     "step": "commit",
+     "member": "a",
+     "op": "process",
+     "partition": 1,
+     "offset": 1,
+     "order_id": "ord_4804"
+    },
+    {
+     "step": "rebalance",
+     "member": "a",
+     "op": "kill",
+     "partition": 1,
+     "offset": 1
+    },
+    {
+     "step": "replay",
+     "member": "b",
+     "op": "read",
+     "partition": 1,
+     "offset": 1,
+     "order_id": "ord_4804"
+    },
+    {
+     "step": "replay",
+     "member": "b",
+     "op": "process",
+     "partition": 1,
+     "offset": 1,
+     "order_id": "ord_4804"
+    },
+    {
+     "step": "replay",
+     "member": "b",
+     "op": "commit",
+     "partition": 1,
+     "offset": 2
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 0,
+     "offset": 1,
+     "order_id": "ord_4802"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 0,
+     "offset": 1,
+     "order_id": "ord_4802"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 0,
+     "offset": 2
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 1,
+     "offset": 2,
+     "order_id": "ord_4805"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 1,
+     "offset": 2,
+     "order_id": "ord_4805"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 1,
+     "offset": 3
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 1,
+     "offset": 3,
+     "order_id": "ord_4806"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 1,
+     "offset": 3,
+     "order_id": "ord_4806"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 1,
+     "offset": 4
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 2,
+     "offset": 1,
+     "order_id": "ord_4808"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 2,
+     "offset": 1,
+     "order_id": "ord_4808"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 2,
+     "offset": 2
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 2,
+     "offset": 2,
+     "order_id": "ord_4809"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 2,
+     "offset": 2,
+     "order_id": "ord_4809"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 2,
+     "offset": 3
+    }
+   ],
+   "broker": {
+    "read": [
+     {
+      "partition": 0,
+      "committed": null,
+      "log_end": 2,
+      "lag": null,
+      "member": "a"
+     },
+     {
+      "partition": 1,
+      "committed": null,
+      "log_end": 4,
+      "lag": null,
+      "member": "a"
+     },
+     {
+      "partition": 2,
+      "committed": null,
+      "log_end": 3,
+      "lag": null,
+      "member": "b"
+     }
+    ],
+    "commit": [
+     {
+      "partition": 0,
+      "committed": 1,
+      "log_end": 2,
+      "lag": 1,
+      "member": "a"
+     },
+     {
+      "partition": 1,
+      "committed": 1,
+      "log_end": 4,
+      "lag": 3,
+      "member": "a"
+     },
+     {
+      "partition": 2,
+      "committed": 1,
+      "log_end": 3,
+      "lag": 2,
+      "member": "b"
+     }
+    ],
+    "before_kill": [
+     {
+      "partition": 0,
+      "committed": 1,
+      "log_end": 2,
+      "lag": 1,
+      "member": "a"
+     },
+     {
+      "partition": 1,
+      "committed": 1,
+      "log_end": 4,
+      "lag": 3,
+      "member": "a"
+     },
+     {
+      "partition": 2,
+      "committed": 1,
+      "log_end": 3,
+      "lag": 2,
+      "member": "b"
+     }
+    ],
+    "rebalance": [
+     {
+      "partition": 0,
+      "committed": 1,
+      "log_end": 2,
+      "lag": 1,
+      "member": "b"
+     },
+     {
+      "partition": 1,
+      "committed": 1,
+      "log_end": 4,
+      "lag": 3,
+      "member": "b"
+     },
+     {
+      "partition": 2,
+      "committed": 1,
+      "log_end": 3,
+      "lag": 2,
+      "member": "b"
+     }
+    ],
+    "replay": [
+     {
+      "partition": 0,
+      "committed": 1,
+      "log_end": 2,
+      "lag": 1,
+      "member": "b"
+     },
+     {
+      "partition": 1,
+      "committed": 2,
+      "log_end": 4,
+      "lag": 2,
+      "member": "b"
+     },
+     {
+      "partition": 2,
+      "committed": 1,
+      "log_end": 3,
+      "lag": 2,
+      "member": "b"
+     }
+    ],
+    "end": [
+     {
+      "partition": 0,
+      "committed": 2,
+      "log_end": 2,
+      "lag": 0,
+      "member": "b"
+     },
+     {
+      "partition": 1,
+      "committed": 4,
+      "log_end": 4,
+      "lag": 0,
+      "member": "b"
+     },
+     {
+      "partition": 2,
+      "committed": 3,
+      "log_end": 3,
+      "lag": 0,
+      "member": "b"
+     }
+    ]
+   }
+  },
+  "commit_then_process": {
+   "group": "billing-commit-first",
+   "assignments": {
+    "before": {
+     "a": [
+      0,
+      1
+     ],
+     "b": [
+      2
+     ]
+    },
+    "after": {
+     "b": [
+      0,
+      1,
+      2
+     ]
+    }
+   },
+   "events": [
+    {
+     "step": "read",
+     "member": "a",
+     "op": "read",
+     "partition": 0,
+     "offset": 0,
+     "order_id": "ord_4801"
+    },
+    {
+     "step": "read",
+     "member": "a",
+     "op": "read",
+     "partition": 1,
+     "offset": 0,
+     "order_id": "ord_4803"
+    },
+    {
+     "step": "read",
+     "member": "b",
+     "op": "read",
+     "partition": 2,
+     "offset": 0,
+     "order_id": "ord_4807"
+    },
+    {
+     "step": "read",
+     "member": "a",
+     "op": "process",
+     "partition": 0,
+     "offset": 0,
+     "order_id": "ord_4801"
+    },
+    {
+     "step": "read",
+     "member": "a",
+     "op": "process",
+     "partition": 1,
+     "offset": 0,
+     "order_id": "ord_4803"
+    },
+    {
+     "step": "read",
+     "member": "b",
+     "op": "process",
+     "partition": 2,
+     "offset": 0,
+     "order_id": "ord_4807"
+    },
+    {
+     "step": "commit",
+     "member": "a",
+     "op": "commit",
+     "partition": 0,
+     "offset": 1
+    },
+    {
+     "step": "commit",
+     "member": "a",
+     "op": "commit",
+     "partition": 1,
+     "offset": 1
+    },
+    {
+     "step": "commit",
+     "member": "b",
+     "op": "commit",
+     "partition": 2,
+     "offset": 1
+    },
+    {
+     "step": "loss",
+     "member": "a",
+     "op": "read",
+     "partition": 1,
+     "offset": 1,
+     "order_id": "ord_4804"
+    },
+    {
+     "step": "loss",
+     "member": "a",
+     "op": "commit",
+     "partition": 1,
+     "offset": 2
+    },
+    {
+     "step": "loss",
+     "member": "a",
+     "op": "kill",
+     "partition": 1,
+     "offset": 1
+    },
+    {
+     "step": "loss",
+     "member": "b",
+     "op": "read",
+     "partition": 1,
+     "offset": 2,
+     "order_id": "ord_4805"
+    },
+    {
+     "step": "loss",
+     "member": "b",
+     "op": "process",
+     "partition": 1,
+     "offset": 2,
+     "order_id": "ord_4805"
+    },
+    {
+     "step": "loss",
+     "member": "b",
+     "op": "commit",
+     "partition": 1,
+     "offset": 3
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 0,
+     "offset": 1,
+     "order_id": "ord_4802"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 0,
+     "offset": 1,
+     "order_id": "ord_4802"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 0,
+     "offset": 2
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 1,
+     "offset": 3,
+     "order_id": "ord_4806"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 1,
+     "offset": 3,
+     "order_id": "ord_4806"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 1,
+     "offset": 4
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 2,
+     "offset": 1,
+     "order_id": "ord_4808"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 2,
+     "offset": 1,
+     "order_id": "ord_4808"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 2,
+     "offset": 2
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "read",
+     "partition": 2,
+     "offset": 2,
+     "order_id": "ord_4809"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "process",
+     "partition": 2,
+     "offset": 2,
+     "order_id": "ord_4809"
+    },
+    {
+     "step": "drain",
+     "member": "b",
+     "op": "commit",
+     "partition": 2,
+     "offset": 3
+    }
+   ],
+   "broker": {
+    "read": [
+     {
+      "partition": 0,
+      "committed": null,
+      "log_end": 2,
+      "lag": null,
+      "member": "a"
+     },
+     {
+      "partition": 1,
+      "committed": null,
+      "log_end": 4,
+      "lag": null,
+      "member": "a"
+     },
+     {
+      "partition": 2,
+      "committed": null,
+      "log_end": 3,
+      "lag": null,
+      "member": "b"
+     }
+    ],
+    "commit": [
+     {
+      "partition": 0,
+      "committed": 1,
+      "log_end": 2,
+      "lag": 1,
+      "member": "a"
+     },
+     {
+      "partition": 1,
+      "committed": 1,
+      "log_end": 4,
+      "lag": 3,
+      "member": "a"
+     },
+     {
+      "partition": 2,
+      "committed": 1,
+      "log_end": 3,
+      "lag": 2,
+      "member": "b"
+     }
+    ],
+    "before_kill": [
+     {
+      "partition": 0,
+      "committed": 1,
+      "log_end": 2,
+      "lag": 1,
+      "member": "a"
+     },
+     {
+      "partition": 1,
+      "committed": 2,
+      "log_end": 4,
+      "lag": 2,
+      "member": "a"
+     },
+     {
+      "partition": 2,
+      "committed": 1,
+      "log_end": 3,
+      "lag": 2,
+      "member": "b"
+     }
+    ],
+    "rebalance": [
+     {
+      "partition": 0,
+      "committed": 1,
+      "log_end": 2,
+      "lag": 1,
+      "member": "b"
+     },
+     {
+      "partition": 1,
+      "committed": 2,
+      "log_end": 4,
+      "lag": 2,
+      "member": "b"
+     },
+     {
+      "partition": 2,
+      "committed": 1,
+      "log_end": 3,
+      "lag": 2,
+      "member": "b"
+     }
+    ],
+    "replay": [
+     {
+      "partition": 0,
+      "committed": 1,
+      "log_end": 2,
+      "lag": 1,
+      "member": "b"
+     },
+     {
+      "partition": 1,
+      "committed": 3,
+      "log_end": 4,
+      "lag": 1,
+      "member": "b"
+     },
+     {
+      "partition": 2,
+      "committed": 1,
+      "log_end": 3,
+      "lag": 2,
+      "member": "b"
+     }
+    ],
+    "end": [
+     {
+      "partition": 0,
+      "committed": 2,
+      "log_end": 2,
+      "lag": 0,
+      "member": "b"
+     },
+     {
+      "partition": 1,
+      "committed": 4,
+      "log_end": 4,
+      "lag": 0,
+      "member": "b"
+     },
+     {
+      "partition": 2,
+      "committed": 3,
+      "log_end": 3,
+      "lag": 0,
+      "member": "b"
+     }
+    ]
+   }
+  }
+ }
+}

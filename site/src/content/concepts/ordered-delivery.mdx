@@ -1,0 +1,191 @@
+<section data-section="need">
+
+## The problem
+
+In our bike-share, bike b1 is unlocked, then locked, then sent to repair.
+
+If the status table simply takes whatever arrives last, an old "unlocked" that turns up late puts a broken bike back on the map.
+
+What we want is order for each bike on its own. Bikes do not care about each other.
+
+Two words first. The **key** is the bike ID. The **sequence number** is 1, 2, 3 for each bike, set where the event is created.
+
+**Requirements**
+
+- A bike's status may skip an event that a newer one has replaced. Where every event counts, all are applied in sequence.
+- A resent or late event does not move a bike backwards.
+- A failed send does not let a later event of that bike overtake it unnoticed.
+
+</section>
+
+<section data-section="flow">
+
+## Keys, batches and retries
+
+Order starts with how you key the topic.
+
+A Kafka topic is split into partitions, and a consumer of one partition reads its events in the order they were written. Events with the same key go to the same partition. <Cite id="kafka--partition-read-order" /> <Cite id="kafka--same-key-same-partition" /> So we key by bike ID, and our design relies on no order between partitions.
+
+<Partitions />
+
+Adding partitions later can send an existing key to a different partition, which can affect that key's order. <Cite id="kafka--adding-partitions-remaps-keys" />
+
+### Batches
+
+A producer (the program that writes to Kafka) tries to send records for the same partition together, as a batch. <Cite id="kafka--producer-batches-same-partition" /> The Java producer's `linger.ms` defaults to 5: it waits up to that long, or until `batch.size` is reached. <Cite id="kafka--linger-waits-or-batch-full" /> The Python client here has two settings:
+
+<Batches />
+
+### How a retry can swap two batches
+
+In flight means sent, with no answer yet. With idempotence (the producer's protection against its own retries) off, retries and more than one request in flight can change the order. <Cite id="kafka--producer-retries-can-reorder" />
+
+<RetrySwap />
+
+In the Java producer, idempotence needs at most 5 requests in flight (order is kept for any allowed value), retries above 0 and `acks=all`. <Cite id="kafka--idempotence-preserves-order-five-in-flight" />
+
+### What we saw with idempotence on
+
+Under our Python client sits librdkafka, where idempotence is off unless you set it. Its documentation says that when it is on, messages are successfully produced exactly once and in the original produce order. <Cite id="kafka--librdkafka-idempotence-off-by-default" /> <Cite id="kafka--librdkafka-idempotence-keeps-order" /> We set it on, and our run still found a case to guard against.
+
+<NewTopic />
+
+The topics that lost a record had been written the moment they were created, with `batch.num.messages=1` on librdkafka 2.16.0 and Kafka 4.4.0. The broker rejected a partition's first record (`Not leader for partition`) and stored later ones. The delivery report for the rejected record carried no error and no offset, so treat a report without an offset as not confirmed.
+
+### A hole in the series
+
+A batch that fails for good can leave a gap. Here the second event was too large for the topic:
+
+<Hole />
+
+In this run the third event was stored behind the gap. librdkafka has an experimental setting, `enable.gapless.guarantee`, that stops the producer instead. <Cite id="kafka--librdkafka-gapless-guarantee" />
+
+## The receiver's check
+
+Kafka's idempotence does not remove an old event that your application sends again; the copy is appended after the newer events. <Cite id="kafka--producer-app-resends-not-deduplicated" />
+
+So the receiver decides. In PostgreSQL, `ON CONFLICT DO UPDATE` changes only rows for which its condition is true. <Cite id="postgres--on-conflict-update-where" />
+
+<ReceiverStatement />
+
+When no row changed, our receiver reads the stored row in the same transaction. An equal number with the same content is a duplicate, with other content a conflict that is held, and a lower number is stale.
+
+<Resend />
+
+Retiring a bike is a status with its own sequence number. The row stays, so an older event cannot bring the bike back.
+
+"Highest number wins" is only right when each event replaces the state. If every event must be applied, for example to count trips, apply only the next number and hold the rest until the gap fills.
+
+## Packing your own requests
+
+Suppose your bulk API keeps no order inside a request; that is our assumed API.
+
+Then each request takes at most the oldest unsent event of each key, the next event of a key goes only after the earlier one is confirmed, and a failed event stays first for its key. We also assume that a record confirmed in one request is stored before records of later requests. Pick a sender in the walkthrough at the top to compare.
+
+The price: each key has at most one unconfirmed event at a time. One sender can hold that rule for many keys, but a key with many waiting events costs at least that many requests.
+
+A request that gets no answer may or may not have been stored. Sending it again can duplicate an event or deliver it late, so you still need the receiver's check.
+
+### Where unsent events wait
+
+The sender keeps them in an outbox, a table written in the same transaction as the ride, so a ride and its event are saved together or not at all. <Cite id="postgres--pg16-transaction-atomic" /> It marks a row sent only after a confirmation that carries an offset. After a crash it sends the unmarked rows again, and the receiver rejects what it already has. This is our design.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+- Send an old event after a newer one. Expect it to count as stale and change nothing.
+- Make the first send fail and compare the arrival order for one key.
+- Create a new topic, write at once, and compare the reports and their offsets with the log.
+- Restart the sender between the send and the mark, and check that the status does not change.
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+### Solution and cost
+
+Strict order for each key limits how fast one key can go.
+
+More keys raise throughput; more senders for one key do not.
+
+<Estimate />
+
+### Other queues
+
+- SQS FIFO processes the messages of one message group one at a time, in strict order. We would use the bike ID as the group. <Cite id="aws--sqs-fifo-message-group-order" />
+- By default, when a Lambda function fails on an SQS batch, all the messages become visible again, including the ones it had processed. <Cite id="aws--lambda-sqs-whole-batch-visible-again" />
+- With partial batch responses on a FIFO queue, the function should stop at the first failure and return the failed and the unprocessed messages. <Cite id="aws--lambda-fifo-stop-at-first-failure" />
+- Kinesis `PutRecords` does not guarantee record order and can partly fail. Where order matters, AWS says to use `PutRecord` and write to the same shard, so do not rely on one-event-per-key packing there. One `PutRecords` request holds up to 500 records. <Cite id="aws--kinesis-putrecords-no-ordering" /> <Cite id="aws--kinesis-putrecords-partial-failure" /> <Cite id="aws--kinesis-putrecords-500-records" />
+
+### What fails, and how you notice
+
+- Count stale and duplicate rejections.
+- Look for gaps in the sequence numbers of a key.
+- Watch the age of the oldest unsent outbox row, and the backlog of a hot key.
+- Handing one partition's records to several threads can apply them out of order. Split the work by key and keep each key on one thread.
+- A record that always fails blocks its key. In our design, after a set number of tries, park the key and alert. Do not skip the record silently.
+
+### When not to use it
+
+If events do not depend on each other, strict order only slows you down.
+
+### Limits of this run
+
+One producer, one consumer and one broker.
+
+### Follow-up questions an interviewer asks
+
+- Why not one partition for everything?
+- What if two services create events for one bike?
+- How do you add partitions without losing order?
+
+Related pages: [partitions, offsets and groups](/concepts/kafka-partitions-offsets-groups/) and [idempotency keys](/concepts/idempotency-keys/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 25 minutes for this one.
+
+b1's events are 1 unlocked, 2 locked, 3 repair. A request holds up to 4 events, and the bulk API keeps no order inside a request. In the first request only b1#1 fails; every other send succeeds.
+
+<PracticeRows />
+
+<Reveal question="1. A naive sender cuts the list into requests of 4, sends both, then resends what failed. Assume events are stored in request order, and in list order inside a request. In what order do b1's events arrive?">
+
+<NaiveArrival />
+
+</Reveal>
+
+<Reveal question="2. Pack with one event per bike in each request, taking bikes in the order of their oldest unsent event. List the requests.">
+
+<Requests />
+
+</Reveal>
+
+<Reveal question="3. Apply the arrival order of question 1 with the sequence check. What happens to each b1 event?">
+
+<Checked />
+
+</Reveal>
+
+<Reveal question="4. The same arrivals, but the consumer counts every change and applies only the next number. What does it do?">
+
+<NextOnly />
+
+</Reveal>
+
+<Reveal question="5. A Lambda function gets b1#1, b2#1, b1#2, b3#1 from an SQS FIFO queue as one batch, and b2#1 fails. With partial batch responses, which messages does it return as failed?">
+
+b2#1, b1#2 and b3#1: the failed one and the two it did not process. b1#1 succeeded. AWS's rule stops the whole batch at the first failure, so b1#2 and b3#1 come back although they belong to other bikes.
+
+</Reveal>
+
+</section>

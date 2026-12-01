@@ -1,0 +1,229 @@
+<section data-section="need">
+
+## The problem
+
+A customer (call them `c-7`) adds a dish to the basket, the phone loses signal, and they tap again.
+
+Is there now one portion in the basket or two? The phone cannot tell whether the first tap arrived. A growing app meets more questions like this, because one server has a limit and can fail. So we split data across servers (**partitioning**) and copy it (**replication**). Our app still needs three things:
+
+- A retried tap should not add a dish twice.
+- The "your order" page should show an order just placed.
+- An accepted screen tap should survive one server failing.
+
+Our food delivery app keeps orders in PostgreSQL (a relational database), baskets in Amazon DynamoDB (a key-value database from AWS) and screen taps in Apache Kafka (a log of events, kept on servers called brokers). Each behaves differently, so every behaviour below names its system.
+
+</section>
+
+<section data-section="flow">
+
+## Four questions that decide a design
+
+Answer them in this order, the order a growing app meets them.
+
+<h3 className="mt-8 text-name">1. Where does this record live?</h3>
+
+A **partition key**, a value picked from each record, decides which **partition** (one slice of the data) holds it.
+
+- Kafka writes events with the same key to the same partition, and a consumer (a program that reads them) reads one partition in write order. That order holds within a partition, not across the whole topic (a named stream). <Cite id="kafka--same-key-same-partition" />
+- Adding partitions to a Kafka topic can send an existing key to a different partition, and Kafka does not move the old data. Choose the partition count with growth in mind. <Cite id="kafka--adding-partitions-remaps-keys" />
+- DynamoDB puts the partition key through a hash function (a calculation that turns a value into a number), and the result picks the partition that stores the item. <Cite id="aws--dynamodb-partition-hash" />
+
+So the key decides what stays together and how load spreads. A partition with far more traffic than the others is a **hot partition**. <Cite id="azure--hot-partition-definition" />
+
+We key taps by customer: load spreads, and one customer's taps stay in order. Keying by restaurant would keep a restaurant together, but a very popular one lands on one partition.
+
+**One busy item is the trap.** A DynamoDB partition is designed for at most 3,000 read units and 1,000 write units a second, and a write unit is one write a second of up to 1 KB. An item lives in one partition. So one "orders today" counter, updated an assumed 3,000 times a second, is over that limit however large the table is. <Cite id="aws--dynamodb-partition-maximum aws--dynamodb-unit-sizes aws--dynamodb-partition-hash" />
+
+<Reveal label="Show how to split the busy counter">
+
+Split the counter into 10 keys and add to one picked at random, about 300 a second each. To read the total, fetch all 10 and add them, so reads cost more. A DynamoDB atomic counter (add 1 in place) is also **not idempotent**: a retried add can count twice. Use it as an estimate and take the exact total from the orders table. <Cite id="aws--dynamodb-write-sharding aws--dynamodb-sharding-read-all aws--dynamodb-atomic-counter-not-idempotent" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">2. When is a write safe, and what does a read see?</h3>
+
+A copy protects a write only once the write has reached it, so decide who must have it before you call it done.
+
+**Kafka.** A partition has copies (**replicas**) on several brokers; 3 is common. The **leader** takes the writes and the **followers** copy it. The **in-sync replicas** are the ones keeping up. A record is committed when all in-sync replicas have it, and consumers are given only committed records. <Cite id="kafka--replication-factor-three-common kafka--producer-acks-one-can-lose kafka--committed-when-isr-applied kafka--consumers-only-committed" />
+
+The producer (the program that sends) chooses with `acks`, short for acknowledgements, when it hears "done". <Cite id="kafka--producer-acks-one-can-lose kafka--acks-all-in-sync-guarantee" />
+
+<Acks />
+
+`min.insync.replicas` says how many replicas must be in sync for an `acks` all write to be accepted; with fewer, the producer gets an error. For our taps we choose 3 copies, a minimum of 2 and `acks` all. Then one broker can be down and writes go on. With two of the three down, writes to that partition are refused. <Cite id="kafka--min-insync-replicas-acks-all kafka--not-enough-replicas-error" />
+
+An accepted write is then on at least two brokers. That does not protect against losing all of them at once. Whatever `acks` is set to, consumers do not see a message while the in-sync replicas are fewer than the minimum. <Cite id="kafka--no-visibility-below-min-isr" />
+
+**PostgreSQL.** The server you write to is the **primary**; its copy is the **standby**. Streaming replication is asynchronous by default: a commit appears on the standby after a small delay, and if the primary crashes, some committed transactions may not have reached it. <Cite id="postgres--pg16-standby-small-delay postgres--pg16-async-failover-data-loss" />
+
+For synchronous replication, name a standby in `synchronous_standby_names` with `synchronous_commit` on. A write commit then waits until it is on disk on both servers. That costs at least one round trip: at an assumed 2 ms, one connection committing back to back does at most 500 commits a second. Many connections together can do more. <Cite id="postgres--pg16-sync-commit-waits postgres--pg16-sync-adds-round-trip" />
+
+Stay asynchronous if losing the last commits in a crash is tolerable. Go synchronous if a confirmed commit should survive losing the primary, and accept the wait. It does not protect against losing every copy.
+
+The price: if a required synchronous standby crashes, commits may never complete. Name two and require any one, `ANY 1 (standby1, standby2)`, and one can fail. A commit is then confirmed by at least one of them, not always both. If the primary is lost, fence it first (cut it off, below), then promote (make primary) the standby that is furthest along. If you cannot check both, that one may lack a confirmed commit. A commit still waiting when the client gives up is unknown, not refused. <Cite id="postgres--pg16-sync-standby-crash-blocks postgres--pg16-sync-any-quorum" />
+
+**What a read sees.** Reading from a PostgreSQL standby can miss a fresh write, a **stale read**. PostgreSQL calls that standby data eventually consistent. Our rule: the "your order" page reads the primary, and reports read the standby. <Cite id="postgres--pg16-hot-standby-eventually-consistent" />
+
+DynamoDB reads are eventually consistent by default. With `ConsistentRead` set to true (a **strong read**), the answer reflects all earlier successful writes, at twice the read capacity. Reads from a global secondary index (an extra way to look items up) are always eventually consistent. Our basket screen reads strongly after a change. <Cite id="aws--dynamodb-consistentread-latest aws--dynamodb-unit-sizes aws--dynamodb-gsi-eventual" />
+
+<Reveal label="Show how to make a PostgreSQL commit wait until it is readable">
+
+Set `synchronous_commit` to `remote_apply`: a commit then waits until the current synchronous standbys have replayed it. With `ANY 1`, do not assume the standby you read is the one that answered. <Cite id="postgres--pg16-remote-apply-visible" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Who may write right now?</h3>
+
+When the server that takes writes is lost, moving the role to another is called **failover**, and each system does it differently.
+
+**Kafka.** When a broker fails, the controller (the part of Kafka that manages the cluster) elects a remaining in-sync replica as leader. By default Kafka waits for such a replica rather than elect one that fell behind. Setting `unclean.leader.election.enable` to true trades possible data loss for staying available. <Cite id="kafka--controller-elects-from-isr kafka--waits-for-in-sync-leader-by-default kafka--unclean-leader-election-setting" />
+
+Kafka's controllers decide by majority: with 3, one can fail. That count is separate from a partition's copies. <Cite id="kafka--kraft-controller-majority" />
+
+**PostgreSQL** does not itself detect a failed primary and switch to the standby: you need a failover tool or a person. A restarted old primary must be told it is no longer primary. Otherwise both accept writes, which leads to confusion and data loss. Cutting it off is called **fencing**. <Cite id="postgres--pg16-no-failover-software postgres--pg16-old-primary-must-be-told" />
+
+**Two phones, one basket.** The same question appears inside the app. A DynamoDB conditional write (one that happens only if a condition holds) on a version number lets an update through only if the item has not changed since it was read. This is called optimistic locking. <Cite id="aws--dynamodb-optimistic-locking" />
+
+Our basket item holds the dishes, a version and the last 20 change ids:
+
+- A new basket is written only if none exists. <Cite id="aws--dynamodb-attribute-not-exists" />
+- An emptied basket is kept, not deleted, so its version never starts again.
+- A refused write reads the basket strongly again, stops if its change id is already listed, and otherwise redoes the change on the new version.
+
+This design is for a single Region table (one geographic area). DynamoDB global tables, which copy a table across Regions, settle concurrent updates by last writer wins. <Cite id="aws--dynamodb-global-tables-last-writer-wins" />
+
+<h3 className="mt-8 text-name">4. What does a timeout mean?</h3>
+
+No answer is not "no": the write may or may not have happened, an **unknown outcome**.
+
+A Kafka producer that gets a network error cannot tell whether the message was committed. A DynamoDB write that returns HTTP 500 (a server error) may have succeeded or failed. <Cite id="kafka--publish-network-error-unknown aws--dynamodb-500-outcome-unknown" />
+
+So retrying "add one dish" blindly can add it twice. Each change gets an id, made once and reused on every retry, including a second tap while the first is unanswered. After a timeout:
+
+1. Read the basket with a strong read.
+2. If the id is in the list, stop.
+3. If there is no item yet, write the basket with the change and its id, on condition that no item exists.
+4. Otherwise apply the change to what you just read, and write on condition that the version is still that one, appending the id.
+
+If the first attempt arrives in between, the condition fails and the next strong read shows the id.
+
+**The limit of this promise.** It holds while fewer than 20 other changes land on this basket between the first attempt and the check, and while all writers follow the rule. The rule includes never reusing a change id for a different change; we do not check for that. Our app stops retrying after 1 minute and shows the basket instead.
+
+Kafka's idempotent producer (a setting against its own duplicates) covers its own retries, not a message your application sends again. So the program reading taps must still cope with repeats. <Cite id="kafka--producer-idempotent-delivery kafka--producer-app-resends-not-deduplicated" />
+
+</section>
+
+<section data-section="size">
+
+## How big is it
+
+Count the traffic first: the limit you meet first here is one busy key.
+
+<Taps />
+
+A Kafka consumer group (consumers sharing the work) gives a partition to one consumer at a time, so partitions cap how many work in parallel. Our 30 covers 3 times the peak. If 10 times the peak is plausible, start higher. <Cite id="kafka--consumer-group-one-consumer-per-partition" />
+
+<Basket />
+
+4,000 write units is fine if spread over many customers. It is one basket, or one counter, that hits a limit.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Try each on a test system, never the live one.
+
+- Use a Kafka test cluster whose controllers are separate servers, with 3 copies, a minimum of 2 and `acks` all. Stop one broker holding a copy, wait for it to leave the in-sync set, then send: expect success. Stop a second: expect the write to fail for lack of in-sync replicas. <Cite id="kafka--not-enough-replicas-error" />
+- On the PostgreSQL primary, read `replay_lag` for each standby (in `pg_stat_replication`) while you load it. <Cite id="postgres--pg16-replay-lag" />
+- Write a DynamoDB basket, then read it with and without `ConsistentRead`. Only the strong read is promised to show it. <Cite id="aws--dynamodb-consistentread-latest" />
+- Send the same basket change twice with its change id: the dish count should rise once.
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+Every copy costs storage and, if you wait for it, time, and every split makes questions that span keys harder.
+
+We would stay on one server with a tested restore until a stated limit or availability need says otherwise. The **In production** drawing at the top shows the app once it has outgrown that.
+
+<Reveal label="Show what breaks, how you notice and how you repair it">
+
+<Breaks />
+
+<Cite id="aws--dynamodb-write-throttle-events postgres--pg16-replay-lag postgres--pg16-config-reread-on-reload kafka--metric-under-replicated-partitions" />
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. A Kafka topic has 3 copies, min.insync.replicas 2 and producer acks all. All replicas of a partition are in sync, and the controllers run on other servers. One broker holding a copy stops; later a second. Once the cluster has noticed each stop (and elected a leader if needed), which writes are accepted?">
+
+After one stop, writes are accepted: 2 are in sync. After two, they are refused: 1 is in sync. With `acks` 1 and a live leader they would be accepted, but consumers could not read them until a second replica is in sync.
+
+</Reveal>
+
+<Reveal question="2. A DynamoDB counter item of 100 bytes gets 2,500 adds a second. What is wrong, and how do you fix it?">
+
+That is over 1,000 write units a second for one partition. At least 3 keys are needed; 5 keys give 500 each. A read sums 5 items. A retried add can still count twice.
+
+</Reveal>
+
+<Reveal question="3. PostgreSQL has an asynchronous standby. A customer places an order, the next screen reads the standby and shows nothing. Why, and what are two fixes?">
+
+The commit has not been replayed there yet. Either read that screen from the primary, or use a synchronous standby with `remote_apply` and read that one standby, paying the wait and the risk of blocking.
+
+</Reveal>
+
+<Reveal question="4. A basket is one DynamoDB item in a single Region, holding dishes, a version and the last 20 change ids. Every writer writes only if the version is unchanged. Yours is at version 4, and your change 'add one soup', id x9, times out. What do you do?">
+
+Read strongly. If x9 is listed, stop. If not, add the soup to what you read and write on condition that the version is the one just read, appending x9. If refused, read strongly again and check the list first. This holds while fewer than 20 other changes land in between.
+
+</Reveal>
+
+<Reveal question="5. The PostgreSQL primary is unreachable, the asynchronous standby is promoted, then the old primary comes back. Name two risks.">
+
+The old primary still accepts writes unless it is fenced. Commits that never reached the standby are missing from the new primary.
+
+</Reveal>
+
+<Reveal question="Follow-up: is replication a backup?">
+
+Strong: no. A wrong delete is copied too; keep backups and test restores. Weak: "Yes, we have three copies."
+
+</Reveal>
+
+<Reveal question="Follow-up: does adding a standby let you write more?">
+
+Strong: with a primary and standby, writes still go to the one primary. Split by key for more writes, and accept harder cross-key questions. Weak: "Yes, it scales."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not require all three Kafka copies?">
+
+Strong: then one broker down stops writes; requiring 2 of 3 survives one. Weak: "It is slower."
+
+</Reveal>
+
+<Reveal question="Follow-up: do you pick consistency or availability?">
+
+Strong: name the operation and the system. For example, Kafka waiting for an in-sync leader chooses to be unavailable over losing records. Weak: reciting a slogan.
+
+</Reveal>
+
+<Reveal question="Follow-up: the call timed out. What do you tell the user?">
+
+Strong: the outcome is unknown, so check by change id, then retry. Weak: "It failed."
+
+</Reveal>
+
+</section>

@@ -1,0 +1,48 @@
+title: 'Kafka delivery'
+summary: What the producer, the broker and the consumer each promise, and how to find where a duplicate came from.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--delivery-semantics-definitions
+- kafka--publish-network-error-unknown
+- kafka--producer-idempotence-default-on
+- kafka--producer-idempotent-delivery
+- kafka--idempotence-preserves-order-five-in-flight
+- kafka--producer-idempotence-single-session
+- kafka--producer-app-resends-not-deduplicated
+- kafka--producer-delivery-timeout
+- kafka--producer-delivery-timeout-default
+- kafka--producer-acks-default-all
+- kafka--producer-acks-one-can-lose
+- kafka--acks-all-in-sync-guarantee
+- kafka--min-insync-replicas-default-one
+- kafka--min-insync-replicas-acks-all
+- kafka--not-enough-replicas-error
+- kafka--replication-factor-three-common
+- kafka--unclean-leader-election-setting
+- kafka--retention-hours-default
+- kafka--retention-is-a-read-deadline
+- kafka--consumer-commit-before-process
+- kafka--consumer-commit-order-semantics
+- kafka--consumer-auto-commit-default-true
+- kafka--consumer-enable-auto-commit
+- kafka--auto-offset-reset-default-latest
+- kafka--consumer-auto-offset-reset
+- kafka--consumer-rebalance-max-poll-interval
+- kafka--consumer-isolation-level
+- kafka--consumer-offset-stored-with-output
+- kafka--transaction-offsets-with-output
+- kafka--external-system-limitation
+- kafka--adding-partitions-remaps-keys
+- postgres--pg16-on-conflict-do-nothing
+- postgres--unique-insert-waits-for-uncommitted
+components: [C2, C3]
+versions: {kafka: '4.4'}
+evidence: docs
+related: [kafka-partitions-offsets-groups, transactional-writes, errors-and-replay]
+listing:
+  media:
+    src: /stills/kafka-delivery-guarantees.png
+    alt: One fare with two copies in the log, three delivery rows and one charge

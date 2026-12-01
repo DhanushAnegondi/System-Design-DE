@@ -1,0 +1,60 @@
+title: 'Design shopper-event capture for an online shoe shop, for live and daily use.'
+summary: 'Spot a broken checkout from live counts, and rebuild daily numbers that skip a resend arriving within 7 days.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--same-key-same-partition
+- kafka--replication-factor-three-common
+- kafka--min-insync-replicas-acks-all
+- kafka--not-enough-replicas-error
+- kafka--acks-all-in-sync-guarantee
+- kafka--retention-hours-default
+- kafka--adding-partitions-remaps-keys
+- kafka--producer-app-resends-not-deduplicated
+- kafka--consumer-group-one-consumer-per-partition
+- snowflake--kafka-connector-v4-exactly-once
+- snowflake--kafka-connector-offset-partition-metadata
+- snowflake--stream-append-only-type
+- snowflake--has-data-skips-task
+- snowflake--merge-insert-source-duplicates
+- snowflake--stream-advance-on-commit
+- snowflake--task-one-instance-skips
+- snowflake--constraints-not-enforced
+- snowflake--task-explicit-transaction
+- snowflake--procedure-unhandled-error-rollback
+- snowflake--read-committed-statement-view
+- snowflake--alter-task-suspend-finishes-current-run
+- snowflake--stream-stale
+- snowflake--stream-stale-unconsumed-lost
+- snowflake--stream-retention-extension
+- snowflake--dynamic-lag-exceeded-min-60s
+- snowflake--dynamic-target-lag-staleness-target
+- postgres--pg16-repeatable-read-one-snapshot
+- postgres--copy-query-result
+- airflow--max-active-runs-per-dag
+- flink--kafka-per-partition-watermarks
+- flink--watermark-lags-max-timestamp
+- flink--with-idleness
+- flink--allowed-lateness-default-zero
+- flink--late-data-side-output
+- flink--window-created-on-first-element
+- flink--checkpoints-recover-state-positions
+- aws--dynamodb-putitem-replaces
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/ecommerce-activity.png
+    alt: One visit's messages, with a resent cart add and a paid order that has no confirmation event
+architecture:
+  id: ecommerce-activity
+prompt_type: Design from scratch
+pattern: Streaming ingestion
+format: Deep dive
+minutes: 25

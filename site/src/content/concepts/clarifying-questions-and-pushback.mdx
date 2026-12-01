@@ -1,0 +1,265 @@
+<section data-section="need">
+
+## The problem
+
+A coffee chain asks you to design "sales reporting", and that one sentence is the whole brief.
+
+It does not say who reads the report, how old the numbers may be, or what can happen to a sale later. So two good designers can draw two different systems from it, and neither has done anything wrong.
+
+Welcome. You need no tool to start, only two habits: ask what changes the design, and walk through any "what if" calmly. Two other pages cover the order of a design round and the sizing arithmetic; this one is about these two habits.
+
+A few words are used the same way all the way down:
+
+- A **question** is something you ask before or while drawing.
+- An **assumption** is the answer you choose and say aloud when nobody gives one.
+- A **challenge** is the interviewer's "what if" or "why not".
+- A **sale** is one till receipt, identified by the till id and the sale number.
+- A **version** is a number the till raises each time it changes a sale, for example to cancel it. We assume a change never moves a sale to another shop or day.
+
+### Which questions are worth asking
+
+Ask a question when a different answer would make you draw something different. If both answers give the same drawing, say an assumption and move on.
+
+When the interviewer says "you decide", choose the cheaper answer, say it aloud with the thing that would reverse it, and write it on the board.
+
+### Six questions for the coffee chain
+
+**1. Who acts on this, and how old may the number be?**
+
+- Next morning: a **batch job**, a program that processes the whole day in one go.
+- Within 5 minutes: a load every minute or so and an **incremental update**, which recalculates only what changed.
+- Within a second or two: a **stream processor**, a program that handles events as they arrive. We would add it only for that reader.
+
+<Reveal question="How could a warehouse keep a result a few minutes old?">
+
+**Snowflake** is a cloud data warehouse, a database built for reports. A Snowflake **dynamic table** is one managed way: you give a query and a target age (called target lag), and Snowflake refreshes the result. <Cite id="snowflake--dynamic-table-query-and-target-lag" /> The minimum target lag is 60 seconds, and the target is not a guarantee. <Cite id="snowflake--dynamic-lag-exceeded-min-60s snowflake--dynamic-target-lag-staleness-target" />
+
+The other way is a Snowflake **stream**, which records changes to a table, <Cite id="snowflake--stream-records-dml-changes" /> read by a scheduled task that runs your own `MERGE` (one statement that inserts or updates rows).
+
+</Reveal>
+
+**2. Can a sale change after it is sent?**
+
+- No: add each sale once, so a resend adds nothing.
+- Yes, with a cancel or a refund: keep one row per sale. A newer version replaces it; an older one never does.
+
+**3. When a shop moves region, should last month's report change?**
+
+- Yes: keep only the current region.
+- No: keep each region with a valid-from and a valid-to date. The page on dimension history goes further.
+
+**4. How late can a sale arrive?**
+
+- Seconds: close a day soon after midnight.
+- Hours, because a shop was offline: a closed day must be able to change.
+
+If you use a stream processor here, late sales need a stated path. Apache Flink, a stream processor, adds events up in time buckets called **windows**. Its **watermark** is the processor's estimate of how far event time (when things happened) has got. By default the allowed lateness is 0: once the watermark has passed the end of a window, a record for that window that arrives afterwards is dropped. <Cite id="flink--allowed-lateness-default-zero flink--window-late-until-end-plus-lateness" /> A **side output**, a second stream, can collect what was dropped. <Cite id="flink--late-data-side-output" />
+
+**5. How much, at the busiest second?**
+
+- About 46 sales a second, our chain: volume does not shape this design.
+- 100 times that: redo the sizing before you draw.
+
+**6. What happens if the number is wrong?**
+
+- Someone glances at a dashboard: warn and show it.
+- Franchise owners are paid from it: compare with each till's own day-close total, for each till and day. A person holds the payment for a mismatch, or for a till and day whose total has not arrived.
+
+For the coffee chain we assume: managers act within 5 minutes, a sale can be cancelled or refunded, a shop can be hours late, and owners are paid from these numbers. Nobody answers the region question, so we keep only the current region, and would reverse that if last month's report must not change.
+
+</section>
+
+<section data-section="flow">
+
+## Answering a challenge
+
+Treat a "what if" as a case to walk through, not as an attack on your drawing.
+
+Reply in four moves:
+
+1. **Restate** it as one concrete case.
+2. **Walk** that case through the drawing, box by box.
+3. Give the **verdict**: it holds, it breaks, or it depends on an answer you do not have.
+4. Name the **mechanism** that makes it hold, or the repair and what it costs.
+
+"It depends" is a full answer only when you say what it depends on, and the design for each side.
+
+### One walked in full: "what if the load runs twice?"
+
+**Case.** The load task, a job that runs on a schedule, reads new sales, then dies halfway. It runs again and meets the same sales.
+
+**Walk.** Every accepted sale first lands in a raw table in Snowflake (rows kept as they arrived), stamped with a received time and a unique ingest id. A Snowflake **append-only stream** marks which rows are new; it tracks only inserts. <Cite id="snowflake--stream-append-only-type" />
+
+One `MERGE` statement reads the stream and keeps one row per sale: the first in this order, highest version, then earliest received time, then smallest ingest id. `ROW_NUMBER` can number the rows of each sale, so you keep number 1. <Cite id="snowflake--row-number-unique-in-partition" />
+
+It writes that row to the sales table when the sale is new, or when the row comes before the stored one in the same order.
+
+**Verdict.** It holds.
+
+**Mechanism.** The `MERGE` that reads the stream also uses it up, but the stream position moves only when the transaction commits. A transaction is a group of changes saved together, and to commit is to save it. <Cite id="snowflake--stream-dml-consumes-all snowflake--stream-advance-on-commit" /> So after a failed run, the next one reads those rows again, along with any committed since. A repeat cannot add a second sale, and an older version cannot replace a newer one.
+
+<Reveal question="Why must there be one row per sale before the MERGE?">
+
+Snowflake's MERGE by default errors when several source rows match one target row and the result of the update or delete would depend on which row is used. <Cite id="snowflake--merge-multiple-source-error" /> When none match, it inserts every copy. <Cite id="snowflake--merge-insert-source-duplicates" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## The numbers that decide
+
+Work out the volume, then ask whether it changes any box.
+
+<Assumed />
+
+<Volume />
+
+In our example, volume is not what shapes this design: freshness and late changes are.
+
+<Reveal question="Does a 5 minute need fit?">
+
+<Budget />
+
+</Reveal>
+
+### At 100 times
+
+<HundredTimes />
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Before you call a design finished, check these.
+
+- Did each question you asked have two answers with two different drawings?
+- Is every assumption written down where the interviewer can see it?
+- Can you replace each safety word, such as "rerun safe", with the mechanism behind it?
+- Did you say what would change your mind?
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Our assumed answers turn into one drawing, with a main path for managers and a second path that checks the money.
+
+Each till keeps a sale until the server acknowledges it, and every resend carries the same till id, sale number and version. The sales API, the service the tills send to, acknowledges after the write to the raw table commits. A till sends its day-close total only after all the sales in it are acknowledged.
+
+<Reveal question="How does the check treat an empty or unfinished day?">
+
+- It starts from a kept list of shops and tills, for the business date asked for. So a till with no sales and no total still shows.
+- A total of 0 is a real zero. No total means unknown, so that till and day stays held.
+- It compares after a successful load run that started after the total arrived.
+- The highest version of a till's day total counts. Two different totals with the same version go to a person.
+- A shop is complete only when every till on the list has a matching total. Until then it is marked incomplete, even if other tills' sales show.
+
+</Reveal>
+
+### Challenges to rehearse
+
+**"Two runs overlap."** Snowflake runs one instance of a scheduled task at a time, and skips a scheduled time while one is still running. <Cite id="snowflake--task-one-instance-skips" /> That covers the scheduled task, not a person running the MERGE by hand. To repair by hand, suspend the task, wait for the current run to finish, then run, one person at a time. <Cite id="snowflake--alter-task-suspend-finishes-current-run" />
+
+**"A shop is offline all day."** Build the report from the list of shops and attach sales where there are any (a left join). The shop then shows "nothing received", not 0 sales. When its sales arrive, the same MERGE adds them to the day they were sold. This depends on the keep-and-resend rule.
+
+**"Is it exactly once?"** Answer one hop (one step from a sender to a receiver) at a time. A tool's exactly-once covers its own hop. A till that sends the same sale again creates a second input record, so you still need the sale key (till id and sale number) and the version rule.
+
+**"Why not stream everything?"** Say which reader needs seconds. If none does, a stream processor adds state, late-record rules and an always-on job for no reader. Add it when a reader with a deadline in seconds appears.
+
+<Reveal question="Two copies of the same version say different things. Which wins?">
+
+That is a till bug. The MERGE order keeps the earliest received copy, in the load and in a rebuild alike. A daily check lists each till id, sale number and version with more than one distinct content in the raw table, for a person to fix with a higher version.
+
+</Reveal>
+
+<Reveal question="The scheduled load has been failing for a day. What do you check?">
+
+A Snowflake task can suspend itself after a set number of consecutive failed runs, <Cite id="snowflake--task-suspend-after-failures" /> so alert on the age of the last successful run, taken from the task's run history, not only on errors.
+
+A Snowflake stream not consumed within the retention period of its table (how long old changes are kept) becomes stale: its position has fallen outside what the table still keeps. <Cite id="snowflake--stream-stale snowflake--task-triggered-consume" /> When a table keeps less than 14 days, Snowflake temporarily extends that period for an unconsumed stream, up to 14 days by default. <Cite id="snowflake--stream-retention-extension" /> So check how close the stream is to stale, not only the table setting.
+
+</Reveal>
+
+<Reveal question="What if the sales came through Apache Kafka instead?">
+
+Ask how long the topic (Kafka's named stream) keeps them. The Kafka broker setting `log.retention.hours` is 168, or 7 days, by default. <Cite id="kafka--retention-hours-default" /> Check the topic's own setting, then compare it with the longest outage you plan for.
+
+</Reveal>
+
+### What breaks, and how you notice
+
+**Nobody asked about late sales, and the day was frozen at midnight.** You notice that a shop's day total differs from the till's day-close total.
+
+<Reveal question="How do you repair the frozen day?">
+
+1. First check that the raw table still holds that day: for each till, its sales in raw, one winner each, add up to its day-close total. A total of 0 with no sales is a real zero day. With no total, or a gap, hold that day and do not rebuild it.
+2. Suspend the load task and wait for its current run to finish. <Cite id="snowflake--alter-task-suspend-finishes-current-run" /> One person does the repair.
+3. In one explicit transaction, delete that shop-day from the sales table and insert it again from the raw records, in the same order the MERGE uses. <Cite id="snowflake--task-explicit-transaction" /> If any statement fails, roll it back: a failed statement does not end a Snowflake transaction by itself. <Cite id="snowflake--transaction-failed-statement-stays-open" /> Picking by shop and day is safe only because a change never moves a sale. If you are interrupted, leave the task suspended and run this step again.
+4. Resume the task, and let a closed day change from now on.
+
+Readers see the old rows until the commit, <Cite id="snowflake--read-committed-statement-view" /> and running the repair again over the same raw records gives the same rows.
+
+</Reveal>
+
+**Rerun safety was claimed with no mechanism, and the load appends.** You notice the same till id and sale number twice in the sales table.
+
+<Reveal question="How do you repair the double count?">
+
+1. First check that the raw table still holds all the history the sales table shows.
+2. Suspend the load task and let its run finish. One person does the repair.
+3. If the load had no stream, or its stream is stale, create the append-only stream now, before the rebuild, so it marks what arrives from then on.
+4. In one explicit transaction, rolled back on any error, delete the sales table's rows and insert them again from the raw table, in the MERGE order.
+5. Switch the task to the MERGE described earlier, and resume it. Records the stream still holds meet the same order, so they add nothing twice. If anything stops you earlier, keep the task suspended and start again from step 3.
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer aloud before you read the strong one.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, and answer aloud before you open each one.
+
+<Reveal question="1. A gym chain says: &quot;design attendance reporting&quot;. Front desks scan members in. Name three questions that change the design, and give both answers for each.">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. A gym chain has 200 gyms with 600 scans a gym a day, and the gyms are open 16 hours. How many scans a day, how many a second over 24 hours, and how many over open hours? A day has 86,400 seconds.">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. A load reads door scans 1 to 500 and appends them to a report table. The append commits, then the load crashes before it saves, in a separate step, how far it got. What happens on the next run? Answer in four moves.">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. A gym's internet is down from 09:00 to 17:00. The front desk keeps its scans and sends them at 17:00, and they are loaded and the dashboard refreshed before 18:00. What should the daily attendance dashboard say at 12:00, and at 18:00?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+<Reveal question="5. You designed for 200 gyms, each with 600 scans a day. The interviewer says &quot;100 times more gyms&quot;. What do you redo first?">
+
+<PracticeAnswer only={5} />
+
+</Reveal>
+
+</section>

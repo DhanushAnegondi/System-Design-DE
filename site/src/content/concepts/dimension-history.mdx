@@ -1,0 +1,238 @@
+<section data-section="need">
+
+## The problem
+
+Our bike-share station S1 moved from the Harbor zone to Old Town on 10 July, and July's "rides by zone" report now has two fair answers.
+
+Should the rides before the move count under Harbor, where they happened, or under Old Town, where the station is today? The table that describes stations must be built to answer the one you mean.
+
+A table that describes things, such as stations, is called a dimension. Handling changes to its values is the job of a slowly changing dimension (SCD). Microsoft Fabric lists three common types, numbered 1 to 3. <Cite id="azure--scd-types-common" />
+
+Try them on the same five rides:
+
+<Regroup />
+
+</section>
+
+<section data-section="flow">
+
+## Choose per column, then load it
+
+There is no single right type, so you choose one for each column and then load changes to match.
+
+### Overwrite, or add a version
+
+Type 1 overwrites the row, so a total grouped by that column can change: old rides now roll up under the new value. <Cite id="azure--scd-types-common" /> <Cite id="azure--scd1-changes-rollups" />
+
+Type 2 adds a new row, a version of the same station that holds for a stretch of time. Each version needs its own key, one the warehouse makes, called a surrogate key. <Cite id="azure--scd2-new-rows" /> <Cite id="azure--scd2-version-reference" />
+
+A ride then looks up the version that applied at its date. We use the ride's start time. A version runs from `valid_from` up to, but not including, `valid_to`: a PostgreSQL range built from two times includes its start and excludes its end. <Cite id="azure--star-schema-time-based-key-lookup" /> <Cite id="postgres--pg16-range-default-bounds" />
+
+<Boundary />
+
+Type 3 keeps the previous value in its own column. In our table a second change replaces that previous value, so the first one is gone. <Cite id="azure--scd3-previous-column" />
+
+<Depot />
+
+### One choice per column
+
+Some values must not change at all. SQL Server Integration Services calls these fixed attributes. We keep the stored value and hold the change for a person to review. <Cite id="azure--ssis-fixed-attribute" />
+
+One dimension can mix choices, for example type 1 for some columns and type 2 for others. Ours does: <Cite id="azure--scd-mixed-types" />
+
+<Choices />
+
+### Two other layouts
+
+These are our own designs. They differ in where the current value lives: in its own table, or copied onto every version.
+
+<Layouts />
+
+### A value that changes all the time
+
+For a value that changes very often, Fabric says to consider putting it on the fact table instead of versioning the station. <Cite id="azure--scd-rapidly-changing-to-fact" />
+
+### Load one batch
+
+The station extract job reads the app database and writes a change batch: one row per station, each with a source version (a number the source raises on every change) and the time the change took effect. A second row for the same station rejects the batch.
+
+The dimension load writes `dim_station`, the last source version per station, one outcome per input and any held input, all in one transaction. Other sessions see that transaction completely or not at all. <Cite id="postgres--pg16-transaction-atomic" />
+
+In PostgreSQL 16, a MERGE runs at most one `WHEN` action for each candidate row. One matched station row cannot both close the old version and insert the new one, so we close with MERGE and then insert. <Cite id="postgres--pg16-merge-one-when-clause" />
+
+<LoadSql />
+
+After that, the load overwrites the name on every version of the station. It sets the previous depot only when the depot differs.
+
+### Tools that do part of this
+
+dbt snapshots keep type 2 history over a table that is updated in place. By default they ignore rows deleted at the source. Delta Lake's documentation writes a type 2 load with MERGE: mark old rows, insert new ones. <Cite id="dbt--snapshots-scd2" /> <Cite id="dbt--snapshot-hard-deletes-options" /> <Cite id="delta--scd2-merge" />
+
+Where the source keeps no history, run the load regularly to catch changes. A value that came and went between two runs is not seen. <Cite id="azure--scd-process-regularly" />
+
+</section>
+
+<section data-section="checks">
+
+## Send it again, and refuse what does not fit
+
+Jobs get retried, so the load has to know what it has already done.
+
+Each station has a stored source version. A higher one is checked and may be accepted; the same one with the same content is a duplicate; with other content it is a conflict; a lower one is stale. Only an accepted change touches the dimension. Each batch also records its ID and a hash (a fingerprint) of its content in the same transaction as its changes.
+
+<Reruns />
+
+### What the load holds back
+
+We do not rewrite old versions. A change dated at or before the current version's start is refused and held as `late_change`. So is a new version when a ride already loaded for that station started at or after it.
+
+Fabric's guidance records a deletion at the source as a soft delete: the row is kept and marked, not removed. Our form closes the current version and adds one marked inactive. <Cite id="azure--scd-source-delete-soft" />
+
+<Refusals />
+
+<Crash />
+
+</section>
+
+<section data-section="prod">
+
+## For people who run it
+
+From here on the page is about failures, scale and the limits of this design.
+
+### What fails, and how you notice
+
+Let the table enforce what it can. A partial unique index allows only one current row per station ID. An exclusion constraint rejects two versions whose time ranges overlap, and with the station ID in it PostgreSQL needs the `btree_gist` extension. Neither one forbids a gap, so a query checks that each version starts where the previous one ends. <Cite id="postgres--pg16-partial-unique-index" /> <Cite id="postgres--pg16-exclusion-non-overlap" /> <Cite id="postgres--pg16-btree-gist-exclusion" />
+
+<Guards />
+
+Check the ride join per ride, never by a total count. Left join staged rides to station versions, group by ride ID and require exactly one station key before writing. Hold rides that match nothing or an inactive version; treat two matches as a load error.
+
+<MatchSql />
+
+<Matches />
+
+The dimension load and the ride load must never overlap, across runs and retries. Both take the same lock for the length of their transaction, before the one reads ride times or the other looks up keys.
+
+<LockSql />
+
+<Lock />
+
+Also watch the held inputs: a growing pile means the source sends changes this load will not apply.
+
+### The same load from a Snowflake stream
+
+With Snowflake you can do without the extract job's change batch and hand the load only the rows that changed. A stream is a bookmark on a table that lists what changed since it was last used, and a task is a job Snowflake runs for you. The [change data capture page](/concepts/cdc-wal-debezium/) explains both.
+
+A standard stream on the raw station table records changes, and shows an update as two records: a `DELETE` with the old values and an `INSERT` with the new ones. <Cite id="snowflake--stream-records-dml-changes" /> <Cite id="snowflake--stream-update-is-delete-insert-pair" />
+
+The task calls a procedure that does the work in one explicit transaction, so every statement reads the same change records, and the stream moves on only if it commits. <Cite id="snowflake--task-explicit-transaction snowflake--stream-explicit-transaction-same-records snowflake--stream-advance-on-commit" /> A statement that writes rows selected from the stream consumes all of it. <Cite id="snowflake--stream-dml-consumes-all" />
+
+Its input is one record per station: the `INSERT` record if there is one, so the `DELETE` half of an update is dropped and a lone `DELETE` is a removed row. The one loader that writes `raw.stations` must keep `station_id` filled and unique. The procedure still refuses an empty id or two records with the same id and action. It fingerprints `effective_at`, name, capacity, zone and `is_active` with `HASH`, and stores that same value with the station's version. <Cite id="snowflake--hash-never-null" />
+
+The tables `dim_station`, `station_state`, `held_input` and `station_batch` (a working table), the stream `station_stream` on `raw.stations` and the task exist already. In order, the procedure:
+
+- Holds what it refuses in `held_input`: a removed row, the same version with other content, and a late change of capacity, zone or active flag.
+- Drops from the batch every held, repeated or older record. What is left is accepted.
+- Closes the current version where a versioned value differs, then adds one for each station left without.
+- Overwrites the name on all versions, and stores the source version last. <Cite id="snowflake--read-committed-own-changes" />
+
+The version starts at `effective_at`, set by the app, not at the time the task ran.
+
+<StreamSql />
+
+How often the task runs changes the answer. A stream gives the net change since its last use, not every step. <Cite id="snowflake--stream-minimal-set" />
+
+<StreamRuns />
+
+Running the task more often narrows that gap but does not close it. To keep each change, have a versioned event written for every change, load the events into a log table and put an append-only stream, which tracks inserts only, on it. <Cite id="snowflake--stream-append-only-type" />
+
+Snowpipe does not promise to load files in the order they were staged, so version 3 can arrive a run before version 2. <Cite id="snowflake--snowpipe-load-order-not-guaranteed" /> Sorting each run is not enough. In our design the task moves the new events into `station_pending`, keyed by station and version, and applies only the next version in line. Versions must have no holes. A higher one waits, and an alert job reports the gap. We show no SQL for this path.
+
+Each log record is an `INSERT`, so the task reads the event's own operation to find a delete, and holds it. A held version also keeps the later ones waiting until a person settles it.
+
+With version 1 loaded and versions 2 and 3 delivered together, the change log gave the same versions as running after each change, also when version 3 arrived before version 2.
+
+This Snowflake example loads the station dimension only. The example rides are looked up after the changes. The shared lock and the guard for rides already loaded are shown in the PostgreSQL example. A delete in the app should mark the station inactive. A row deleted outright arrives as old values with no time of deletion, so a person decides. <Cite id="snowflake--stream-metadata-action" />
+
+<StreamRefusals />
+
+If the procedure stops on an unhandled error, its transaction is rolled back and the stream keeps its place. <Cite id="snowflake--procedure-unhandled-error-rollback" /> The next run reads from there again, which can include newer changes.
+
+<StreamFailure />
+
+### Trade-offs and scale
+
+Versions buy you history at the price of more rows and harder queries. Type 3 answers "before and now" but not "when". Do not version a value that changes about as often as the facts do.
+
+<Size />
+
+The first two rows are a station example; the last two are other loads, for comparing sizes. Three ways to run it, all proposed and none run:
+
+- **Small team.** RDS PostgreSQL, a scheduled extract in Airflow (MWAA, AWS's managed Airflow), files in S3, a staging job that writes typed rows to PostgreSQL, and a PostgreSQL load that writes versions, state, outcomes and held inputs. A dbt snapshot is a different type 2 option: it compares no source version, so the older-change and late-change rules here do not apply to it. It suits 800 stations loaded daily (assumed).
+- **Mid-size team.** The In production board above. It suits the member load in the table.
+- **Big company.** The producer publishes to Kafka, a Spark job on Kubernetes writes typed changes, and a second Spark job writes table files and then commits Iceberg metadata through a REST catalog, or writes the Delta transaction log. Reports read those tables. It suits the largest load in the table.
+
+In every size, a ride ingest job writes staged rides, the ride load writes the ride facts and the report reads those.
+
+### Limits of this design
+
+- The two loads take turns, so one waits while the other runs.
+- Late and backdated changes are held, not applied.
+- The source must raise the source version on every change.
+- A station ID is never reused.
+- All times are UTC.
+
+### Questions an interviewer asks next
+
+- **The source has no version number. Then what?** You cannot tell an older input from a newer one by content alone. Ask for a version or a change log position, or accept that a replayed old file can overwrite newer values.
+- **How would you apply a backdated change?** Split the version it falls in, then reassign every fact that now belongs to the new piece. This load does not do that; it holds the change.
+- **Which version does a late ride get?** The one valid at its start time, not the one valid when it arrives.
+- **Why not compare only a hash of the columns?** A hash says that something changed, not whether it is newer.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes with this task before you open an answer.
+
+Station S1 opened on 2026-06-01. Each change below has a source version and takes effect at 00:00 UTC on a 2026 date. Name is type 1; capacity and zone are type 2.
+
+- Version 1, from 06-01: name Pier 1, capacity 20, zone Harbor.
+- Version 2, from 07-10: name Pier 1, capacity 20, zone Old Town.
+- Version 3, from 07-15: name Pier One, capacity 20, zone Old Town.
+- Version 4, from 07-20: name Pier One, capacity 24, zone Old Town.
+
+After these four, version 2 and then version 4 are sent again, each in a new batch. Five rides start at S1 at `07-08 09:00`, `07-09 23:59:59`, `07-10 00:00:00`, `07-12 09:00` and `07-21 09:00`, and are loaded after the changes.
+
+<Reveal question="1. What rows does the station have at the end?">
+
+<Answer />
+
+Version 3 adds no row: only the name changed, and a type 1 value is overwritten on all versions (our rule).
+
+</Reveal>
+
+<Reveal question="2. What happens to the two resends, and how do July's rides count by zone, at ride time and by current zone?">
+
+<Totals />
+
+The ride at 00:00:00 on 07-10 counts under Old Town.
+
+</Reveal>
+
+<Reveal question="3. What happens if (a) a zone changes from A to B and back to A, (b) a column changes from empty to a value, or (c) the five rides were loaded before version 2 arrived?">
+
+A zone that goes A, then B, then A again makes three versions, because each change is compared with the current row and not with all past values. A change from empty to a value counts as a change. If the five rides had been loaded before version 2 arrived, version 2 would be `late_change`.
+
+</Reveal>
+
+<Reveal question="4. With a Snowflake stream: the task has loaded version 1, then versions 2 and 3 arrive together and it runs, then version 4 arrives and it runs again. What are the versions from the mirror table, and from the change log?">
+
+<StreamAnswer />
+
+</Reveal>
+
+</section>

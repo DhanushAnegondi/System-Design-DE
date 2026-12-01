@@ -1,0 +1,192 @@
+<section data-section="need">
+
+## A deletion request and two audit questions
+
+A rider at our bike-share asks on 1 March at 10:00 to be deleted, and in April an auditor asks who could read the rider's email and when the last copy in the lake went.
+
+Rider emails and trips arrive as raw files in Amazon S3, and two Apache Iceberg tables, `rides` and `riders`, are built from them. The rider is `u42`, the delete job commits at 10:05, and every time on this page is in UTC (Coordinated Universal Time). Three questions follow, one section each:
+
+- **Who may:** which jobs and people can read or change rider data, and only as far as their task needs.
+- **Who did:** which record shows who read it, and how long that record lasts.
+- **How long it stays:** which copies a delete leaves behind, and how long each layer keeps them.
+
+<Reveal label="Show the words used on this page">
+
+- A **principal** is a person or a job that acts. A **role** is a named set of permissions. **Least privilege** means a principal gets only what its task needs.
+- An **audit log** is a record of who did what.
+- **Hidden** means queries of the current table no longer return the row, though time travel to an older snapshot still can until that snapshot expires. **Removed** means no kept file holds it.
+- A request is **closed** when it is hidden and every load and backfill that started before it has committed or failed. Closed is not removed. A **backfill** is a load that runs again for past dates.
+- **Copy-on-write** rewrites the data file without the deleted rows, and **merge-on-read** adds delete files that are applied when the data is read. A **noncurrent** version is an old version of an S3 object that a newer version or a delete marker replaced.
+- A **retention clock** is how long one layer keeps old data.
+- The **deletion list** is our list of riders who asked to be deleted, kept as in [catalogs](/concepts/catalogs/).
+
+</Reveal>
+
+One idea carries the page: **a delete hides a row at once, and the row is removed only when every layer that kept a copy has let go of it.**
+
+</section>
+
+<section data-section="flow">
+
+## Who may, who did, and how long it stays
+
+Each question has its own layer: grants decide who may, logs show who did, and retention settings decide how long a copy stays.
+
+<h3 className="mt-8 text-name">1. Who may</h3>
+
+AWS IAM (Identity and Access Management) policies should grant only the permissions a task requires, and last accessed information helps find permissions to remove. <Cite id="aws--iam-grant-only-required aws--iam-last-accessed-remove" /> Our design gives each job its own role, and people get a read role for their job family. Nobody holds a standing write grant, emergency access is time-limited and logged, and owners review the grants each quarter.
+
+<Reveal label="Show the grants of each role">
+
+<Grants />
+
+</Reveal>
+
+<Reveal label="Show two ways a grant reaches more than you meant">
+
+A role hierarchy can widen a grant. In Snowflake a role's privileges are inherited by the roles above it, so a grant low down also reaches everyone higher up, and Snowflake recommends a hierarchy aligned with business functions. <Cite id="snowflake--privileges-inherited-up snowflake--roles-aligned-business-functions" />
+
+Defaults can miss. In PostgreSQL, default privileges (set with ALTER DEFAULT PRIVILEGES) apply to objects created later, not to existing ones, and only the creating role's defaults count. <Cite id="postgres--default-privileges-future-only postgres--default-privileges-by-creator" /> So a table made by another role gets none of the defaults we set for the loader.
+
+</Reveal>
+
+Limiting rows and columns is in [row and column access](/concepts/row-and-column-access/), and catalog grants are in [catalogs](/concepts/catalogs/). They are separate layers, so a permission on the files must not bypass them.
+
+Jobs on AWS use a role's temporary credentials instead of long-lived keys that someone distributes, as in [secrets and keyless connections](/concepts/secrets-and-keyless-connections/). <Cite id="aws--iam-workloads-use-roles" /> Encrypted data cannot be decrypted after its KMS (Key Management Service) key is deleted, so disable the key first if you are unsure. <Cite id="aws--kms-deleted-key-data-unrecoverable aws--kms-disable-instead-of-delete" /> Keys are in [encryption and envelope keys](/concepts/encryption-and-envelope-keys/), and keeping data without the identity is in [anonymize or pseudonymize](/concepts/anonymize-or-pseudonymize/).
+
+<h3 className="mt-8 text-name">2. Who did</h3>
+
+CloudTrail event history holds the past 90 days of management events in a Region. <Cite id="aws--cloudtrail-event-history-90-days" /> Trails and event data stores do not log data events by default, reading an S3 object is a data event, and data events cost extra and are often high-volume. <Cite id="aws--cloudtrail-data-events-off aws--cloudtrail-s3-object-level-data-events aws--cloudtrail-data-events-charged aws--cloudtrail-data-events-high-volume" /> So turn them on for the buckets with rider data before you need them.
+
+An S3 data event names the credential that called S3. With Lake Formation vended credentials, which Athena gets through the catalog in our design, it carries the identifier of the role that started the query, and each GetObject call matches a lakeformation:GetDataAccess call. <Cite id="aws--lf-getobject-trace-role" /> So the audit answer names a role. Naming the person needs the engine's query history.
+
+<Reveal label="Show Snowflake's own access record">
+
+Snowflake keeps its own record: ACCESS_HISTORY (Enterprise Edition or higher) covers the last 365 days and can lag by up to 3 hours. <Cite id="snowflake--access-history-enterprise snowflake--access-history-365-days snowflake--access-history-latency" /> An empty result for the last few hours does not show nobody read the table, and it answers only for Snowflake queries.
+
+</Reveal>
+
+A log can be changed, so protect it in one of two ways. CloudTrail log file integrity validation shows whether a delivered log file was modified or deleted: it detects, it does not prevent. <Cite id="aws--cloudtrail-log-validation" /> S3 Object Lock in compliance mode stops any user, root included, from overwriting or deleting a protected version during its retention period, and that period cannot be shortened. <Cite id="aws--s3-object-lock-compliance aws--s3-object-lock-retention-not-shortened" /> An erasure request does not change that, so rider data never goes in a locked bucket, and the audit logs we write hold ids, not emails. How long the logs are kept is a decision of its own.
+
+<h3 className="mt-8 text-name">3. How long it stays</h3>
+
+A delete makes a new snapshot, and the old snapshot keeps the old files until it is expired. <Cite id="iceberg--compaction-keeps-old-files iceberg--expired-snapshots-no-time-travel iceberg--expire-snapshots-keeps-needed-files" /> Snapshots go only when an expiry job runs. A run removes snapshots older than 5 days by default (the table property `history.expire.max-snapshot-age-ms`), and a snapshot that a branch or tag still references stays. <Cite id="iceberg--snapshots-accumulate-until-expired iceberg--history-expire-max-age-default iceberg--expire-default-five-days iceberg--expire-keeps-referenced-snapshots" />
+
+Whether a delete removes the file depends on the delete mode. Iceberg's Java table default for `write.delete.mode` is copy-on-write. With merge-on-read, delete files are applied when the data is read, so the data file with the email can stay part of the current table, and expiring old snapshots does not remove a file a kept snapshot still needs. <Cite id="iceberg--write-delete-mode-default iceberg--deletes-applied-at-read" /> So our delete job runs on Spark with `write.delete.mode` set to copy-on-write. Athena's DELETE writes position delete files, a merge-on-read delete, so rider deletes never run in Athena. <Cite id="aws--athena-iceberg-delete-merge-on-read" />
+
+A file that already carries delete files is rewritten before expiry, with the `rewrite_data_files` procedure and `delete-file-threshold` set to 1 (the default is 2147483647). <Cite id="iceberg--rewrite-delete-file-threshold" /> The `delete-ratio-threshold`, 0.3 by default, is a second setting, and a file inside the size bounds where one rider's rows are a small share may not be rewritten, so the check decides, not the setting. <Cite id="iceberg--rewrite-delete-ratio-threshold" />
+
+<Reveal label="Show the manifest bounds and the orphan files">
+
+The email column has metrics mode none, set with `write.metadata.metrics.column.email` from the table's creation. <Cite id="iceberg--metrics-column-mode" /> By default manifests keep each file's lowest and highest value of each column (for the first 100 columns by default), cut to 16 characters, so the first 16 characters of the rider's email could sit in metadata that a scan of data files never reads. <Cite id="iceberg--metrics-default-truncate16 iceberg--metrics-max-inferred-column-defaults iceberg--data-file-column-stats" /> A failed write can also leave orphan files that expiry may not delete, and removing them is in [inside an Iceberg table](/concepts/iceberg-one-commit/). <Cite id="iceberg--orphan-files-causes" />
+
+</Reveal>
+
+In an S3 bucket with versioning, expiry that deletes a file without a version id leaves the old version behind. S3 adds the noncurrent days to the successor version's creation time (here the delete marker's) and rounds up to the next midnight UTC, and it gives no completion time for lifecycle actions. AWS does not recommend lifecycle alone for deletions with a fixed deadline. <Cite id="aws--s3-versioning-delete-marker aws--s3-expiration-versioned-marker aws--s3-lifecycle-noncurrent-expiration aws--s3-delete-version-id-permanent aws--s3-noncurrent-days-midnight-utc aws--s3-lifecycle-no-completion-time aws--s3-lifecycle-not-for-deadlines" /> So after each expiry our maintenance job lists the old versions of the files it removed and deletes each one by version id.
+
+Each layer has its own clock, and the table lists the ones we meet side by side.
+
+<Reveal label="Show the clock of each layer">
+
+<Clocks />
+
+<Cite id="delta--delete-rewrites-file-by-default delta--deletion-vectors-no-rewrite delta--vacuum-default-retention snowflake--time-travel-default-one-day snowflake--time-travel-enterprise-90-days snowflake--fail-safe-7-days snowflake--fail-safe-only-snowflake-recovers snowflake--transient-no-fail-safe snowflake--long-query-delays-fail-safe" />
+
+</Reveal>
+
+These rules for one request are our design:
+
+1. The request goes on the deletion list with its time, and the delete job deletes the rider's rows from `rides`. Once the request is closed, the nightly sign-up sync job, the only writer of `riders`, removes the rider from `riders` on its next run and never adds back a rider on the list. Every load and backfill reads the list at the start of each batch and drops the rows of listed riders. Rider ids are never reused, so a rider who signs up again gets a new id.
+2. A load or backfill that started before the request can still commit the rider's rows after the delete. So the request stays open until every load and backfill that started before the request has committed or failed, and then the delete job looks again and deletes again. The rule is the one in [catalogs](/concepts/catalogs/).
+3. The request is hidden once `rides` returns no row. It is not removed until old snapshots are expired, orphan files from failed writes are removed, old object versions are removed, raw files are expired or rewritten, and a check finds none.
+4. Each day the delete job looks for every rider on the list, open or closed, in the current `rides` and `riders`, and a hit reopens the request.
+5. A restore or rollback to an earlier snapshot, a reload from raw, or a newly found copy reopens the request. After any restore the delete job deletes again every rider on the list, open or closed, in one delete, so the list keeps closed entries for at least the longest restore window.
+6. A legal hold stops expiry for the data it covers, and the request records the hold and is not reported removed. The deadline of 30 days is an assumed input: use the one that applies to you.
+
+</section>
+
+<section data-section="size">
+
+## Where it grows first
+
+The first limit is people, because a grant per person per table grows with both people and tables.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these on a test table with a made-up rider before you trust the setup.
+
+- Look for every rider on the deletion list, open or closed, in the current `rides` and `riders`, and expect none.
+- List the snapshots and tags of `rides`, and expect no snapshot older than the expiry cutoff and no tag that holds one.
+- List the object versions of a removed file, and expect none.
+- Ask the log of a bucket with rider data for one object read from yesterday, and expect a record that names a role. No record means data events are off.
+- Backups, replicas and query results are copies with their own clocks; list them in the request.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A delete that only hides a row looks like a finished delete until someone checks the other layers.
+
+The production board at the top shows our design: each arrow starts at the job or service that writes.
+
+<h3 className="mt-8 text-name">Three choices, and what makes each right</h3>
+
+<Choices />
+
+The conditions are our judgement.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">What it costs, and when not to use it</h3>
+
+Role grants, a daily check, a rewrite and a delete by version id each need an owner, and a locked log cannot be corrected once written. A single database with a few users, where a delete removes the row and keeps no older copy, needs none of this clock tracking. That is our judgement.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. A delete commits on 3 May at 09:00. The last snapshot before it was committed on 3 May at 08:00. Expiry runs daily at 02:00 and removes snapshots older than 5 days, and no tags or branches exist. Which run first removes the 08:00 snapshot?">
+
+The run of 9 May 02:00, whose cutoff is 4 May 02:00. The run of 8 May has the cutoff 3 May 02:00, which is before 08:00, so the snapshot is still too young.
+
+</Reveal>
+
+<Reveal question="2. Expiry runs daily at 02:00 and removes snapshots older than 5 days, deleting the files without version ids. The bucket is versioned and has no lifecycle rule. A delete committed on 3 May at 09:00, and the last earlier snapshot was committed at 08:00. Is the deleted file's old version gone on 10 May?">
+
+No. The expiry on 9 May left a delete marker, and the old version stays until it is deleted by version id or a noncurrent expiry rule removes it.
+
+</Reveal>
+
+<Reveal question="3. A request arrives on 3 May at 08:55 and the delete commits at 09:00. A load that started at 08:50 read the deletion list before the request and commits at 09:10 with the rider's rows. What catches it?">
+
+The request is still open. Once every load and backfill that started before 08:55 has committed or failed (here the 08:50 load, at 09:10), the delete job looks again and runs a second delete. The removal clocks start from the second delete.
+
+</Reveal>
+
+<Reveal question="4. In Snowflake, an analyst role and a manager role both have usage on the database and schema, and the analyst role is granted to the manager role. A grant to the analyst role adds the emails table. Who can read it?">
+
+Both roles, and every role above the manager role, because privileges are inherited up the hierarchy. Check the hierarchy before you grant low down.
+
+</Reveal>
+
+</section>

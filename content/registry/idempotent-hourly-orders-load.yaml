@@ -1,0 +1,87 @@
+title: Design an hourly Postgres-to-Iceberg load that handles reruns and corrected-day backfills.
+summary: 'Load orders every hour and survive a rerun: compare a load that only appends with one that does not store an order twice.'
+tool: iceberg
+register: explainer
+dataset: orders
+traces:
+- question-loads
+- question-naive
+cards:
+- pyiceberg--overwrite-rewrites-files
+- postgres--before-trigger-modifies-new
+- postgres--numeric-for-money
+- postgres--timestamptz-stored-utc
+- iceberg--transform-day
+- iceberg--catalog-tracks-current-metadata
+- iceberg--commit-swaps-metadata-pointer
+- iceberg--commit-atomic-replace
+- iceberg--reader-uses-loaded-snapshot
+- iceberg--files-immutable
+- pyiceberg--time-travel-snapshot-id
+- airflow--cron-data-interval-timetable
+- airflow--data-interval
+- airflow--schedule-hourly
+- airflow--bare-cron-trigger-timetable
+- postgres--copy-query-result
+- postgres--copy-formats
+- postgres--read-committed-is-default
+- postgres--select-never-sees-uncommitted
+- postgres--current-time-frozen-in-transaction
+- postgres--greatest-largest-of-list
+- postgres--transaction-timeout
+- postgres--transaction-timeout-prepared
+- pyiceberg--upsert
+- pyiceberg--upsert-join-columns
+- pyiceberg--upsert-condition
+- pyiceberg--append
+- iceberg--operation-append
+- pyiceberg--inspect-snapshots
+- pyiceberg--overwrite-snapshot-count
+- pyiceberg--overwrite-filter
+- postgres--logical-decoding-wal
+- kafka--producer-default-partitioner
+- kafka--client-murmur2-random
+- kafka--partitioner-ignore-keys
+- kafka--custom-partitioner
+- kafka--adding-partitions-remaps-keys
+- iceberg--flink-upsert-primary-key
+- iceberg--flink-upsert-partition-equality
+- iceberg--flink-commit-after-checkpoint
+- iceberg--flink-commit-can-fail
+- iceberg--compact-data-files
+- iceberg--partition-evolution
+- postgres--replication-slot-retains-wal
+- iceberg--spark-metadata-tables
+components:
+- C2
+- C3
+- C4
+- C5
+- C6
+- C10
+- C11
+- C12
+- C13
+- C14
+- C15
+- C16
+- C19
+- C20
+versions:
+  airflow: 3.4.0
+  postgres: '19'
+  iceberg: 1.12.0
+  pyiceberg: 0.12.0
+evidence: captured
+related:
+- iceberg-one-commit
+listing:
+  media:
+    src: /stills/idempotent-hourly-orders-load.png
+    alt: The orders pipeline from Postgres to Iceberg at the first load step
+architecture:
+  id: idempotent-hourly-orders-load
+prompt_type: Design from scratch
+pattern: Batch & backfill
+format: Deep dive
+minutes: 20

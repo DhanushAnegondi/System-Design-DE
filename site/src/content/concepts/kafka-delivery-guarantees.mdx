@@ -1,0 +1,193 @@
+<section data-section="need">
+
+## A rider charged twice
+
+When our bike-share's fare service gets no answer after sending a fare, it cannot tell whether to send it again, and a wrong choice charges a rider twice or never.
+
+A **fare service** sends one message for each finished ride, and a **ledger writer** reads it and records the charge. Ride `r7` costs 350 cents. Its message carries `fare_id = f7`, made once by the fare service.
+
+We need three things:
+
+- No rider is charged twice.
+- No fare vanishes.
+- When something does appear twice, we can say where the copy came from.
+
+Seven words, used the same way all the way down:
+
+- **Apache Kafka** stores messages, also called records, in named lists called **topics**. A Kafka server is a **broker**.
+- The **producer** writes records and the **consumer** reads them.
+- A topic is split into ordered **partitions**, and a record's position in one is its **offset**.
+- To **commit** the position is to save where reading resumes.
+- The **sink** is where the result ends up: here, a ledger in the PostgreSQL database.
+
+</section>
+
+<section data-section="flow">
+
+## Three steps, three promises
+
+A delivery guarantee belongs to one step, so say which step you mean and then check the next one.
+
+- **At most once**: may be lost, never delivered again.
+- **At least once**: not lost, may be delivered again.
+- **Exactly once**: processed once and only once. <Cite id="kafka--delivery-semantics-definitions" />
+
+<h3 className="mt-8 text-name">1. Producer: did the broker store it?</h3>
+
+A network error does not tell the producer whether its record was committed. <Cite id="kafka--publish-network-error-unknown" />
+
+An **idempotent producer** can retry without writing extra copies. `enable.idempotence` is on by default unless conflicting settings are set. It needs `acks=all` (`acks` is how many acknowledgements, the broker's "stored" reply, are required), retries above 0 and at most 5 requests in flight. We set `enable.idempotence=true` ourselves, so a conflicting setting raises a `ConfigException` instead of switching it off. <Cite id="kafka--producer-idempotence-default-on kafka--producer-idempotent-delivery kafka--idempotence-preserves-order-five-in-flight" />
+
+That protection covers one producer session. A restarted producer without a transactional id, or your own code calling send again, can add a second copy that Kafka does not remove. <Cite id="kafka--producer-idempotence-single-session kafka--producer-app-resends-not-deduplicated" />
+
+After `send()` returns, `delivery.timeout.ms` limits how long until success or failure is reported (default 2 minutes). A reported failure does not prove the record is absent. <Cite id="kafka--producer-delivery-timeout kafka--producer-delivery-timeout-default" />
+
+Our design is an **outbox**: the ride and its `fare_id` are saved to a table in one database transaction. A dispatcher reads unsent rows, sends them, and marks a row sent only after an acknowledgement. So a failed or unanswered send goes again with the same `fare_id`, also after a restart, and a fare can be sent twice. We keep sent rows 30 days: a gap found later than that cannot be repaired from the outbox.
+
+<h3 className="mt-8 text-name">2. Broker: do the copies keep it?</h3>
+
+A broker keeps several copies of a partition, called **replicas**, and the ones that are caught up are the **in-sync replicas**.
+
+- `acks` defaults to `all`. With `acks=1` the lead copy can acknowledge, fail before the others copy the record, and lose it. <Cite id="kafka--producer-acks-default-all kafka--producer-acks-one-can-lose" />
+- With `acks=all`, the record is not lost while at least one in-sync replica stays alive. <Cite id="kafka--acks-all-in-sync-guarantee" />
+- `min.insync.replicas` defaults to 1, so set it. With 3 copies and a minimum of 2, a write fails when fewer than 2 are in sync. The producer gets an error, and our fare stays in the outbox to be retried. <Cite id="kafka--min-insync-replicas-default-one kafka--min-insync-replicas-acks-all kafka--not-enough-replicas-error kafka--replication-factor-three-common" />
+- A broker keeps records only for the retention you set. The default is 168 hours (7 days), so a consumer stopped for longer can miss records. <Cite id="kafka--retention-hours-default kafka--retention-is-a-read-deadline" />
+
+<Reveal label="Show the setting that lets an out-of-date copy take over">
+
+`unclean.leader.election.enable` lets a replica that is not in sync become the lead copy. That may lose data, so keep it off. <Cite id="kafka--unclean-leader-election-setting" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Consumer: when is the position saved?</h3>
+
+The order of two actions, doing the work and committing the position, decides what a crash costs.
+
+- **Commit, then work**: a crash between them loses the output. <Cite id="kafka--consumer-commit-before-process" />
+- **Work, then commit**: a crash between them means the next owner does the records again. <Cite id="kafka--consumer-commit-order-semantics" />
+
+`enable.auto.commit` is true by default, so the position is committed in the background. <Cite id="kafka--consumer-auto-commit-default-true kafka--consumer-enable-auto-commit" /> Our writer turns it off. It handles a partition's records one at a time in offset order, and commits only the next position after the last record whose database transaction committed, never past a gap. It stops on a record it cannot store. A failed commit means those records are read again. [Partitions, offsets and groups](/concepts/kafka-partitions-offsets-groups/) walks through this run by run.
+
+With no usable saved position, `auto.offset.reset` decides, and its default `latest` skips what is already there. <Cite id="kafka--auto-offset-reset-default-latest kafka--consumer-auto-offset-reset" /> We set `earliest` and raise an alert. `earliest` starts at the oldest record still kept: removed records do not come back. On that alert, compare the outbox with the ledger and resend what is missing.
+
+A consumer that does not call `poll()` (ask for more records) within the allowed interval is treated as failed and its partitions move. <Cite id="kafka--consumer-rebalance-max-poll-interval" /> A slow writer may still be running while another redoes its work. We do not stop it: the database must refuse the second charge.
+
+<h3 className="mt-8 text-name">At the sink: one charge for each fare</h3>
+
+In one database transaction the writer inserts the charge under the key `fare_id` with `ON CONFLICT DO NOTHING` (skip it if that key exists), and adds a **delivery row**: fare id, topic, partition, offset and time. A second insert of a key waits for an uncommitted first one. <Cite id="postgres--pg16-on-conflict-do-nothing postgres--unique-insert-waits-for-uncommitted" />
+
+If no charge row comes back, a following statement reads the stored charge and compares. The same ride and amount is a repeat. Anything else is held for a person, raises an alert and is checked with the fare service. The key prevents a second charge row; it does not show that the first one stored was the right one.
+
+<h3 className="mt-8 text-name">Where did this duplicate come from?</h3>
+
+The delivery rows answer it: compare the positions recorded for one fare id. <Cite id="kafka--producer-app-resends-not-deduplicated kafka--adding-partitions-remaps-keys" />
+
+<WhereFrom />
+
+</section>
+
+<section data-section="size">
+
+## What grows with traffic
+
+The fare rate sets the work redone after a crash, the ids you must remember and how long a writer takes to catch up.
+
+<Sizes />
+
+The 5 seconds is not a ceiling: a late or failed commit, a backlog or several crashed consumers can make the repeat larger. A unique key in the ledger lasts as long as the ledger. A separate table of seen ids that forgets after 7 days lets a copy that arrives after that be charged again, so we would plan that history first.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test setup, four experiments show each promise holding.
+
+- Send one fare twice from your own code: expect two offsets and one charge.
+- Stop the writer between the database commit and the position commit: expect one offset twice.
+- Set the minimum in-sync count to 2 and stop two brokers of three: expect send errors.
+- Send an unreadable record with a good one: expect it in the rejects table with its offset. Then send only unreadable records: expect a stop, no new reject row and an unmoved position.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top follows a fare from the service that saves it to the rider who sees the charge.
+
+<h3 className="mt-8 text-name">Which way to stop a double charge</h3>
+
+- **A keyed ledger** (our choice): the sink has a stable id to use as a key. It absorbs both kinds of copy.
+- **Position stored with the output**, in the sink's own transaction: for a sink with transactions that only this reader feeds. It does not stop a producer's second copy, which has its own offset. Two owners must also be refused from moving the position backwards. <Cite id="kafka--consumer-offset-stored-with-output" />
+- **A Kafka transaction**: when the output is Kafka, so positions and output records commit together. Another system's stored output needs its position kept in step with it. <Cite id="kafka--transaction-offsets-with-output kafka--external-system-limitation" />
+
+See [transactional writes](/concepts/transactional-writes/) for Kafka transactions, and [ordered delivery](/concepts/ordered-delivery/) when updates can overtake each other.
+
+<Reveal label="Show what a consumer sees of aborted transactions">
+
+`isolation.level` is `read_uncommitted` by default, so with transactional producers, records from aborted transactions are returned too. <Cite id="kafka--consumer-isolation-level" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Empty and unreadable batches</h3>
+
+A batch (the records handled together) with nothing in it changes nothing.
+
+- **Some records unreadable**: each goes to a rejects table, unique by topic, partition and offset, in the same transaction as the good rows. Then the position moves.
+- **If every record of a batch is unreadable** (a batch of one counts): the writer stops and alerts without committing. The position stays, reject rows are rolled back, and the offsets and error go to the error log, which is outside that transaction.
+
+[Errors and replay](/concepts/errors-and-replay/) covers what happens to those records next.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with this ledger, which starts empty, where every first delivery is valid and the key is `fare_id`.
+
+The delivery rows, as (fare, partition, offset), are: (f1, 0, 10), (f1, 0, 10), (f2, 0, 11), (f2, 0, 14), (f3, 1, 3). The topic was not recreated.
+
+<Reveal question="1. How many charges does the ledger hold?">
+
+3 charges, one each for f1, f2 and f3.
+
+</Reveal>
+
+<Reveal question="2. Which fare was read twice, and which was written to the log twice?">
+
+f1 was read twice: the same offset appears twice. f2 was written twice: it has two offsets.
+
+</Reveal>
+
+<Reveal question="3. The producer has idempotence available. Which setting would have prevented the second copy of f2?">
+
+Not necessarily any. Idempotence covers the client's own retries in one session, not your code sending again or a restarted producer. The ledger key handled it.
+
+</Reveal>
+
+<Reveal question="4. A repeat whose amount differs from the stored charge is held for review. f2 said 350 cents at offset 11 and says 400 at offset 14. What happens?">
+
+400 cents does not match the stored charge, so it is held for a person and checked with the fare service. The stored charge stays.
+
+</Reveal>
+
+<Reveal question="5. The fare service keeps sent fares in an outbox for 30 days. Another writer commits its position before the database write, and dies between the two. What happens to that fare?">
+
+The next owner starts after the record. The fare is missing until an outbox comparison finds it, and it can be resent only while the outbox still keeps the row.
+
+</Reveal>
+
+</section>

@@ -1,0 +1,70 @@
+{
+  "counts": {
+    "file": "sql/observe/001_counts_agree.sql",
+    "sql": "select\n  (select count(*) from orders)\n    as scanned,\n  (select sum(record_count)\n     from files\n     -- data files, not delete files\n     where content = 0) as in_files,\n  (select summary['total-records']\n     from snapshots\n     order by committed_at desc\n     limit 1) as in_snapshot;\n",
+    "columns": [
+      "scanned",
+      "in_files",
+      "in_snapshot"
+    ],
+    "rows": [
+      {
+        "scanned": 154,
+        "in_files": 154,
+        "in_snapshot": 154
+      }
+    ]
+  },
+  "snapshots": {
+    "file": "sql/observe/010_snapshot_log.sql",
+    "sql": "select\n  operation,\n  summary['total-records']::bigint\n    as total,\n  summary['total-records']::bigint\n  - lag(\n    summary['total-records']::bigint\n  ) over (order by committed_at)\n    as change\nfrom snapshots\norder by committed_at;\n",
+    "columns": [
+      "operation",
+      "total",
+      "change"
+    ],
+    "rows": [
+      {
+        "operation": "overwrite",
+        "total": 153,
+        "change": null
+      },
+      {
+        "operation": "append",
+        "total": 158,
+        "change": 5
+      },
+      {
+        "operation": "append",
+        "total": 160,
+        "change": 2
+      },
+      {
+        "operation": "delete",
+        "total": 5,
+        "change": -155
+      },
+      {
+        "operation": "append",
+        "total": 154,
+        "change": 149
+      }
+    ]
+  },
+  "row_drops": {
+    "file": "sql/observe/020_row_drop_alert.sql",
+    "sql": "select * from (\n  select\n    operation,\n    summary['total-records']::bigint\n      as total,\n    summary['total-records']::bigint\n    - lag(\n    summary['total-records']::bigint\n    ) over (order by committed_at)\n      as change\n  from snapshots\n) where change < 0;\n",
+    "columns": [
+      "operation",
+      "total",
+      "change"
+    ],
+    "rows": [
+      {
+        "operation": "delete",
+        "total": 5,
+        "change": -155
+      }
+    ]
+  }
+}

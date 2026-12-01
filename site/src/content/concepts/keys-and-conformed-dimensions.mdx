@@ -1,0 +1,190 @@
+<section data-section="need">
+
+## Start with one customer, two names
+
+The app knows a company as account 1001, billing knows a customer 7001, and finance asks for billed euros per seat.
+
+Are they the same account, and which rows say so? Our example is a business that sells software subscriptions per seat (one seat is one user). Each system's own identifier is a source key: Microsoft Fabric's modeling guidance calls it the natural key. <Cite id="azure--natural-key" />
+
+The warehouse therefore makes keys of its own. A surrogate key, in that guidance, is a single-column identifier generated and stored in a dimension table, the table that describes who or what was involved. <Cite id="azure--fabric-surrogate-key" /> It is not defined in the source data, it aims to shield the warehouse from source changes, and Fabric recommends one even when a source identifier looks usable. <Cite id="azure--star-schema-surrogate-key" /> <Cite id="azure--surrogate-insulates" /> <Cite id="azure--surrogate-recommended" />
+
+It also stops two systems' identifiers from clashing. <Cite id="azure--surrogate-consolidates-sources" /> It does not decide which records are the same customer. That is a separate matching step. Here billing's customer 1001 is not app account 1001:
+
+<Clash />
+
+</section>
+
+<section data-section="flow">
+
+## Three identifiers, one chain
+
+Every row on this page uses three identifiers, and each answers a different question.
+
+- **Source key:** what one system stores, such as billing 7004.
+- **Account ID** (`account_durable_id`): one per resolved account. This name is ours; the load assigns it once and never reassigns it. Microsoft's Customer Insights has a similar idea for unified profiles, a stable identifier preserved across refreshes except on merge or split. <Cite id="azure--stable-profile-id" />
+- **Row key** (`account_key`): one per version row in `dim_account`.
+
+A key map records which source records are one account. Its primary key is the source system plus the source key, and it points to a registry of account IDs. <Cite id="postgres--primary-key-identifier" /> A PostgreSQL identity column takes its values from an attached sequence, a counter the database keeps. <Cite id="postgres--identity-implicit-sequence" />
+
+<KeyMapSql />
+
+With type 2 history, a change adds a new row instead of overwriting the old one. One account then has several rows, so the surrogate key is what names one version. <Cite id="azure--scd2-version-reference" />
+
+<VersionSql />
+
+<Versions />
+
+Account ID 25 and row key 25 match by chance. They come from different sequences, so read no meaning into either number.
+
+### How two records get linked
+
+A shared company domain only suggests a pair. Records are linked only when an approved match table says they are the same billable account; even a verified domain does not prove it, since one company can have several accounts. This policy is ours.
+
+A record with no approved match gets its own account ID. It is also queued for review, with a reason, when its domain is missing or matches the domain of an unapproved record in the other system (the shared mail domain has its own reason):
+
+<Review />
+
+### How a fact finds its row
+
+The fact load maps the source key to the account ID, then picks the version for the event time: `valid_from <= event_at AND event_at < valid_to`, all in UTC (Coordinated Universal Time). Looking up by the fact's date follows the guidance; comparing timestamps this way is our rule. <Cite id="azure--star-schema-time-based-key-lookup" /> No match and several matches are separate errors:
+
+<Lookups />
+
+**An early arrival.** A valid source key (known system, present, right format) can turn up before its profile does. If it is not mapped yet and has no mapped approved partner, it gets a new account ID and a version with unknown attributes, flagged as inferred. <Cite id="azure--inferred-member" /> When the profile arrives and covers the facts already loaded, that row is filled in under its existing row key, from the profile's effective time. The time before it stays unknown, as a second inferred version. Customer 7018's invoice of 12 July kept row key 47. <Cite id="azure--inferred-member-late-details" />
+
+A key already mapped to an account that has no version covering the event time is refused as `no_version`, and no fact is written. A billing record with an approved app match, loaded before the app profile, is one such case.
+
+<Early />
+
+A profile that takes effect after those facts keeps the earlier period and adds a version. With facts on both sides of it, the run held it back as a late change.
+
+**An unusable key.** A missing or invalid key goes to a special Unknown row instead. <Cite id="azure--special-dimension-members" /> A failed lookup can point to a problem in the source, so count them per batch: batch F-1 had 1. <Cite id="azure--lookup-failure" />
+
+### Several processes, one account dimension
+
+A dimension shared by several fact tables (tables of things that happened) is called conformed. <Cite id="azure--conformed-dimension" /> The last process in the table below measures monthly recurring revenue (MRR). Comparing processes also needs one account identity and one calendar. A bus matrix shows which dimensions each business process uses; putting processes in rows and dimensions in columns is our layout. <Cite id="azure--bus-matrix-facts-dimensions" />
+
+<BusMatrix />
+
+Our date key is a whole number in year, month, day form, such as 20260731, following Fabric's advice. <Cite id="azure--date-key-meaningful" /> A plan change uses the plan dimension twice, as previous and new plan: one dimension playing several roles. <Cite id="azure--role-playing-dimension" /> The role is written as a comment on each key column and read back from the database catalog, because the foreign key itself has no role field. A check compares what it reads with a list written by hand, so swapped roles do not match:
+
+<Roles />
+
+### What month-end MRR means here
+
+For each eligible account at each month end, MRR is active seats times the monthly seat price, or seats times the annual seat price divided by 12, rounded to 2 decimals. This is our definition, with no one-time charges and no invoice timing. PostgreSQL rounds a numeric tie away from zero. <Cite id="postgres--pg16-round-ties-away-from-zero" />
+
+<Mrr />
+
+Add MRR across accounts within one month. Across months, show each month or an average over stated months, because a snapshot is not added over time. <Cite id="azure--measure-semi-additive-periods" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run each load twice, feed it a disagreement, and compare the rows before and after.
+
+The identity load reads the key map first. For a record that is already mapped, nothing is inserted; our rule compares what arrived with the stored row. An approved partner on a different account ID is a conflict. Otherwise a higher revision (the source's version number for that record) can apply, the same revision with the same content is a duplicate, the same revision with other content is a conflict, and a lower revision is stale.
+
+<Reruns />
+
+### Insert a new mapping
+
+Only when that first read finds no mapping does the load take the approved partner's account ID, or a new one, and insert. An insert that meets an existing mapping does nothing, so the load reads the stored row back and treats a different account ID as a conflict. <Cite id="postgres--pg16-on-conflict-do-nothing" />
+
+<MapInsertSql />
+
+Skipped inserts can still use up sequence numbers, so gaps in IDs are normal. <Cite id="postgres--sequence-gaps-on-conflict" />
+
+**One batch, one transaction.** The map, the dimension changes and the batch record are written together, and the batch is acknowledged only after commit. <Cite id="postgres--pg16-transaction-atomic" /> A resent batch is recognised by its ID and content hash (a fingerprint of the content). The run closed the identity load's session before commit: another session saw no batch, account or mapping, and the rerun applied them. It also lost the reply after a commit: the resend changed nothing and each input still had one outcome. All of this was run with one loader at a time.
+
+**Deletes.** A newer delete marks the link and keeps the versions. A fact dated after the deletion was refused as `inactive_link`; one dated before it was accepted on the same account.
+
+### Drill across: total first, then join
+
+To compare two processes, first total each to one row per account and month, then join the totals and keep unmatched sides. This design is ours.
+
+<DrillAcross />
+
+This is billed amount, not MRR: app account 1002 is billed a whole year in one month.
+
+<details>
+<summary>Show the drill-across SQL</summary>
+
+<DrillSql />
+
+</details>
+
+**The wrong join.** Join invoice rows straight to seat-change rows on account and month, and every invoice is repeated once per seat change. App account 1005 has an invoice and an equal credit note, so its net looks right while both rows are doubled.
+
+<WrongJoin />
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+A senior reviewer asks what the keys cost, how a wrong link shows up and what this design leaves out.
+
+**Trade-off.** Sequence keys plus a map need a lookup on every load and stay stable. If you chose random universally unique identifiers (UUIDs; `gen_random_uuid()` returns a version 4 one), you would store the first assigned value and enforce uniqueness; we do not use them here. <Cite id="postgres--uuid-v4-random" />
+
+**What fails, and how you notice.**
+
+- A wrong link. Counting records per account ID cannot prove it, so compare with reviewed truth and work the review queue.
+- Lookup misses. Watch Unknown rows per batch and outcomes per reason.
+- A reload that renumbers keys. Do not truncate and reload a dimension with generated surrogate keys: fresh keys break the references facts hold. <Cite id="azure--surrogate-no-full-reload" />
+- Missing integrity checks. Fabric Warehouse does not enforce foreign keys, so the load there must check them. This example runs on PostgreSQL and shows nothing about Fabric. <Cite id="azure--fabric-load-checks-integrity" />
+
+**Merging accounts (a proposal).** Keep the old account IDs and row keys so old reports reproduce. Record an approved retired-to-surviving mapping with an effective time; a current-account rollup follows it, while a historical report keeps the account as of the fact's time unless it asks for restatement. A split needs source-level evidence to assign records, and the unresolved ones stay in review.
+
+**Invoices over several plans.** If amounts must be attributed to plans, store them at a finer grain, such as the invoice line. A header fact can still answer invoice totals.
+
+<Estimate />
+
+**Limits of this design.** One loader. Backdated corrections, reuse of a source key (assumed never) and merges are not handled. A deleted link is not revived, and closed MRR months are not reopened.
+
+**Follow-up questions an interviewer asks.**
+
+- Why not use email as the key?
+- How would two loaders assign keys at once?
+- What happens to MRR after two accounts merge?
+- Which dimensions are conformed here, and which are not?
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with app accounts, billing customers and an approved match table before you open an answer.
+
+The data has two accounts on one company domain that are different customers, a shared mail domain, a record with no domain and one raw ID used by both systems.
+
+<Reveal question="1. Build the key map. Who shares an account ID?">
+
+One map row per source system and source key. Approved pairs share an account ID. Everything else gets its own. A record is also queued for review, with a reason, when its domain is missing or matches an unapproved record in the other system. In the run that is 38 map rows over 22 accounts.
+
+</Reveal>
+
+<Reveal question="2. Fill the bus matrix. Which dimension appears twice in one process?">
+
+The plan, in a plan change: once as the previous plan and once as the new one. Date and account are used by all four processes, plan by three.
+
+</Reveal>
+
+<Reveal question="3. Write the query for billed euros per month-end active seat.">
+
+Sum signed invoice amounts by account ID and month-end date key. Take active seats from the month-end table. Full join the two on account ID and date key, keep both inputs and a status, and divide as decimals only when both sides exist and seats are not zero.
+
+</Reveal>
+
+<Reveal question="Problem. Which edge cases would break a careless version?" label="Show worked answer">
+
+Zero seats gives no ratio. An invoice without seats, or seats without an invoice, stays with its status. Two versions in one month mean grouping by account ID, never by row key. Credit notes are negative and can cancel an error, so compare per account and month and per invoice. Everything is in euros.
+
+</Reveal>
+
+</section>

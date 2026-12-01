@@ -1,0 +1,153 @@
+<section data-section="need">
+
+## Why it exists
+
+A folder of Parquet files cannot say which files belong to the table right now.
+
+A write that conflicts with another can corrupt a plain Parquet table. <Cite id="delta--optimistic-concurrency-three-stages" /> Delta Lake adds ACID transactions (atomicity, consistency, isolation, durability) on top of file storage in the cloud (object stores) and HDFS (the Hadoop Distributed File System). <Cite id="delta--acid-transactions-over-data-lakes" />
+
+The answer is a log kept next to the data. All of the table's metadata sits with its files, so a reader needs no separate metastore. <Cite id="delta--self-describing-table" />
+
+**What it must do**
+
+<ul className="mt-2 list-disc pl-6">
+  <li>Move the table from one complete version to the next, never part way. <Cite id="delta--delta-log-json-entries" /></li>
+  <li>Keep one serial history, so any two readers can name the same version. <Cite id="delta--snapshot-serial-history" /></li>
+  <li>Let a query read an older version, chosen by version number or timestamp. <Cite id="delta--time-travel-as-of" /></li>
+</ul>
+
+**What it costs**
+
+<ul className="mt-2 list-disc pl-6">
+  <li>Storage: replaced files are kept for a while instead of being overwritten. <Cite id="delta--mvcc-keeps-multiple-copies" /></li>
+  <li>Upkeep: old files go only when you run `VACUUM`. <Cite id="delta--vacuum-default-retention" /></li>
+</ul>
+
+</section>
+
+<section data-section="flow">
+
+## How it connects
+
+The table is a directory: Parquet data files, and a `_delta_log` folder beside them.
+
+Each change to the table is a commit and makes a new version. A version is one log file, named with the next number and padded with zeros to 20 digits. That file takes effect as a whole or not at all. <Cite id="delta--delta-log-json-entries" />
+
+Inside it, every line is one action written as a single JSON document. <Cite id="delta--delta-log-newline-delimited-actions" />
+
+<h3 className="mt-8 text-name">What a log file can say</h3>
+
+- **`add` and `remove`** put one data file into the table or take it out. <Cite id="delta--action-add-remove" />
+- **`metaData`** holds the table's metadata. Version 0 must have one, and a later one replaces it as a whole. <Cite id="delta--action-metadata" />
+- **`protocol`** raises the version of the Delta rules (the protocol) that a program must support, which shuts out older clients. <Cite id="delta--action-protocol" />
+- **`commitInfo`** is an optional history note: which operation ran. <Cite id="delta--action-commit-info" />
+
+<LogLines />
+
+<h3 className="mt-8 text-name">One commit, in order</h3>
+
+The protocol has two phases: a writer first writes new data files, then commits by adding a log entry that names what to add and remove. <Cite id="delta--writer-two-phases" />
+
+The writer first writes the new Parquet file. Then it writes the log file whose `add` names it and whose `remove` names the file it replaces. Until that log file exists, no version of the table lists the new file.
+
+In this run, a merge (update matches, insert the rest) of the second batch of orders, `load_0002`, changed 4 rows and inserted 3. delta-rs did not edit the old file. It wrote a new one with 158 rows, 151 of them copied unchanged, and marked the old file as removed from the current snapshot. The old file itself was not deleted. Keeping old copies beside new ones, instead of replacing files in place, is multi-version concurrency control. <Cite id="delta--mvcc-keeps-multiple-copies" />
+
+The `2026-11-23` overwrite shows the same cost. 149 rows from the corrected batch replace the covered day, yet the new file holds 154: 5 rows of the next day shared the old file and had to be written again. So the commit's `num_added_rows` says 149 and the new file's `numRecords` says 154. "Corrected" names the input batch; it does not say every value changed.
+
+<h3 className="mt-8 text-name">Reading and time travel</h3>
+
+The state of the table at a version is a snapshot. <Cite id="delta--snapshot-serial-history" /> For this capture, replay the numbered commits through the requested version. Each `add` makes a logical file active and each `remove` takes a file out of the snapshot and leaves a note that it was removed, called a tombstone. In the 3D drawing, a read lights up the log from `v0` to the version asked for, then the one file left.
+
+Time travel asks for an older snapshot <Cite id="delta--time-travel-version-and-timestamp" /> by version or timestamp. <Cite id="delta--time-travel-as-of" /> Here version 1 still returns 155 rows from the file that version 2 removed.
+
+Reading a long log from the start takes work, so Delta writes a checkpoint: a summary of all actions up to a version, with cancelled ones taken out. <Cite id="delta--checkpoint-complete-replay" /> The file `_last_checkpoint` points a reader to a recent one, so it need not list the whole folder. <Cite id="delta--last-checkpoint-pointer" /> A reader can then begin from the latest usable checkpoint at or before the requested version and apply the later commits through that version. <Cite id="delta--checkpoint-complete-replay" /> This five-version run wrote none.
+
+<h3 className="mt-8 text-name">Removed is not deleted</h3>
+
+A `remove` records when it happened. The physical file can be deleted later, after a retention threshold, so readers already running can finish. <Cite id="delta--action-remove-tombstone" /> The dashed blocks are files removed from the current snapshot whose bytes have been retained.
+
+In open-source Delta Lake, `VACUUM` does not run by itself. It deletes unreferenced data files older than the threshold, 7 days by default. <Cite id="delta--vacuum-default-retention" /> It leaves the log alone: log files are cleaned up after checkpoints are written. <Cite id="delta--vacuum-data-vs-log-retention" />
+
+<h3 className="mt-8 text-name">Two writers at once</h3>
+
+What if two programs write at once? Delta Lake handles this with optimistic concurrency control. A write that conflicts with a commit already made fails with a concurrent modification exception, and the table is not corrupted. <Cite id="delta--optimistic-concurrency-three-stages" /> Where the docs say two operations can conflict, whether they do depends on whether they touch the same files. <Cite id="delta--conflict-disjoint-files" />
+
+<h3 className="mt-8 text-name">Compared with Iceberg</h3>
+
+The difference is how you find the current file list. The [Iceberg page](/concepts/iceberg-one-commit/) walks the other tree.
+
+<div className="[&_table]:wrap-normal max-sm:[&_:is(th,td)]:px-2 max-sm:[&_table]:text-mono-sm">
+
+| Question | Delta Lake | Apache Iceberg |
+|---|---|---|
+| What is one commit? | The next numbered log file <Cite id="delta--delta-log-json-entries" /> | A new metadata path, swapped in one step <Cite id="iceberg--commit-atomic-replace" /> |
+| What lists the data files? | `add` and `remove` actions <Cite id="delta--action-add-remove" /> | Manifest files <Cite id="iceberg--manifest-lists-data-files" /> |
+| How is the current table found? | From the log beside the data <Cite id="delta--self-describing-table" /> | The catalog tracks the current metadata <Cite id="iceberg--catalog-tracks-current-metadata" /> |
+| How concurrent writes are resolved | Validate against intervening commits. An invalidated write fails. <Cite id="delta--optimistic-concurrency-three-stages" /> | Only one swap from the same base succeeds. The other can usually retry on the new base if its assumptions still hold. <Cite id="iceberg--concurrent-commits-one-wins" /> |
+| When can an old file go? | After the retention threshold, by `VACUUM` <Cite id="delta--vacuum-default-retention" /> | The deleting snapshot has expired and no remaining snapshot keeps the file live <Cite id="iceberg--expiry-file-deletion-rule" /> |
+
+</div>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Two things to compare on any Delta table: what each log file says it did, and whether the rows you read are the rows you expected.
+
+Both tables below come from this run. The expected counts are worked out from the extract files, not from the table.
+
+<Commits />
+
+<RowChecks />
+
+The capture also replays every `add` and `remove` and stops if the result differs from the files the engine says are live.
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+- **Partition with care.** A partition groups rows by a column's value. Partitioning speeds up queries and changes that filter on the partition column. <Cite id="delta--partition-data-predicates" />
+- **Not on high cardinality.** Delta's best-practices guide recommends at least 1 GB per partition. <Cite id="delta--partitioning-cardinality-and-size" />
+- **Do not trust folder names.** A file's partition values must be read from the log. <Cite id="delta--data-files-layout" />
+- **Liquid clustering.** It lets you change the clustering columns without rewriting existing data. <Cite id="delta--liquid-clustering-replaces-partitioning" /> After a change, later writes and `OPTIMIZE` use the new columns. <Cite id="delta--clustering-change-columns" />
+- **When to prefer it.** Filters on high-cardinality columns, skewed data, or access patterns that change. <Cite id="delta--liquid-clustering-recommended-scenarios" />
+- **Not both.** Clustering does not combine with partitioning or `ZORDER` (a technique that puts related information in the same set of files). <Cite id="delta--clustering-not-with-partitioning" /> <Cite id="delta--z-ordering-colocates" />
+- **Clustering runs in `OPTIMIZE`.** It is incremental, rewriting only what it must. <Cite id="delta--clustering-incremental-optimize" />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Answer first, then open the answer.
+
+<Reveal question="1. Version 1 adds file A. Version 2 adds file B and removes A. Which file does each version read?">
+
+Version 2 reads B. Version 1 reads A: time travel uses the older snapshot. <Cite id="delta--time-travel-version-and-timestamp" />
+
+</Reveal>
+
+<Reveal question="2. A merge received 7 source rows and updated 4 existing rows of a 155-row file. How many rows were inserted, copied and written?">
+
+3 inserted, 151 copied, 158 written in a new file. The log file has one `add` and one `remove`, and the old file stays on disk. <Cite id="delta--mvcc-keeps-multiple-copies" />
+
+</Reveal>
+
+<Reveal question="3. VACUUM ran. Did the transaction log get shorter?">
+
+No. `VACUUM` deletes data files, not log files. <Cite id="delta--vacuum-data-vs-log-retention" />
+
+</Reveal>
+
+<Reveal question="Problem. An audit must re-read any version from the last 30 days. What breaks with the defaults, and what do you change?">
+
+The default threshold is 7 days, so a `VACUUM` can remove files that versions older than that need. <Cite id="delta--vacuum-default-retention" /> To read an old version you need both its log history and its data files. <Cite id="delta--time-travel-needs-log-and-files" /> The log is kept 30 days by default. <Cite id="delta--log-retention-default" /> Set `delta.deletedFileRetentionDuration` and `delta.logRetentionDuration` to cover the whole read window with a margin. Budget the extra storage. After a cleanup, check by opening the oldest version you must read.
+
+</Reveal>
+
+</section>

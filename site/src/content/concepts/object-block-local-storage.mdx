@@ -1,0 +1,229 @@
+<section data-section="need">
+
+## The problem
+
+Your bike-share team switches off the server that runs the nightly job, to save money.
+
+Next morning some files are still there and some are gone for good. Which ones depends on where each file was put. So for each piece of data ask two questions: **who has to reach it**, and **what must it survive?**
+
+We follow three kinds of data on Amazon Web Services (AWS):
+
+- the **ride database**,
+- the **ride event files**,
+- the **temporary files** a nightly Apache Spark job (a data processing program) writes while it works. We call these **scratch data**: files you can make again.
+
+This page covers three AWS services only. Shared file systems, other clouds, your own disks and S3 directory buckets are left out.
+
+</section>
+
+<section data-section="flow">
+
+## Three places to put a file
+
+Pick by who reads the data and what it must outlive, not by what the disk is called.
+
+Two words first. The rented server is an **instance**, here from Amazon Elastic Compute Cloud (EC2). An **Availability Zone** (AZ) is one or more data centres, and a Region has several.
+
+<h3 className="mt-8 text-name">Object storage: Amazon S3</h3>
+
+You store data under a **key**, a name, as one **object**. Amazon Simple Storage Service (S3) keeps objects in a **bucket**, and each key identifies one object in it. <Cite id="aws--s3-object-key-unique" />
+
+Our rule: use it when many readers need whole files by name and the data must outlive any server.
+
+<h3 className="mt-8 text-name">Block storage: an Amazon EBS volume</h3>
+
+An Amazon Elastic Block Store (EBS) volume is a disk you attach to an instance and use like a local hard drive. The volume and the instance must be in the same Availability Zone. AWS names data that changes often, such as a database, as a usual use. <Cite id="aws--ebs-use-like-local-drive aws--ebs-same-az aws--ebs-primary-storage-database" />
+
+Our rule: use it when a program updates data in place on one server, as a database does.
+
+<h3 className="mt-8 text-name">Local disk: EC2 instance store</h3>
+
+Instance store is temporary block storage on disks physically attached to the host computer, the machine your instance runs on. Usual uses are buffers, caches and scratch data. You cannot move an instance store volume to another instance. <Cite id="aws--ec2-instance-store-host-disks aws--ec2-instance-store-use aws--ec2-instance-store-no-move" />
+
+Our rule: use it when the data can be made again and you want the host's own disk.
+
+<h3 className="mt-8 text-name">Side by side</h3>
+
+<Reach />
+
+<Survives />
+
+**Rebooting** the instance keeps instance store data. **Stopping, hibernating or terminating** it does not. An EBS volume persists independently of the instance's running life. <Cite id="aws--ec2-instance-store-lifetime aws--ebs-persists-independently" />
+
+**Terminating** deletes the instance. Each EBS volume is then deleted or kept by its own `DeleteOnTermination` setting. A data volume attached at launch with the command-line interface (CLI) is deleted by default, and the defaults differ by how and when the volume was attached. <Cite id="aws--ec2-delete-on-termination aws--ec2-delete-on-termination-cli-data" />
+
+"Designed to sustain" is a statement about the data, not a promise that you can reach it during an outage. <Cite id="aws--s3-designed-to-sustain-az-loss" />
+
+## How each one fails
+
+Plan for four everyday events: a stop, a terminate, a second writer and a backup nobody restored.
+
+<h3 className="mt-8 text-name">Copies and backups</h3>
+
+EBS volume data is replicated across servers inside one Availability Zone. A **snapshot** is a point-in-time backup of a volume. Snapshot data is replicated across all the Availability Zones of the Region and can be restored into any of them. <Cite id="aws--ebs-replicated-within-az aws--ebs-snapshot-all-azs" />
+
+AWS does not back up your EBS volumes for you. Snapshots are **incremental**: each saves the blocks changed since the last one. <Cite id="aws--ebs-no-automatic-backup aws--ebs-snapshot-incremental" />
+
+S3 Standard stores objects across at least three Availability Zones. S3 One Zone-IA, another S3 storage class, keeps them in one. <Cite id="aws--s3-az-redundancy aws--s3-one-zone-single-az" />
+
+<h3 className="mt-8 text-name">Writing to S3</h3>
+
+An update to one S3 key is **atomic**: it happens completely or not at all. S3 also gives strong read-after-write consistency for PUT (upload) and DELETE requests. <Cite id="aws--s3-single-key-atomic aws--s3-strong-read-after-write" />
+
+There is no atomic update across keys. AWS's guide renames an object by copying it and deleting the original. Our reading: renaming a "folder" in a pipeline is many separate steps and can stop half way. <Cite id="aws--s3-no-atomic-across-keys aws--s3-rename-copy-delete" />
+
+S3 does not lock an object against two writers. Of two PUT requests to one key at the same moment, the one with the latest timestamp wins. <Cite id="aws--s3-concurrent-put-latest-wins" />
+
+With **versioning** on, uploading to an existing key creates another version instead of replacing it. A delete that names no version ID adds a **delete marker** that becomes current. A delete that names a version ID removes that version for good. <Cite id="aws--s3-versioned-upload-new-version aws--s3-versioning-delete-marker aws--s3-simple-delete-inserts-marker aws--s3-delete-version-id-permanent" />
+
+<Reveal label="Show how we write a result once, and retry it">
+
+Our result keys are written once. We upload with the S3 `PutObject` request and the header `If-None-Match: *`.
+
+- A live current object gives HTTP status 412 (Precondition Failed). A current delete marker lets the write through. <Cite id="aws--s3-conditional-create-no-overwrite aws--s3-conditional-create-412 aws--s3-conditional-delete-marker-succeeds" />
+- On 412, read the current object with GET. Matching bytes meet the goal of the retry, though they do not show which request wrote them. Different bytes are a conflict.
+- If the key is gone, retry the conditional upload under the same rule.
+- A 409 (Conflict) caused by a delete running at the same time: retry the conditional upload. <Cite id="aws--s3-conditional-409-retry" />
+
+To tie a write to one operation, store a stable operation ID with the bytes under the same rule.
+
+</Reveal>
+
+<Reveal label="Show the durability figures">
+
+**Durability** is about not losing data. **Availability** is about being able to reach it. These are vendor design figures, not a promise about your own deletes.
+
+- S3 Standard: designed for 99.999999999% durability and 99.99% availability of objects over a year. <Cite id="aws--s3-standard-durability-design" />
+- Amazon EBS io2 Block Express volumes: 99.999% durability. Other EBS volume types: 99.8% to 99.9%. <Cite id="aws--ebs-durability-by-type" />
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+For each of the four events, this is what you look for and how you repair it.
+
+<Breaks />
+
+</section>
+
+<section data-section="size">
+
+## Size and speed
+
+The first limit differs: volume throughput or operations a second for the database, request rate for tiny event files.
+
+One upload (PUT) to S3 takes up to 5 GB. Multipart upload, which sends one object in parts, takes up to 50 TB. <Cite id="aws--s3-single-put-5gb aws--s3-multipart-50tb" />
+
+Amazon S3 supports at least 3,500 PUT, COPY, POST or DELETE requests, or 11,000 GET or HEAD requests, a second per partitioned prefix (a prefix is the beginning of a key name). While S3 scales higher, you may see 503 Slow Down errors. <Cite id="aws--s3-request-rate-per-prefix aws--s3-scaling-503-slow-down" />
+
+An Amazon EBS **gp3** volume (a General Purpose volume type) includes 3,000 IOPS (reads and writes a second) and 125 MiB/s (a MiB is 1,048,576 bytes). You can provision up to 80,000 IOPS and 2,000 MiB/s. The 80,000 IOPS maximum needs at least 160 GiB (1 GiB is 1,024 MiB). Provisioning 2,000 MiB/s needs at least 8,000 provisioned IOPS and 16 GiB. <Cite id="aws--ebs-gp3-baseline-iops aws--ebs-gp3-baseline-throughput aws--ebs-gp3-max-iops-needs-size aws--ebs-gp3-max-throughput-needs-iops" />
+
+<SizeRead />
+
+These assume the volume's throughput is sustained and nothing else is slower. The instance has limits of its own, which we leave out.
+
+<SizeRequests />
+
+6,000 single uploads a second is above the 3,500 that one partitioned prefix supports at least. Batches of 1,000 events bring it to 6. The price: an event waits in the batch before it is stored. At an even rate a batch fills in about 167 milliseconds; at night it fills more slowly, so add a time limit. <Cite id="aws--s3-request-rate-per-prefix" />
+
+<Reveal label="Show why a shared volume is not a shared folder">
+
+Multi-Attach lets one io1 or io2 volume attach to several instances in the same Availability Zone. Common file systems such as XFS and EXT4 are not designed for that. It is not a shared folder: for files that several workers share, we write objects to S3. <Cite id="aws--ebs-multi-attach-same-az aws--ebs-multi-attach-file-systems" />
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Our production setup keeps files and database backups in one bucket, and only scratch on the host's own disk.
+
+The **In production** drawing at the top shows who writes what; each arrow follows the data.
+
+**Where Spark puts scratch.** The setting `spark.local.dir` (default `/tmp`) holds scratch files such as map output files. Spark's guide wants it on a fast local disk. <Cite id="spark--local-dir-scratch" />
+
+**Snapshots of a running database.** An EBS snapshot holds only what had been written to the volume when it was requested, not data cached by applications or the operating system. <Cite id="aws--ebs-snapshot-excludes-cached" />
+
+<Reveal label="Show what PostgreSQL needs from a file system snapshot">
+
+PostgreSQL 16 treats a **consistent** file system snapshot of the whole running database like the image left by a crash: at startup it replays the write-ahead log (WAL, its record of changes). Include the WAL. If the data spans file systems, take the snapshots simultaneously. <Cite id="postgres--pg16-snapshot-replays-wal postgres--pg16-snapshot-multiple-volumes" />
+
+An incomplete or unsynchronised snapshot is an unsafe backup. Our advice: test a restore, and if you cannot get consistent snapshots, use a PostgreSQL-native backup.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Give yourself 15 minutes, answer first, then open.
+
+<Reveal question="1. A Spark job on an EC2 instance writes shuffle files (data moved between its tasks) to instance store. The server is rebooted, and later stopped and started. What is on the disk after each?">
+
+After the reboot the data persists. After the stop it is gone.
+
+</Reveal>
+
+<Reveal question="2. An Amazon EBS data volume was attached at launch with the AWS command-line tool, default settings. The last snapshot of it was at 02:00. The instance is terminated at 09:00. What happened to the volume, and what can you restore?">
+
+By default the volume is deleted. A restore gives the volume as written at 02:00. The seven hours after that are not in it.
+
+</Reveal>
+
+<Reveal question="3. Writer A and writer B PUT the same S3 key at the same moment, with versioning on. What does a normal read return, and can the other write be recovered?">
+
+The write with the latest timestamp. With versioning the other is kept as a version. Neither writer can predict which one is latest, so do not rely on it.
+
+</Reveal>
+
+<Reveal question="4. A job creates day=2026-03-01/summary.json in S3 with If-None-Match: *, loses the reply and retries. The retry gets HTTP 412. Does the intended result exist?">
+
+Read the current object. Same bytes: the intended result exists, whichever request wrote it. Different bytes: a conflict, so stop and report. Key gone: retry the conditional upload.
+
+</Reveal>
+
+<Reveal question="5. A service writes 2,000 events a second to S3, one object each, under one partitioned prefix that supports at least 3,500 writes a second. Is it within that figure, and what would you still change?">
+
+Yes, 2,000 is under it. Many tiny objects still mean many requests to read them back, so batch the events.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not keep PostgreSQL on instance store?">
+
+Strong: its data would not survive a stop or terminate, so you would need every change safe elsewhere before accepting that; we use a volume and backups. Weak: "Local disk is slow."
+
+</Reveal>
+
+<Reveal question="Follow-up: an EBS volume is replicated, so is it its own backup?">
+
+Strong: no. Replication stays inside one Availability Zone and, by our reasoning, copies your mistakes too; take snapshots and database backups. Weak: "EBS is durable, so we are fine."
+
+</Reveal>
+
+<Reveal question="Follow-up: can three workers share one EBS volume?">
+
+Strong: only with Multi-Attach, in one Availability Zone, with a file system built for it; for shared files we write objects. Weak: "Just attach it to all three."
+
+</Reveal>
+
+<Reveal question="Follow-up: is a rename on S3 safe for publishing results?">
+
+Strong: it is a copy and a delete for each object, not atomic across keys. Our design: write all objects of a run to keys written once, and after every write succeeds publish one **manifest** key naming the complete set; readers fetch only what it lists. We use one manifest writer. With several, create the first manifest with `If-None-Match: *` and replace it only if its ETag (the value S3 reports for the stored object) still matches the one you expected, using `If-Match`. Weak: "Renaming is instant." <Cite id="aws--s3-single-key-atomic aws--s3-if-match-etag" />
+
+</Reveal>
+
+<Reveal question="Follow-up: what is the difference between durability and availability?">
+
+Strong: losing data against reaching it, and the published figures are design targets from the vendor, not a promise about your deletes. Weak: "Eleven nines means it never goes down."
+
+</Reveal>
+
+</section>

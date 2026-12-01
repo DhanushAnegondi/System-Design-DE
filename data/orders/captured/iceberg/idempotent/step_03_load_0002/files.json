@@ -1,0 +1,66 @@
+{
+  "1673427146111657993": [
+    {
+      "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet",
+      "records": 155,
+      "bytes": 8408,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    }
+  ],
+  "7950645744031753034": [
+    {
+      "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
+      "records": 151,
+      "bytes": 8286,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    }
+  ],
+  "8042897600183973047": [
+    {
+      "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet",
+      "records": 4,
+      "bytes": 4872,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    },
+    {
+      "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
+      "records": 151,
+      "bytes": 8286,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    }
+  ],
+  "5414115120369836327": [
+    {
+      "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet",
+      "records": 4,
+      "bytes": 4872,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    },
+    {
+      "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
+      "records": 151,
+      "bytes": 8286,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    },
+    {
+      "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet",
+      "records": 3,
+      "bytes": 4826,
+      "partition": {
+        "placed_at_day": "2026-11-24"
+      }
+    }
+  ]
+}

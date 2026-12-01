@@ -1,0 +1,23 @@
+# Defect: edge `to` names a node that is not in nodes.
+schema: sdde.architecture/1
+id: broken-edge
+nodes:
+  - id: postgres
+    label: Postgres
+    logo: postgresql
+    role: "Holds the orders table."
+    cards: [postgres--copy-query-result]
+    concept: null
+    tables: [public.orders]
+    stage: 0
+    lane: 0
+    evidence: captured
+edges:
+  - id: extract
+    from: postgres
+    to: ghost
+    moves: "Rows leave the source table."
+    cards: [postgres--copy-query-result]
+    evidence: captured
+variants:
+  - { axis: load, id: idempotent, label: idempotent load, trace: question-loads, active: [postgres], dimmed: [], hidden: [] }

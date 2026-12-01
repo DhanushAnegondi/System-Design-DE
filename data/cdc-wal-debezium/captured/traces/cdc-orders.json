@@ -1,0 +1,149 @@
+{
+ "schema": "sdde.trace/1",
+ "id": "cdc-orders",
+ "case": "orders",
+ "title": "CDC from WAL to sink",
+ "engine": [
+  {
+   "name": "postgres",
+   "version": "19.0"
+  },
+  {
+   "name": "debezium",
+   "version": "3.7.0.Final"
+  },
+  {
+   "name": "apache/kafka",
+   "version": "4.4.0"
+  },
+  {
+   "name": "confluent-kafka",
+   "version": "2.16.2"
+  }
+ ],
+ "captured": {
+  "at": "2026-11-26T20:32:03Z",
+  "script": "scripts/capture_cdc.py",
+  "command": "make capture-cdc",
+  "inputs": [
+   "data/orders/generated/orders.csv",
+   "data/orders/generated/order_changes.csv"
+  ],
+  "sha256": {
+   "data/orders/generated/orders.csv": "80ba07989418d43b677daa57cb3c0ab9e024460d767b0fc9deb1db0ce8a1bcb5",
+   "data/orders/generated/order_changes.csv": "f36934609f52cd231afdb80048c83d6ecb70386104ae84bc72bc66021e5bbe8e"
+  }
+ },
+ "phases": [
+  {
+   "id": "layout",
+   "label": "Pipeline"
+  }
+ ],
+ "initial": {
+  "files": {},
+  "pointers": {},
+  "rows": {}
+ },
+ "steps": [
+  {
+   "id": "snapshot",
+   "index": 0,
+   "phase": "layout",
+   "title": "Copy the initial snapshot",
+   "caption": "Debezium reads 3 orders at LSN 0/01BF7DC8 into offsets 0, 1 and 2. The sink upserts each row by order id.",
+   "cards": [
+    "debezium--postgres-initial-snapshot-then-stream"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "update",
+   "index": 1,
+   "phase": "layout",
+   "title": "Stream a committed update",
+   "caption": "Order 4821 is paid at LSN 0/01C4B168. It lands at offset 3 and the sink replaces the row. The slot confirms 0/01C4B168.",
+   "cards": [
+    "postgres--logical-decoding-wal",
+    "debezium--postgres-row-level-changes"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "delete",
+   "index": 2,
+   "phase": "layout",
+   "title": "Send a delete and a tombstone",
+   "caption": "One DELETE at LSN 0/01C4B2F8 becomes two records, offsets 4 and 5: the delete event, then the same key with a null value. The sink removes order 4822. The slot still confirms 0/01C4B228.",
+   "cards": [
+    "debezium--postgres-delete-event-after-null",
+    "debezium--postgres-tombstone-event"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "stop",
+   "index": 3,
+   "phase": "layout",
+   "title": "WAL is retained while Debezium is stopped",
+   "caption": "Two orders change at the source. The slot is inactive and stays at 0/01C4B228. Retained WAL goes from 1,720 to 2,104 bytes.",
+   "cards": [
+    "postgres--replication-slot-retains-wal"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "crash",
+   "index": 4,
+   "phase": "layout",
+   "title": "Resume, then crash before the offset is saved",
+   "caption": "Debezium publishes both changes at offsets 6 and 7 and the sink applies them. The worker is killed before it saves its offset; the slot still confirms 0/01C4B228.",
+   "cards": [
+    "debezium--postgres-restart-resumes-wal",
+    "debezium--postgres-crash-duplicate-events"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "redeliver",
+   "index": 5,
+   "phase": "layout",
+   "title": "Both changes are delivered again",
+   "caption": "After the restart the same two LSNs appear again at offsets 8 and 9. The upsert leaves the same rows. A graceful stop then saves the offset and the slot confirms 0/01C4B530.",
+   "cards": [
+    "debezium--postgres-crash-duplicate-events",
+    "postgres--on-conflict-alternative-action"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  }
+ ],
+ "final": {
+  "files": {},
+  "pointers": {},
+  "rows": {}
+ }
+}

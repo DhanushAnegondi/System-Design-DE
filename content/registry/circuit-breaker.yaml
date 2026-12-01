@@ -1,0 +1,38 @@
+title: 'Circuit breaker'
+summary: Stop calling a source that is down, and start again safely.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--circuit-breaker-purpose
+- aws--circuit-breaker-stops-retries
+- azure--closed-threshold-opens
+- azure--open-fails-immediately
+- azure--half-open-limited
+- azure--half-open-failure-reopens
+- azure--half-open-protects-recovery
+- azure--retry-expects-success
+- azure--retry-through-breaker
+- aws--exponential-backoff
+- azure--breaker-not-suitable-retries
+- azure--breaker-not-suitable-queues
+- azure--breaker-per-provider
+- aws--breaker-state-in-dynamodb
+- aws--breaker-first-failure-sets-expiry
+- aws--breaker-do-not-extend-expiry
+- azure--breaker-manual-reset
+- azure--breaker-state-events
+- kafka--consumer-pause-until-resume
+- kafka--consumer-pause-lost-on-rebalance
+- postgres--pg16-transaction-atomic
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3]
+versions: {kafka: '4.1', postgres: '16'}
+evidence: docs
+related: [idempotency-keys, errors-and-replay]
+listing:
+  media:
+    src: /stills/circuit-breaker.png
+    alt: Closed, open and half-open with the four moves between them

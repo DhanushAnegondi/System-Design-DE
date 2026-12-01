@@ -1,0 +1,1 @@
+{"type": "assistant", "message": {"id": "m5", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": "SECRET"}], "usage": {"input_tokens": 999, "output_tokens": 999, "cache_read_input_tokens": 999, "cache_creation_input_tokens": 999}}}

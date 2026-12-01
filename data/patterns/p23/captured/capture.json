@@ -1,0 +1,866 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T13:50:24+00:00",
+ "sql": {
+  "001_schema.sql": "-- P23 fixed input. Dropped and rebuilt before each case; runs as the administrator.\nDROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\nGRANT USAGE ON SCHEMA public TO PUBLIC;\nDROP ROLE IF EXISTS\n    rides_owner, ops_api, ana, view_only, loader, support, report, report_plain,\n    member_of_bypass, bypass_group, restricted_only, zone_writer, ops_group, second_admin;\n\nCREATE ROLE rides_owner NOLOGIN;\nCREATE ROLE ops_api LOGIN;\nCREATE ROLE ana LOGIN;\nCREATE ROLE view_only LOGIN;\nCREATE ROLE loader LOGIN;\nCREATE ROLE support LOGIN;\nCREATE ROLE report LOGIN BYPASSRLS;\nCREATE ROLE report_plain LOGIN;\nCREATE ROLE bypass_group NOLOGIN BYPASSRLS;\nCREATE ROLE member_of_bypass LOGIN IN ROLE bypass_group;\nCREATE ROLE restricted_only LOGIN;\nCREATE ROLE zone_writer LOGIN;\nCREATE ROLE ops_group NOLOGIN;\n-- a superuser without the BYPASSRLS attribute: it still bypasses every policy\nCREATE ROLE second_admin NOLOGIN SUPERUSER;\n\nCREATE TABLE rides (\n    zone text NOT NULL,\n    ride_id text NOT NULL,\n    ride_day date NOT NULL,\n    rider_email text NOT NULL,\n    fare int NOT NULL,\n    has_ticket boolean NOT NULL,\n    PRIMARY KEY (zone, ride_id)\n);\nINSERT INTO rides VALUES\n    ('z1', 'r1', '2026-03-01', 'a@example.com', 10, true),\n    ('z1', 'r2', '2026-03-01', 'b@example.com', 20, false),\n    ('z1', 'r3', '2026-03-01', 'c@example.com', 30, false),\n    ('z2', 'r4', '2026-03-01', 'd@example.com', 40, true),\n    ('z2', 'r5', '2026-03-01', 'e@example.com', 50, false);\n\nCREATE TABLE staff_zone (staff text NOT NULL, zone text NOT NULL, PRIMARY KEY (staff, zone));\nINSERT INTO staff_zone VALUES ('ana', 'z1');\n\nCREATE TABLE ride_load (ride_day date NOT NULL, zone text NOT NULL, PRIMARY KEY (ride_day, zone));\nCREATE TABLE zone_list (zone text PRIMARY KEY);\nCREATE TABLE zone_day_total (\n    zone text NOT NULL,\n    ride_day date NOT NULL,\n    rides int NOT NULL,\n    complete boolean NOT NULL,\n    PRIMARY KEY (zone, ride_day)\n);\nCREATE VIEW ride_list AS SELECT zone, ride_id, fare FROM rides;\n\nALTER TABLE rides OWNER TO rides_owner;\nALTER TABLE staff_zone OWNER TO rides_owner;\nALTER TABLE ride_load OWNER TO rides_owner;\nALTER TABLE zone_list OWNER TO rides_owner;\nALTER TABLE zone_day_total OWNER TO rides_owner;\nALTER VIEW ride_list OWNER TO rides_owner;\n\nGRANT SELECT ON rides, ride_list, zone_day_total TO ops_api;\nGRANT UPDATE (zone, fare) ON rides TO ops_api;\nGRANT SELECT ON ride_list TO view_only;\nGRANT SELECT (zone, ride_id, ride_day, fare, has_ticket) ON rides TO ana, support;\nGRANT SELECT ON staff_zone TO ana;\nGRANT SELECT, INSERT ON rides, ride_load TO loader;\nGRANT SELECT (zone, ride_id, ride_day) ON rides TO report, report_plain;\nGRANT SELECT ON ride_load, zone_list TO report, report_plain;\nGRANT SELECT, INSERT, UPDATE, DELETE ON zone_day_total TO report, report_plain;\nGRANT SELECT ON rides TO member_of_bypass, bypass_group, restricted_only;\nGRANT SELECT, INSERT ON rides TO zone_writer;\n",
+  "cards.sql": "-- step: rollout\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL lock_timeout = '2s';\nCREATE POLICY zone_request ON rides TO ops_api, view_only\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nCREATE POLICY analyst ON rides FOR SELECT TO ana\n    USING (zone IN (SELECT s.zone FROM staff_zone AS s WHERE s.staff = current_user));\nALTER TABLE rides ENABLE ROW LEVEL SECURITY;\nCOMMIT;\n\n-- step: request\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT set_config('app.zone', 'z1', true);\nSELECT ride_id, fare FROM rides ORDER BY ride_id;\nCOMMIT;\n\n-- step: count_per_zone\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT set_config('app.zone', 'z1', true);\nSELECT zone, count(*) FROM rides GROUP BY zone ORDER BY zone;\nCOMMIT;\n\n-- step: column_grant\nBEGIN ISOLATION LEVEL READ COMMITTED;\nREVOKE SELECT ON TABLE rides FROM ops_api;\nGRANT SELECT (zone, ride_id, ride_day, fare, has_ticket) ON TABLE rides TO ops_api;\nCOMMIT;\n\n-- step: email_refused\nSELECT rider_email FROM rides;\n\n-- step: view_invoker\nBEGIN ISOLATION LEVEL READ COMMITTED;\nGRANT SELECT (zone, ride_id, fare) ON TABLE rides TO view_only;\nALTER VIEW ride_list SET (security_invoker = true);\nCOMMIT;\n\n-- step: support_policy\nCREATE POLICY ticket ON rides FOR SELECT USING (has_ticket);\n\n-- step: support_repair\nBEGIN ISOLATION LEVEL READ COMMITTED;\nDROP POLICY ticket ON rides;\nCREATE POLICY ticket ON rides FOR SELECT TO support USING (has_ticket);\nCOMMIT;\n\n-- step: loader_policy\nCREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);\n\n-- step: load\nINSERT INTO rides (zone, ride_id, ride_day, rider_email, fare, has_ticket)\nVALUES\n    ('z1', 'r6', DATE '2026-03-01', 'f@example.com', 12, false),\n    ('z2', 'r7', DATE '2026-03-01', 'g@example.com', 9, false)\nON CONFLICT (zone, ride_id) DO NOTHING;\n\n-- step: report_guard\nSET row_security = off;\nSELECT count(*) FROM rides;\n\n-- step: totals_policy\nBEGIN ISOLATION LEVEL READ COMMITTED;\nCREATE POLICY zone_request ON zone_day_total FOR SELECT TO ops_api\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nALTER TABLE zone_day_total ENABLE ROW LEVEL SECURITY;\nCOMMIT;\n\n-- step: publish\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL row_security = off;\nSELECT pg_advisory_xact_lock(230023);\nCREATE TEMP TABLE publish_set ON COMMIT DROP AS\n    SELECT l.zone, l.ride_day, count(r.ride_id)::int AS rides\n    FROM ride_load AS l\n    LEFT JOIN rides AS r ON r.zone = l.zone AND r.ride_day = l.ride_day\n    WHERE l.ride_day = DATE '2026-03-01'\n    GROUP BY l.zone, l.ride_day;\nDELETE FROM zone_day_total AS t\nUSING publish_set AS s\nWHERE t.zone = s.zone AND t.ride_day = s.ride_day;\nINSERT INTO zone_day_total (zone, ride_day, rides, complete)\n    SELECT zone, ride_day, rides, true FROM publish_set;\nUPDATE zone_day_total AS t SET complete = false\nWHERE t.ride_day = DATE '2026-03-01'\n    AND NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = t.zone);\nSELECT z.zone AS missing_zone\nFROM zone_list AS z\nWHERE NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = z.zone)\nORDER BY z.zone;\nCOMMIT;\n\n-- step: rls_on\nSELECT relname, relrowsecurity\nFROM pg_class\nWHERE relnamespace = 'public'::regnamespace AND relkind = 'r'\nORDER BY relname;\n\n-- step: policies\nSELECT tablename, policyname, permissive, roles::text, cmd, qual\nFROM pg_policies\nORDER BY tablename, policyname;\n\n-- step: bypassers\nSELECT rolname, rolsuper, rolbypassrls\nFROM pg_roles\nWHERE rolsuper OR rolbypassrls\nORDER BY rolname;\n\n-- step: end_sessions\nSELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'ana';\n\n-- step: sessions_left\nSELECT count(*) AS sessions_left FROM pg_stat_activity WHERE usename = 'ana';\n"
+ },
+ "isolation": "read committed",
+ "request": {
+  "before_row_security": [
+   "r1",
+   "r2",
+   "r3",
+   "r4",
+   "r5"
+  ],
+  "enabled_no_policy": [],
+  "z1": [
+   "r1",
+   "r2",
+   "r3"
+  ],
+  "z2": [
+   "r4",
+   "r5"
+  ],
+  "nothing": []
+ },
+ "pool": {
+  "after_local": [],
+  "session_z1": [
+   "r1",
+   "r2",
+   "r3"
+  ],
+  "local_z2": [
+   "r4",
+   "r5"
+  ],
+  "session_again": [
+   "r1",
+   "r2",
+   "r3"
+  ],
+  "api_sets_z2": [
+   "r4",
+   "r5"
+  ]
+ },
+ "analyst": {
+  "before": [
+   "r1",
+   "r2",
+   "r3"
+  ],
+  "write_mapping": {
+   "sqlstate": "42501",
+   "message": "permission denied for table staff_zone"
+  },
+  "new_statement": [],
+  "old_snapshot": [
+   "r1",
+   "r2",
+   "r3"
+  ],
+  "sessions_left": 0
+ },
+ "with_check": {
+  "move_r1": {
+   "sqlstate": "42501",
+   "message": "new row violates row-level security policy for table \"rides\""
+  },
+  "r1_after": [
+   [
+    "z1",
+    10
+   ]
+  ],
+  "update_r4": 0
+ },
+ "view": {
+  "api_definer": 5,
+  "view_only_definer": 5,
+  "view_only_invoker_ungranted": {
+   "sqlstate": "42501",
+   "message": "permission denied for table rides"
+  },
+  "api_invoker": 3,
+  "view_only_granted": 3
+ },
+ "force": {
+  "owner_view_rows": 0,
+  "owner_update": 0,
+  "owner_update_row_security_off": {
+   "sqlstate": "42501",
+   "message": "query would be affected by row-level security policy for table \"rides\""
+  }
+ },
+ "policies": {
+  "without_to": [
+   "r1",
+   "r2",
+   "r3",
+   "r4"
+  ],
+  "api_after_to": [
+   "r1",
+   "r2",
+   "r3"
+  ],
+  "support": [
+   "r1",
+   "r4"
+  ],
+  "with_restrictive": [
+   "r1"
+  ],
+  "restrictive_only": []
+ },
+ "columns": {
+  "column_revoke_only": 3,
+  "star": {
+   "sqlstate": "42501",
+   "message": "permission denied for table rides"
+  },
+  "email": {
+   "sqlstate": "42501",
+   "message": "permission denied for table rides"
+  },
+  "email_filter": {
+   "sqlstate": "42501",
+   "message": "permission denied for table rides"
+  },
+  "view_email": {
+   "sqlstate": "42703",
+   "message": "column \"rider_email\" does not exist"
+  },
+  "count_by_zone": [
+   [
+    "z1",
+    3
+   ]
+  ],
+  "through_group": {
+   "readable": 3,
+   "after_revoke": {
+    "sqlstate": "42501",
+    "message": "permission denied for table rides"
+   }
+  },
+  "through_public": {
+   "readable": 3,
+   "after_revoke": {
+    "sqlstate": "42501",
+    "message": "permission denied for table rides"
+   }
+  }
+ },
+ "loader": {
+  "insert_only_plain": 1,
+  "insert_only_conflict": {
+   "sqlstate": "42501",
+   "message": "new row violates row-level security policy for table \"rides\""
+  },
+  "first_load": 2,
+  "second_load": 0,
+  "update_not_granted": {
+   "sqlstate": "42501",
+   "message": "permission denied for table rides"
+  },
+  "conflict_without_select": {
+   "sqlstate": "42501",
+   "message": "permission denied for table rides"
+  }
+ },
+ "loader_race": {
+  "waiting": "transactionid",
+  "first_inserted": 2,
+  "second_inserted": 0,
+  "rows": 2,
+  "after_abort": 0,
+  "rerun": 2
+ },
+ "bypass": {
+  "report_plain": 0,
+  "plain_off": {
+   "role": "report_plain",
+   "sql": "SET row_security = off;\nSELECT count(*) FROM rides;",
+   "sqlstate": "42501",
+   "message": "query would be affected by row-level security policy for table \"rides\""
+  },
+  "plain_off_allow_all": {
+   "sqlstate": "42501",
+   "message": "query would be affected by row-level security policy for table \"rides\""
+  },
+  "plain_off_disabled_table": 1,
+  "report": 5,
+  "member": 0,
+  "member_after_set_role": 5
+ },
+ "totals": {
+  "without_policy": [
+   "z1",
+   "z2"
+  ],
+  "with_policy": [
+   "z1"
+  ]
+ },
+ "publish": {
+  "hidden_job": {
+   "run": {
+    "sqlstate": "42501",
+    "message": "query would be affected by row-level security policy for table \"rides\"",
+    "role": "report_plain",
+    "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL row_security = off;\nSELECT pg_advisory_xact_lock(230023);\nCREATE TEMP TABLE publish_set ON COMMIT DROP AS\n    SELECT l.zone, l.ride_day, count(r.ride_id)::int AS rides\n    FROM ride_load AS l\n    LEFT JOIN rides AS r ON r.zone = l.zone AND r.ride_day = l.ride_day\n    WHERE l.ride_day = DATE '2026-03-01'\n    GROUP BY l.zone, l.ride_day;\nDELETE FROM zone_day_total AS t\nUSING publish_set AS s\nWHERE t.zone = s.zone AND t.ride_day = s.ride_day;\nINSERT INTO zone_day_total (zone, ride_day, rides, complete)\n    SELECT zone, ride_day, rides, true FROM publish_set;\nUPDATE zone_day_total AS t SET complete = false\nWHERE t.ride_day = DATE '2026-03-01'\n    AND NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = t.zone);\nSELECT z.zone AS missing_zone\nFROM zone_list AS z\nWHERE NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = z.zone)\nORDER BY z.zone;\nCOMMIT;"
+   },
+   "total": [
+    [
+     "z1",
+     3,
+     true
+    ]
+   ]
+  },
+  "aborted": {
+   "inside": [
+    [
+     "z4",
+     7,
+     true
+    ]
+   ],
+   "outside": [
+    [
+     "z1",
+     3,
+     true
+    ],
+    [
+     "z4",
+     7,
+     true
+    ]
+   ],
+   "after": [
+    [
+     "z1",
+     3,
+     true
+    ],
+    [
+     "z4",
+     7,
+     true
+    ]
+   ]
+  },
+  "two_runners": {
+   "waiting": {
+    "locktype": "advisory",
+    "blocked_by_first": true
+   },
+   "rows": [
+    [
+     "z1",
+     3,
+     true
+    ],
+    [
+     "z3",
+     0,
+     true
+    ],
+    [
+     "z4",
+     7,
+     false
+    ]
+   ]
+  },
+  "paused": {
+   "late_loaded": 2,
+   "first": [
+    [
+     "z1",
+     3,
+     true
+    ],
+    [
+     "z3",
+     0,
+     true
+    ],
+    [
+     "z4",
+     7,
+     false
+    ]
+   ],
+   "first_missing": [
+    "z2",
+    "z4"
+   ],
+   "second": [
+    [
+     "z1",
+     3,
+     true
+    ],
+    [
+     "z2",
+     2,
+     true
+    ],
+    [
+     "z3",
+     0,
+     true
+    ],
+    [
+     "z4",
+     7,
+     false
+    ]
+   ],
+   "second_missing": [
+    "z4"
+   ]
+  }
+ },
+ "unique": {
+  "single_column": {
+   "sqlstate": "23505",
+   "message": "duplicate key value violates unique constraint \"rides_pkey\""
+  },
+  "composite": 1,
+  "other_zone": {
+   "sqlstate": "42501",
+   "message": "new row violates row-level security policy for table \"rides\""
+  }
+ },
+ "rollout_aborted": {
+  "policies": 0,
+  "row_security": false
+ },
+ "plan": {
+  "without_zone_index": {
+   "indexes": [
+    "rides_pkey"
+   ],
+   "nodes": [
+    "Sort",
+    "Seq Scan"
+   ],
+   "index_used": [],
+   "plan": {
+    "Node Type": "Sort",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Sort Key": [
+     "ride_id"
+    ],
+    "Plans": [
+     {
+      "Node Type": "Seq Scan",
+      "Parent Relationship": "Outer",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "rides",
+      "Alias": "rides",
+      "Filter": "(zone = NULLIF(current_setting('app.zone'::text, true), ''::text))"
+     }
+    ]
+   },
+   "ids": [
+    "g1000",
+    "g10000",
+    "g10200",
+    "g10400",
+    "g10600",
+    "g10800",
+    "g11000",
+    "g11200",
+    "g11400",
+    "g11600",
+    "g11800",
+    "g1200",
+    "g12000",
+    "g12200",
+    "g12400",
+    "g12600",
+    "g12800",
+    "g13000",
+    "g13200",
+    "g13400",
+    "g13600",
+    "g13800",
+    "g1400",
+    "g14000",
+    "g14200",
+    "g14400",
+    "g14600",
+    "g14800",
+    "g15000",
+    "g15200",
+    "g15400",
+    "g15600",
+    "g15800",
+    "g1600",
+    "g16000",
+    "g16200",
+    "g16400",
+    "g16600",
+    "g16800",
+    "g17000",
+    "g17200",
+    "g17400",
+    "g17600",
+    "g17800",
+    "g1800",
+    "g18000",
+    "g18200",
+    "g18400",
+    "g18600",
+    "g18800",
+    "g19000",
+    "g19200",
+    "g19400",
+    "g19600",
+    "g19800",
+    "g200",
+    "g2000",
+    "g20000",
+    "g2200",
+    "g2400",
+    "g2600",
+    "g2800",
+    "g3000",
+    "g3200",
+    "g3400",
+    "g3600",
+    "g3800",
+    "g400",
+    "g4000",
+    "g4200",
+    "g4400",
+    "g4600",
+    "g4800",
+    "g5000",
+    "g5200",
+    "g5400",
+    "g5600",
+    "g5800",
+    "g600",
+    "g6000",
+    "g6200",
+    "g6400",
+    "g6600",
+    "g6800",
+    "g7000",
+    "g7200",
+    "g7400",
+    "g7600",
+    "g7800",
+    "g800",
+    "g8000",
+    "g8200",
+    "g8400",
+    "g8600",
+    "g8800",
+    "g9000",
+    "g9200",
+    "g9400",
+    "g9600",
+    "g9800"
+   ]
+  },
+  "with_zone_index": {
+   "indexes": [
+    "rides_pkey",
+    "rides_zone_idx"
+   ],
+   "nodes": [
+    "Sort",
+    "Bitmap Heap Scan",
+    "Bitmap Index Scan"
+   ],
+   "index_used": [
+    "rides_zone_idx"
+   ],
+   "plan": {
+    "Node Type": "Sort",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Sort Key": [
+     "ride_id"
+    ],
+    "Plans": [
+     {
+      "Node Type": "Bitmap Heap Scan",
+      "Parent Relationship": "Outer",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "rides",
+      "Alias": "rides",
+      "Recheck Cond": "(zone = NULLIF(current_setting('app.zone'::text, true), ''::text))",
+      "Plans": [
+       {
+        "Node Type": "Bitmap Index Scan",
+        "Parent Relationship": "Outer",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Index Name": "rides_zone_idx",
+        "Index Cond": "(zone = NULLIF(current_setting('app.zone'::text, true), ''::text))"
+       }
+      ]
+     }
+    ]
+   },
+   "ids": [
+    "g1000",
+    "g10000",
+    "g10200",
+    "g10400",
+    "g10600",
+    "g10800",
+    "g11000",
+    "g11200",
+    "g11400",
+    "g11600",
+    "g11800",
+    "g1200",
+    "g12000",
+    "g12200",
+    "g12400",
+    "g12600",
+    "g12800",
+    "g13000",
+    "g13200",
+    "g13400",
+    "g13600",
+    "g13800",
+    "g1400",
+    "g14000",
+    "g14200",
+    "g14400",
+    "g14600",
+    "g14800",
+    "g15000",
+    "g15200",
+    "g15400",
+    "g15600",
+    "g15800",
+    "g1600",
+    "g16000",
+    "g16200",
+    "g16400",
+    "g16600",
+    "g16800",
+    "g17000",
+    "g17200",
+    "g17400",
+    "g17600",
+    "g17800",
+    "g1800",
+    "g18000",
+    "g18200",
+    "g18400",
+    "g18600",
+    "g18800",
+    "g19000",
+    "g19200",
+    "g19400",
+    "g19600",
+    "g19800",
+    "g200",
+    "g2000",
+    "g20000",
+    "g2200",
+    "g2400",
+    "g2600",
+    "g2800",
+    "g3000",
+    "g3200",
+    "g3400",
+    "g3600",
+    "g3800",
+    "g400",
+    "g4000",
+    "g4200",
+    "g4400",
+    "g4600",
+    "g4800",
+    "g5000",
+    "g5200",
+    "g5400",
+    "g5600",
+    "g5800",
+    "g600",
+    "g6000",
+    "g6200",
+    "g6400",
+    "g6600",
+    "g6800",
+    "g7000",
+    "g7200",
+    "g7400",
+    "g7600",
+    "g7800",
+    "g800",
+    "g8000",
+    "g8200",
+    "g8400",
+    "g8600",
+    "g8800",
+    "g9000",
+    "g9200",
+    "g9400",
+    "g9600",
+    "g9800"
+   ]
+  }
+ },
+ "cards": {
+  "rollout": {
+   "role": "sdde",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL lock_timeout = '2s';\nCREATE POLICY zone_request ON rides TO ops_api, view_only\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nCREATE POLICY analyst ON rides FOR SELECT TO ana\n    USING (zone IN (SELECT s.zone FROM staff_zone AS s WHERE s.staff = current_user));\nALTER TABLE rides ENABLE ROW LEVEL SECURITY;\nCOMMIT;",
+   "results": []
+  },
+  "end_sessions": {
+   "role": "sdde",
+   "sql": "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'ana';",
+   "results": [
+    [
+     [
+      true
+     ],
+     [
+      true
+     ]
+    ]
+   ]
+  },
+  "sessions_left": {
+   "role": "sdde",
+   "sql": "SELECT count(*) AS sessions_left FROM pg_stat_activity WHERE usename = 'ana';",
+   "results": [
+    [
+     [
+      0
+     ]
+    ]
+   ]
+  },
+  "view_invoker": {
+   "role": "sdde",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nGRANT SELECT (zone, ride_id, fare) ON TABLE rides TO view_only;\nALTER VIEW ride_list SET (security_invoker = true);\nCOMMIT;",
+   "results": []
+  },
+  "support_policy": {
+   "role": "sdde",
+   "sql": "CREATE POLICY ticket ON rides FOR SELECT USING (has_ticket);",
+   "results": []
+  },
+  "support_repair": {
+   "role": "sdde",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nDROP POLICY ticket ON rides;\nCREATE POLICY ticket ON rides FOR SELECT TO support USING (has_ticket);\nCOMMIT;",
+   "results": []
+  },
+  "column_grant": {
+   "role": "sdde",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nREVOKE SELECT ON TABLE rides FROM ops_api;\nGRANT SELECT (zone, ride_id, ride_day, fare, has_ticket) ON TABLE rides TO ops_api;\nCOMMIT;",
+   "results": []
+  },
+  "email_refused": {
+   "role": "ops_api",
+   "sql": "SELECT rider_email FROM rides;",
+   "sqlstate": "42501",
+   "message": "permission denied for table rides"
+  },
+  "count_per_zone": {
+   "role": "ops_api",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT set_config('app.zone', 'z1', true);\nSELECT zone, count(*) FROM rides GROUP BY zone ORDER BY zone;\nCOMMIT;",
+   "results": [
+    [
+     [
+      "z1"
+     ]
+    ],
+    [
+     [
+      "z1",
+      3
+     ]
+    ]
+   ]
+  },
+  "request": {
+   "role": "ops_api",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT set_config('app.zone', 'z1', true);\nSELECT ride_id, fare FROM rides ORDER BY ride_id;\nCOMMIT;",
+   "results": [
+    [
+     [
+      "z1"
+     ]
+    ],
+    [
+     [
+      "r1",
+      10
+     ],
+     [
+      "r2",
+      20
+     ],
+     [
+      "r3",
+      30
+     ]
+    ]
+   ]
+  },
+  "loader_policy": {
+   "role": "sdde",
+   "sql": "CREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);",
+   "results": []
+  },
+  "load": {
+   "role": "loader",
+   "sql": "INSERT INTO rides (zone, ride_id, ride_day, rider_email, fare, has_ticket)\nVALUES\n    ('z1', 'r6', DATE '2026-03-01', 'f@example.com', 12, false),\n    ('z2', 'r7', DATE '2026-03-01', 'g@example.com', 9, false)\nON CONFLICT (zone, ride_id) DO NOTHING;",
+   "results": []
+  },
+  "report_guard": {
+   "role": "report_plain",
+   "sql": "SET row_security = off;\nSELECT count(*) FROM rides;",
+   "sqlstate": "42501",
+   "message": "query would be affected by row-level security policy for table \"rides\""
+  },
+  "totals_policy": {
+   "role": "sdde",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nCREATE POLICY zone_request ON zone_day_total FOR SELECT TO ops_api\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nALTER TABLE zone_day_total ENABLE ROW LEVEL SECURITY;\nCOMMIT;",
+   "results": []
+  },
+  "publish": {
+   "role": "report",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL row_security = off;\nSELECT pg_advisory_xact_lock(230023);\nCREATE TEMP TABLE publish_set ON COMMIT DROP AS\n    SELECT l.zone, l.ride_day, count(r.ride_id)::int AS rides\n    FROM ride_load AS l\n    LEFT JOIN rides AS r ON r.zone = l.zone AND r.ride_day = l.ride_day\n    WHERE l.ride_day = DATE '2026-03-01'\n    GROUP BY l.zone, l.ride_day;\nDELETE FROM zone_day_total AS t\nUSING publish_set AS s\nWHERE t.zone = s.zone AND t.ride_day = s.ride_day;\nINSERT INTO zone_day_total (zone, ride_day, rides, complete)\n    SELECT zone, ride_day, rides, true FROM publish_set;\nUPDATE zone_day_total AS t SET complete = false\nWHERE t.ride_day = DATE '2026-03-01'\n    AND NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = t.zone);\nSELECT z.zone AS missing_zone\nFROM zone_list AS z\nWHERE NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = z.zone)\nORDER BY z.zone;\nCOMMIT;",
+   "results": [
+    [
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "z4"
+     ]
+    ]
+   ]
+  },
+  "rls_on": {
+   "role": "ops_api",
+   "sql": "SELECT relname, relrowsecurity\nFROM pg_class\nWHERE relnamespace = 'public'::regnamespace AND relkind = 'r'\nORDER BY relname;",
+   "results": [
+    [
+     [
+      "ride_load",
+      false
+     ],
+     [
+      "rides",
+      true
+     ],
+     [
+      "staff_zone",
+      false
+     ],
+     [
+      "zone_day_total",
+      true
+     ],
+     [
+      "zone_list",
+      false
+     ]
+    ]
+   ]
+  },
+  "policies": {
+   "role": "ops_api",
+   "sql": "SELECT tablename, policyname, permissive, roles::text, cmd, qual\nFROM pg_policies\nORDER BY tablename, policyname;",
+   "results": [
+    [
+     [
+      "rides",
+      "analyst",
+      "PERMISSIVE",
+      "{ana}",
+      "SELECT",
+      "(zone IN ( SELECT s.zone\n   FROM staff_zone s\n  WHERE (s.staff = CURRENT_USER)))"
+     ],
+     [
+      "rides",
+      "loader_all",
+      "PERMISSIVE",
+      "{loader}",
+      "ALL",
+      "true"
+     ],
+     [
+      "rides",
+      "ticket",
+      "PERMISSIVE",
+      "{support}",
+      "SELECT",
+      "has_ticket"
+     ],
+     [
+      "rides",
+      "zone_request",
+      "PERMISSIVE",
+      "{ops_api,view_only}",
+      "ALL",
+      "(zone = NULLIF(current_setting('app.zone'::text, true), ''::text))"
+     ],
+     [
+      "zone_day_total",
+      "zone_request",
+      "PERMISSIVE",
+      "{ops_api}",
+      "SELECT",
+      "(zone = NULLIF(current_setting('app.zone'::text, true), ''::text))"
+     ]
+    ]
+   ]
+  },
+  "bypassers": {
+   "role": "ops_api",
+   "sql": "SELECT rolname, rolsuper, rolbypassrls\nFROM pg_roles\nWHERE rolsuper OR rolbypassrls\nORDER BY rolname;",
+   "results": [
+    [
+     [
+      "bypass_group",
+      false,
+      true
+     ],
+     [
+      "report",
+      false,
+      true
+     ],
+     [
+      "sdde",
+      true,
+      true
+     ],
+     [
+      "second_admin",
+      true,
+      false
+     ]
+    ]
+   ]
+  }
+ }
+}

@@ -1,0 +1,22 @@
+/* Additions to the Kafka stage's classes: a move that passes through the step, and the wait before a retry. */
+.e-pass {
+  animation: e-pass 0ms var(--ease-hl) both;
+}
+@keyframes e-pass {
+  from {
+    transform: var(--from);
+  }
+  50% {
+    transform: var(--via);
+  }
+}
+.e-wait {
+  transform-box: fill-box;
+  transform-origin: left;
+  animation: e-wait 0ms linear both;
+}
+@keyframes e-wait {
+  from {
+    transform: scaleX(0);
+  }
+}

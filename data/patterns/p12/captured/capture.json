@@ -1,0 +1,274 @@
+{
+ "kind": "simulation",
+ "prices": [
+  {
+   "zone": "north",
+   "valid_from": "2026-11-26 00:00",
+   "cents_per_minute": 20
+  },
+  {
+   "zone": "north",
+   "valid_from": "2026-11-26 12:00",
+   "cents_per_minute": 25
+  }
+ ],
+ "rides": [
+  {
+   "ride": "r1",
+   "zone": "north",
+   "minutes": 10,
+   "ended": "2026-11-26 11:50",
+   "handled": "2026-11-26 11:50"
+  },
+  {
+   "ride": "r2",
+   "zone": "north",
+   "minutes": 10,
+   "ended": "2026-11-26 11:58",
+   "handled": "2026-11-26 12:02"
+  },
+  {
+   "ride": "r3",
+   "zone": "north",
+   "minutes": 10,
+   "ended": "2026-11-26 12:05",
+   "handled": "2026-11-26 12:05"
+  },
+  {
+   "ride": "r4",
+   "zone": "east",
+   "minutes": 10,
+   "ended": "2026-11-26 12:06",
+   "handled": "2026-11-26 12:06"
+  }
+ ],
+ "payments": [
+  {
+   "ride": "r1",
+   "at": "2026-11-26 11:52"
+  },
+  {
+   "ride": "r2",
+   "at": "2026-11-26 12:08"
+  },
+  {
+   "ride": "r3",
+   "at": "2026-11-26 12:20"
+  }
+ ],
+ "static": {
+  "left": [
+   {
+    "ride": "r1",
+    "zone": "north",
+    "cents_per_minute": 20,
+    "cents": 200
+   },
+   {
+    "ride": "r2",
+    "zone": "north",
+    "cents_per_minute": 25,
+    "cents": 250
+   },
+   {
+    "ride": "r3",
+    "zone": "north",
+    "cents_per_minute": 25,
+    "cents": 250
+   },
+   {
+    "ride": "r4",
+    "zone": "east",
+    "cents_per_minute": null,
+    "cents": null
+   }
+  ],
+  "inner": [
+   {
+    "ride": "r1",
+    "zone": "north",
+    "cents_per_minute": 20,
+    "cents": 200
+   },
+   {
+    "ride": "r2",
+    "zone": "north",
+    "cents_per_minute": 25,
+    "cents": 250
+   },
+   {
+    "ride": "r3",
+    "zone": "north",
+    "cents_per_minute": 25,
+    "cents": 250
+   }
+  ],
+  "total": 700
+ },
+ "temporal": {
+  "left": [
+   {
+    "ride": "r1",
+    "zone": "north",
+    "cents_per_minute": 20,
+    "cents": 200
+   },
+   {
+    "ride": "r2",
+    "zone": "north",
+    "cents_per_minute": 20,
+    "cents": 200
+   },
+   {
+    "ride": "r3",
+    "zone": "north",
+    "cents_per_minute": 25,
+    "cents": 250
+   },
+   {
+    "ride": "r4",
+    "zone": "east",
+    "cents_per_minute": null,
+    "cents": null
+   }
+  ],
+  "inner": [
+   {
+    "ride": "r1",
+    "zone": "north",
+    "cents_per_minute": 20,
+    "cents": 200
+   },
+   {
+    "ride": "r2",
+    "zone": "north",
+    "cents_per_minute": 20,
+    "cents": 200
+   },
+   {
+    "ride": "r3",
+    "zone": "north",
+    "cents_per_minute": 25,
+    "cents": 250
+   }
+  ],
+  "total": 650
+ },
+ "replay": {
+  "handled": "2026-11-27 09:00",
+  "static": {
+   "left": [
+    {
+     "ride": "r1",
+     "zone": "north",
+     "cents_per_minute": 25,
+     "cents": 250
+    },
+    {
+     "ride": "r2",
+     "zone": "north",
+     "cents_per_minute": 25,
+     "cents": 250
+    },
+    {
+     "ride": "r3",
+     "zone": "north",
+     "cents_per_minute": 25,
+     "cents": 250
+    },
+    {
+     "ride": "r4",
+     "zone": "east",
+     "cents_per_minute": null,
+     "cents": null
+    }
+   ],
+   "inner": [
+    {
+     "ride": "r1",
+     "zone": "north",
+     "cents_per_minute": 25,
+     "cents": 250
+    },
+    {
+     "ride": "r2",
+     "zone": "north",
+     "cents_per_minute": 25,
+     "cents": 250
+    },
+    {
+     "ride": "r3",
+     "zone": "north",
+     "cents_per_minute": 25,
+     "cents": 250
+    }
+   ],
+   "total": 750
+  },
+  "temporal": {
+   "left": [
+    {
+     "ride": "r1",
+     "zone": "north",
+     "cents_per_minute": 20,
+     "cents": 200
+    },
+    {
+     "ride": "r2",
+     "zone": "north",
+     "cents_per_minute": 20,
+     "cents": 200
+    },
+    {
+     "ride": "r3",
+     "zone": "north",
+     "cents_per_minute": 25,
+     "cents": 250
+    },
+    {
+     "ride": "r4",
+     "zone": "east",
+     "cents_per_minute": null,
+     "cents": null
+    }
+   ],
+   "inner": [
+    {
+     "ride": "r1",
+     "zone": "north",
+     "cents_per_minute": 20,
+     "cents": 200
+    },
+    {
+     "ride": "r2",
+     "zone": "north",
+     "cents_per_minute": 20,
+     "cents": 200
+    },
+    {
+     "ride": "r3",
+     "zone": "north",
+     "cents_per_minute": 25,
+     "cents": 250
+    }
+   ],
+   "total": 650
+  }
+ },
+ "interval": [
+  [
+   "r1",
+   "11:52"
+  ],
+  [
+   "r2",
+   "12:08"
+  ]
+ ],
+ "estimate": {
+  "rows_day": 8640000,
+  "bytes_day": 1728000000,
+  "rows_10_minutes": 60000,
+  "bytes_10_minutes": 12000000
+ }
+}

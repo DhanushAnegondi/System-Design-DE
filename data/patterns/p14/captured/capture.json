@@ -1,0 +1,194 @@
+{
+ "kind": "simulation",
+ "input": {
+  "p1": [
+   {
+    "station": "A",
+    "fare_cents": 100,
+    "rider": "u1"
+   },
+   {
+    "station": "A",
+    "fare_cents": 100,
+    "rider": "u2"
+   },
+   {
+    "station": "A",
+    "fare_cents": 100,
+    "rider": "u3"
+   },
+   {
+    "station": "B"
+   },
+   {
+    "station": "C"
+   }
+  ],
+  "p2": [
+   {
+    "station": "A",
+    "fare_cents": 200,
+    "rider": "u1"
+   },
+   {
+    "station": "A",
+    "fare_cents": 200,
+    "rider": "u4"
+   },
+   {
+    "station": "B"
+   },
+   {
+    "station": "B"
+   },
+   {
+    "station": "C"
+   }
+  ],
+  "p3": [
+   {
+    "station": "A",
+    "fare_cents": 100,
+    "rider": "u1"
+   },
+   {
+    "station": "A",
+    "fare_cents": 100,
+    "rider": "u2"
+   },
+   {
+    "station": "A",
+    "fare_cents": 100,
+    "rider": "u5"
+   },
+   {
+    "station": "A",
+    "fare_cents": 100,
+    "rider": "u5"
+   },
+   {
+    "station": "B"
+   }
+  ]
+ },
+ "raw": {
+  "rows_crossing": 15,
+  "counts": {
+   "A": 9,
+   "B": 4,
+   "C": 2
+  }
+ },
+ "local": {
+  "rows_crossing": 8,
+  "crossing": [
+   [
+    "p1",
+    "A",
+    3
+   ],
+   [
+    "p1",
+    "B",
+    1
+   ],
+   [
+    "p1",
+    "C",
+    1
+   ],
+   [
+    "p2",
+    "A",
+    2
+   ],
+   [
+    "p2",
+    "B",
+    2
+   ],
+   [
+    "p2",
+    "C",
+    1
+   ],
+   [
+    "p3",
+    "A",
+    4
+   ],
+   [
+    "p3",
+    "B",
+    1
+   ]
+  ],
+  "counts": {
+   "A": 9,
+   "B": 4,
+   "C": 2
+  }
+ },
+ "by_station": {
+  "rows_crossing": 0,
+  "counts": {
+   "A": 9,
+   "B": 4,
+   "C": 2
+  }
+ },
+ "average": {
+  "sum_cents": 1100,
+  "count": 9,
+  "partition_averages": [
+   100.0,
+   200.0,
+   100.0
+  ],
+  "merged": 122.2,
+  "average_of_averages": 133.3
+ },
+ "distinct": {
+  "per_partition": [
+   3,
+   2,
+   3
+  ],
+  "summed": 8,
+  "true": 5
+ },
+ "split": {
+  "by_rider": {
+   "counts": [
+    3,
+    6
+   ],
+   "distinct": [
+    2,
+    3
+   ],
+   "count": 9,
+   "riders": 5
+  },
+  "by_position": {
+   "counts": [
+    5,
+    4
+   ],
+   "distinct": [
+    5,
+    3
+   ],
+   "count": 9,
+   "riders": 8
+  }
+ },
+ "estimate": {
+  "raw_bytes": 100000000000,
+  "local_rows_bound": 5000000,
+  "local_bytes_bound": 500000000,
+  "rider_rows_bound": 1000000000,
+  "bytes_per_partition_of_200": 500000000,
+  "partitions_at_64_mb": 1562.5
+ }
+}

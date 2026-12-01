@@ -1,0 +1,181 @@
+{
+ "title": "Site architecture, build time",
+ "width": 1060,
+ "height": 500,
+ "nodes": [
+  {
+   "id": "curr",
+   "label": "content/curriculum.yaml\ntracks and menu order",
+   "x": 20,
+   "y": 80,
+   "w": 240,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "reg",
+   "label": "content/registry/*.yaml\npage metadata",
+   "x": 20,
+   "y": 150,
+   "w": 240,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "cards",
+   "label": "content/sources/*/*.md\nsource cards",
+   "x": 20,
+   "y": 220,
+   "w": 240,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "data",
+   "label": "data/<case>/\ncaptures and estimates",
+   "x": 20,
+   "y": 290,
+   "w": 240,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "schema",
+   "label": "schema/*.json\ntrace and architecture",
+   "x": 20,
+   "y": 360,
+   "w": 240,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "sd",
+   "label": "scripts/site_data.py\nvalidates, then copies",
+   "x": 310,
+   "y": 220,
+   "w": 210,
+   "h": 46,
+   "kind": "accent"
+  },
+  {
+   "id": "gen",
+   "label": "site/src/generated/\nJSON and manifest",
+   "x": 570,
+   "y": 220,
+   "w": 210,
+   "h": 46
+  },
+  {
+   "id": "mdx",
+   "label": "site/src/content/\nMDX pages, arch boards",
+   "x": 570,
+   "y": 80,
+   "w": 210,
+   "h": 46
+  },
+  {
+   "id": "comp",
+   "label": "site/src/components/\nboards, stages, proto",
+   "x": 570,
+   "y": 150,
+   "w": 210,
+   "h": 46
+  },
+  {
+   "id": "build",
+   "label": "npm run build\nstaged copy, no /kit",
+   "x": 830,
+   "y": 220,
+   "w": 210,
+   "h": 46,
+   "kind": "accent"
+  },
+  {
+   "id": "out",
+   "label": "site/out/\nstatic HTML export",
+   "x": 830,
+   "y": 330,
+   "w": 210,
+   "h": 46
+  },
+  {
+   "id": "host",
+   "label": "Any static host\nno server, no account",
+   "x": 830,
+   "y": 420,
+   "w": 210,
+   "h": 46,
+   "kind": "soft"
+  }
+ ],
+ "arrows": [
+  {
+   "from": "curr",
+   "to": "sd"
+  },
+  {
+   "from": "reg",
+   "to": "sd"
+  },
+  {
+   "from": "cards",
+   "to": "sd"
+  },
+  {
+   "from": "data",
+   "to": "sd"
+  },
+  {
+   "from": "schema",
+   "to": "sd"
+  },
+  {
+   "from": "sd",
+   "to": "gen"
+  },
+  {
+   "from": "mdx",
+   "to": "build"
+  },
+  {
+   "from": "comp",
+   "to": "build"
+  },
+  {
+   "from": "gen",
+   "to": "build"
+  },
+  {
+   "from": "build",
+   "to": "out"
+  },
+  {
+   "from": "out",
+   "to": "host"
+  }
+ ],
+ "groups": [
+  {
+   "id": "repo",
+   "label": "Committed inputs",
+   "nodes": [
+    "curr",
+    "reg",
+    "cards",
+    "data",
+    "schema"
+   ],
+   "label_align": "left"
+  },
+  {
+   "id": "site",
+   "label": "site/ (Next.js)",
+   "nodes": [
+    "mdx",
+    "comp",
+    "gen"
+   ],
+   "label_align": "left"
+  }
+ ]
+}

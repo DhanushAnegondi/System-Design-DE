@@ -1,0 +1,50 @@
+title: 'Catalogs'
+summary: How a table is found, who may read it, and where a commit takes effect, with AWS Glue holding Iceberg tables.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- iceberg--catalog-manages-table-names
+- iceberg--catalog-tracks-current-metadata
+- aws--glue-catalog-metadata-hub
+- aws--glue-crawler-populates-catalog
+- aws--glue-business-context
+- aws--glue-integrates-lake-formation
+- aws--lf-default-super-grant
+- aws--lf-default-iam-only
+- aws--lf-checks-before-metadata
+- aws--lf-temporary-data-access
+- aws--lf-unmanaged-goes-to-s3
+- aws--lf-grant-and-register
+- aws--lf-needs-iam-too
+- aws--lf-upgrade-order
+- iceberg--commit-swaps-metadata-pointer
+- iceberg--catalog-metadata-pointer
+- iceberg--commit-replaces-metadata-path
+- iceberg--concurrent-commits-one-wins
+- iceberg--glue-optimistic-locking
+- iceberg--commit-retry-on-stale-base
+- iceberg--retry-validation
+- iceberg--commit-retry-num-retries
+- iceberg--glue-old-sdk-in-memory-lock
+- aws--athena-iceberg-glue-lock-only
+- aws--athena-iceberg-other-lock-data-loss
+- iceberg--commit-status-check-retries
+- iceberg--delete-isolation-serializable-default
+- iceberg--glue-skip-archive-default
+- iceberg--spark-snapshot-property
+- iceberg--spark-commit-metadata
+- iceberg--expire-default-five-days
+- iceberg--expired-snapshots-no-time-travel
+- iceberg--expire-snapshots-keeps-needed-files
+- iceberg--spark-rollback-to-snapshot
+- iceberg--catalog-rest-server-side
+components: [C2, C3]
+versions: {iceberg: 'latest', aws: 'latest'}
+evidence: docs
+related: [iceberg-one-commit, row-and-column-access, secrets-and-keyless-connections]
+listing:
+  media:
+    src: /stills/catalogs.png
+    alt: Two writers on one table version, with the catalog pointer, both jobs and the deletion request

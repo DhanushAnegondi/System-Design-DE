@@ -1,0 +1,12 @@
+diff --git a/site/src/components/proto/tables/table-card.tsx b/site/src/components/proto/tables/table-card.tsx
+--- a/site/src/components/proto/tables/table-card.tsx
++++ b/site/src/components/proto/tables/table-card.tsx
+@@ -127,7 +127,7 @@
+                     // The ::after takes touches over the whole cell; the drawn button stays the size of its text.
+                     <button
+                       type="button"
+-                      onClick={() => setSort({ key: column.key, dir: active?.dir === 1 ? -1 : 1 })}
++                      onClick={() => setSort({ key: column.key, dir: 1 })}
+                       className={`inline-flex cursor-pointer items-center gap-2 align-middle transition-colors duration-(--d-fast) ease-hl after:absolute after:inset-0 hover:text-ink ${focus} ${active ? "text-ink" : ""} ${column.align === "right" ? "flex-row-reverse" : ""}`}
+                     >
+                       {column.label}

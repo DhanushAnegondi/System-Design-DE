@@ -1,0 +1,13 @@
+diff --git a/site/src/lib/trace/schema.ts b/site/src/lib/trace/schema.ts
+index 9e89091..9dee2b8 100644
+--- a/site/src/lib/trace/schema.ts
++++ b/site/src/lib/trace/schema.ts
+@@ -38,7 +38,7 @@ function crossFieldProblems(trace: Trace, cardIds: ReadonlySet<string>): string[
+     if (seen.has(step.id)) problems.push(`${at}.id: '${step.id}' is used by an earlier step`);
+     seen.add(step.id);
+     step.cards.forEach((card, i) => {
+-      if (!cardIds.has(card)) problems.push(`${at}.cards[${i}]: '${card}' is not a card in cards.json`);
++      if (!cardIds.has(card) && card === "") problems.push(`${at}.cards[${i}]: '${card}' is not a card in cards.json`);
+     });
+   });
+   return problems;

@@ -1,0 +1,83 @@
+{
+  "q01_station_revenue": {
+    "approach": [
+      "Join each ride to the station row it stored.",
+      "Group by station id so both versions of a station add up together."
+    ],
+    "why": "The fact already holds the right version, so one ride matches one row.",
+    "trap": "Add up the ride column. More rides than the fact holds means rows were repeated."
+  },
+  "q02_revenue_by_plan": {
+    "approach": [
+      "Join on the member key stored on the ride.",
+      "Group by the plan on that row."
+    ],
+    "why": "The stored key points at the member as they were when they rode.",
+    "trap": "The total stays right, so compare one member who changed plan, ride by ride."
+  },
+  "q03_rides_per_dock": {
+    "approach": [
+      "Start from the station versions so a version with no rides still shows.",
+      "Divide each version's rides by its own capacity."
+    ],
+    "why": "Each ride is measured against the docks that existed when it started.",
+    "trap": "A resized station should have two rows. One row per station means history was dropped."
+  },
+  "q04_daily_rides": {
+    "approach": [
+      "Start from the date dimension.",
+      "Count distinct days and divide the rides by them."
+    ],
+    "why": "A day with no rides still counts as a day.",
+    "trap": "Check day_count against the calendar: September has 30 days."
+  },
+  "q05_plan_changers": {
+    "approach": [
+      "Find the members with more than one version.",
+      "Count the days each version was in force inside the month.",
+      "Divide rides by those days."
+    ],
+    "why": "Two plans held for different lengths of time only compare as rates.",
+    "trap": "The days of one member's two plans must add up to the month."
+  },
+  "q06_repair_turnaround": {
+    "approach": [
+      "Keep one row per repair.",
+      "Average only the repairs that have a return time and count the open ones beside it."
+    ],
+    "why": "AVG ignores NULL, so an unfinished repair does not pull the figure down.",
+    "trap": "Compare the average with and without the open repairs."
+  },
+  "q07_top_flows": {
+    "approach": [
+      "Look up the station behind each end of the ride.",
+      "Drop round trips and group by the two station ids."
+    ],
+    "why": "A route is between stations, whichever version of them was in force.",
+    "trap": "Count one pair by station id. A smaller figure in the answer means its rides were split."
+  },
+  "q08_bikes_overnight": {
+    "approach": [
+      "Read the nightly snapshot.",
+      "Average across nights and group by station."
+    ],
+    "why": "A level can be added across stations on one night, but not across nights.",
+    "trap": "No station should show more bikes than the fleet holds."
+  },
+  "q09_parts_per_repair": {
+    "approach": [
+      "Add the parts up to one row per repair first.",
+      "Join that to the repairs and keep the repairs with no part yet."
+    ],
+    "why": "Both sides of the join are at the grain of one repair.",
+    "trap": "Count the repairs before and after the join."
+  },
+  "q10_fee_revenue": {
+    "approach": [
+      "Treat a missing refund as zero.",
+      "Subtract on each row, then add up."
+    ],
+    "why": "NULL means no refund here, and arithmetic with NULL gives NULL.",
+    "trap": "Net should equal billed minus the refunds added on their own."
+  }
+}

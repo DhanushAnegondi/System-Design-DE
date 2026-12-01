@@ -1,0 +1,11 @@
+diff --git a/site/src/generated/registry.json b/site/src/generated/registry.json
+--- a/site/src/generated/registry.json
++++ b/site/src/generated/registry.json
+@@ -97,7 +97,6 @@
+     "slug": "idempotent-hourly-orders-load",
+     "title": "Design an hourly Postgres-to-Iceberg load that handles reruns and corrected-day backfills.",
+     "summary": "Load orders every hour and survive a rerun: compare a load that only appends with one that does not store an order twice.",
+-    "tool": "iceberg",
+     "register": "explainer",
+     "dataset": "orders",
+     "traces": [

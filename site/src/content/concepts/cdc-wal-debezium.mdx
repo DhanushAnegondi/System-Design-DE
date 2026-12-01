@@ -1,0 +1,236 @@
+<section data-section="need">
+
+## The problem
+
+Our online shop keeps its orders in a database, and the warehouse copy has to follow every order that is new, changed or removed.
+
+The obvious idea is to ask the table every night for rows with a newer "last updated" time. A removed order has no row left, so that question never returns it. <Cite id="azure--adf-watermark-incremental-load" />
+
+Following the changes themselves is called change data capture (CDC). We start with how Snowflake does it for one of its own tables, with a stream and a task, and then look at two other common ways. Our example is five orders, numbered 4821 to 4825.
+
+</section>
+
+<section data-section="flow">
+
+## A stream is a bookmark
+
+Think of a notebook that other people keep writing in, with your bookmark at the last page you dealt with.
+
+A **stream** is a bookmark in a table's history. It records which inserts, updates and deletes happened after the bookmark, with details about each one. It holds no table data of its own: it stores an offset (the bookmark) and works the changes out from the versions the table keeps. <Cite id="snowflake--stream-records-dml-changes snowflake--stream-offset-no-data" />
+
+Each row a stream returns is a change record. Two extra columns explain it. `METADATA$ACTION` is `INSERT` or `DELETE`. An update arrives as a pair, a `DELETE` with the old values and an `INSERT` with the new ones, and both say `METADATA$ISUPDATE` is true. A third column, `METADATA$ROW_ID`, identifies a row over time; we do not use it here. <Cite id="snowflake--stream-metadata-action snowflake--stream-update-is-delete-insert-pair" />
+
+### You get the net change
+
+A standard stream compares two points in time. It does not list every step between them. An order added and then removed does not appear at all. An order added and then updated appears once, as an insert. So a status that came and went between two reads is not in the stream. <Cite id="snowflake--stream-minimal-set snowflake--stream-standard-type snowflake--stream-insert-then-update-is-insert" />
+
+In our example, order 4821 goes paid and then refunded before anyone looks. The stream shows it going from new to refunded. The "Net change" board and the interactive view above show all five orders.
+
+There are other stream types. An append-only stream tracks inserts only. An insert-only stream is for external tables and some tables whose files are managed outside Snowflake. <Cite id="snowflake--stream-append-only-type snowflake--stream-insert-only-type" />
+
+### Looking is free, using moves the bookmark
+
+A plain `SELECT` on a stream leaves the bookmark where it is. A committed statement that changes data and selects from the stream consumes all of it, even rows it filtered out. <Cite id="snowflake--stream-select-does-not-advance snowflake--stream-dml-consumes-all" />
+
+<Consume />
+
+That is why each consumer needs its own stream: two jobs sharing one bookmark would take changes from each other. <Cite id="snowflake--stream-one-per-consumer" />
+
+By default a new stream starts at the table's current version, so it returns only what changes from then on. With `SHOW_INITIAL_ROWS = TRUE`, it first returns the rows that existed when it was created, as inserts, until a committed statement consumes it. After that it returns changes. <Cite id="snowflake--stream-offset-initial-point snowflake--stream-show-initial-rows" />
+
+### A task applies the changes
+
+A **task** is a saved statement that Snowflake runs for you on a schedule. In production ours calls a procedure every five minutes. A new task starts suspended, so you resume it once. <Cite id="snowflake--task-created-suspended" />
+
+`SYSTEM$STREAM_HAS_DATA` in the `WHEN` line skips a run when there is nothing to do. It can answer true for an empty stream, so the procedure must be harmless on empty input, and it stays true until the stream is consumed. A scheduled task runs one copy at a time: a start time that arrives during a run is skipped. <Cite id="snowflake--has-data-skips-task snowflake--has-data-false-positive snowflake--has-data-must-consume snowflake--task-one-instance-skips" />
+
+The warehouse `etl_wh` and four tables exist already: `raw.orders`, `orders_current`, `orders_history` (one row per version, with the time it started and ended) and `history_rejected`. Create the stream first, then the procedure, then the task.
+
+<SetupSql />
+
+<ProcedureSql />
+
+<TaskSql />
+
+The procedure does five things, inside `BEGIN TRANSACTION` and `COMMIT`:
+
+- **Check the ids.** An empty id, or two records with the same id and action, raises an error. It reads the stream, not the live table, so it sees the same records as the writes. One `DELETE` plus one `INSERT` is an ordinary update. <Cite id="snowflake--stream-explicit-transaction-same-records" />
+- **Update `orders_current`.** `QUALIFY` keeps one record per order, the `INSERT` one if there is one. <Cite id="snowflake--qualify-filters-window snowflake--stream-isupdate-meaning" />
+- **Set aside bad times.** A record that breaks the time rule below goes to `history_rejected`.
+- **Close** the open version of a changed or removed order. A removed order closes at `run_at`, read with `SYSDATE` in UTC, because its delete record carries the old values. <Cite id="snowflake--sysdate-utc" />
+- **Add** a version for an order that now has none open.
+
+A standard table does not enforce a primary key. So the one loader that writes `raw.orders` must keep `order_id` filled and unique. By default a `MERGE` raises an error when several source rows make an update or delete ambiguous, and duplicate source rows with no match are all inserted. <Cite id="snowflake--constraints-not-enforced snowflake--merge-multiple-source-error snowflake--merge-insert-source-duplicates" />
+
+The statements in one transaction read the same change records, and each sees what the one before wrote. The bookmark moves to the start of the transaction only if it commits. Changes the app commits during the run are read next time. <Cite id="snowflake--task-explicit-transaction snowflake--stream-explicit-transaction-same-records snowflake--stream-advance-on-commit snowflake--read-committed-own-changes" />
+
+### What the history records
+
+`orders_history` records the status and amount changes we observe, plus the inserts and deletions visible when the stream is consumed. A new `source_version` with the same status and amount adds no row.
+
+Its times follow a rule that we assume and the procedure checks in part. The app and Snowflake share one clock, in UTC. Each change of status or amount has a later `changed_at` than the one before. An order added again is stamped at or after the time its history was last closed. A record that breaks the last two is refused by history and kept in `history_rejected` for a person; `orders_current` still takes it.
+
+We also assume that an order id never changes and that only this task writes its three tables.
+
+<Edges />
+
+</section>
+
+<section data-section="resilience">
+
+## Rerun, failure and late changes
+
+The useful question about any load is what happens when it does not go to plan.
+
+A failed statement does not by itself end a transaction. Our procedure lets the error go unhandled, so the open transaction is rolled back and neither table changes. Keep statements such as `CREATE TABLE` out of it, because they commit the open transaction. <Cite id="snowflake--transaction-failed-statement-stays-open snowflake--procedure-unhandled-error-rollback snowflake--transaction-ddl-commits" />
+
+Late changes depend on how the app's rows reach Snowflake. There are two shapes:
+
+- **Shape A, a mirror table.** A loader keeps `raw.orders` like the source, changing rows in place, and a standard stream watches it. The stream compares table versions, not your event times. If the loader writes older values over newer ones, that is reported as an ordinary update, so the version check belongs in the loader.
+- **Shape B, a change log.** A loader appends one row per change to `raw.order_changes`, with the operation and its position, a number that rises with every change, a delete too. Take it from the source's log: a deleted row's old values carry no new number. The examples write it as v1, v2. An append-only stream watches the table, so deletes and every change survive, and ordering is yours to enforce. <Cite id="snowflake--stream-append-only-type" />
+
+Try the three cases.
+
+<Cases />
+
+These cases leave out false positives from `SYSTEM$STREAM_HAS_DATA`, stale streams, row id values and sessions running at the same time.
+
+</section>
+
+<section>
+
+## Other ways to capture changes
+
+Not every source is a Snowflake table, and two other setups are very common.
+
+### Watermark extract
+
+Remember the highest "last updated" time (or rising key) you have read, and next time ask for rows above it. This remembered value is the watermark. <Cite id="azure--adf-watermark-incremental-load" />
+
+<WatermarkSql />
+
+A removed row is not returned by that query. Either the app marks rows deleted and updates their timestamp, or you compare the full list of keys now and then. Between two reads you only get a row's latest values.
+
+<Watermark />
+
+A row can also be stamped before your watermark but committed after your read. Under PostgreSQL's default Read Committed isolation, this `SELECT` sees other transactions' changes committed before it begins. On the next read, a now-committed row is found if its `changed_at` is at or after the stored watermark minus the overlap. <Cite id="postgres--read-committed-is-default postgres--select-never-sees-uncommitted" />
+
+<LateCommit />
+
+So we read from a little earlier and update by key, which keeps a row read twice as one row.
+
+### Log-based capture
+
+Log-based capture reads the database's own change log instead of asking the table. In PostgreSQL, logical decoding turns the write-ahead log (WAL) into a stream of changes. <Cite id="postgres--logical-decoding-wal" />
+
+<LogLines />
+
+<LogReads />
+
+Start with a copy of the existing rows taken at a point that matches the change stream. PostgreSQL can export such a snapshot when a replication slot (its bookmark for a log reader) is created through the replication protocol. Some managed migration services have a mode for this: a full load followed by change capture. <Cite id="postgres--logical-exported-snapshot-handoff aws--dms-full-load-and-cdc-phases postgres--logical-get-changes-consumes" />
+
+A slot normally sends a change once, but after a crash it can send recent changes again, so the reader must cope. What the log records to identify an updated or deleted row depends on a table setting called replica identity. <Cite id="postgres--logical-slot-once-and-resend postgres--logical-client-handles-repeats postgres--replica-identity-wal" />
+
+### Which one to use
+
+<WhenToUse />
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+This part is for people who will run it: what goes stale, what stops, and what it costs.
+
+The "In production" board above puts the pieces of an online shop together: web app, API, database, cache, log capture, loader, tasks and reports, each load step with the program that writes.
+
+### Stale streams
+
+A stream goes stale when its offset falls outside the source table's data retention period. Its unread changes are then not readable and you must create it again. If retention is under 14 days and the stream is not consumed, Snowflake extends retention to the offset, by default up to 14 days. Replacing the source with `CREATE OR REPLACE TABLE` also makes the stream stale. <Cite id="snowflake--stream-stale snowflake--stream-stale-unconsumed-lost snowflake--stream-retention-extension snowflake--stream-recreated-table-stale" />
+
+To recover, we would recreate the stream and rebuild the targets from the source table. History between the last consumption and now cannot be rebuilt from that stream.
+
+### A task that keeps failing
+
+By default a task is suspended after 10 failed runs in a row, and automatic retry is off. A suspended task consumes nothing, so its stream moves toward stale. Alert on a failed or suspended task, and on a stream close to stale. <Cite id="snowflake--task-suspend-after-failures snowflake--task-auto-retry-off" />
+
+### Interval and size
+
+A shorter interval gives fresher tables and more runs. A longer one folds more steps into each net change.
+
+<Size />
+
+The suspension time assumes that every run fails. The retention period that decides staleness is counted in days, not minutes. The first row belongs to log-based capture: a slot keeps the WAL it still needs even with no reader connected, and by default there is no limit on how much. <Cite id="postgres--replication-slot-retains-wal postgres--max-slot-wal-keep-size" />
+
+### When not to use a stream
+
+If you need every value a row ever had and the table is updated in place, a stream on it is not enough: keep an append-only change log. If the data never reaches a Snowflake table, use one of the other setups.
+
+<section data-section="checks">
+
+### Checks to run
+
+- The current table equals the source as it was at the last consumed point, compared per order id on `status`, `amount` and `source_version`. The live source can be ahead, and `orders_current` has no `changed_at`. Matching row counts are not enough.
+- At most one open history row per order.
+- No order removed before that point is still current.
+- Someone has looked at every row in `history_rejected`.
+
+</section>
+
+### Questions an interviewer asks next
+
+- **Why not one stream for two tasks?** The first one to commit moves the bookmark, so the other misses those changes.
+- **What did you lose between runs?** The values a row passed through between its value at the last read and its value now.
+- **What if the loader reloads the raw table with `CREATE OR REPLACE`?** The stream goes stale and must be recreated.
+- **How would you read an old window again?** For the net change between two past points, query the table with the `CHANGES` clause and give it a start and an end. To catch up from a past point to now, create a new stream at that point. It reads up to the start of the transaction that consumes it, so later changes can overwrite or cancel one from the window you meant. <Cite id="snowflake--changes-without-stream snowflake--stream-time-travel-past snowflake--stream-range-to-transaction-start" />
+- **What limits reading an old window?** The points must be inside the table's Time Travel retention (the period Snowflake keeps old versions), with change tracking already recorded then; creating the first stream turned it on. `AT (STREAM => '<name>')` copies another stream's current offset and does not rewind a stream. A `STATEMENT` point needs a query ID from the last 14 days, so use a timestamp for older ones. Old changes applied over newer targets still need the version check of shape B. <Cite id="snowflake--changes-needs-tracking snowflake--changes-beyond-retention snowflake--stream-recreate-at-offset snowflake--time-travel-statement-14-days" />
+
+<ReplaySql />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes with this task before you open an answer.
+
+We invoke the procedure manually at the shown times, with the scheduled task suspended. The three initial rows all have changed_at 09:00.
+
+`raw.orders` has the columns order_id, status, amount, source_version and changed_at. A stream with initial rows watches it. Run 1 at 09:00 loads three orders, all at version 1: 4821 (new, 30), 4822 (new, 18) and 4823 (new, 45). The app then does this:
+
+- 09:05 order 4821 becomes paid; 09:10 it becomes refunded.
+- 09:11 order 4822 is deleted.
+- 09:12 order 4824 is added (new, 12); 09:15 it becomes paid.
+- 09:16 order 4825 is added (new, 7); 09:17 it is deleted.
+
+Run 2 is at 09:20.
+
+<Reveal question="1. Which records does the stream return at run 2?">
+
+<Records />
+
+Nothing is recorded about 4825, about 4821 being paid, or about 4824 being new.
+
+</Reveal>
+
+<Reveal question="2. What do the current and history tables hold after run 2?">
+
+<Targets />
+
+</Reveal>
+
+<Reveal question="3. At 09:25 order 4823 becomes paid. The 09:30 run fails after the first MERGE. At 09:32 it becomes shipped, and the 09:35 run succeeds. What is recorded, and what does one more run do?">
+
+<RetryAnswer />
+
+</Reveal>
+
+<Reveal question="4. A change log starts with 4821 and 4822 new at version 1. Run 1 gets 4821 paid (v2) and refunded (v3). Run 2 gets 4821 paid (v2) again and a delete of 4822 (v2). Run 3 gets 4822 paid (v1). What is the end state?">
+
+<LateAnswer />
+
+</Reveal>
+
+</section>

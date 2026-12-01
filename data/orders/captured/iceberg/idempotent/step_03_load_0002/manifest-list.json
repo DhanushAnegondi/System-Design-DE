@@ -1,0 +1,142 @@
+[
+  {
+    "snapshot_id": 1673427146111657993,
+    "parent_snapshot_id": null,
+    "manifest_list": "warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/idempotent/db/orders/metadata/edd0a0d3-de31-48be-ba42-253ea014b274-m0.avro",
+        "manifest_length": 5387,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 1,
+        "added_snapshot_id": 1673427146111657993,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 155,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      }
+    ]
+  },
+  {
+    "snapshot_id": 7950645744031753034,
+    "parent_snapshot_id": 1673427146111657993,
+    "manifest_list": "warehouse/idempotent/db/orders/metadata/snap-7950645744031753034-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.avro",
+        "manifest_length": 5389,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 2,
+        "added_snapshot_id": 7950645744031753034,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 151,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m1.avro",
+        "manifest_length": 5386,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 2,
+        "added_snapshot_id": 7950645744031753034,
+        "added_files_count": 0,
+        "existing_files_count": 0,
+        "deleted_files_count": 1,
+        "added_rows_count": 0,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 155
+      }
+    ]
+  },
+  {
+    "snapshot_id": 8042897600183973047,
+    "parent_snapshot_id": 7950645744031753034,
+    "manifest_list": "warehouse/idempotent/db/orders/metadata/snap-8042897600183973047-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/idempotent/db/orders/metadata/01bd3c47-3e29-4380-a1d4-60c97cdb74fa-m0.avro",
+        "manifest_length": 5368,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 3,
+        "added_snapshot_id": 8042897600183973047,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 4,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.avro",
+        "manifest_length": 5389,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 2,
+        "added_snapshot_id": 7950645744031753034,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 151,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      }
+    ]
+  },
+  {
+    "snapshot_id": 5414115120369836327,
+    "parent_snapshot_id": 8042897600183973047,
+    "manifest_list": "warehouse/idempotent/db/orders/metadata/snap-5414115120369836327-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/idempotent/db/orders/metadata/283d6f3d-3dc5-4bea-b1e9-73048bd7237a-m0.avro",
+        "manifest_length": 5362,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 4,
+        "added_snapshot_id": 5414115120369836327,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 3,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/idempotent/db/orders/metadata/01bd3c47-3e29-4380-a1d4-60c97cdb74fa-m0.avro",
+        "manifest_length": 5368,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 3,
+        "added_snapshot_id": 8042897600183973047,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 4,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.avro",
+        "manifest_length": 5389,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 2,
+        "added_snapshot_id": 7950645744031753034,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 151,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      }
+    ]
+  }
+]

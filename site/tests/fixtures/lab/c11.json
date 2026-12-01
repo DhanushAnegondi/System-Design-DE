@@ -1,0 +1,49 @@
+{
+  "iceberg": {
+    "mode": "follow",
+    "trigger": "ord_4821",
+    "title": "ord_4821",
+    "chip": "refunded",
+    "body": [
+      { "kind": "kv", "entries": [["customer_id", "cus_021"], ["sku", "SKU-1013"], ["amount", "237.51 USD"]] },
+      {
+        "kind": "table",
+        "columns": ["version", "status", "changed_at"],
+        "rows": [
+          ["1", "placed", "2026-11-23T20:00:00Z"],
+          ["2", "paid", "2026-11-23T20:10:00Z"],
+          ["3", "refunded", "2026-11-24T00:53:00Z"]
+        ]
+      }
+    ]
+  },
+  "postgres": {
+    "mode": "anchor",
+    "trigger": "public.orders",
+    "title": "public.orders",
+    "chip": "155 rows after load_0001",
+    "body": {
+      "kind": "table",
+      "columns": ["order_id", "customer", "amount", "at"],
+      "rows": [
+        ["ord_5053", "cus_005", "80.82", "23:45:56"],
+        ["ord_4822", "cus_035", "55.27", "23:43:55"],
+        ["ord_4913", "cus_008", "58.20", "23:43:51"],
+        ["ord_5019", "cus_014", "35.66", "23:39:11"],
+        ["ord_4871", "cus_023", "28.83", "23:30:02"],
+        ["ord_5054", "cus_032", "28.83", "23:28:34"]
+      ]
+    },
+    "trailer": "+ 149 more rows"
+  },
+  "json": {
+    "mode": "follow",
+    "trigger": "ord_4821 row",
+    "title": "public.orders",
+    "chip": "load_0003",
+    "body": {
+      "kind": "json",
+      "code": "{\n  \"order_id\": \"ord_4821\",\n  \"customer_id\": \"cus_021\",\n  \"amount\": 237.51,\n  \"status\": \"refunded\"\n}"
+    }
+  }
+}

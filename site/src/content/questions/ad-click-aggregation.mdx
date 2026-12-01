@@ -1,0 +1,331 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+An ad network shows ads in partner apps, and the same counts feed a dashboard that advertisers watch and the invoices they pay.
+
+Take one ad, `a17`. In minute 10:20 on 14 March its dashboard shows 1,180 impressions and 13 clicks. The final figures for the whole of 14 March, computed two days later, are 1,200,000 impressions and 14,000 clicks, a bill of 8,000.00 at the prices below. Every time on this page is in UTC (Coordinated Universal Time).
+
+A partner app's SDK (software development kit) sends each **impression**, an ad shown, and each **click**, an ad tapped, to one of 20 **collectors**, the services that accept events and write them to the Kafka topic `ad-events`. A stream job counts them for the dashboard, the same events are landed as raw rows in a lake table, and a daily task recomputes each day from those rows for the invoices. The dashboard store is on [realtime analytics serving](/concepts/realtime-analytics-serving/), and the policy for late events is on [late clickstream events](/questions/late-clickstream-events/).
+
+The idea to repeat: **the stream counts for the dashboard and is never the bill; the bill is recomputed from the raw events once the day has closed, and anything that arrives later is a new version and an adjustment line.**
+
+Hold first. Label the dashboard provisional, never take a bill from it, and keep the raw events. Correct state is back when the day is recounted from them.
+
+**Functional**
+
+- Count the impressions and clicks of each ad in each minute.
+- Show the counts within 10 seconds.
+- Bill from final counts.
+- Correct a bill that was wrong.
+
+**Non-functional**
+
+- Handle 60,600 events a second at the peak.
+- Count a retried event once.
+- Show every number as provisional or final.
+- Let the dashboard be a little off, and never the bill.
+
+<Reveal label="Show the assumptions and the words used on this page">
+
+These needs are assumed for the exercise; in an interview, ask for them first. The design makes no claim about contract terms, the advertising industry's rules for valid clicks or any law, and it leaves out filtering of invalid clicks and the prices themselves. The retry limit, the prices and the billable rule are ours.
+
+Also assumed: 500,000 ads, 50,000 of them active in an average minute and 100,000 at the peak; Kafka keeps 3 copies of each record (replication factor 3); prices of 0.40 a click and 2.00 a thousand impressions. In an interview, ask for the rates.
+
+- An **event id** is the id the SDK makes for one impression or click and sends again on every retry: up to 3 times within 60 seconds for an impression, and for up to 24 hours for a click while the device is offline (assumed).
+- The **event time** is stamped by the SDK, and a retry carries the original. The **receive time** is stamped by the collector, which also gives each receipt a **receipt id** (its own id and a counter), so two receipts of one event are two receipts.
+- An **ad-minute** is one ad's counts for one UTC minute: `a17` plus 10:20. The **live count** is the stream job's number, and it is provisional. A **billing day** is a UTC day of event times.
+- The **cutoff** is the receive time after which a billing day takes no more events. A day is **final** when it is computed after the cutoff and checked against the collectors' counts. A **version** is one computed set of rows for a billing day.
+- An **adjustment** is a line on a later invoice that corrects an invoiced day. An event is **billable** when it is received within the **retry limit** of its event time, 24 hours.
+- A **manifest** is the row a collector writes for a receive minute with the number of events it accepted, zero if none.
+- A **partition** is one ordered slice of a topic, read by one consumer of a group at a time. A **window** is the span of event time one count covers, here a minute. A **watermark** is the job's estimate that no event older than it is still to come.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">How big</h2>
+
+The topic's partition count must cover the peak and a catch-up after an outage, and it cannot be reduced later.
+
+<Size />
+
+<Reveal label="Show the partition arithmetic, a day of storage, the job's state and the checkpoint">
+
+A topic's partition count limits how many consumers of a group read it at once, and it cannot be reduced. <Cite id="kafka--partition-count-consumer-parallelism kafka--consumer-group-one-consumer-per-partition kafka--cannot-reduce-partitions" /> To keep up, the peak of 60,600 events a second over 5,000 gives 12.12, so 13. To catch up after an outage of 1 hour, the backlog is 218,160,000 events (60,600 x 3,600). Clearing it in one hour needs a spare of 60,600 a second on top of the arrivals, a capacity of 121,200, which is 24.24 consumers. We take 32 (ours), because the count cannot go down. Kafka keeps records 168 hours by default, so an outage has room. <Cite id="kafka--retention-hours-default" /> The method is on [Kafka partition sizing](/concepts/kafka-partition-sizing/) and [back-of-envelope sizing](/concepts/back-of-envelope-sizing/).
+
+A day is 1,745,280,000 events, 349.056 GB at 200 bytes each. Kept 7 days with 3 copies that is 349.056 x 7 x 3 = 7,330 GB, about 7.3 TB.
+
+The stream job's state has three parts. An aggregating function keeps one value per window, not the elements. <Cite id="flink--window-state-size-by-function" /> The value is two counters of 8 bytes, and with 100 bytes for the key and window (assumed) one ad-minute is 116 bytes. A window stays until its end plus 5 minutes of lateness plus the 10 second bound, so an active ad holds at most 7 windows. <Cite id="flink--window-state-kept-until-lateness" /> The other two parts are the event ids kept to drop retries, explained with the minute below.
+
+<State />
+
+The default state backend keeps objects on the heap and is bounded by memory. RocksDB keeps serialized state on local disk, has lower top throughput and is the backend the documentation names for incremental checkpoints. <Cite id="flink--default-state-backend-hashmap flink--rocksdb-serialized-and-disk-bound flink--rocksdb-lower-throughput flink--rocksdb-incremental-checkpoints" /> A **checkpoint** is a copy of the job's state saved at an interval, from which the job restarts. In 60 seconds at 100 MB a second 6,000 MB can be written, which is 3.1 times today's state, so the interval is the first limit. <Cite id="flink--checkpoint-interval-tradeoff" />
+
+</Reveal>
+
+<Reveal label="Show the writes and the storage">
+
+A write goes to the dashboard table, a DynamoDB table as on [realtime analytics serving](/concepts/realtime-analytics-serving/), for each active ad-minute every 10 seconds: 50,000 x 6 / 60 = 5,000 a second on average and 100,000 x 6 / 60 = 10,000 a second at the peak. An item up to 1 kilobyte is one write unit, and a DynamoDB partition is designed for at most 1,000 write units a second, so the load needs at least 10 partitions' worth, and keying by ad spreads it over 500,000 ads. <Cite id="aws--dynamodb-unit-sizes aws--dynamodb-partition-maximum" /> A viral ad's item is written 6 times a minute, so it is not a hot item. Firing every 60 seconds instead would be 1,667 writes a second at the peak, a sixth of the writes, for a dashboard up to a minute old. The sink's settings are on [realtime analytics serving](/concepts/realtime-analytics-serving/).
+
+The store keeps 120 minutes, and an item expires 180 minutes after its minute, as on that page, because an expired item may be deleted at any time, typically within a few days. <Cite id="aws--dynamodb-ttl-deletes-late" /> Expired items stay until they are deleted, so the table holds about 7.2 GB for each day deletion lags. That is storage cost and not correctness, because the dashboard reads only the last 120 minutes from this table. For an older minute of a day that is still open, the dashboard's API counts the raw table `ad_events_raw` and labels the number provisional. Once the day is final it reads the minute from `billing_minutes`. This table is never corrected after a minute leaves it. A minute with no item means zero only up to the job's progress, and after it the dashboard says "still counting".
+
+<Storage />
+
+The raw table is the large one and grows with events, while the minute rows grow with ads and minutes. We keep raw events 400 days (ours: a year of disputes and a margin).
+
+</Reveal>
+
+<Reveal label="Show what a larger state does to a checkpoint">
+
+At 10 times every part of the state, 19,172 MB, a full checkpoint takes 191.7 seconds, longer than the interval, and slow checkpoints then run back to back. <Cite id="flink--slow-checkpoints-run-back-to-back" /> The way out is RocksDB with incremental checkpoints. The next sections show that the ad windows do not grow with events, so 10 times the events is a smaller step.
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The parts</h2>
+
+Events take two paths from one Kafka topic: a stream job counts them for the dashboard, and a raw copy feeds the bill.
+
+<Choices />
+
+The second row is ours, because the dashboard may be a little off and the bill may not.
+
+<Reveal label="Show why the topic is keyed by event id, and how a hot ad is split">
+
+We key the topic by event id, which spreads load evenly whatever an ad's share is (our reading: ids hash evenly; measure it). Events with the same key go to the same partition. <Cite id="kafka--same-key-same-partition" /> The counting step still groups by ad. If the topic were keyed by ad id, a viral ad with 30 percent of the impressions at the peak would send 18,000 impressions and 180 clicks a second, 18,180 in all, to one partition against the 5,000 a second a consumer processes. Lag would grow by 13,180 a second, 47,448,000 events in an hour.
+
+A count is additive, so for the few ads whose rate passes a limit we split the key into `a17#0` to `a17#7`. A second step keyed by `a17` and minute adds the eight parts: 18,180 / 8 = 2,272.5 a second for a part, under 5,000. Each of the 32 consumers also handles about (60,600 - 18,180) / 32 = 1,326 a second of other ads, so one part fits (3,598 a second) and two parts on one consumer do not (5,871): check the rates again, as on [Kafka partition sizing](/concepts/kafka-partition-sizing/). Each firing of a part carries that part's whole count so far, not an increment. <Cite id="flink--late-firing-updates-result" /> So the second step keeps the newest count of each part and writes the sum of those eight, because adding every firing would count the same clicks again. The list of split ads comes from the previous minute's counts (ours). A split key changes only where an event is added, not the total. The key, a hot key and changing the count later are on [Kafka partition sizing](/concepts/kafka-partition-sizing/), and adding partial counts is on [local and distributed aggregation](/concepts/local-and-distributed-aggregation/).
+
+</Reveal>
+
+The raw writer lands every event in the lake table `ad_events_raw`, and the bill is counted from it. Landing raw rows is on [exactly once from Kafka to the warehouse](/questions/exactly-once-kafka-to-warehouse/) and [streaming into Iceberg](/concepts/streaming-into-iceberg/).
+
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">The tables and their writers</h3>
+
+Seven tables hold the day, and each has one writer.
+
+<Reveal label="Show the seven tables and their rules">
+
+<PipelineTables />
+
+<BillingTables />
+
+The collectors write one manifest row for each collector and minute, and a re-sent manifest replaces its row (ours). The manifests live in Snowflake, beside the billing tables. Nobody else writes these tables.
+
+An event has an event id, a type (impression or click), an ad id, an event time and a receive time. A retry carries the original event time (assumed). A collector refuses an event time more than 5 minutes ahead of its own clock, as on [late clickstream events](/questions/late-clickstream-events/). Whether an event is billed depends on how long after its event time it was received, and the 24 hour limit is a business rule and not a technical fact. A later event is stored and counted in `late_unbilled`, never billed.
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">Counting a minute</h2>
+
+<section data-section="transform">
+
+The dashboard counts each ad per UTC minute of event time, and a click up to 5 minutes late still reaches it.
+
+<h3 id="transform" className="mt-8 text-name">The window, the watermark and the retry</h3>
+
+<Minute />
+
+<Reveal label="Show the window, the watermark, the late click and the retry">
+
+A window is one UTC minute by event time, start in and end out. It tumbles, so windows never overlap. <Cite id="flink--tumbling-windows-no-overlap" /> The watermark trails the highest event time by a bound of 10 seconds (ours), kept for each Kafka partition. <Cite id="flink--watermark-is-max-minus-bound flink--kafka-per-partition-watermarks" /> The job must read the SDK's event time from the payload: the Flink Kafka source takes the record's own timestamp as event time by default, which is the collector's create time or the broker's append time, so the watermark strategy has to say otherwise. <Cite id="flink--kafka-source-record-timestamp-default kafka--message-timestamp-create-or-append" />
+
+The store is written every 10 seconds while a window is open and once when the watermark passes its end, as on [realtime analytics serving](/concepts/realtime-analytics-serving/). The bound and the lateness here are this page's own, because a late click costs money. Allowed lateness is 5 minutes (ours; the default is 0). The job keeps the window until its lateness expires, and a late element that is not dropped makes the window fire again with an updated result. <Cite id="flink--allowed-lateness-default-zero flink--window-state-kept-until-lateness flink--event-time-trigger-fires-at-end flink--event-time-trigger-fires-late" />
+
+A click that comes after the window is purged is dropped from the live count and goes to a side output topic; the default is to drop it. <Cite id="flink--late-window-dropped-by-default flink--late-data-side-output" /> The late count is the number of records in that topic by type and minute, because the drop metric is one total for the operator. <Cite id="flink--late-records-dropped-metric" /> A source with no events holds the watermark back, and the Flink Kafka source does not go idle by itself when its parallelism is higher than the number of partitions, so we lower the parallelism or add an idle timeout to the watermark strategy. <Cite id="flink--idle-input-holds-watermark flink--kafka-source-idle-needs-timeout" /> Windows and watermarks are on [windows and stream joins](/concepts/windows-and-stream-joins/) and [event time and watermarks](/concepts/event-time-watermarks/).
+
+Retries are removed by event id. The SDK makes the retry, so the event id is the same. The job keeps each event id in keyed state: click ids for 26 hours (the 24 hour retry limit plus 2 hours, ours) and impression ids for 5 minutes (5 times the 60 second retry span, ours). They are two state descriptors, because a time to live (TTL) is set for each keyed state. <Cite id="flink--state-ttl-any-keyed-state" /> A Flink SQL row-number dedupe would take the one pipeline-wide setting, `table.exec.state.ttl`, and the per-operator hint is documented for regular joins and group aggregation, not for deduplication. <Cite id="flink--deduplication-row-number flink--state-ttl-hint-join-and-group-agg-only" /> A state TTL counts processing time only, and expired state is cleaned up on a best effort basis, so it is a minimum and not an exact window. <Cite id="flink--state-ttl-processing-time-only flink--state-ttl-best-effort-cleanup flink--state-ttl-idle-minimum" /> It is chosen from the measured gap, with room, as on [windowed deduplication](/concepts/windowed-deduplication/).
+
+For the live count, any window longer than the live window's life is enough: 6 minutes 10 seconds of event time while the watermark keeps moving. A later retry has its old event time and is dropped as late anyway. The 26 hours keep click retries out of the late count. An impression retried after 5 minutes but before its live window is purged is counted twice live. The bill's own deduplication depends on no window.
+
+</Reveal>
+
+<Reveal label="Show the dedupe state arithmetic">
+
+With 10 minutes the click state would be 600 clicks a second x 600 seconds x 50 bytes = 18,000,000 bytes, 18 MB, and we pay 936 MB to keep the late count clean. At an assumed 50 bytes an id, clicks at the average rate, because 26 hours spans more than a peak: 200 x 93,600 = 18,720,000 ids, 936,000,000 bytes (26 hours is 93,600 seconds). Impressions at the peak: 60,000 x 300 = 18,000,000 ids, 900,000,000 bytes.
+
+</Reveal>
+
+</section>
+
+<h2 id="billing">Billing a day</h2>
+
+<section data-section="quality">
+
+The bill is counted again from the raw events once the day has closed, so no window or state of the stream decides it.
+
+<h3 id="quality" className="mt-8 text-name">Closing the day and counting it</h3>
+
+<Reveal label="Show the recount, the cutoff and the manifest check">
+
+For each billing day the billing task takes every raw row whose event time falls in the day. It keeps one row for each event id (a row number over the event id, ordered by receive time, keeping the first, filtered with QUALIFY). <Cite id="snowflake--row-number-unique-in-partition snowflake--qualify-filters-window" /> It keeps only rows received at or before the day's cutoff and within the retry limit of their event time, impressions and clicks alike, and counts per ad and minute by type. A retry of any age within the day's rows is one event, and a receipt landed twice by the raw writer's restart is one event too. The day holds 1,745,280,000 ids, and at 16 bytes an id that is about 27.9 GB to sort or hash. An ad with no rows in a final day owes nothing, and a provisional day is shown as not final, never as zero.
+
+The cutoff for day D is D plus 2 days at 02:00 UTC: an event of D can be received until the end of D plus 1 (the 24 hour retry limit), and the raw writer needs a margin of 2 hours (assumed). The task runs at 02:30 and checks the manifests. Collectors accept an event time up to 5 minutes ahead of their clocks, so the receive minutes run from 5 minutes before D begins to the cutoff: 3,005 minutes. For 20 collectors that is 60,100 comparisons. A day closes when, for every collector and receive minute, the number of distinct receipt ids in the raw table equals the manifest's count. The ids are distinct because the raw writer can land a receipt twice after a restart. A missing manifest, or a count that differs, keeps the day provisional, and a missing manifest is never zero.
+
+The checks run to the cutoff, 02:00, and the task runs at 02:30, so a row received just before the cutoff has 31 minutes to land. If it has not, the day stays provisional, which is the safe direction, and a later nightly run checks it again (our design). The 2 hour margin therefore protects receipts up to D plus 2 days at 00:00, the end of D plus 1. Day 14 March is final about 16 March 03:00, 51 hours after the day began.
+
+</Reveal>
+
+<Reveal label="Show how the raw table is read">
+
+The raw writer writes the table, so in Snowflake it is an externally managed Iceberg table that refreshes automatically, and a snapshot Snowflake has not yet seen only keeps a day provisional. <Cite id="snowflake--iceberg-automated-refresh" /> The task reads the table at one snapshot id (`AT(VERSION)`) and records the id with the version. <Cite id="snowflake--iceberg-at-version-snapshot-id" /> A snapshot id does not keep the snapshot, and for an externally managed table the external catalog controls snapshot expiration, so snapshot expiry keeps at least 7 days (ours; the default is 5). <Cite id="snowflake--iceberg-snapshot-id-not-kept snowflake--iceberg-external-catalog-controls-expiry iceberg--expire-default-five-days" /> A version tag is the documented way to keep a snapshot, but its guarantee is stated for Snowflake-managed tables, so we do not rely on it here. If the recorded snapshot is gone, a rerun reads the current snapshot and records that.
+
+</Reveal>
+
+<Example />
+
+<Reveal label="Show how a version is published and invoiced">
+
+The billing task publishes a version in three steps inside one transaction. It deletes any rows of version n + 1 for the day (leftovers), inserts version n + 1 from the recount, and sets the day's row in `billing_day` to version n + 1 with its state and the snapshot id. Then it commits, and on any error it rolls back, because a failed statement leaves the transaction open until the whole is committed or rolled back. <Cite id="snowflake--task-explicit-transaction snowflake--transaction-failed-statement-stays-open" /> Readers join `billing_minutes` to `billing_day` on the current version, so they see version n or n + 1 whole. One run of the billing task is active at a time, and a start inside a run is skipped. <Cite id="snowflake--task-one-instance-skips snowflake--task-graph-one-instance-default" /> A restatement runs inside the same run, after the newest day. The state of `billing_day` is provisional, final, restated or accepted. Accepted is a person's recorded decision to close a day with a known gap: the person passes it to a manual run of the billing task, which writes it, and the task never sets it by itself.
+
+A monthly invoice for March is generated on 3 April from days that are final, restated or accepted; a day still provisional is left off and invoiced once it closes (ours). 31 March is final on 2 April at about 03:00. The invoice task writes the lines of one invoice in one transaction, and a rerun finds the invoice already there. An invoiced day that later gets version 2 is never edited. The next invoice carries an adjustment line, the amount of version 2 minus the amount of the version that was invoiced.
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">What to watch</h3>
+
+The live total and the final total are compared for each ad-day.
+
+For a17 on 14 March, 1,200,000 final impressions against 1,196,400 live is -0.30 percent. It comes from 4,100 late impressions dropped live (the side output's count) and 500 impressions repeated beyond the 5 minute window: 1,200,000 - 4,100 + 500 = 1,196,400. An ad-day more than 1 percent apart alerts (ours). Also watch the rate of each partition against the median, which shows a hot ad, the late share of each minute, the size of the dedupe state, checkpoint duration, and any billing day still provisional after its cutoff. The checks are on [skew and late data detection](/concepts/skew-and-late-data-detection/).
+
+</section>
+
+<h2 id="curveball">When it breaks, and at 10 times</h2>
+
+<section data-section="resilience">
+
+Each failure below has a sign and a repair, and at 10 times the events the first thing to give is the checkpoint.
+
+<h3 id="resilience" className="mt-8 text-name">What breaks, and what runs again</h3>
+
+<Faults />
+
+<Reveal label="Show the three ways a late click goes">
+
+- Late for the live window, past 5 minutes plus the bound: dropped from the live count and set aside. The bill counts it when it meets the next rule.
+- Received within the retry limit and the cutoff: counted in the bill.
+- Received later than the retry limit from its event time, which includes everything received after the cutoff: stored, counted in `late_unbilled` per ad and day, shown to the advertiser on a dispute, never billed.
+
+The last rule is a business choice, and it is also what keeps a closed day closed. For a day already final, the nightly run recomputes `late_unbilled` for the last 35 days, because events can still arrive after the day closes.
+
+</Reveal>
+
+<Reveal label="Show how a closed day is reopened">
+
+Each night the task compares, for every final day of the last 35 days (ours), the manifests and the raw counts as they are now with what the version recorded. A difference for a receive minute at or before the cutoff, such as a collector replaying its disk buffer or a corrected manifest, sets the day provisional. The same run writes version n + 1 with state restated, and the old version is kept. Events received after the cutoff change nothing. A day older than 35 days is restated only on a person's request. To find changes to older days, the raw writer counts the rows it lands for a billing day older than 35 days that were received at or before that day's cutoff, and a count above zero alerts with the days it belongs to (ours). A changed manifest for a receive minute of such a day alerts the same way.
+
+</Reveal>
+
+<Reveal label="Show the crash points and who repairs what">
+
+The billing task has no crash between two commits, because its three steps are one transaction. The raw writer commits to the table and then moves its Kafka offset, so a crash reads some events again, and the recount's deduplication absorbs them. A replay of the raw writer from Kafka is run by the platform on-call, who also resets the raw writer's consumer offsets. The billing task never resets offsets. The job owner rebuilds the dashboard store, as on [realtime analytics serving](/concepts/realtime-analytics-serving/).
+
+</Reveal>
+
+<Reveal label="Show adding partitions later">
+
+Counting does not depend on order, and deduplication is by Flink's keyed state on the event id, which does not depend on the Kafka partition, so a changed partition count cannot make a retry look new. What still bites, for the raw writer's plain Kafka consumer, is that new partitions are not visible at once, and a consumer with `auto.offset.reset` at its default, latest, can miss records written to a new partition before it learns of it. <Cite id="kafka--adding-partitions-remaps-keys kafka--latest-reset-loses-new-partition-records" /> The stream job's Flink Kafka source finds a new partition by partition discovery, every 5 minutes by default. <Cite id="flink--kafka-partition-discovery-default" /> The documentation does not say where a new partition starts reading. Enough partitions at the start avoids the change.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="scale" className="mt-8 text-name">At 10 times</h3>
+
+At 10 times the events on the same ads, state is the first thing to give, and the topic follows.
+
+<Scale />
+
+<Reveal label="Show what stays the same at 10 times, and at 100">
+
+The writes to the dashboard store and the minute rows do not change, because they count ads and minutes and not events, but raw storage is 10 times. With 10 times the ads as well, writes are 100,000 a second at the peak on a 10 second firing, and the 60 second firing is the first thing to change. At 100 times the events the dedupe state is about 183.6 GB, and the question is whether to dedupe live at all, because the bill does it again.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. Peak is 12,000 events a second and a consumer handles 1,500 a second. Consumers are down for 30 minutes at that rate. How many partitions keep up, and how many catch up the backlog within one hour of restart?">
+
+To keep up, 12,000 / 1,500 = 8. The backlog is 12,000 x 1,800 = 21,600,000 events. Clearing it in 3,600 seconds needs a spare of 6,000 a second, so a capacity of 18,000 and 18,000 / 1,500 = 12 partitions.
+
+</Reveal>
+
+<Reveal question="2. Clicks arrive at 150 a second. The SDK retries a click for up to 12 hours, and we remember each event id for the retry limit plus 1 hour. An id costs 40 bytes. How many ids and how much state?">
+
+13 hours is 46,800 seconds, so 150 x 46,800 = 7,020,000 ids. At 40 bytes that is 280,800,000 bytes, 280.8 MB.
+
+</Reveal>
+
+<Reveal question="3. The retry limit is 12 hours and the raw writer's margin is 1 hour. Day D is 5 June. When is the cutoff? A click with event time 5 June 22:00 is received on 6 June at 14:00. Is it billed?">
+
+Events of 5 June can be received until 6 June 11:59:59, plus 1 hour, so the cutoff is 6 June 13:00. That click was received 16 hours after its event, past the 12 hour limit and after the cutoff. It is stored, counted as `late_unbilled`, and not billed.
+
+</Reveal>
+
+<Reveal question="4. Ad b5 on one day has 800,000 impressions and 9,000 clicks, at 1.50 a thousand impressions and 0.25 a click. After the day was invoiced, a collector replay adds 20,000 impressions and 400 clicks received before the cutoff. What is the bill, the new bill and the adjustment?">
+
+800 x 1.50 = 1,200.00 and 9,000 x 0.25 = 2,250.00, so 3,450.00. Version 2 has 820,000 impressions, 1,230.00, and 9,400 clicks, 2,350.00: 3,580.00. The adjustment is 3,580.00 - 3,450.00 = +130.00 (30.00 for impressions and 100.00 for clicks), on the next invoice. The invoice is not edited.
+
+</Reveal>
+
+<Reveal question="5. The bound is 10 seconds, allowed lateness is 5 minutes and windows are one minute. A click has event time 10:20:40. It arrives when the highest event time seen is 10:26:30. Is it in the live count, and in the bill if it was received on the same day?">
+
+The watermark is 10:26:20. Window 10:20 ends at 10:21:00 and is purged when the watermark reaches 10:26:00, so the window is gone, and the click is dropped from the live count and goes to the side output. It is in the bill, because the bill counts raw rows received within the retry limit and the cutoff.
+
+</Reveal>
+
+<Reveal question="Follow-up: how many partitions?">
+
+Strong: the peak rate over a consumer's rate, then the catch-up after an outage, 13 and 25 here, rounded up to 32 because the count cannot be reduced. Weak: "A lot, to be safe."
+
+</Reveal>
+
+<Reveal question="Follow-up: a retried click must not be billed twice.">
+
+Strong: the SDK's event id is the key, the stream remembers it for 26 hours, and the bill deduplicates over the whole day from raw, so no window decides the bill. Weak: "Kafka exactly once."
+
+</Reveal>
+
+<Reveal question="Follow-up: a click arrives a day late.">
+
+Strong: dropped from the live count after 5 minutes, counted in the bill if it was received within the retry limit and the cutoff, unbilled after that; say the rule is a business choice. Weak: "Increase lateness to a day."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you correct a bill?">
+
+Strong: a new version of the day from the same query, the old version kept, an adjustment on the next invoice, and the invoice never edited. Weak: "Update the rows."
+
+</Reveal>
+
+<Reveal question="Follow-up: one ad is 30 percent of traffic.">
+
+Strong: key the topic by event id, split the hot key for counting and add the parts, so the sums do not change. Weak: "Add partitions."
+
+</Reveal>
+
+</section>

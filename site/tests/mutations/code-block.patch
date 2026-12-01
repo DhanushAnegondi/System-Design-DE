@@ -1,0 +1,13 @@
+diff --git a/site/src/components/proto/cards/code-block.tsx b/site/src/components/proto/cards/code-block.tsx
+index ecd012b..c4084d1 100644
+--- a/site/src/components/proto/cards/code-block.tsx
++++ b/site/src/components/proto/cards/code-block.tsx
+@@ -15,7 +15,7 @@ function segments(line: string, key: [number, number] | null, marks: Emphasis[])
+   return at.slice(1).map((end, i) => {
+     const start = at[i];
+     const text = line.slice(start, end);
+-    if (marks.some((m) => start >= m.from && end <= m.to))
++    if (marks.some((m) => start >= m.from && end <= m.to + 1))
+       return (
+         <span key={start} data-emphasis className="text-accent">
+           {text}

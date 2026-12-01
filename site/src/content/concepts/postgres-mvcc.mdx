@@ -1,0 +1,206 @@
+<section data-section="need">
+
+## A report and a refund, at the same moment
+
+While a finance report is adding up every rider's credit, a refund changes one of them: the report should not count half a change, and the refund should not have to wait until the report ends.
+
+PostgreSQL manages both with a simple idea: **keep the old row, add a new one, and let each reader see the one that fits it**. The name for this is **multiversion concurrency control** (MVCC).
+
+We follow one rider all the way down. Rider `r7` has 100 credit. A refund job adds 30 while a ride charge takes 20, so the right end result is 110.
+
+Four words to start with:
+
+- **Transaction**: a group of changes that all happen or none do.
+- **Commit** or **roll back**: keep those changes, or throw them away.
+- **Row version**: one state of a row. A change adds a new one.
+- **Snapshot**: which transactions' work a statement can see.
+
+Facts that depend on a version are for PostgreSQL 19.
+
+</section>
+
+<section data-section="flow">
+
+## How a reader and a writer share a row
+
+Each SQL statement sees a snapshot of the data, so reading never blocks writing and writing never blocks reading. <Cite id="postgres--pg19-mvcc-statement-snapshot postgres--pg19-mvcc-readers-writers" />
+
+That is about reading and writing data. Some table maintenance takes stronger locks.
+
+An update does not write over the row. It creates a new row version, and the old one is not removed at once. <Cite id="postgres--pg19-row-version-per-update postgres--pg19-update-delete-keeps-old-version" />
+
+Each version carries two hidden numbers:
+
+- `xmin`: the transaction that inserted this version. <Cite id="postgres--pg19-xmin-inserting-transaction" />
+- `xmax`: here, the transaction that replaced it, or 0 for none. A version you can still see may have an `xmax` too, so this number alone does not tell you a row is gone. <Cite id="postgres--pg19-xmax-deleting-transaction postgres--pg19-xmax-nonzero-visible" />
+
+Here is the visibility rule, **simplified**:
+
+- A snapshot shows a version if the transaction that made it had committed when the snapshot was taken, and no transaction that removed it had.
+- A transaction also sees its own changes. <Cite id="postgres--pg19-own-changes-visible" />
+- Rolled back work does not count.
+
+The rule asks what had committed, not which transaction number is smaller. <Cite id="postgres--pg19-read-committed-query-snapshot" />
+
+<h3 className="mt-8 text-name">When is the snapshot taken?</h3>
+
+That depends on the **isolation level**: how much of other transactions' work yours can see.
+
+- **Read Committed is the default.** A plain `SELECT` sees what was committed before it began, so two reads in one transaction can differ. <Cite id="postgres--read-committed-is-default postgres--pg19-read-committed-two-selects" /> Asking for Read Uncommitted gets you the same behaviour. <Cite id="postgres--pg19-read-uncommitted-as-read-committed" />
+- **Repeatable Read** takes one snapshot at the first statement that is not transaction control, and keeps it. <Cite id="postgres--pg19-repeatable-read-first-statement" /> In PostgreSQL it also prevents new rows appearing when you repeat a search. <Cite id="postgres--pg19-repeatable-read-no-phantoms" />
+- **Serializable** works like Repeatable Read, and also watches for dangerous patterns and rolls one transaction back. <Cite id="postgres--pg19-serializable-adds-monitoring postgres--pg19-serializable-dependency-error" />
+
+<Reveal label="Show what the stricter levels ask of you">
+
+At Repeatable Read, suppose another transaction changed a row and committed after your snapshot. If you then try to change or lock that row, you fail. For an update the message is "could not serialize access due to concurrent update", and you run the whole transaction again. <Cite id="postgres--pg19-repeatable-read-concurrent-update-error postgres--pg19-could-not-serialize-update postgres--pg19-for-update-changed-row-error postgres--pg19-retry-whole-transaction" /> Read-only transactions never have these conflicts. <Cite id="postgres--pg19-read-only-no-serialization-conflicts" />
+
+Repeatable Read is still not the same as running transactions one at a time. A business rule checked across several rows needs explicit locks, or Serializable. <Cite id="postgres--pg19-repeatable-read-not-serial postgres--pg19-business-rules-need-locks" />
+
+Serializable's watching adds overhead, but no extra blocking. <Cite id="postgres--pg19-serializable-no-extra-blocking" /> Treat what you read from permanent tables as tentative until an ordinary Serializable transaction commits. <Cite id="postgres--pg19-serializable-read-not-valid-until-commit" />
+
+</Reveal>
+
+## Two writers on one row
+
+Readers are easy, but two writers need care: at Read Committed, the second writer of a row waits for the first to commit or roll back. <Cite id="postgres--pg19-read-committed-updater-waits" />
+
+If the first committed, the second ignores a deleted row. Otherwise it checks again on the new version that its `WHERE` condition still matches, and applies its change there if it does. <Cite id="postgres--pg19-updater-ignores-deleted-row postgres--pg19-read-committed-recheck-where" />
+
+The trap is code that reads 100, does the sum itself and writes the answer back. The second write still finds the rider, and puts its out-of-date number over the first. This is a **lost update**: one change silently overwritten by another.
+
+Here are five ways to write the same two changes. The refund writes first. In the first, fourth and fifth, both writers also read 100 before either one writes.
+
+<TwoWriters />
+
+A `FOR UPDATE` lock stops other writers and lockers of that row until the transaction ends. Plain reads carry on. <Cite id="postgres--pg19-for-update-blocks-writers postgres--pg19-row-locks-not-queries" /> It only works if every writer that computes from an earlier read locks first. Other writers stay safe with a checked version number, or arithmetic inside the update.
+
+The version number only works if all the writers that matter raise it too.
+
+<Reveal label="Show how to retry safely">
+
+- Serialization failures carry the code `40001`. Deadlocks, `40P01`, may be worth retrying too. <Cite id="postgres--pg19-serialization-sqlstate-40001 postgres--pg19-deadlock-retry" />
+- PostgreSQL does not retry for you. Run the whole transaction again, including the logic that chose the values. <Cite id="postgres--pg19-no-automatic-retry postgres--pg19-retry-includes-logic" />
+- A rollback does not undo everything: an email already sent, a call to a payment provider, or a number drawn from a sequence can survive it.
+
+The hard case is a connection that drops during commit, because you do not know whether it happened. <Cite id="postgres--pg16-xact-status-after-disconnect" /> Running "add 30" again could add it twice.
+
+Our design: give each refund a **unique refund id**, and write the ledger row and the credit change in **one transaction**. <Cite id="postgres--pg16-unique-constraint postgres--pg16-transaction-atomic" /> If the id is already there, compare the stored rider and amount. The same request has already been applied. A different one is a conflict to report.
+
+After a unique-constraint error, roll back before you read to compare. Or use an insert that handles the conflict, and change the credit only when the insert claimed the id. That also covers two retries arriving at once.
+
+We stop after a few tries and wait a short random time between them. That is our choice. See [idempotency keys](/concepts/idempotency-keys/).
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## Cleaning up old versions
+
+Old versions take space until `VACUUM` marks that space reusable.
+
+Plain `VACUUM` usually does not hand the space back to the operating system, and it keeps any version a transaction may still see. <Cite id="postgres--pg19-vacuum-marks-space-reusable postgres--pg19-vacuum-keeps-os-space postgres--pg19-old-version-kept-while-visible" /> `VACUUM FULL` is the heavier kind: it needs an exclusive lock on the table. <Cite id="postgres--pg19-vacuum-full-exclusive-lock" />
+
+**Autovacuum**, the built-in cleaner, is on by default. A table becomes eligible when updated and deleted rows pass a threshold. When it actually runs also depends on a free worker, and inserts have their own trigger. You can set this per table. <Cite id="postgres--pg19-autovacuum-enabled-default postgres--pg19-autovacuum-threshold-formula postgres--pg19-autovacuum-threshold-default-50 postgres--pg19-autovacuum-scale-factor-default postgres--pg19-autovacuum-max-threshold-default postgres--pg19-autovacuum-per-table-override" />
+
+<VacuumTime />
+
+As volume grows, we expect the first limit to be autovacuum keeping up with your busiest table. One thing can stop it: an open transaction holds back removal of recently dead rows it might see. <Cite id="postgres--pg19-open-transaction-blocks-vacuum" /> The setting `idle_in_transaction_session_timeout` ends sessions that sit idle inside a transaction. It is off by default. <Cite id="postgres--pg19-idle-in-transaction-timeout-off" />
+
+<Reveal label="Show a shortcut that saves index work">
+
+A **heap-only tuple** (HOT) update needs no new index entries, apart from summary indexes. It is possible when the update changes no indexed column (summary indexes aside) and the page has room for the new version. <Cite id="postgres--pg19-hot-no-new-index-entries postgres--pg19-hot-update-conditions postgres--pg19-hot-update-page-space" /> HOT updates can also remove some old versions without vacuum, so the dead-row count you observe can differ from the estimate above.
+
+</Reveal>
+
+<Reveal label="Show why transaction IDs run out">
+
+Transaction IDs are limited, so every table must be vacuumed at least once every two billion transactions. <Cite id="postgres--pg19-xid-32-bit-wraparound" /> An anti-wraparound vacuum **freezes** old IDs. By default `autovacuum_freeze_max_age` is 200 million: it is triggered by the age of a table's oldest unfrozen ID, even if autovacuum is disabled. Near the limit the server refuses to hand out new IDs. <Cite id="postgres--pg19-autovacuum-forced-freeze postgres--pg19-autovacuum-freeze-max-age-default postgres--pg19-wraparound-refuses-new-xids" />
+
+<IdTime />
+
+To find what holds IDs back, look for an old `backend_xmin` or `backend_xid` in `pg_stat_activity`, old prepared transactions and old replication slots. <Cite id="postgres--pg19-wraparound-find-holders postgres--pg19-old-replication-slots-hold postgres--pg19-wraparound-prepared-transactions" />
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+You can try the main ideas on a spare database with two sessions open side by side.
+
+- Update a row in one session and, before you commit, read it in the other. Expect the old value, with no waiting.
+- Commit, then read again. At Read Committed expect the new value.
+- Find the oldest open transaction in `pg_stat_activity`. Expect nothing much older than your longest normal job.
+- After a bulk update, check `n_dead_tup`, the estimated number of dead rows in a table, and the table's vacuum times, a few times over a while. <Cite id="postgres--pg19-n-dead-tup" /> The estimate may rise, and may fall after a vacuum; neither happens on demand.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The board at the top shows our setup: the ride API and the refund job write, the finance report reads one snapshot and saves its totals, and a monitoring job watches cleanup.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+The warning for the last one comes from PostgreSQL itself, and its documentation says not to use `VACUUM FULL` there. <Cite id="postgres--pg19-wraparound-warning postgres--pg19-wraparound-no-vacuum-full" />
+
+<Reveal label="Show one surprise: a table that looks empty">
+
+`TRUNCATE` and some table rewrites are not MVCC-safe. A transaction holding an older snapshot, which had not yet touched the table, can see it as empty. <Cite id="postgres--pg19-truncate-not-mvcc-safe" /> Do not run them on a table a report may still be about to read.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes; all five questions use PostgreSQL 19, and each gives you what you need to answer it.
+
+<Reveal question="1. Transaction T1 (Read Committed) reads credit 100. T2 changes it to 130 and commits. T1 reads again. What does it get? What would it get at Repeatable Read, if its first read was its first statement?">
+
+At Read Committed it gets 130, because each query takes a new snapshot. At Repeatable Read it gets 100, from the snapshot it took at its first statement.
+
+</Reveal>
+
+<Reveal question="2. Credit is 50. Two Read Committed transactions each run one update: take 40, but only if credit is at least 40. The first has not committed when the second runs. What happens to the second?">
+
+It waits. If the first commits, the condition is checked again on the new value, 10. It fails, so no row is updated, and the application must treat "0 rows updated" as refused. If the first rolls back, the second goes ahead on 50 and leaves 10 if it commits.
+
+</Reveal>
+
+<Reveal question="3. The rule: at least one van stays on duty. Vans A and B are on duty. Two Repeatable Read transactions each count 2, then one takes A off and the other takes B off. Can both commit? What do you change?">
+
+Yes, both can commit. They change different rows, so there is no concurrent update of one row, and no van is left on duty.
+
+One fix is Serializable, retrying the whole decision and write of the one that fails. Another is Read Committed with one procedure for every dispatcher, inside one transaction: first lock the on-duty rows with `FOR UPDATE` in a fixed van order, count the rows that read returns, and take your own van off only if at least two came back. If the first commits, the waiting read rechecks the changed row, finds it off duty and returns one row, so the second keeps its van on duty. If the first aborts, the second can get both rows and take its van off. A deadlock error, if you get one, is retried. <Cite id="postgres--pg19-read-committed-for-update-recheck" />
+
+</Reveal>
+
+<Reveal question="4. A table has an estimated 1,000,000 rows and default autovacuum settings. About how many updated or deleted rows make it eligible for a vacuum?">
+
+50 + 0.2 x 1,000,000 = 200,050. Passing it makes the table eligible; it does not say when the vacuum starts or ends.
+
+</Reveal>
+
+<Reveal question="5. A refund job loses its connection while committing 'add 30' to a rider's credit. Why is running it again risky, and what makes it safe?">
+
+It may already have committed, so a rerun could add 30 twice. Give the refund a unique id, record it in the same transaction as the credit change, and if the id is already there, compare the stored rider and amount: same means done, different means a conflict.
+
+</Reveal>
+
+</section>

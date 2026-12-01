@@ -1,0 +1,83 @@
+title: 'Batch ELT'
+summary: 'Follow one night''s batch from landed files to readers in Snowflake with dbt: a closed manifest, COPY INTO, a build in a clone, tests, one schema swap, crash points, late files and rollback.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--bulk-copy-from-files
+- snowflake--copy-files-max-1000
+- snowflake--copy-abort-missing-file
+- snowflake--bulk-abort-default
+- snowflake--copy-load-status-prevents-reload
+- snowflake--copy-load-metadata-64-days
+- snowflake--copy-status-known-recent-load
+- snowflake--copy-skips-uncertain-files
+- snowflake--copy-force-duplicates
+- snowflake--copy-changed-file-reloads
+- snowflake--staged-file-row-number
+- snowflake--staged-metadata-by-name-only
+- snowflake--snowpipe-continuous-file-drops
+- snowflake--snowpipe-typically-a-minute
+- snowflake--bulk-load-metadata-separate
+- snowflake--file-size-100-250mb
+- snowflake--snowpipe-once-per-minute
+- dbt--staging-one-to-one-with-source
+- dbt--staging-no-aggregations
+- dbt--intermediate-prepare-for-marts
+- dbt--marts-entity-at-its-grain
+- dbt--build-dag-order
+- dbt--build-test-failure-skips-downstream
+- dbt--build-warn-does-not-skip
+- dbt--test-severity-options
+- dbt--test-severity-error-first
+- dbt--threads-parallel-models
+- dbt--threads-warehouse-load
+- dbt--data-tests-four-generic
+- dbt--data-test-passes-on-zero-rows
+- dbt--snowflake-incremental-merge-default
+- dbt--incremental-unique-key-updates
+- snowflake--merge-multiple-source-error
+- dbt--on-schema-change-ignore-default
+- dbt--on-schema-change-no-backfill
+- snowflake--create-or-replace-atomic
+- snowflake--read-committed-statement-view
+- snowflake--clone-independent-of-source
+- snowflake--alter-schema-swap-with
+- snowflake--transaction-ddl-commits
+- snowflake--clone-shares-storage
+- snowflake--schema-clone-child-grants
+- dbt--snowflake-copy-grants-default-ignore
+- dbt--snowflake-grants-config-applied
+- dbt--ref-full-object-name
+- snowflake--rename-references-not-updated
+- dbt--snowflake-transient-default
+- dbt--snowflake-transient-time-travel
+- snowflake--transient-no-fail-safe
+- snowflake--time-travel-default-one-day
+- snowflake--fail-safe-7-days
+- snowflake--dbt-projects-schedule-tasks
+- snowflake--task-graph-one-instance-default
+- snowflake--task-graph-failed-parent-stops
+- snowflake--execute-dbt-project-result
+- snowflake--virtual-warehouse-compute-cluster
+- snowflake--warehouse-independent-compute
+- snowflake--warehouse-per-second-60-minimum
+- airflow--catchup-off-by-default
+- snowflake--warehouse-credits-per-size
+- snowflake--warehouse-xsmall-one-credit
+- snowflake--warehouse-auto-suspend-default
+- snowflake--auto-suspend-default-600
+- snowflake--dynamic-table-refresh-atomic
+- snowflake--dynamic-target-lag-staleness-target
+- aws--lambda-web-api
+- postgres--copy-query-result
+- aws--s3-no-atomic-across-keys
+components: [C2, C3]
+versions: {snowflake: 'current', dbt: 'current', postgres: '19', airflow: 'current', aws: 'current'}
+evidence: docs
+related: [ingestion-patterns, full-and-incremental-loads, transformation-layers, models-per-layer, pipeline-tests-write-audit-publish, orchestration-at-platform-scale, medallion-lakehouse]
+listing:
+  media:
+    src: /stills/batch-elt-warehouse.png
+    alt: A night's batch built in a clone of the live schema, tested, and made live by one swap of the two schemas

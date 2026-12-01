@@ -1,0 +1,13 @@
+diff --git a/site/src/lab/status.ts b/site/src/lab/status.ts
+index 8b88f40..23a18f9 100644
+--- a/site/src/lab/status.ts
++++ b/site/src/lab/status.ts
+@@ -17,7 +17,7 @@ export function readLabStatus(): (labId: string, theme: LabTheme) => LabStatus {
+     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`${file}: ${(error as Error).message}`);
+   }
+   return (labId, theme) => {
+-    const status = all[labId]?.[theme] ?? "draft";
++    const status = all[labId]?.[theme] ?? "parity-passed";
+     if (!statuses.includes(status)) throw new Error(`${file}: ${labId} ${theme} has unknown status '${status}'`);
+     return status;
+   };

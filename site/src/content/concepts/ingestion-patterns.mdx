@@ -1,0 +1,326 @@
+<section data-section="need">
+
+## Five sources, one warehouse
+
+A bike-share company fills its warehouse from other people's systems, and no single way of collecting data suits all of them.
+
+Here is what the data team has to bring in:
+
+- A short list of stations, kept in the app's database.
+- The ride table in that database, where rows change and are sometimes deleted.
+- Payments, from a partner's web service.
+- Repairs, as a file the repair shop drops each night.
+- Readings from sensors on the docks, arriving all day.
+
+Collecting this data is called **ingestion**. There are six common ways to do it, and this page helps you choose between them. For each one we ask three plain questions. What can it miss? What can it deliver twice? Where do you restart after a failure?
+
+To step through one ride under each method, choose **Interactive**, then press **next**.
+
+A few words are used the same way all the way down:
+
+- **Source**: the system that owns the data. **Copy**: what we keep.
+- **Pull**: we ask. **Push**: the source sends.
+- **Restart point**: what you save so the next run knows where to go on from.
+- **Reconcile**: compare your copy with the source and find the differences.
+
+**Before you choose, find out**
+
+- Which deletes and in-between values you must not miss.
+- How fresh the copy has to be.
+- How much extra load the source can take, and what its team will build for you.
+
+</section>
+
+<section data-section="flow">
+
+## One ride, six ways
+
+Follow one ride, `r7`, and ask each method what it knows at ten o'clock.
+
+The 09:00 pickup copied `r7` with fare 4.00. At 09:10 the fare is corrected to 3.00. At 09:20 the ride is deleted. At 09:30 ride `r8` is added with fare 2.50. The next pickup runs at 10:00.
+
+Here are the six ways, in everyday words:
+
+- **Full extract**: read everything again.
+- **Polling**: ask for what is newer than a saved point. That point is the **watermark**.
+- **CDC** (change data capture): follow the changes the database recorded.
+- **Files**: the producer hands over a file.
+- **APIs** (application programming interfaces): you ask another system's web service, one request at a time.
+- **Events**: the application publishes a message about something it chose to tell you.
+
+For CDC we show two kinds. A **Snowflake stream** records changes to a table that is already in Snowflake. <Cite id="snowflake--stream-records-dml-changes" /> **PostgreSQL logical decoding** reads a PostgreSQL database's own log of changes. <Cite id="postgres--logical-decoding-wal" />
+
+Each answer in this list holds only under its own condition:
+
+- Full extract: the read is complete and consistent.
+- Snowflake stream: its starting point already holds `r7` at 4.00, and nothing has consumed it since.
+- PostgreSQL log: the log since 09:00 is still there to read.
+- File or API: it gives a verified, complete snapshot taken after `r8` exists, and that snapshot replaces the copy.
+- Events: all three reach the reader by 10:00, are applied in order for `r7`, and a repeat changes nothing.
+
+<TenOClock />
+
+Two details change the answers. If the app only flags a ride as deleted and moves `updated_at` forward, polling sees `r7` as deleted. If an app never publishes the delete event, the event reader keeps `r7` at 3.00.
+
+## Choose a method
+
+Start with two questions, then let the thing you must not miss decide.
+
+Who starts: do you pull, or does the source send? And what arrives: the state now, or the changes? Files, APIs and events are ways of handing data over, so what a file or an endpoint contains is the producer's choice.
+
+For a database table, this is our order of choice:
+
+- First, a full extract, while it fits in the time you have.
+- Next, polling, when there is a reliable changed-at column, a commit-safe handoff, and deletes can wait or are only flagged. A **commit-safe handoff** means moving the watermark without skipping a row that commits late.
+- Then CDC, when deletes or each single change matter.
+
+<ChooseDatabase />
+
+<ChooseHanded />
+
+The restart points are typical ones, not rules. A cursor or page token is a marker you hand back to get the next part, and an offset is the position a reader of events has reached. Save progress only after the target has durably committed the write, and make a replay safe. The pages on [idempotency keys](/concepts/idempotency-keys/) and [merge](/concepts/merge-and-stateful-merge/) show how.
+
+<h3 className="mt-8 text-name">Full extract: read it all</h3>
+
+Take the whole read from one **snapshot**, a view of the data as of one moment, so every part of it agrees.
+
+<Reveal label="Show how PostgreSQL holds that view">
+
+In PostgreSQL, later reads inside one Repeatable Read transaction see the same data. <Cite id="postgres--pg16-repeatable-read-one-snapshot" /> A row whose deletion committed before that snapshot is not in it, and later commits do not change what it holds.
+
+</Reveal>
+
+Swap in the new copy only once the read is known to be complete. If the source really is empty, let the copy become empty too.
+
+Run one load of a copy at a time, from the read to the swap. Otherwise an older read can finish last and overwrite a newer one, and an older empty read can wipe a copy that now has rows.
+
+<h3 className="mt-8 text-name">Polling: ask for what is newer</h3>
+
+A watermark column, such as a last-updated time, picks the rows between the old watermark and the new one. <Cite id="azure--adf-watermark-incremental-load" />
+
+That is not every change. A deleted row returns nothing, and a value that changed twice between runs shows only its latest. A transaction that commits late with an earlier time can be missed. To notice a missed delete, compare the keys in your copy with the keys in the source. The [full and incremental loads](/concepts/full-and-incremental-loads/) page works through the overlap and the deletes.
+
+<h3 className="mt-8 text-name">CDC: follow the changes</h3>
+
+Change data capture follows what happened to the rows instead of asking for the rows.
+
+For a table already in Snowflake, a stream can be applied by a task, which is a scheduled statement. <Cite id="snowflake--stream-records-dml-changes snowflake--task-created-suspended" /> A standard stream gives the net change between two points, not every step. <Cite id="snowflake--stream-minimal-set" /> The [change data capture](/concepts/cdc-wal-debezium/) page shows both.
+
+For a source database, you read its change log. In PostgreSQL, logical decoding extracts the persistent changes to the tables from the **write-ahead log**, the database's log of changes. <Cite id="postgres--pg16-logical-decoding-all-changes postgres--logical-decoding-wal" /> A managed service such as AWS Database Migration Service can do a full load first, then the changes. <Cite id="aws--dms-full-load-and-cdc-phases" />
+
+<Reveal label="Show what a stopped PostgreSQL reader costs">
+
+What the log carries to identify an updated or deleted row depends on the table's **replica identity**, a setting on the table. <Cite id="postgres--replica-identity-wal" />
+
+PostgreSQL remembers how far a reader has got in a **replication slot**. The slot holds on to the log even while nothing reads it. <Cite id="postgres--replication-slot-retains-wal" /> By default there is no limit: `max_slot_wal_keep_size` is -1. <Cite id="postgres--max-slot-wal-keep-size" /> After a crash, recent changes can be sent again, so the reader must cope with repeats. <Cite id="postgres--pg16-slot-resend-after-crash postgres--pg16-client-handles-repeats" />
+
+<LogHeld />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## When data is handed to you
+
+With files, APIs and events, someone else decides what you receive, so each hand-over has its own traps.
+
+<h3 className="mt-8 text-name">Files</h3>
+
+Snowflake's `COPY` command loads a batch of files, while Snowpipe suits files that arrive through the day. <Cite id="snowflake--bulk-copy-from-files snowflake--snowpipe-continuous-file-drops" /> Snowpipe generally loads older files first, but it does not guarantee the order. <Cite id="snowflake--snowpipe-load-order-not-guaranteed" />
+
+Both remember which files they have seen, and the memory has an end:
+
+- A Snowpipe **pipe** ignores a file whose path and name it processed in the last 14 days, even if the file changed. <Cite id="snowflake--pipe-record-14-days snowflake--pipe-load-metadata-14-days" /> That covers a file that failed, too. <Cite id="snowflake--pipe-failed-file-same-name" />
+- After that record expires, the same name loads again and can duplicate rows. <Cite id="snowflake--pipe-expired-record-duplicates" /> Recreating a pipe drops the record. <Cite id="snowflake--pipe-recreate-drops-metadata" />
+
+<Reveal label="Show how a bulk load differs">
+
+A `COPY` bulk load keeps its own record on the target table for 64 days. <Cite id="snowflake--bulk-load-metadata-separate snowflake--copy-load-metadata-64-days" /> When it cannot tell whether an old file was loaded, it skips the file by default. <Cite id="snowflake--copy-skips-uncertain-files" /> `LOAD_UNCERTAIN_FILES` also attempts files whose record has expired, still using the record where there is one. <Cite id="snowflake--copy-load-uncertain-files" /> `FORCE` reloads everything and can duplicate. <Cite id="snowflake--copy-force-duplicates" />
+
+</Reveal>
+
+Our rule: never let a pipe and a bulk load take the same path.
+
+Errors differ too. By default a pipe does not load a file with an error and carries on with the others, while a bulk load stops. <Cite id="snowflake--pipe-skip-file-default snowflake--bulk-abort-default" /> A pipe that carries on can still be missing files, so check the copy history. Knowing that a set of files is complete is its own topic: [readiness markers](/concepts/readiness-markers-and-triggers/).
+
+<Reveal label="Show how big each file should be">
+
+For size, Snowflake suggests compressed files of about 100 to 250 MB or larger. <Cite id="snowflake--file-size-100-250mb" /> If gathering that much takes more than a minute, consider about one file a minute. <Cite id="snowflake--snowpipe-once-per-minute" /> Snowpipe is designed to load typically within a minute of learning about a file. <Cite id="snowflake--snowpipe-typically-a-minute" />
+
+<FileSizes />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">APIs</h3>
+
+A large result comes back in **pages**, so you make one request after another. <Cite id="azure--adf-rest-api-pagination" /> With **offset paging**, you say how many items you want and where to start. <Cite id="azure--api-pagination-limit-offset" />
+
+<Reveal label="Show rate limits and how long the pages take">
+
+A service that is limiting you can answer HTTP 429, meaning too many requests. <Cite id="azure--throttling-429" /> Microsoft's throttling pattern says it should send a `Retry-After` header, so your program can choose how to retry. <Cite id="azure--throttling-retry-after" /> For a partner that keeps failing, see the [circuit breaker](/concepts/circuit-breaker/).
+
+<ApiTime />
+
+</Reveal>
+
+Offsets have a trap: if the list changes while you read it, rows can be skipped or read twice.
+
+<Reveal label="Show it happening">
+
+Take the list `a b c d e f` in pages of two, where page 1 returns `a b`:
+
+- `a` is then deleted. Page 2 starts at offset 2 and returns `d e`, so `c` is never read.
+- Or `z` is added at the front. Page 2 returns `b c`, so `b` is read twice.
+
+Asking for items "after `b`" returns `c d` in both cases, if the sort key is stable and unique and nothing else changes. Items added before that point are not seen in this pass.
+
+</Reveal>
+
+So, for a list that changes while you read it, use a stable cursor or a consistent snapshot if the API documents one. If it does not, overlap your reads, write by key and version so a repeat lands on the same row, and compare with the source. Neither an overlap nor a unique sort key promises that you saw everything.
+
+<h3 className="mt-8 text-name">Events</h3>
+
+Saving to a database and then sending a message are two writes, and one of them can fail. <Cite id="aws--outbox-dual-write" />
+
+An **outbox** is a table written in the same transaction as the data; a **relay** reads it afterwards and sends the messages. <Cite id="aws--outbox-same-transaction" /> So the change and its message are saved together or not at all, and sending happens later. The relay can send a message twice, so whoever consumes it must cope with repeats. <Cite id="aws--outbox-duplicates-idempotent" />
+
+Our rule for the consumer: record the event ID and make the change in one transaction, and confirm the message only after that commit. Saved separately, a crash between the two can apply a change twice or skip it. Keep the IDs for as long as a message can come again.
+
+<Reveal label="Show retention, ordering and delivery">
+
+Events also do not wait for ever. In Kafka with the delete cleanup policy, time-based retention makes old log segments eligible for deletion. <Cite id="kafka--retention-is-a-read-deadline" /> The broker setting `log.retention.hours` is 168 unless something supersedes it, and a topic's own settings can override it. <Cite id="kafka--retention-hours-default" /> Check the topic's actual settings and its earliest available offsets. A consumer can rewind to messages that are still retained. <Cite id="kafka--consumer-rewind-offset" />
+
+A **consumer** is a program that reads messages. If yours need order, say for what, such as one ride. We suggest giving it a lasting ordering key, with a relay and partitioning that keep that order across concurrent writers and retries. <Cite id="aws--outbox-order" /> If you keep only the latest state of a ride, ignore versions older than the one you have, also after a delete. If every event matters, apply them in sequence and look for gaps. See [ordered delivery](/concepts/ordered-delivery/).
+
+Kafka describes delivery as at most once (messages can be lost), at least once (they can repeat) or exactly once, so find out which you have. <Cite id="kafka--delivery-semantics-definitions" />
+
+</Reveal>
+
+An event stream shows only what the application published. A delete that was never published leaves no trace in it.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+A method that looks healthy can still be missing rows, so compare with the source on a schedule.
+
+- Compare keys, and the values for each key, with the source up to a stated point. [Reconciliation](/concepts/source-target-reconciliation/) shows how.
+- Watch the age of each restart point, so a stuck watermark or offset stands out.
+- For PostgreSQL CDC, watch how much log each slot is holding.
+- For files, compare the copy history with the files that were delivered.
+- For an API, compare your record count with the partner's total, if it offers one.
+- For events, compare each consumer's lag with the topic's retention.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Each source on the In production board at the top has its own reader, because the way data arrives says nothing about what it contains or how often it comes.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+**The polling rule**, for the polling and paging repairs: run alone, overlap, save your point last, then compare.
+
+<Reveal label="Show the polling rule on the 10:00 run">
+
+Say the saved point is 09:00 and the 10:00 run starts:
+
+1. Run alone. One writer per copy, one run at a time, so an older run cannot undo a newer one.
+2. Read the rows changed from a little before 09:00 up to 10:00. The overlap picks up a row that committed late, but only as far back as it reaches.
+3. Write by key and version, so reading a row again changes nothing.
+4. Only after the target has committed, save 10:00 as the new point. A run that dies earlier starts again from 09:00.
+5. Compare keys and values with the source as of one stated moment. In our story step 2 returns only `r8`, and this comparison is what finds that `r7` is gone. Mark it deleted only from a complete, consistent read, never from a partial or failed one, and run this alone too.
+
+For a paged API, also use a stable cursor or consistent snapshot if it documents one. Neither an overlap nor a unique sort key proves that you saw everything.
+
+</Reveal>
+
+**The recovery rule**, when the log you needed is gone: get the current state from a source that can still give it, and record what cannot be rebuilt.
+
+<Reveal label="Show the recovery rule after a dropped slot">
+
+Say your PostgreSQL change reader had got to 09:00, its slot was dropped, and you are back at 09:40:
+
+1. Create a new slot through the replication protocol. PostgreSQL then exports a snapshot, and the slot's changes carry on from exactly that state. <Cite id="postgres--pg16-exported-snapshot-handoff" />
+2. Read the tables from that snapshot: no `r7`, and `r8` at 2.50. Replace the copy only once the read is complete.
+3. Apply the new slot's changes, saving your position only after each commit.
+4. Record the gap. The snapshot cannot show the 3.00 fare. Unless a log or archive you kept still has it, it is lost.
+
+A Kafka topic does not give you that snapshot. Rebuild from the system that owns the data, if it can give current state with a matching offset for each partition, or restore an archive you have checked. With neither, report what cannot be rebuilt, which may include current state.
+
+</Reveal>
+
+**Corrected files**: a new name, and apply only a newer version.
+
+<Reveal label="Show how to load a corrected file">
+
+Our repair for a file that replaces one night's repairs:
+
+1. Give each correction a new name that is never reused, and a version number from the repair shop.
+2. Load it and check that it is complete.
+3. In one transaction, apply it only if its version is newer than the one recorded: replace that night's rows, and record the version.
+
+So yesterday's correction cannot overwrite today's, and a row the shop removed goes too. A file that holds only changes has to say which rows to delete. See [merge](/concepts/merge-and-stateful-merge/).
+
+</Reveal>
+
+For replaying a record that failed, see [errors and replay](/concepts/errors-and-replay/), and for copying a table while changing it, [replication with transformation](/concepts/replication-with-transformation/).
+
+<h3 className="mt-8 text-name">What you trade</h3>
+
+- A full extract is simple but reads everything; polling reads less and cannot see a hard delete.
+- Log-based CDC sees deletes and needs an owner; events carry what the app means, but only if it publishes them.
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Answer each out loud, then open it for a strong and a weak reply.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, and open each answer only after you have your own.
+
+<Reveal question="1. A 2,000 row price list changes a few times a week, and removed rows must disappear from your copy. Which method?">
+
+A full extract that replaces the copy in one transaction: the list is small, deletes show up, and there is no restart point to lose. Replace only after the read is verified complete; a source verified to be empty must be allowed to empty the copy. Run one load at a time, so an older read cannot overwrite a newer one.
+
+</Reveal>
+
+<Reveal question="2. Rides are polled on updated_at. The 09:00 run copied ride r7 with fare 4.00. At 09:10 the fare was corrected to 3.00, at 09:20 the ride was deleted, and at 09:30 ride r8 was added. After the 10:00 run the copy has r7 at 4.00 and r8. What is wrong, and which two fixes exist?">
+
+`r7` was deleted and the copy never learned it, or saw the 3.00 fare. One fix is a soft delete: a flag plus a newer `updated_at`, kept until a successful poll has read it. It shows later removals, but it cannot show an overwritten fare or a row already hard-deleted. The other is to capture changes from the log, which shows each change from the moment the capture is set up. For the copy as it is now, compare keys with a complete, consistent read, and mark nothing deleted from a partial or failed one.
+
+</Reveal>
+
+<Reveal question="3. A Snowflake pipe loaded repairs-2026-03-01.csv yesterday. A corrected file with the same path and filename is staged today for the same pipe. What happens?">
+
+The pipe ignores it, because that path and name are on its 14-day record. Deliver the whole night again under a new name with a higher version, and replace that night's rows only if the version is newer. Simply adding the new rows would leave the old ones beside them.
+
+</Reveal>
+
+<Reveal question="4. You page through a list in a stable order with offset paging, 100 records a page. After page 1, three records on page 1 are deleted. What is missed?">
+
+Page 2 starts at offset 100, which is now the record that was 104th. The records that were 101st to 103rd are skipped. An API with a stable cursor or snapshot is the better source; without one, overlap, write by key and version, and compare with the source, knowing that none of these alone proves you saw every record.
+
+</Reveal>
+
+<Reveal question="5. A consumer group is stopped for 9 days on a Kafka topic that uses delete retention at the broker default of 168 hours. Can it carry on where it was?">
+
+Do not count on it. Data older than 7 days is eligible for deletion, and that setting promises neither that it is gone nor that the newer data is all there. Check the topic's settings and earliest available offsets. If the saved position is gone, rebuild from a source that gives current state with a matching offset per partition, or from an archive you have checked. With neither, report what cannot be rebuilt.
+
+</Reveal>
+
+</section>

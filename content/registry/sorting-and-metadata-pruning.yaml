@@ -1,0 +1,42 @@
+title: 'Sorting and metadata pruning'
+summary: Skip files using order and statistics.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- iceberg--data-file-column-stats
+- iceberg--scan-skips-files-by-column-stats
+- iceberg--lower-bound-may-be-below-values
+- delta--data-skipping-depends-on-layout
+- delta--z-ordering-colocates
+- delta--zorder-locality-drops
+- delta--zorder-needs-stats
+- iceberg--bloom-filter-column-hint
+- iceberg--metrics-default-truncate16
+- iceberg--writers-sort-order-not-required
+- iceberg--target-file-size-512mb
+- iceberg--row-group-size-128mb
+- iceberg--metrics-first-100-columns
+- delta--stats-indexed-columns-property
+- snowflake--no-pruning-on-subquery
+- iceberg--expiry-file-deletion-rule
+- iceberg--orphan-files-causes
+- iceberg--rewrite-strategy-binpack-default
+- iceberg--rewrite-zorder-argument
+- iceberg--rewrite-min-input-files-5
+- delta--zorder-not-idempotent
+- delta--liquid-clustering-recommended-scenarios
+- delta--clustering-incremental-optimize
+- snowflake--micro-partitions-overlap
+- snowflake--clustering-depth-smaller-better
+- postgres--pg16-cluster-one-time
+- postgres--pg16-brin-correlated-columns
+components: [C2, C3]
+versions: {pyiceberg: '0.12.0'}
+evidence: docs
+related: [partitioning-and-bucketing, physical-layout-for-models, iceberg-partition-evolution]
+listing:
+  media:
+    src: /stills/sorting-and-metadata-pruning.png
+    alt: Six data files with their rider ranges, one opened and five skipped

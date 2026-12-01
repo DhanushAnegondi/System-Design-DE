@@ -1,0 +1,418 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+Every night a job builds our shop's reporting tables in an older PostgreSQL database, and we are moving that job to Snowflake without the dashboards stopping or showing a wrong number.
+
+Today the old job reads the shop's orders and builds three tables: `fct_orders`, `daily_revenue` and `customer_lifetime_value`. The new side is Snowflake, built with dbt (a tool that runs SQL models in order and tests them) and started by Airflow (a scheduler that runs our nightly jobs). The dashboards must keep working, must show no wrong number, and we must be able to go back.
+
+One order carries the page. Order `A-100234`, region `north`, 4,500 cents, is placed on 3 March at 10:00 UTC (the universal time zone) and refunded for 4,500 cents on 8 March at 14:00 UTC. All its values are assumed.
+
+The idea to repeat: **both sides read one closed batch, a night's result is compared on one snapshot of each side and stays provisional until its window closes, readers move in one step by a guarded pointer, and the old side stays warm so that going back is the same one step.**
+
+**Functional**
+
+- The dashboards keep answering through the migration.
+- Every number they show equals what the old pipeline would show, or the difference is recorded and accepted.
+- The new side holds the 730 days of history.
+- One step moves the readers to the new side, and one step moves them back.
+
+**Non-functional**
+
+- 500,000 orders a day, with the old job finished by 02:30 and readers opening dashboards at 06:00.
+- No reader sees a mixture of two batches or of the two sides.
+- A rollback takes minutes while the old side is warm.
+
+These needs are assumed; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- The **old side** is the PostgreSQL reporting database and the job that fills it. The **new side** is Snowflake, filled by dbt.
+- A **batch** is one night's input: 24 hourly files and a manifest written last. `b-0308` is the batch of 8 March, and the **batch day** is the day a batch is named for.
+- The **dual-run** is both sides running every night on the same batch. A **compare run** is one run of the reconcile job on one batch.
+- A **mismatch** is a difference between the sides that nobody has accepted. An **accepted difference** is one that a named person recorded with a reason.
+- The **window** is the 8 days from the batch day minus 7 up to the batch day: the days a batch can change. A day is **provisional** while it may still change and **matched** when it was equal as its window closed.
+- The **pointer** is the one row that says which side the dashboards' API reads. The **cutover** sets it to the new side and the **rollback** sets it back.
+- The old side is **warm** while it still runs every night on every batch, and **cold** when it is stopped and a dump of it is kept.
+- A **Dag** (directed acyclic graph) is one of Airflow's scheduled jobs. The **API** is the application programming interface that the dashboards call.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">How big and what it costs</h2>
+
+Running both sides costs an estimated 6.05 a night more, and the warm old instance, not the dual-run, is most of the bill.
+
+Estimated, assuming 500,000 orders a day for 730 days, 120 bytes a row, 20 regions, 2,000,000 customers and 5 to 1 compression in Snowflake. The old job runs 90 minutes from 01:00 and ends at 02:30, which leaves 06:00 - 02:30 = 3.5 hours before readers open the dashboards.
+
+<Reveal label="Show the sizes in a table">
+
+The method is that of [back-of-envelope sizing](/concepts/back-of-envelope-sizing/).
+
+<Sizes />
+
+`daily_revenue` has 730 x 20 = 14,600 rows and `customer_lifetime_value` has 2,000,000.
+
+</Reveal>
+
+<Reveal label="Show the cost of one night">
+
+The new side's night is a load on an X-Small warehouse for 10 minutes, a build on a Medium for 25 and a compare on an X-Small for 5, each billed one minute more before auto-suspend. <Cite id="snowflake--warehouse-credits-per-size snowflake--warehouse-xsmall-one-credit snowflake--warehouse-per-second-60-minimum" /> The warehouse is billed per second with a 60 second minimum on each start, and the docs say the default auto-suspend is 600 seconds. <Cite id="snowflake--warehouse-auto-suspend-default snowflake--auto-suspend-default-600 snowflake--auto-suspend-30-second-poll" /> We set it to 60 seconds, and the suspend check runs about every 30 seconds, so that wait is not exact. A night costs 2.0167 x 3.00 = 6.05.
+
+<Cost />
+
+</Reveal>
+
+<Reveal label="Show the cost of the whole migration">
+
+Estimated, assuming a 3.00 price for a credit, a 23.00 price for a terabyte (TB) of storage a month, a 900.00 a month old instance in a 30 day month, a restore of its dump in 3 hours and a history load on a Large warehouse (8 credits an hour) for 1 hour and its build for 2. Storage is a flat rate a TB a month, so 8.76 / 1,000 x 23.00 = 0.20 a month before Time Travel and the clones' changed data. <Cite id="snowflake--storage-flat-rate-per-tb" />
+
+<Whole />
+
+The warm old instance is 1,200.00 / 1,513.90 = 79.3 percent of the extra cost, so the length of the warm period costs more than the dual-run. People's time, the cost of one wrong dashboard and the Snowflake time of the weekly compare are not priced. The old side's own nightly cost is paid today and is not extra.
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The parts</h2>
+
+Our design gives both sides one closed batch and gives every store one writer.
+
+Today the old job reads the shop's database itself. We change only that: the export job writes each night's batch, 24 hourly files of about 2.5 megabytes (MB) and then a manifest (a file that lists the batch's files) last, and both pipelines read that batch and nothing else. The old job loads the same files, builds its three tables and writes its `batch_log` row in one transaction, so a reader of the old database sees the previous batch or the new one (assumed: the old job can be changed to do so). <Cite id="postgres--pg16-transaction-atomic" />
+
+<Reveal label="Show why only the old job's input changes, and how that change is tested">
+
+If each side read the source at its own time, an order that changed between the two reads would differ every night, and those differences would hide the ones that matter. What a batch holds is the export job's contract, as on [the hourly load question](/questions/idempotent-hourly-orders-load/): the compare is by key and batch.
+
+The change to the old job is a risk to the live dashboards. For 7 nights the changed job writes a scratch schema beside the live job, and the two are compared by the counts, sums and row diff of [source against target](/concepts/source-target-reconciliation/). A difference is explained only when every order the keyed diff names appears as a changed order in the next night's batch, each listed by a person. The check reads the batches and never a source timestamp. Then the changed job replaces the live one.
+
+</Reveal>
+
+A named person changes the pointer only through the cutover tool.
+
+<Reveal label="Show the four Dags and why the sides are separate">
+
+We run four Airflow Dags, all ours: `export_batch` at 00:30, `reporting_old` and `reporting_new` at 01:00 and `reconcile` at 03:00. A Dag run fails if any leaf task failed, so one Dag holding both sides would let a failure on the new side mark the run that the old side's alerts and reruns look at. <Cite id="airflow--dag-run-leaf-state" /> We keep the sides in separate Dags (our reading), each with one active run, `max_active_runs` set to 1. <Cite id="airflow--max-active-runs-per-dag" />
+
+A run decides its batch from `batch_log`, never from the clock, and ends at its first task when its batch has no manifest. `reporting_new` and `reconcile` keep catchup off, which is the default in the current Airflow docs, and a missed night is run by hand. <Cite id="airflow--catchup-off-by-default" /> Tasks give the same outcome on a rerun. <Cite id="airflow--task-idempotent-rerun" /> dbt Projects on Snowflake can be scheduled with Snowflake tasks or integrated with Apache Airflow, and we run ours from Airflow. <Cite id="snowflake--dbt-projects-schedule-tasks" /> The old job and the new side have their own credentials, so a fault in one does not stop the other.
+
+</Reveal>
+
+<Reveal label="Show what the new side runs while nobody reads it">
+
+The new side runs the whole path of [batch ELT](/concepts/batch-elt-warehouse/) every night, though nobody reads it. It names exactly the manifest's files in its load, which takes at most 1000 names, and a missing file aborts the load by default. <Cite id="snowflake--bulk-copy-from-files snowflake--copy-files-max-1000 snowflake--copy-abort-missing-file" /> It builds in a clone of the live schema, tests, then publishes by one swap, so the dual-run rehearses the actual publish and is not only a copy of data. <Cite id="snowflake--clone-independent-of-source snowflake--alter-schema-swap-with" /> The tests are those of [write, audit, publish](/concepts/pipeline-tests-write-audit-publish/).
+
+`fct_orders` is an incremental dbt model with the key `order_id`, which dbt refreshes on Snowflake with a MERGE by default, so a row whose key is in the new and the old data replaces the old row. <Cite id="dbt--snowflake-incremental-merge-default dbt--incremental-unique-key-updates" /> Staging keeps one row per `order_id`, from the newest batch, because a MERGE errors by default when several source rows would update one target row nondeterministically. <Cite id="snowflake--merge-multiple-source-error" />
+
+Our window rule: each night the build reads from raw the 8 batches from the batch day minus 7 to the batch day, keeps the newest row per `order_id` and only the orders placed in those 8 days, merges them into `fct_orders` and rebuilds the marts' rows for those 8 days. A change to an order placed earlier is not applied. Two different windows are the classic difference the compare finds, so we copy each rule of the old job. The 3-day window of [batch ELT](/concepts/batch-elt-warehouse/) belongs to a different table.
+
+</Reveal>
+
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">The tables</h3>
+
+Three reporting tables are compared, and five tables record who decided what.
+
+`fct_orders` has one row for each order, keyed on `order_id`. `daily_revenue` has one row for each day and region. `customer_lifetime_value` has one row for each customer. The control tables are below.
+
+<Reveal label="Show the five control tables and who writes what">
+
+The orders service writes the shop's database. The export job is the only writer of the batch files, the old job of the old reporting tables and the old `batch_log`, and the publish task of the live Snowflake schema, as on [batch ELT](/concepts/batch-elt-warehouse/). The reconcile job is the only writer of the Snowflake schema `recon`. The cutover tool is the only writer of the pointer, `cutover_log`, `cutover_signoff` and `accepted_differences`, and a named person acts through it. The dashboard API reads the pointer and writes only its request log.
+
+<Tables />
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">One night of both sides, and the history</h2>
+
+<section data-section="transform">
+
+A night is one closed batch built on both sides and compared at 03:00, after a history load that gives night 1 its 8 batches.
+
+Estimated, assuming these times, which are ours. The batch of 8 March closes at 00:30 on 9 March. The old job rebuilds the 8 days 1 to 8 March from 01:00, and the new side builds the same window. At 03:00 the reconcile job compares them, and nothing reads the new side. The 8-day window is our rule, and we assume the old job uses the same one: the first task is to read it. In this batch the refund of `A-100234` arrives, and a first draft of the new side, reading 3 batches, shows equal counts, sums 4,500 cents apart and a keyed diff that names the order.
+
+<Reveal label="Show the example order through two nights">
+
+Take `A-100234`. The refund arrives in the batch of 8 March, so the old job's `daily_revenue` for 3 March, `north`, drops from 41,309,800 to 41,305,300 cents. A first draft of the new side reads only 3 batches and keeps only the orders placed 6 to 8 March, so it drops the refund row and keeps 41,309,800. The compare at 03:00 on 9 March shows 24,310 orders on both sides, so the counts agree, and a difference of 4,500 cents in the sum. The keyed diff names `A-100234`.
+
+The fix widens the new window to 8 days. The next night's build reads the batches of 2 to 9 March and applies the refund from the batch of 8 March, and that compare matches. Day 3 March stays provisional until the batch of 10 March, the last one that can change it, has been compared at 03:00 on 11 March.
+
+</Reveal>
+
+<Reveal label="Show the history load and its check">
+
+We copy the history from the old tables, which is fast and carries the old output and its bugs, instead of rebuilding it from the shop's database, which tests everything but costs about 20 hours of reading as in [the two-year backfill](/questions/two-year-backfill/). The export reads `fct_orders` with a COPY of a query's result in one `REPEATABLE READ` transaction that also reads the old `batch_log`, between 02:30 and 06:00, so the history is one snapshot as of one batch. <Cite id="postgres--copy-query-result postgres--copy-formats postgres--pg16-repeatable-read-one-snapshot" /> Estimated, assuming a read rate of 100,000 rows a second, the transaction is open 365,000,000 / 100,000 = 3,650 s, 1.01 hours, and an open transaction holds back vacuum on the old database for that time. <Cite id="postgres--pg19-open-transaction-blocks-vacuum" />
+
+Snowflake recommends compressed files of roughly 100 to 250 MB or larger, so we cut at 200 MB: 8,760 / 200 = 43.8 gives 44 files, under the 1000 names of one load. <Cite id="snowflake--file-size-100-250mb" /> This assumes the export's gzip compression is also 5 to 1. The export cuts its one stream into those files. The history is loaded as one batch, `h-0228`, and the 7 batches before the first dual-run night, `b-0222` to `b-0228`, are loaded into raw so night 1 has its 8 batches. dbt builds it with a full refresh, which drops the target and rebuilds it for all time, and the same swap publishes it. <Cite id="dbt--incremental-full-refresh-rebuilds" /> The export takes 1.01 hours, the load 1 and the build 2.
+
+The check is the weekly full compare of the next section, over all 730 days. A copy equals the old table by construction, so for `fct_orders` the check proves the copy and the nights test the new build. The marts are computed anew, so a day that the old side computed under an earlier rule shows as a mismatch, and the owner records it only when the finance owner says which number is right and why.
+
+</Reveal>
+
+</section>
+
+<h2 id="operate">Is it the same, and who says so</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">What is compared</h3>
+
+A night is the same when counts, sums and a keyed diff agree on one snapshot of each side, with no tolerance on money.
+
+<Reveal label="Show what the compare reads and what it costs">
+
+<Ladder />
+
+When a group's numbers disagree, the job loads that group's old rows, about 500,000 / 20 = 25,000, into `recon.old_orders` and diffs them with the new rows on `order_id`, because matching totals are not proof and a total says only that something differs, as in [source against target](/concepts/source-target-reconciliation/). A group with no rows on either side for a day that must have orders is a mismatch, not a match: in PostgreSQL a sum over no rows is null, so the job counts 0 and fails the day. <Cite id="postgres--sum-of-no-rows-is-null" />
+
+Estimated, assuming the old database reads 100,000 rows a second for the compare. A night reads 8 x 500,000 + 160 + 2,000,000 = 6,000,160 rows, which takes 60 s on the old side. Every Sunday at 03:00 a full compare reads 365,000,000 + 14,600 + 2,000,000 = 367,014,600 rows, 3,670 s or 1.02 hours, and ends 2 hours before the dashboards' reads at 06:00. It holds one transaction open for that hour, so the old database's vacuum is held back for that hour each week, which is not sized here.
+
+</Reveal>
+
+<Reveal label="Show the tolerance and the three engine differences">
+
+Counts, distinct keys, statuses and every sum of cents have tolerance 0. Money is kept in whole cents in an integer column on both sides. PostgreSQL recommends an exact type, `numeric`, for money, and whole cents in an integer are exact too (our reading). <Cite id="postgres--numeric-for-money postgres--float-use-numeric-for-money" /> A tolerance on money would hide an actual loss, so if a difference is allowed, we write down which rows cause it, and that is what `accepted_differences` is.
+
+The one float column, `shipping_km`, is summed over about 25,000 floats in a group. Snowflake says rounding errors of floating-point values can vary each time a query runs, recommends comparing floats for approximate equality, and says that casting to a fixed-point type before aggregating can reduce or eliminate the errors. <Cite id="snowflake--float-rounding-errors-vary snowflake--float-compare-approximate snowflake--float-aggregate-cast-fixed-point" /> Both sides cast `shipping_km` to a fixed-point type with 3 decimals before summing, and the sums are compared with tolerance 0. The docs give no numeric bound and we invent none. If a sum still differs, the keyed diff lists the rows and a person may accept those rows, not the total.
+
+Three differences between the engines show up in a compare, each with one rule of ours.
+
+- The day. In PostgreSQL a `timestamp with time zone` is shown in the session's current time zone, and Snowflake's `TIMESTAMP_LTZ` operations use the session's zone, set by the parameter `TIMEZONE`. <Cite id="postgres--pg16-timestamptz-output-current-timezone snowflake--ltz-operations-session-zone snowflake--timezone-session-parameter" /> An order at 03:00 UTC on 10 January 2026 is on 10 January in a UTC session and on 9 January in a session 8 hours behind UTC. A plain Snowflake `TIMESTAMP` is `TIMESTAMP_NTZ` by default and ignores every zone, and PostgreSQL reads a time written without a zone in its `TimeZone` setting. <Cite id="snowflake--timestamp-ntz-default snowflake--ntz-no-time-zone postgres--pg16-timestamptz-input-no-zone" /> In PostgreSQL, truncating to a day also follows the current setting by default. <Cite id="postgres--pg16-date-trunc-current-timezone" /> The rule: the export writes every time with its UTC offset, and every day is cut with UTC named in the expression, never from the session.
+- Division. PostgreSQL truncates integer division toward zero, while Snowflake adds 6 digits to the scale of the numerator, up to 12, and rounds. <Cite id="postgres--pg16-integer-division-truncates snowflake--division-scale-adds-six snowflake--division-rounds-not-truncates" /> With 2,503 cents and 7 orders the old side shows 357 and Snowflake 357.571429. The rule: neither side divides, the compare reads the numerator and the denominator, and the API divides once.
+- Floats, as above.
+
+</Reveal>
+
+<Reveal label="Show how a compare run reads each side">
+
+The old side is read in one `REPEATABLE READ` transaction in which successive reads see the same data, and it reads the old `batch_log` and every aggregate in it, so the batch id and the numbers come from one snapshot. <Cite id="postgres--pg16-repeatable-read-one-snapshot" /> Snowflake tables use READ COMMITTED, so a statement sees only data committed before it began, so the job asks for every aggregate and `batch_info` in one statement and then reads `batch_info` again, and it keeps the result only if both reads show the batch being compared. <Cite id="snowflake--read-committed-statement-view" /> The live schema changes only by the publish swap, which renames both schemas as one operation, so an equal batch id before and after means the same objects were live throughout (our reading: the documentation is silent on how one statement resolves names during a swap).
+
+The job first checks both sides' live batch id. If they differ, or differ from this run's batch, it writes an `unpaired` row and stops. It inserts the old aggregates into `recon.old_agg` with the run id, and only after the second `batch_info` read agrees it inserts the new aggregates into `recon.new_agg`. Then one insert that reads those two tables for that run id writes every result row into `recon.results`, so no step reads the live new tables outside the guard. With AUTOCOMMIT on, a statement outside an explicit transaction commits if it succeeds and rolls back if it fails, so a crash leaves a whole run's rows or none. <Cite id="snowflake--autocommit-statement-atomic" /> A rerun uses a new run id, and the rows of a dead run are never read.
+
+</Reveal>
+
+<Reveal label="Show the states of a day">
+
+<States />
+
+A day whose numbers differ is a mismatch unless every differing row is in `accepted_differences` with the same key and the same old and new values. A day with no recorded rows, any other row or a changed value stays a mismatch, so an accepted row never hides a later difference in the same group. Day 3 March is changed by the batches of 3 to 10 March and settles at the compare of the batch of 10 March, 8 days after the day. A correction batch is its own batch for an earlier day, as on batch ELT: both sides rebuild its window, the next compare reads those days again, and a matched day that now differs goes back to mismatch. A correction older than 8 days is not applied by either side, so it does not show as a difference, and it belongs to the restatement process of [the two-year backfill](/questions/two-year-backfill/).
+
+</Reveal>
+
+A day is provisional until the 7 batches after it are compared, and matched if it was equal then.
+
+The tool allows the cutover only when all of these hold, and every one is ours.
+
+- Every settled day (its window has closed) is matched or accepted and none is a mismatch (a difference nobody accepted).
+- The last 14 nights were all paired (both sides were on that night's batch) and none had a mismatch.
+- A month end has settled as matched or accepted. The first month end is at most the 31st night and settles 7 batches later, so the gate is reached within 31 + 7 = 38 nights.
+- The latest weekly full compare is within 7 days and has no mismatch.
+- Two sign-offs exist for the same compare run: the finance owner has read three days (a month end, a day with a refund after 5 days, an ordinary day) and every accepted difference against finance's figures, and the data platform lead has read the tests, the runbook and the rehearsal. A pointer change voids earlier sign-offs (ours).
+- The rollback was rehearsed twice on a staging API with its own pointer, and once on a staging copy of the old side, restored from a dump and caught up.
+- Both sides are on the same batch and no run is active.
+
+A green compare proves the new side equals the old one, not that either is right: both can share a wrong rule, and only the finance owner's reading against finance's figures can say so.
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">What to watch</h3>
+
+Nine signals cover the migration, and the age of the newest compare is the one that sees a stopped night.
+
+<Reveal label="Show the nine signals">
+
+- The age of the newest `recon.results` run, with an alert above 26 hours while the old side is warm.
+- Unpaired runs, with an alert on 2 nights in a row.
+- The days in mismatch.
+- The streak of clean nights, and the accepted differences with their age.
+- The weekly compare's last good run.
+- The old and the new side's last good night while the old side is warm.
+- The API's source and batch on each request, and the requests whose pointer read failed.
+- The tile 95th percentile against the agreed limit.
+- Every pointer change in `cutover_log`.
+
+The thresholds are ours.
+
+</Reveal>
+
+</section>
+
+<h2 id="cutover">Cutting over and going back</h2>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">The pointer</h3>
+
+The cutover is one guarded UPDATE of one row, and going back is the same step while the old side is warm.
+
+The pointer is one row, `serving_source`, in the shop's own database, PostgreSQL (assumed, as on the backfill page), and not in the old database or in Snowflake, so it can be read when either is down. It holds the source, `postgres` or `snowflake`, and a `version` that every change adds 1 to. The API reads it at the start of every request and answers the whole request from that source. If a request cannot read the pointer it answers from the source it last read and counts the failure, so at a switch that instance stays on the earlier side until its next good read; the tool does not switch while the count of failed pointer reads is above zero (ours).
+
+The tool's switch is one UPDATE of that row with a WHERE on the old source and on the `version` the tool read, and it adds 1 to `version`. A late or resent request carries an older `version` and changes no row, the rule of [the view swap](/concepts/versioned-view-swap/) for a late publish. Two operators cannot both switch: at the default isolation, Read Committed, the second waits for the first's commit, re-checks its WHERE, finds the source already changed and changes no row, and the tool reports already switched. <Cite id="postgres--read-committed-is-default postgres--pg19-read-committed-updater-waits postgres--pg16-where-reevaluated" />
+
+<Reveal label="Show the four steps of the cutover and a crash in the middle">
+
+The cutover has four steps.
+
+1. The tool checks the gate and reads the latest compare run.
+2. It makes the one UPDATE, with `from_batch` set to the live batch.
+3. It appends a `cutover_log` row keyed by the pointer's new `version`, and a second insert for the same `version` fails, which the tool reads as already logged. <Cite id="postgres--pg16-unique-constraint" />
+4. The old side keeps running warm, and the compare keeps running.
+
+A crash after the UPDATE and before the log row leaves the switch done and no log row, and any run of the tool that finds the pointer already at its target writes the missing row once and never changes the pointer a second time. A crash before the UPDATE leaves everything as it was. After the commit the tool reads both live batches again, and if they differ from `from_batch` it goes back.
+
+</Reveal>
+
+The cutover is made at 03:10 on 8 April, after the compare of the batch of 7 April, which settled the month end of 31 March at night 38, and 2 hours 50 minutes before the readers at 06:00. The days before it are already in Snowflake as the history and the nights. Every settled day, 31 March and earlier, is matched or accepted, so a dashboard that shows March shows the same numbers after the cutover as before. The 7 days 1 to 7 April showed no mismatch at this compare and stay provisional, so while the old side is warm a mismatch on one of them is a rollback trigger.
+
+<Reveal label="Show what the dashboards see at the switch">
+
+A request in flight at the switch finishes on the side it began on, the next request reads the new source, and a dashboard open in a browser keeps its numbers until its next refresh, at most 60 seconds (assumed), so every reader is on the new side within about a minute. A page is one API call, and as a second guard each tile carries its batch, and a page that shows two batches reloads, as the tile check of [batch ELT](/concepts/batch-elt-warehouse/) does for a swap. <Cite id="snowflake--read-committed-statement-view" />
+
+The first query after the new side's warehouse resumes may be slower, because its cache is dropped when it suspends. <Cite id="snowflake--warehouse-cache-dropped-on-suspend" /> The dashboards' warehouse stays up from 06:00 to 17:00 and a warm-up query runs at 05:55 (ours). Estimated, assuming an X-Small and 3.00 a credit, 11 hours is 11 x 1 = 11 credits, 11 x 3.00 = 33.00 a day. The default auto-suspend is 600 seconds, so to stay up the setting must be longer than the longest idle gap in those hours. <Cite id="snowflake--auto-suspend-default-600" />
+
+</Reveal>
+
+<Reveal label="Show why a pointer and not a redeploy or a canary">
+
+A view swap works inside one engine, as in [the view swap](/concepts/versioned-view-swap/). Here the two copies are in two engines, so the one step belongs to the part that connects readers to an engine. A redeploy of the API with a new connection moves the instances one by one, so for a while both sources answer, and a rollback is another deploy. A canary by user moves a few people first, but one user can see two numbers on two refreshes and the compare needs both sides running anyway, so use it only when the finance owner asks for a gradual path. The pointer costs one more row that every request reads, a small read of one row. The API holds a read-only connection to each side from before the cutover, so the cutover needs no deploy.
+
+</Reveal>
+
+<h3 id="rollback" className="mt-8 text-name">Going back</h3>
+
+While the old side is warm a rollback is the pointer set back, and from cold it is a restore and a replay.
+
+The triggers are ours: a compare after the cutover shows a mismatch that is not accepted, the finance owner reports a number the compare cannot explain, the tile 95th percentile (a tile is one number or chart on a dashboard) is above the limit for 3 hours in a row, or the new side fails to publish and its batch is a night older than the old side's. The action is the tool's one UPDATE setting the source back to `postgres`, with a WHERE on `snowflake` and on the `version` it read. It is allowed only when the old side's live batch is the same as the new side's or newer, and no run is active. Readers see the old side's numbers for the same batch or the next within about a minute.
+
+Warm lasts 40 nights after the cutover: the next month end is at most the 31st batch after it, 7 batches settle it and 2 nights are spare, 31 + 7 + 2 = 40 (ours). Cold comes after night 40: the old Dag is paused while no run is active, a dump of the old database is kept and the old instance is stopped. From then no compare runs, so two triggers remain: the finance owner's report and the tile limit. <Cite id="airflow--paused-dag-no-schedule airflow--paused-running-tasks-complete postgres--pg-dump-consistent-export" /> Batch files are kept 120 days (ours).
+
+<Reveal label="Show a rollback from cold on night 52">
+
+Estimated, assuming a restore of 3 hours and 90 minutes for each old night. The missed batches are 52 - 40 = 12. The restore comes first. Catchup, Airflow's setting that runs every missed night when a job is switched on again, was set on the old Dag before it went cold, and it then makes the scheduler start a run for each missed time, also after a Dag is turned off and on again, <Cite id="airflow--catchup-true-creates-missed airflow--catchup-on-reenable" /> and the runs go one at a time, each waiting for the previous run's success and for the previous batch (ours). <Cite id="airflow--depends-on-past" /> The replay takes 12 x 90 = 1,080 minutes, 18 hours. A compare of the old side against the new side follows, and then the one UPDATE: 3 + 18 = 21 hours when the replay ends before the next batch closes at 00:30. A replay that runs past 00:30 must also run that night's batch, 90 minutes more: 21 + 1.5 = 22.5 hours. The old job must be idempotent for a batch it already ran, and the rehearsal measures both times before they are relied on. Readers stay on the new side meanwhile.
+
+</Reveal>
+
+A rollback resets one row, the pointer, by the migration owner with the tool, which also appends the `cutover_log` row. The data platform on-call restores and replays the old side, and only when it is cold. Nothing on the new side is reset, because it keeps running and no one edits its tables.
+
+<Reveal label="Show rows that only the new side has">
+
+Rows only on the new side are none by rule while warm, because every batch, corrections included, feeds both sides, no one edits the live schema by hand and no tile that only the new side has is added until the old side is cold. If the compare after the cutover lists keys only in the new side, they are not copied to the old side and not dropped: the owner feeds the missing rows to the old side through a correction batch, the only input door, or records the loss in `accepted_differences` before the rollback. A new-only tile added after the cold start is hidden by the API at a rollback, and the runbook lists it. The swap back of [batch ELT](/concepts/batch-elt-warehouse/) is a different rollback, of one batch on the new side only.
+
+</Reveal>
+
+<Reveal label="Show the eleven things that break, how you notice and how you repair">
+
+<Faults />
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">At 10 times</h3>
+
+The first limit is the fixed 03:00 start of the compare, which fails at 1.33 times today's volume, long before the new side does.
+
+<Reveal label="Show the four limits and when each fails">
+
+<Limits />
+
+Estimated, assuming the old job and the compare grow in step with volume. The old job ends by 03:00 only while 90 x k is at most 120 minutes, so past 120 / 90 = 1.33 times the compare finds the old side on the previous batch and writes unpaired every night, and the fix is to start it when the old job succeeds. On Sunday the old night and the weekly compare, 3,670 s or 61.2 minutes, share the 300 minutes from 01:00 to 06:00. At 1 time they take 90 + 61.2 = 151.2 minutes and stop fitting at 300 / 151.2 = 1.98 times. The old job alone fills the night at 300 / 90 = 3.33 times, and at 10 times it needs 90 x 10 = 900 minutes, 15 hours, so migrate before about 3 times. The new side at 10 times costs 2.0167 x 10 = 20.17 credits, 60.50 a night.
+
+</Reveal>
+
+<Reveal label="Show a history 100 times larger">
+
+Estimated, assuming 100,000 rows a second, 4 readers the old database can spare and 5 to 1 compression. At today's nightly volume, a history 100 times larger is 36,500,000,000 rows and 4,380 GB. The export is 36,500,000,000 / 100,000 = 365,000 s, 101.4 hours with one reader and 101.4 / 4 = 25.3 hours with 4. The free window is 06:00 - 02:30 = 3.5 hours, so 25.3 / 3.5 = 7.2 and at least 8 nights of exports in slices, each slice its own snapshot. The slices agree because a day older than the 8-day window does not change (ours). Compressed it is 4,380 / 5 = 876 GB, 876,000 / 200 = 4,380 files, and 4,380 / 1,000 = 4.38 means 5 load statements.
+
+</Reveal>
+
+<Reveal label="Show when not to dual-run">
+
+<Choices />
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 30 minutes, answer first, then open.
+
+<Reveal question="1. A migration runs 30 nights. Each night loads on an X-Small for 8 minutes, builds on a Large for 15 and compares on an X-Small for 4, each billed 1 minute more before auto-suspend. A credit costs 3.00, X-Small is 1 credit an hour and Large 8. What does the dual-run cost?">
+
+Load 1 x (8 + 1) / 60 = 0.15, build 8 x (15 + 1) / 60 = 2.1333 and compare 1 x (4 + 1) / 60 = 0.0833. A night is 0.15 + 2.1333 + 0.0833 = 2.3667 credits, so 30 nights are 71.0 credits and 71.0 x 3.00 = 213.00.
+
+</Reveal>
+
+<Reveal question="2. A mart stores revenue_cents and orders, both integers. For one day they are 2,503 and 7. The old database shows revenue_cents / orders as 357 and Snowflake shows 357.571429. Which is wrong, and what do you change?">
+
+Neither is wrong: PostgreSQL truncates integer division and Snowflake adds 6 digits to the scale and rounds. Compare the two stored numbers, not the ratio, and let one place, the API, divide.
+
+</Reveal>
+
+<Reveal question="3. An order is placed at 03:00 UTC on 10 January 2026. The order time is a timestamp with time zone in PostgreSQL and a TIMESTAMP_LTZ in Snowflake, both loaded from a value written with its UTC offset. The old side cuts days in a UTC session. The Snowflake session is 8 hours behind UTC, and neither side names a zone in its day expression. Which day does each side count it in, and what does the compare show?">
+
+The old side counts it on 10 January and Snowflake on 9 January, because 03:00 minus 8 hours is 19:00 on 9 January. The new side is one order higher on 9 January and one lower on 10 January, and the keyed diff lists the order. Name UTC in both expressions.
+
+</Reveal>
+
+<Reveal question="4. The cutover tool makes one UPDATE of the pointer row with a WHERE on the source it read and on the row's version, at Read Committed, then inserts a cutover_log row whose version is a unique key; a run that finds the pointer at its target writes a missing log row. Two engineers run the tool at the same moment, both having read source postgres. What happens, and what if the first one's tool dies right after its commit?">
+
+The first commits the UPDATE. The second waits for it, re-checks its WHERE, finds snowflake, changes no row, and writes a log row only if the first one's is missing, and the unique key on the version keeps it to one. If the first dies before its log row, any run of the tool that finds the pointer at its target reads its version and writes the missing cutover_log row once, and it never changes the pointer a second time.
+
+</Reveal>
+
+<Reveal question="5. The old side was kept warm for 40 nights and is cold. On night 52 after the cutover the finance owner reports a number nobody can explain, and no compare can run because the old side is stopped. Restoring the old dump takes 3 hours and each old night takes 90 minutes. The work starts at 08:00, after the batch of night 52 closed at 00:30, and every night's batch closes at 00:30. How long before the pointer can go back, and what do readers see meanwhile?">
+
+The old side missed 52 - 40 = 12 batches. The restore runs 08:00 to 11:00. The replay takes 12 x 90 = 1,080 minutes, 18 hours, and ends at 05:00 the next day. The batch that closed at 00:30 is one more, 90 minutes, to 06:30. That is 3 + 18 + 1.5 = 22.5 hours, then a compare of old against new and the one UPDATE. Readers stay on the new side until then.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not cut over at a weekend?">
+
+Strong: a weekend hides who is reading, not whether the numbers are right; the evidence is nights of the same batch compared on both sides, a settled month end and a guarded one-step switch. Weak: "weekends are slow".
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you know the numbers match?">
+
+Strong: counts, sums and a keyed diff per day and region on one batch, tolerance 0 on cents and a named rule for the one float column, then the finance owner reads three days against finance's own figures, because equal is not right. Weak: "the row counts match".
+
+</Reveal>
+
+<Reveal question="Follow-up: the compare is green and finance disagrees.">
+
+Strong: the two sides share a rule, so fix it in both, rebuild the window and let the day settle again; the compare proves equality only. Weak: "the compare passed, so finance is wrong".
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you roll back?">
+
+Strong: set the pointer back with the guarded UPDATE while the old side is warm, in minutes; if it is cold, restore, replay the missed batches, compare, then flip, 21 to 22.5 hours on night 52, and never flip onto an old side that is behind. Weak: "restore a backup".
+
+</Reveal>
+
+<Reveal question="Follow-up: how long do you run both?">
+
+Strong: until the gate holds, 14 clean nights and a settled month end, at most 38 nights from the first, then warm for 40 nights; 1,513.90 in all against 6.05 a night, and the warm old instance is most of it. Weak: "a week".
+
+</Reveal>
+
+</section>

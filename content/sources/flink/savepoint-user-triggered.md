@@ -1,0 +1,10 @@
+---
+id: flink--savepoint-user-triggered
+tool: flink
+claim: "Savepoints are triggered by the user and do not expire when newer checkpoints complete."
+url: https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/concepts/stateful-stream-processing/
+version: "2.3"
+fetched: 2026-11-29
+quote: "triggered by the user and don’t automatically expire when newer checkpoints are completed."
+answers: [C5]
+---

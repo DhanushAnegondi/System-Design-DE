@@ -1,0 +1,325 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+An operations team at a bike-share dispatches repair crews from the lake, and a ride that ended at 10:00:00 still shows as in progress ten minutes later.
+
+An online transaction processing (OLTP) database is the one an app writes. Ours is PostgreSQL with a `rides` table of 400 GB after five years, written by an API for the rider app. The business wants the lake, the Iceberg table that other engines read, no more than 5 minutes behind it. Ride `r9` is the one of [CDC to the lakehouse](/concepts/cdc-to-lakehouse/) (CDC is change data capture): inserted at position 100, updated at 120, deleted at 140. That page builds the apply path; this one adds the budget, the first copy and the outages.
+
+The idea to repeat: **every hop gets its own line of the budget, and every outage is a backlog whose drain time you can compute before it happens.**
+
+**Functional**
+
+- Every insert, update and delete in the source reaches the lake.
+- The first copy joins the live feed with no gap and no double.
+- A reader can tell when the table is not current.
+
+**Non-functional**
+
+- Freshness of 300 seconds at the reader.
+- No change lost for an outage of up to 72 hours.
+- A restart needs no manual SQL.
+
+These needs are assumed for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- The **source** is the PostgreSQL table. The **change log** `rides_changes` holds one row per change, and the **current table** `rides_current` is the lake table readers query. A **position** is a change's place in the source's log, ordered by its transaction's commit first, as on CDC to the lakehouse, and a **tombstone** is a change row that marks a delete.
+- A **hop** is one step a change takes between the source and the lake. **Freshness** is the time from a change's commit in the source to the moment a reader of the lake can see it. The **budget** is the freshness allowed, 300 seconds, split into one line for each hop.
+- The **control row** says `loading`, `live` or `stale`, with the last applied position and time. A **snapshot** is a copy of the table as of one log point, `P0`. A **slot** marks how far a reader of PostgreSQL's log has read, and it holds back the log that reader still needs.
+- A **backlog** is the changes waiting to be applied, and the **catch-up time** is how long it takes to drain while new changes keep arriving. A **resnapshot** is a new snapshot of a table that is already replicated.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">The five minutes</h2>
+
+The five minutes are one line for each hop, added up as worst cases and never averaged; what is left is the margin for failure.
+
+The time of each hop is our estimate, because no documentation gives one.
+
+<Budget />
+
+For ride `r9`, which ends at 10:00:00, the worst case is visible at 10:03:00. The freshness probe compares the newest `updated_at` in the source with the newest one a reader gets, so all four hops are inside the measure. On a night with no changes both stop together and the probe reads no gap; the gap check of CDC to the lakehouse stays as the alert for a stopped capture.
+
+The margin is for failure, not slack. One failed run costs one more interval, 60 s, so the worst case is 240 s; two use all 120 s and sit on 300 s, and a third breaches it. So we alert at 240 s, 80 percent of the budget, and page at 300 s. Both levels are our choice.
+
+<Reveal label="Show the sizes and where each line comes from">
+
+<Size />
+
+Hop 1 is 5 s, the capture reading the log. The source keeps `synchronous_commit` on, which the connector requires, because when it is off changes can stall or go missing in logical decoding. <Cite id="snowflake--openflow-pg-synchronous-commit-on" />
+
+Hop 2 is 30 s of capture batching and a 10 s write, both ours.
+
+Hop 3 is a run every 60 s and then a run of 45 s, the interval plus the run, 60 + 45 = 105 s, while a run is shorter than the interval. One run of the task is active at a time, and a scheduled time that arrives during a run is skipped. A run reads the stream's range up to its transaction's start. <Cite id="snowflake--task-one-instance-skips snowflake--stream-range-to-transaction-start" /> A run is at most about 45 s: fixed work that does not grow with the batch, plus 1 s for each 3,000 changes (ours). At 3,600 changes a run, the peak, the second term is 1.2 s.
+
+Hop 4 is 30 s. Snowflake writes Iceberg metadata for its tables on a periodic basis it does not state, so the task's run creates the metadata on demand after it commits, with the function SYSTEM$GET_ICEBERG_TABLE_INFORMATION. <Cite id="snowflake--iceberg-metadata-periodic-or-on-demand" /> A reader uses the snapshot that was current when it loaded the table metadata until it refreshes. <Cite id="iceberg--reader-uses-loaded-snapshot" /> A reader that refreshes its view every 30 s (assumed) sees the run within 30 s.
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The design</h2>
+
+Our design gives every store one writer: the app writes the source, the capture writes the change log, and one task writes the current table.
+
+Pick how to replicate by where the changes already are.
+
+<Reveal label="Show the four ways to replicate">
+
+<Choices />
+
+</Reveal>
+
+The Openflow connector for PostgreSQL is the vendor example. It replicates selected tables with a short delay or on a schedule, writes each change to a journal table first, and applies the journal with a MERGE driven by the replication key. <Cite id="snowflake--openflow-pg-near-real-time-or-schedule snowflake--openflow-pg-cdc-rows-to-journal-first snowflake--openflow-pg-key-drives-merge" /> Our own stream and task is the shape that CDC to the lakehouse builds. A job that reads Kafka fits when the changes already flow there ([Lambda and Kappa](/concepts/batch-stream-or-replay/)); the log reader behind such a feed is on [CDC with the write-ahead log](/concepts/cdc-wal-debezium/).
+
+<Reveal label="Show where the lake files sit">
+
+The current table is a Snowflake-managed Iceberg table on an external volume, so its files sit in our own object storage and other engines read it. <Cite id="snowflake--iceberg-external-volume-own-storage" /> Snowflake storage, the other option, keeps the files for us. <Cite id="snowflake--iceberg-snowflake-storage-option" /> The connector's destination is an Iceberg table only if Table Storage Format is set to Iceberg when it is installed. It defaults to standard tables, applies to the destination and journal tables, and must not be changed after the connector starts. <Cite id="snowflake--openflow-pg-table-storage-format-default" />
+
+</Reveal>
+
+The cadence decides the budget.
+
+<Reveal label="Show the apply interval against the budget">
+
+<Cadence />
+
+A 5-minute interval cannot meet the budget, because the apply hop alone is the interval plus the run, 345 s, before the other three hops. Snowflake's own examples show a task that runs every 10 seconds, and a triggered task runs when its stream has new data, which avoids polling a source whose new data arrives unpredictably. Either can replace the 60 s schedule. <Cite id="snowflake--task-schedule-10-seconds snowflake--triggered-task-new-data" /> In the connector, a schedule of continuous merges is the lowest latency and the highest cost, and with nothing waiting no merge runs and the warehouse can suspend. <Cite id="snowflake--openflow-pg-merge-schedule-continuous snowflake--openflow-pg-no-merge-no-warehouse" />
+
+</Reveal>
+
+<Reveal label="Show what the 60 s cadence costs">
+
+Estimated, assuming an X-Small Gen1 standard warehouse at 1 credit an hour, auto-suspend of 60 s, a typical run of 30 s and a run every 60 s. <Cite id="snowflake--warehouse-xsmall-one-credit snowflake--warehouse-credits-gen1" /> The gap between runs, 30 s, is less than the auto-suspend, so the warehouse never suspends and uses 24 x 30 = 720 credits a month.
+
+The 60 s auto-suspend is our setting: auto-suspend is on by default, at 600 seconds. <Cite id="snowflake--warehouse-auto-suspend-default snowflake--auto-suspend-default-600" /> At that default the 5-minute feed never suspends either, because its 270 s gap is shorter, and the difference below would vanish. A warehouse that does suspend bills at least 60 s each time it starts. <Cite id="snowflake--warehouse-per-second-60-minimum" /> At a 5-minute cadence it wakes 288 times a day for 90 s (assumed), which is 216 credits a month.
+
+The extra for the 5-minute budget is 720 - 216 = 504 credits, and 504 x 3.00 = 1,512 dollars a month at an assumed 3.00 dollars a credit. The connector variant also bills its Openflow runtime, which is in neither figure and is not priced here.
+
+</Reveal>
+
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">The first copy joins the feed</h3>
+
+The first copy joins by position: the slot is created first, and the copied rows are stored below every streamed change.
+
+1. Create the logical replication slot. A slot made through the replication protocol can export a snapshot, and after that snapshot every change is included in the change stream. <Cite id="postgres--logical-exported-snapshot-handoff" />
+2. Copy the table as of that snapshot, at log point `P0`.
+3. Write each copied row to the current and history tables with position `P0`, which sorts below every streamed change, as on CDC to the lakehouse.
+4. Start applying the stream.
+
+The connector does the same in two stages: a snapshot load, then an incremental load that keeps tracking changes. <Cite id="snowflake--openflow-pg-snapshot-then-incremental" /> The days before `P0` arrive as one row for each key at position `P0`. The earlier versions of a row are not in the feed.
+
+There is no gap, because the slot holds back removal of the log it still requires, even with no connection using it, so the changes after the exported snapshot are kept. <Cite id="postgres--replication-slot-retains-wal" /> There is no double, because a copied row and a streamed change have different positions, and a change is applied only if its position is higher than the stored one. A logical slot normally sends a change once, but after a crash it can send recent ones again, which the position rule absorbs. <Cite id="postgres--logical-slot-once-and-resend postgres--pg16-slot-resend-after-crash" />
+
+<Reveal label="Show how long the first copy takes to catch up">
+
+Estimated, assuming a copy at 100 MB a second, 400,000 MB take 4,000 s, 67 minutes. The slot holds 60 KB x 4,000 = 240 MB of log for that time, and the backlog when the copy ends is 60 x 4,000 = 240,000 changes. At 3,000 applied a second against 60 arriving, the catch-up time is 240,000 / (3,000 - 60) = 81.6 s. So the table turns `live` about 82 s after the copy ends, plus the wait for the next run. Until then the control row says `loading`, and readers see not loaded, never zero rows.
+
+</Reveal>
+
+<Reveal label="Show the time limit of the copy run">
+
+In our variant the copy is one run of the task, about 4,000 s. A run has a default time limit of one hour, and a run that times out counts as a failed run. <Cite id="snowflake--task-timeout-default-one-hour snowflake--task-timeout-counts-as-failure" /> So the copy run raises the limit above the copy time, two hours here, and the statement timeout with it, since the lower non-zero value applies. The other way is a procedure that copies in parts that each fit inside the limit.
+
+</Reveal>
+
+<Reveal label="Show why skipping the snapshot is a trap">
+
+Skipping the snapshot is a trap. A connector set to incremental ingestion bypasses snapshots: for a row inserted before replication started, any later update gives a destination row with missing values in VARCHAR, VARIANT, BINARY and ARRAY columns. <Cite id="snowflake--openflow-pg-incremental-without-snapshot-missing-values" /> The mode is for reinstalling over data already replicated, and the connector should stay in it only as long as required. <Cite id="snowflake--openflow-pg-incremental-for-reinstall snowflake--openflow-pg-incremental-return-to-full" /> A failure at the snapshot stage finishes the cycle, and no more data is replicated for that table until it is fixed. <Cite id="snowflake--openflow-pg-snapshot-failure-stops" />
+
+</Reveal>
+
+<Reveal label="Show how a table is copied again">
+
+A resnapshot repeats the copy, with its time limit in our variant. The table is `stale` throughout, with its applied time shown.
+
+In the connector, add the table to the Re-snapshot Table Exclusions parameter, wait until its state is gone from the connector and every queue is empty, then remove it from the list. <Cite id="snowflake--openflow-pg-resnapshot-exclusion-list" /> A change still queued when the table is re-added is merged after the new snapshot, which loads append-only, and can leave duplicate rows. <Cite id="snowflake--openflow-pg-resnapshot-wait-queues-duplicates" /> Re-snapshotting a table that already exists needs runtime extensions 2026.6.18.9 and connector 0.55.0 or later, and on earlier versions it fails. <Cite id="snowflake--openflow-pg-resnapshot-version-floor" /> The connector clears the destination table and loads the fresh snapshot into it, so readers are pointed at the archive clone it keeps, or shown not loaded, never the table being filled. <Cite id="snowflake--openflow-pg-resnapshot-clears-destination" />
+
+In our variant the reload upserts the copy over the old rows by the reload rule of CDC to the lakehouse, so the current table is never cleared and keeps serving, marked `stale`, until the first run after the copy commits. The 5-minute budget is breached for the copy plus the catch-up, about 82 s after it.
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">Applying the changes</h2>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">The apply path, in a paragraph</h3>
+
+The apply path is the one on CDC to the lakehouse, and this page relies on it without repeating it.
+
+A capture appends one change row for each change, and a stream and a task apply a row only if its position is higher than the stored one, in a transaction that also adds history and sets the control row. The connector's journal and its MERGE do the same by key. The capture's write and the task's apply are two commits, so a crash between them leaves rows that the next run applies, and a change resent after a crash or a failover is a no-op by the position rule.
+
+</section>
+
+<h2 id="operate">Deletes and outages</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Deletes, and what the feed does not carry</h3>
+
+A delete takes the same four hops as any change, so it is visible in the lake within the same budget.
+
+The connector soft-deletes: a deleted source row stays in the destination with its deleted flag set, and readers filter on it. <Cite id="snowflake--openflow-pg-soft-delete-retention snowflake--openflow-pg-deleted-flag" /> Our shape writes a tombstone with a position. Physical removal happens only for an erasure request, as on [delete a user everywhere](/questions/delete-a-user-everywhere/) and [governance, access and retention](/concepts/governance-access-retention/).
+
+Two things never arrive. A TRUNCATE on the source is ignored, and the matching deletions are not applied to the destination. <Cite id="snowflake--openflow-pg-truncate-ignored" /> A table without a supported key replicates only inserts. <Cite id="snowflake--openflow-pg-no-key-insert-only" /> The count at one log point, as on CDC to the lakehouse, is the net for both, and the app's database role has no TRUNCATE privilege (our rule).
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">What to watch</h3>
+
+Five signals cover the feed, and no one of them is enough alone.
+
+- The freshness probe, which alerts at 240 s and pages at 300 s.
+- A source reachability alert. A source that is down commits nothing, so nothing arrives, the probe cannot read it, and the dashboard would show a frozen but healthy-looking lake.
+- The gap between the source's newest change and the change log's, which catches a stopped capture while the task stays green.
+- Any task suspension. A task is suspended after the set number of consecutive failed runs, 10 by default, but only runs with a user error or a timeout count. Skipped, canceled and system-error runs do not. <Cite id="snowflake--task-suspend-after-failures snowflake--task-suspend-default-10 snowflake--task-suspend-counts-user-errors-only" /> In a Snowflake-side outage the freshness alert is the signal.
+- The slot's disk. By default a slot may retain an unlimited amount of log, and Snowflake advises disk for at least 72 hours of log at the peak change rate. <Cite id="postgres--max-slot-wal-keep-size snowflake--openflow-pg-wal-72-hours" /> Estimated, that is 60 KB x 72 x 3,600 = 15.55 GB.
+
+An empty stream is not proof of health, because it is empty after a stopped capture too.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">When something is down</h3>
+
+Every outage is a backlog, and its catch-up time is the backlog divided by the apply rate minus the arrival rate.
+
+<Outages />
+
+For a 6-hour capture outage at the 60-a-second peak the log held is 1.296 GB. Freshness is over 300 s from about 5 minutes into the outage until about 7.3 minutes after the capture restarts, and then returns to its normal worst case. If the apply rate is not above the arrival rate there is no catch-up.
+
+<Reveal label="Show the drain with each run's fixed work">
+
+The 3,000 a second is the marginal rate of one large run. It leaves out each run's fixed work, up to 45 s, and counting it the drain takes at most about 9 minutes: a 477 s run of the whole backlog, then a run of about 55 s for the 28,620 changes that arrived meanwhile.
+
+</Reveal>
+
+<Reveal label="Show the 72 hour window against a resnapshot">
+
+The 72-hour window is there so an outage needs no full reload, not to make recovery fast. <Cite id="snowflake--openflow-pg-wal-window-no-reload" /> After a 72-hour outage at the peak the drain is 15,552,000 / 2,940 = 5,290 s, 88 minutes, which is longer than the 68 minutes of a resnapshot (4,000 + 81.6 = 4,082 s). What the resnapshot costs that the backlog does not is the history of every change between the two copies, which never reaches the lake.
+
+</Reveal>
+
+<Reveal label="Show which retention ends in a resnapshot">
+
+A `max_slot_wal_keep_size` that is too small invalidates the slot, and the affected tables need a full reload. <Cite id="snowflake--openflow-pg-slot-invalidated-reload" /> Two retentions end differently. A stale stream's records are gone, but the change log table still holds every row, so no change is lost, and the repair of CDC to the lakehouse, a new stream and an apply of what is missing from the change log, needs no copy from the source. A stream goes stale when its offset falls outside the change log's data retention, and a retention under 14 days is extended to the offset, up to 14 days by default. <Cite id="snowflake--stream-stale snowflake--stream-retention-extension" /> A slot that was invalidated loses changes that were never read from the log, so only a resnapshot restores them: a new slot, a new copy at a new `P1`, and the reload rule, which writes a tombstone at `P1` for every key that is live in the current table and missing from the copy. That is our variant, and the connector re-snapshots the table.
+
+</Reveal>
+
+<Reveal label="Show the source failover and its settings">
+
+With the default asynchronous streaming replication, committed transactions can be lost if the primary crashes. <Cite id="postgres--pg16-async-failover-data-loss" /> PostgreSQL does not itself detect a failed primary, or tell a restarted old one that it is no longer primary. <Cite id="postgres--pg16-no-failover-software postgres--pg16-old-primary-must-be-told" /> A capture ahead of the standby could hold a change the new primary never had, and PostgreSQL 17 states that for a successful failover the standby server must be ahead of the subscriber. <Cite id="postgres--pg17-failover-standby-ahead" /> On PostgreSQL 17 and later the connector creates its slot with failover on, and the slot survives only if a physical standby exists and the connector is pointed at the primary. <Cite id="snowflake--openflow-pg-failover-slot-17 postgres--pg17-logical-failover-needs-standby snowflake--openflow-pg-failover-needs-primary" /> Delivery across a failover is at-least-once, and the connector de-duplicates on reconnect. <Cite id="snowflake--openflow-pg-failover-at-least-once" />
+
+On 16 and earlier there is no failover protection, so a failover there means a resnapshot (our reading). <Cite id="snowflake--openflow-pg-16-no-failover" /> Wait first until the new primary's log point is above the last position the control row applied (ours): positions applied from lost commits can sit above a copy taken sooner, and the reload rule would skip those keys.
+
+Slot synchronization to the standby is asynchronous, so confirm the slots have synced before the failover. <Cite id="postgres--pg17-slot-sync-async-confirm" /> On the primary, `synchronized_standby_slots` stops the slot advancing faster than the standby receives log. <Cite id="snowflake--openflow-pg-failover-synchronized-standby-slots" />
+
+Each failover-candidate standby needs `wal_level` logical, `sync_replication_slots` and `hot_standby_feedback` on, a `primary_slot_name` listed in `synchronized_standby_slots`, and a `dbname` in `primary_conninfo`. <Cite id="snowflake--openflow-pg-failover-standby-settings" /> The connector does not check these settings, and without them the slot does not survive a failover. <Cite id="snowflake--openflow-pg-failover-config-not-validated" /> It sets failover on only when it creates the slot, so a slot made before an upgrade has no protection until it is recreated, with or without a re-snapshot. <Cite id="snowflake--openflow-pg-failover-no-retrofit" />
+
+</Reveal>
+
+Each failure has a sign and a repair. A table in a failed state does not restart by itself, and an unsupported change stops replication for that table until you restart it. <Cite id="snowflake--openflow-pg-failed-table-no-auto-restart snowflake--openflow-pg-unsupported-change-stops" />
+
+<Faults />
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">At 10 and 100 times</h2>
+
+At 10 times the log and the drain grow with the rate, and at 100 times the apply rate is the first limit.
+
+At 10 times the change rate the log for 72 hours is 155.5 GB, and the same 6-hour outage leaves 12,960,000 changes that take 90 minutes to drain. At 100 times the 6,000-a-second peak exceeds the assumed 3,000 a second applied, so the apply falls behind at every peak with no outage at all. The 700-a-second average does not exceed it. The first limit is the apply throughput, so the fix is a bigger warehouse or tables split across tasks, not a change at the source.
+
+<Reveal label="Show the arithmetic at 10 and 100 times">
+
+<Scale />
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. The task interval changes from 60 s to 120 s with a 45 s run. Hops 1, 2 and 4 are 5, 40 and 30 s. Does the 300 s budget hold, and what does one failed run do?">
+
+It holds: 5 + 40 + (120 + 45) + 30 = 240 s, which leaves 60 s of margin. A failed run costs one interval, 120 s, giving 360 s, which breaches.
+
+</Reveal>
+
+<Reveal question="2. A 400 GB table copies at 100 MB a second while the table changes 60 times a second at 1 KB each, and our variant copies in one task run. How long is the copy, how much log is held, and when is the table live?">
+
+The copy takes 4,000 s and the slot holds 240 MB. The backlog of 240,000 changes drains at 3,000 a second in 81.6 s, so the table is `live` about 82 s after the copy plus the wait for the next run. The task run's default time limit is one hour, so it must be raised above 4,000 s.
+
+</Reveal>
+
+<Reveal question="3. Capture is down for 6 hours at a steady 60 changes a second, and 3,000 a second are applied. What is the backlog, how much log is held, and for how long is the lake over budget?">
+
+The backlog is 1,296,000 changes and the log held is 1.296 GB. Catch-up takes 1,296,000 / 2,940 = 440.8 s, 7.3 minutes after the capture restarts, or at most about 9 minutes counting up to 45 s of fixed work a run. The lake is over 300 s from about 5 minutes into the outage until then, about 6 h 2 min.
+
+</Reveal>
+
+<Reveal question="4. At 03:00 a developer runs TRUNCATE on the production rides table in the source, replicated by the connector. At 08:00 the lake still holds the rows. Why, and what do you do?">
+
+The connector ignores TRUNCATE and does not apply the deletions, so the count at one log point differs from the count of live keys. Re-snapshot the table through the Re-snapshot Table Exclusions parameter. The connector archives the old table, clears it and loads a fresh copy, so readers see not loaded during the copy. In our own stream-and-task variant the reload rule writes a tombstone at the new position for each missing key instead. Then remove the TRUNCATE privilege.
+
+</Reveal>
+
+<Reveal question="5. Capture was paused for 5 days at an average of 7 changes a second, 1 KB each, and max_slot_wal_keep_size is 15.55 GB, 72 hours at the 60-a-second peak. Is the slot still valid, and what next?">
+
+The log is 7 x 1 KB x 432,000 s = 3.02 GB, under the limit, so the slot survives. The backlog of 3,024,000 changes drains in 3,024,000 / (3,000 - 7) = 1,010 s, 17 minutes. At a steady 60 a second the log would be 60 x 432,000 KB = 25.9 GB, over the limit, so the slot is invalidated and the table needs a resnapshot, 67 minutes plus 82 s. A stale stream would be repaired from the change log with no copy from the source. This case differs, because those changes were never read from the log.
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you spend five minutes?">
+
+Strong: four hops with a line each (5, 40, 105 and 30 seconds), a margin of 120 s, and what a failed run costs. Weak: "we use CDC so it is instant".
+
+</Reveal>
+
+<Reveal question="Follow-up: how does the first copy join without a gap or a double?">
+
+Strong: slot first, snapshot exported at slot creation, rows copied at `P0`, changes applied by position, and the copy never overlaps because the positions differ. Weak: "stop writes while copying".
+
+</Reveal>
+
+<Reveal question="Follow-up: the capture is down for six hours. What happens?">
+
+Strong: the slot holds the log (1.3 GB), the backlog is 1,296,000 changes, catch-up is 7.3 minutes at the assumed rates, and the alert fires at 240 s. Weak: "it will catch up".
+
+</Reveal>
+
+<Reveal question="Follow-up: the primary fails over. What happens?">
+
+Strong: asynchronous replication can lose commits, the slot survives only on 17 or later with a standby set up for it and a connector on the primary, the connector does not check those settings, and otherwise it is a resnapshot. Weak: "the pipeline reconnects".
+
+</Reveal>
+
+<Reveal question="Follow-up: what if you skip the snapshot?">
+
+Strong: rows updated after the start have empty columns in some types, so use incremental only to reinstall over data already there. Weak: "faster, so better".
+
+</Reveal>
+
+</section>

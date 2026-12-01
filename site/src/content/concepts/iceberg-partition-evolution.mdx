@@ -1,0 +1,150 @@
+<section data-section="need">
+
+## Why partition?
+
+Big data is easier to handle in pieces.
+
+You split it so that many workers can share the job, or so that a query reads only the pieces it needs. Each piece is often called a partition, but the word **partition** means different things here: a slice of work in Spark, an ordered log in Kafka, or a way of laying out a table.
+
+**Requirements**
+
+- Preserve order for events of the same entity when the application needs it.
+- Give consumers and compute tasks enough parallel work and watch for a hot key: one value with far more rows or events than the others.
+- Match table layout to common filters and revisit it as access patterns change.
+
+</section>
+
+<section data-section="flow">
+
+## How a key chooses a destination
+
+<Systems />
+
+**Spark** can regroup a table of rows (a DataFrame) by the columns you give `repartition`. <Cite id="spark--dataframe-repartition-hash" />
+
+It turns each value into a number (a hash) to decide where the row goes. Spark's lower-level RDD API has a `HashPartitioner` that uses Java's `Object.hashCode`. The two are related examples, not a promise that every Spark operation uses the same hash. <Cite id="spark--hash-partitioner-key-hash" />
+
+**Kafka.** In Kafka 4.4, the default producer chooses a partition by hashing the key when no partition is supplied. Without a key or a named partition, it stays on one partition for a while (a sticky partition) and changes after at least `batch.size` bytes. With the default producer, no partition named and an unchanged partition count, events with the same key go to the same partition. Each partition is totally ordered, so order holds within a partition and not across the topic. <Cite id="kafka--producer-default-partitioner" /> <Cite id="kafka--same-key-same-partition" /> <Cite id="kafka--consumer-group-one-consumer-per-partition" />
+
+Step through the drawing: events of one key stack up in one partition in send order, and a partition added later can take that key's next event. <Cite id="kafka--partition-read-order" /> <Cite id="kafka--adding-partitions-remaps-keys" />
+
+<KafkaFlow />
+
+**Iceberg.** An Iceberg table has a partition spec: the rule for grouping rows. It can use a column value as it is or transform it. One transform, `bucket[N]`, sorts values into N buckets: it hashes the value (32-bit Murmur3), masks the sign bit and takes the remainder after dividing by N. Use the Interactive view to follow the rows into their buckets. Queries filter the original column, and Iceberg avoids reading unnecessary partitions automatically. <Cite id="iceberg--hidden-partitioning-transforms" /> <Cite id="iceberg--transform-bucket" /> <Cite id="iceberg--bucket-hash-murmur3" /> <Cite id="iceberg--bucket-sign-bit" /> <Cite id="iceberg--hidden-partitioning-automatic-pruning" />
+
+**Delta Lake.** Traditional partitioning groups data by the values of the partition columns. Liquid clustering instead arranges data by columns you choose. Delta's docs describe it as an improvement on partitioning and on ZORDER, a technique that puts related information in the same set of files. <Cite id="delta--partition-data-predicates" /> <Cite id="delta--liquid-clustering-replaces-partitioning" /> <Cite id="delta--z-ordering-colocates" />
+
+Clustering is not combined with partitioning on one table. The `OPTIMIZE` command does the clustering, a bit at a time. After the clustering columns change, later writes and `OPTIMIZE` runs use the new columns, and plain `OPTIMIZE` does not rewrite files already clustered by other columns. To recluster existing data, run `OPTIMIZE FULL` (Delta Lake 3.3 and above); on a large table not yet clustered on those columns it might take hours. <Cite id="delta--clustering-not-with-partitioning" /> <Cite id="delta--clustering-incremental-optimize" /> <Cite id="delta--clustering-change-columns" /> <Cite id="delta--clustering-old-files-not-rewritten" /> <Cite id="delta--clustering-optimize-full" /> <Cite id="delta--clustering-optimize-full-hours" /> <Cite id="delta--partitioning-cardinality-and-size" />
+
+<DeltaFlow />
+
+</section>
+
+<h3 className="mt-8 text-name">Choose the key before the count</h3>
+
+Start from what must stay together.
+
+With the default producer, no partition named and an unchanged partition count, all events with one key reach one partition, so key by the entity whose order matters. <Cite id="kafka--producer-default-partitioner" /> <Cite id="kafka--same-key-same-partition" /> <Cite id="kafka--adding-partitions-remaps-keys" />
+
+Then look at how the work spreads over that key. In the animation, a key with few values leaves partitions empty and piles most orders into one, and raising the count does not split a single value. A key with more values spreads better but still not evenly. Measure the distribution before you fix the key.
+
+For a Delta table, do not partition by a column with a very large number of different values (high cardinality). <Cite id="delta--partitioning-cardinality-and-size" />
+
+<h3 className="mt-8 text-name">Remedies for a hot key</h3>
+
+- **Spark join.** Skew means some tasks get far more rows than others. When Spark joins two tables by sorting both (a sort-merge join), adaptive query execution (AQE) can split the oversized tasks, copying the other side if needed. It covers that join case, not every hot key. <Cite id="spark--aqe-skew-join-split" />
+- **Kafka, order per key not needed.** Send those records without a key, so the sticky partition spreads them over time. <Cite id="kafka--producer-default-partitioner" />
+- **Kafka, your own rule.** A producer can plug in a custom partitioner. If it spreads one key over several partitions, that key loses its single ordered log. <Cite id="kafka--custom-partitioner" /> <Cite id="kafka--consumer-group-one-consumer-per-partition" />
+- **Delta table.** Significant skew is a documented use case for liquid clustering. <Cite id="delta--liquid-clustering-recommended-scenarios" />
+
+## How much parallelism?
+
+Spark runs one task per partition of a collection spread out for parallel work (a parallelized collection), and its guide suggests 2 to 4 partitions per CPU. <Cite id="spark--rdd-partition-count-per-cpu" />
+
+A shuffle is how Spark regroups rows across partitions; it usually copies data between executors and machines, so it is costly. <Cite id="spark--shuffle-redistributes" />
+
+Spark SQL 4.3.0 uses `spark.sql.shuffle.partitions` for joins and aggregations, with a default of 200. <Cite id="spark--shuffle-partitions-default" />
+
+<SparkFlow />
+
+When AQE partition coalescing is enabled, Spark merges contiguous shuffle partitions toward an advisory size to avoid too many small tasks. <Cite id="spark--aqe-coalesce-shuffle-partitions" />
+
+Kafka spreads topic partitions across brokers so clients can read and write in parallel. Within a consumer group each partition goes to one consumer at a time, so consumers beyond the partition count get none. <Cite id="kafka--topics-partitioned-for-scalability" /> <Cite id="kafka--consumer-group-one-consumer-per-partition" />
+
+<h3 className="mt-8 text-name">Size it</h3>
+
+The inputs are assumptions: replace them with your own.
+
+A Kafka group needs at least as many partitions as the consumers required to keep up. Delta suggests partitioning by a column only if each partition is expected to hold at least 1 GB. <Cite id="kafka--consumer-group-one-consumer-per-partition" /> <Cite id="delta--partitioning-cardinality-and-size" />
+
+<Sizing />
+
+<section data-section="checks">
+
+## Choose a layout
+
+These are starting choices, not guarantees.
+
+| Workload | Choice to consider | Check |
+|---|---|---|
+| Spark join or aggregation | Partition by the relevant expressions | Task sizes and skew; AQE behavior |
+| Kafka entity events | Key by the entity whose order matters | Partition distribution and consumer count |
+| Iceberg table filtered by time | A time transform of the timestamp | Query filters and whether the spec still suits them |
+| Delta table with stable, useful filters | Partition by a suitable column | Cardinality and expected partition size |
+| Delta table with skew or changing filters | Liquid clustering | Clustering columns match the access pattern |
+
+Iceberg's time transforms include `day`. Delta's liquid clustering documentation names high-cardinality filters, skew and changing access patterns as use cases. <Cite id="iceberg--transform-day" /> <Cite id="delta--liquid-clustering-recommended-scenarios" />
+
+</section>
+
+<section data-section="prod">
+
+## What it costs to change your mind
+
+**Spark.** `repartition` on an RDD always shuffles all data over the network. <Cite id="spark--repartition-shuffles-all-data" />
+
+**Kafka.** Adding partitions can route an existing key to a different partition, which can affect ordering for that key, and Kafka does not redistribute the data already written. <Cite id="kafka--adding-partitions-remaps-keys" />
+
+**Iceberg.** Partition evolution changes the spec and leaves data written under the old spec unchanged. Metadata for each spec is kept separately and a query plans each layout separately (split planning), so one query can span old and new layouts. <Cite id="iceberg--partition-evolution" /> <Cite id="iceberg--partition-evolution-split-planning" />
+
+**Delta Lake.** Liquid clustering columns can be redefined without rewriting existing data. <Cite id="delta--liquid-clustering-replaces-partitioning" />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Answer first, then open the answer.
+
+<Reveal question="A Kafka topic has fewer partitions than consumers in one group. Can every consumer receive a partition?">
+
+No. Each partition is assigned to one consumer in that group at a time, so at least one consumer has no partition.
+
+</Reveal>
+
+<Reveal question="One key carries most of the traffic. Does adding partitions fix it?">
+
+No. All records with that key still go to one partition. Change the key, or give up per-key order and spread those records. For a skewed Spark sort-merge join, check AQE skew-join optimization.
+
+</Reveal>
+
+<Reveal question="You add partitions to a keyed Kafka topic. What can break?">
+
+A key may be routed to a different partition from then on, so its events are no longer in one ordered log. Existing data is not redistributed.
+
+</Reveal>
+
+<Reveal question="What happens to existing Iceberg data when the partition spec evolves?">
+
+It keeps its old layout. Metadata for each spec is kept separately for split planning.
+
+</Reveal>
+
+<Reveal question="A Delta table is often filtered by a high-cardinality customer key and the access pattern changes. Which layout would you investigate?">
+
+Liquid clustering. The Delta documentation lists high-cardinality filters and changing access patterns as use cases. Validate against the actual workload.
+
+</Reveal>
+
+</section>

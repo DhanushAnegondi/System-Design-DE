@@ -1,0 +1,62 @@
+{
+  "schema": "sdde.trace/1",
+  "id": "concept-commit",
+  "case": "orders",
+  "title": "Fixture commit",
+  "engine": [{ "name": "fixture", "version": "0" }],
+  "captured": { "at": "2026-01-01T00:00:00Z", "script": "none", "command": "none", "inputs": [], "sha256": {} },
+  "phases": [
+    { "id": "write", "label": "Write" },
+    { "id": "commit", "label": "Commit" }
+  ],
+  "initial": { "files": {}, "pointers": {}, "rows": {} },
+  "steps": [
+    {
+      "id": "write-data",
+      "index": 0,
+      "phase": "write",
+      "title": "Write data",
+      "caption": "One data file.",
+      "cards": ["iceberg--fixture-quoted"],
+      "diff": {
+        "files": [{ "op": "write", "path": "warehouse/db/orders/data/a.parquet", "kind": "data", "bytes": 100 }],
+        "pointers": [],
+        "rows": []
+      }
+    },
+    {
+      "id": "write-metadata",
+      "index": 1,
+      "phase": "write",
+      "title": "Write metadata",
+      "caption": "One metadata file.",
+      "cards": ["iceberg--fixture-silent"],
+      "diff": {
+        "files": [{ "op": "write", "path": "warehouse/db/orders/metadata/v1.json", "kind": "metadata", "bytes": 50 }],
+        "pointers": [],
+        "rows": []
+      }
+    },
+    {
+      "id": "swap-pointer",
+      "index": 2,
+      "phase": "commit",
+      "title": "Swap",
+      "caption": "The catalog moves.",
+      "cards": ["iceberg--fixture-quoted"],
+      "diff": {
+        "files": [],
+        "pointers": [{ "name": "catalog:db.orders", "from": null, "to": "warehouse/db/orders/metadata/v1.json" }],
+        "rows": []
+      }
+    }
+  ],
+  "final": {
+    "files": {
+      "warehouse/db/orders/data/a.parquet": { "op": "write", "path": "warehouse/db/orders/data/a.parquet", "kind": "data", "bytes": 100 },
+      "warehouse/db/orders/metadata/v1.json": { "op": "write", "path": "warehouse/db/orders/metadata/v1.json", "kind": "metadata", "bytes": 50 }
+    },
+    "pointers": { "catalog:db.orders": "warehouse/db/orders/metadata/v1.json" },
+    "rows": {}
+  }
+}

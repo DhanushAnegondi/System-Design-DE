@@ -1,0 +1,36 @@
+title: 'Ordering and batch packing'
+summary: Keep each key's events in order through batches and retries.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--partition-read-order
+- kafka--same-key-same-partition
+- kafka--adding-partitions-remaps-keys
+- kafka--producer-batches-same-partition
+- kafka--linger-waits-or-batch-full
+- kafka--producer-retries-can-reorder
+- kafka--idempotence-preserves-order-five-in-flight
+- kafka--librdkafka-idempotence-off-by-default
+- kafka--librdkafka-idempotence-keeps-order
+- kafka--librdkafka-gapless-guarantee
+- kafka--producer-app-resends-not-deduplicated
+- postgres--on-conflict-update-where
+- postgres--pg16-transaction-atomic
+- aws--sqs-fifo-message-group-order
+- aws--lambda-sqs-whole-batch-visible-again
+- aws--lambda-fifo-stop-at-first-failure
+- aws--kinesis-putrecords-no-ordering
+- aws--kinesis-putrecords-partial-failure
+- aws--kinesis-putrecords-500-records
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3, C16]
+versions: {postgres: '16', kafka: '4.4'}
+evidence: docs
+related: [kafka-partitions-offsets-groups, idempotency-keys, windowed-deduplication]
+listing:
+  media:
+    src: /stills/ordered-delivery.png
+    alt: The records of one request and where bike b1 ends up

@@ -1,0 +1,100 @@
+title: 'A company with no data platform hires you as its first data engineer. Design it: how accounts and environments are split, which services you pick and why, who can read what, how fast you recover, and what it costs a month.'
+summary: 'Split accounts and databases where a failure or a bill needs it, pick each service for a condition, and give every layer a recovery target that someone has restored.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--metadata-database-state
+- airflow--platform-schedules-workflows
+- airflow--task-idempotent-rerun
+- aws--accounts-separate-prod-nonprod
+- aws--cloudtrail-data-events-charged
+- aws--cloudtrail-data-events-off
+- aws--iam-grant-only-required
+- aws--iam-workloads-use-roles
+- aws--kms-deleted-key-data-unrecoverable
+- aws--lambda-web-api
+- aws--kms-disable-instead-of-delete
+- aws--mwaa-managed-airflow
+- aws--rds-logs-every-five-minutes
+- aws--rds-pitr-new-instance
+- aws--replication-not-corruption-protection
+- aws--restore-not-checked-antipattern
+- aws--rpo-definition
+- aws--rto-definition
+- aws--s3-delete-version-id-permanent
+- aws--s3-replication-asynchronous
+- aws--s3-rtc-99-9-in-15-minutes
+- aws--s3-simple-delete-inserts-marker
+- aws--s3-versioning-delete-marker
+- aws--wa-account-separation-strong
+- aws--wa-anti-pattern-mixed-sensitivity
+- aws--wa-ou-controls-inherited
+- dbt--snowflake-transient-time-travel
+- dbt--targets-schemas-easiest-cheapest
+- dbt--targets-schemas-recommended
+- dbt--targets-separate-environments
+- snowflake--access-history-365-days
+- snowflake--access-history-enterprise
+- snowflake--auto-suspend-30-second-poll
+- snowflake--auto-suspend-default-600
+- snowflake--clone-independent-of-source
+- snowflake--clone-shares-storage
+- snowflake--database-replication-all-accounts
+- snowflake--dynamic-masking-at-query-time
+- snowflake--failover-failback-business-critical
+- snowflake--failover-group-business-critical
+- snowflake--failover-group-promoted-read-write
+- snowflake--fail-safe-only-snowflake-recovers
+- snowflake--masking-enterprise
+- snowflake--openflow-cost-areas
+- snowflake--openflow-pg-journal-retained
+- snowflake--openflow-pg-merge-schedule-continuous
+- snowflake--openflow-pg-no-key-insert-only
+- snowflake--openflow-pg-no-merge-no-warehouse
+- snowflake--openflow-pg-snapshot-then-incremental
+- snowflake--openflow-pg-soft-delete-retention
+- snowflake--openflow-runtime-vcpu-billed
+- snowflake--organization-links-accounts
+- snowflake--privileges-inherited-up
+- snowflake--replication-groups-read-only
+- snowflake--replication-point-in-time-consistency
+- snowflake--resource-monitor-accountadmin-creates
+- snowflake--resource-monitor-notifications-off-default
+- snowflake--resource-monitor-notify-only
+- snowflake--resource-monitor-one-per-warehouse
+- snowflake--resource-monitor-use-budget
+- snowflake--roles-aligned-business-functions
+- snowflake--row-access-enterprise
+- snowflake--storage-average-daily-bytes
+- snowflake--storage-flat-rate-per-tb
+- snowflake--storage-full-copy-on-drop
+- snowflake--storage-history-percent-changed
+- snowflake--storage-includes-time-travel
+- snowflake--time-travel-default-one-day
+- snowflake--time-travel-enterprise-90-days
+- snowflake--time-travel-retention-per-object
+- snowflake--time-travel-transient-max-one-day
+- snowflake--transient-no-fail-safe
+- snowflake--warehouse-credits-gen1
+- snowflake--warehouse-credits-per-size
+- snowflake--warehouse-independent-compute
+- snowflake--warehouse-per-second-60-minimum
+- snowflake--warehouse-xsmall-one-credit
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/data-platform-for-new-company.png
+    alt: A release moving through one night, with the clock against the recovery time objective
+architecture:
+  id: data-platform-for-new-company
+prompt_type: Design from scratch
+pattern: Platform design
+format: Deep dive
+minutes: 25

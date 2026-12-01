@@ -1,0 +1,289 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+A supermarket chain puts temperature probes in its fridges and freezers, and the staff must hear about a warm freezer before the food spoils.
+
+The food safety team also wants hourly history it can trust, including the hours when a probe said nothing. These needs are assumed for the exercise; in an interview, ask for them first.
+
+**Functional**
+
+- Alert when a freezer's 5 minute average is above its limit: within about 11 minutes of it warming and staying warm, if its readings arrive on time (at least 15 of the 30 in a window) and sensor clocks are right. A window that begins mostly cold may stay under the limit, so the next one catches it.
+- Keep hourly and daily history for each sensor, and show which sensors are silent.
+- A late reading updates the history. The same reading sent again unchanged (a **resend**) is counted once.
+
+**Words used on this page**
+
+- **Event time** is when the sensor measured; **received time** is when the cloud saw the reading.
+- **Late** is received well after event time; **missing** is expected and not received.
+- **Coverage** is readings counted over readings expected.
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">Sizing</h2>
+
+Start by turning the fleet into a rate and a size.
+
+The assumptions: 100,000 sensors, a reading every 10 seconds, 200 bytes each, all sent to one AWS account in one AWS Region, up to 5,000 sensors in the largest group of stores, 7 days of unacknowledged readings kept on a sensor, and readings accepted up to 30 days late. Raw rows are kept 90 days.
+
+<Rates />
+
+<Kept />
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The design: two paths</h2>
+
+Keep every delivered reading, resends included, in a log, and let two readers use it.
+
+**Alerts** need minutes. A stream processor, Apache Flink, which computes over data as it arrives, reads the log. **History** can wait a few minutes, so Snowflake, a cloud data warehouse, loads the log and builds hourly rows.
+
+If 15 to 20 minutes were acceptable for alerts, drop Flink and check from the warehouse.
+
+</section>
+
+<section data-section="model">
+
+<h2 id="model">Data model</h2>
+
+A reading is named by its **identity**: sensor id, boot number and sequence number.
+
+The **boot number** rises at each restart and survives power loss. Replaced, factory-reset or re-flashed hardware gets a new sensor id. A reading is resent unchanged.
+
+<Tables />
+
+Amazon DynamoDB, a key-value database, holds `latest` (per sensor) and `alert` (per sensor and window).
+
+</section>
+
+<section data-section="transform">
+
+<h2 id="flow">Follow one reading</h2>
+
+Each hop below has one job, and one way it can lose or repeat a reading.
+
+<h3 className="mt-8 text-name">1. Send it</h3>
+
+Sensors speak MQTT, a small messaging protocol, to AWS IoT Core, which supports quality of service (QoS) levels 0 and 1. <Cite id="aws--iot-qos-levels-0-1" /> With QoS 1 the message is sent until a PUBACK (an acknowledgement) arrives, so the same reading can arrive more than once. <Cite id="aws--iot-qos1-resent-until-puback" />
+
+AWS IoT Core accepts 100 publishes a second on one connection, counting both directions, and discards the rest. <Cite id="aws--iot-publish-per-connection-quota" /> So a sensor with an hour of backlog (360 readings) paces itself: at most 1 backlog reading a second beside the live ones, keeping each until acknowledged, for up to 7 days.
+
+<h3 className="mt-8 text-name">2. Store it safely</h3>
+
+A rule is AWS IoT Core's filter-and-forward step. It sends each message to Apache Kafka, a log split into partitions, here run by Amazon MSK (Amazon Managed Streaming for Apache Kafka), with the sensor id as the message key. Use a provisioned MSK cluster with password sign-in (SASL/SCRAM): the rule action does not support MSK Serverless. <Cite id="aws--iot-kafka-no-msk-serverless aws--iot-kafka-sasl-mechanisms" /> <Cite id="aws--iot-kafka-action aws--iot-kafka-action-key" /> One sensor's readings then share a partition while the partition count is unchanged. <Cite id="kafka--same-key-same-partition kafka--adding-partitions-remaps-keys" /> The rule also adds the received time with `timestamp()`. <Cite id="aws--iot-sql-timestamp" />
+
+A PUBACK is not proof that a reading is stored. AWS says so for its Basic Ingest topics, and we assume no more for any topic. <Cite id="aws--iot-puback-not-rule-action" /> The sensor stops resending after the PUBACK, so two settings protect what happens next.
+
+- The rule's `acks` (how many copies must confirm a write) defaults to 1, and then a confirmed record can be lost if the lead copy fails first. <Cite id="aws--iot-kafka-action-acks-default-one kafka--producer-acks-one-can-lose" /> We set `acks` to `all`, and the topic to 3 copies with `min.insync.replicas` of 2. <Cite id="kafka--min-insync-replicas-acks-all kafka--replication-factor-three-common" />
+- If the action fails, the rule's error action writes the message to an Amazon S3 bucket, with the original payload Base64 encoded (bytes written as text). <Cite id="aws--iot-rule-error-action aws--iot-error-action-original-payload" />
+
+A reading that reaches neither Kafka nor the error bucket is lost, and stays a visible gap. We design no way to ask a sensor to send it again.
+
+<Reveal label="Show how to replay the error bucket">
+
+Fix the cause. A replay job decodes each saved payload and produces it to the topic with the sensor id as key and `acks` `all`. Run it within three weeks of the failure.
+
+The saved payload is what the sensor sent, without the received time the rule adds. The replay uses the time the failed message was saved instead, which is only a stand-in and a little later. So a reading close to the 30 day or 5 minute limit can be judged differently than on its first try.
+
+Running it twice does not change the history, which counts a reading once by identity. The alert job reads the replay too: most is too late for its windows, but a job that has just restarted may count some.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Raise the alert</h3>
+
+Flink averages each sensor over 5 minute windows, back to back, by event time. It needs a way to know a window is complete: a **watermark**, its estimate of how far event time has got. <Cite id="flink--watermark-lags-max-timestamp" />
+
+- We allow 30 seconds of disorder, so an average over the limit is alerted about 30 seconds after its window ends, plus processing. Only arriving readings move the watermark.
+- By default, a reading is dropped once the watermark has passed the end of its window. We send it to a side output and count it. An hour-old buffered reading is normally too late for the live alert; history still gets it. <Cite id="flink--allowed-lateness-default-zero flink--window-late-until-end-plus-lateness flink--late-data-side-output" />
+- A silent freezer makes no window, so no alert here. A window with fewer than half its 30 readings says "not enough data", and a resend inside it counts once. <Cite id="flink--window-created-on-first-element" />
+
+**A clock a year ahead** could make every neighbour in its partition late. Our watermark generator ignores a reading dated more than 5 minutes after its received time; the job leaves it out and counts it. Both times are stored, so reading the log again decides the same way. A clock a few minutes ahead is still accepted and can push the watermark early; readings that then miss their window show in the late count. <Cite id="flink--watermark-generator-sees-every-event" />
+
+<Reveal label="Show silent partitions and repeats">
+
+Watermarks are made per Kafka partition and merged. A partition with no events holds the combined watermark back, so we mark it idle after 1 minute. This works per partition, not per sensor. If every partition stops sending, open windows wait for the next reading. <Cite id="flink--kafka-per-partition-watermarks flink--watermark-min-of-inputs flink--idle-input-holds-watermark flink--with-idleness" />
+
+Against crashes, the job takes Flink checkpoints, which save its open windows and its place in Kafka, and one completes only after the alert writes before it are confirmed. After a crash it carries on from the last one. <Cite id="flink--checkpoints-recover-state-positions" />
+
+An alert item is keyed by sensor and window start and written only if no item with this key exists, so a window computed again makes no second item. <Cite id="aws--dynamodb-conditional-put-no-overwrite" /> A notifier keeps reading unsent items, so a failed send is tried again, and marks one sent only after the send is accepted. A crash between the two sends it twice: we accept a repeated message over a lost one.
+
+The latest value is replaced only if there is none, or its boot number is lower, or the boot numbers are equal and its sequence number is lower. A buffered old reading or a resend is refused, and a clock-fault reading is never written. <Cite id="aws--dynamodb-attribute-not-exists aws--dynamodb-comparator-less-than" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">4. Build the history</h3>
+
+The Snowflake Connector for Kafka v4 loads the topic exactly once and in order, and records each record's place in it. <Cite id="snowflake--kafka-connector-v4-exactly-once snowflake--kafka-connector-offset-partition-metadata" /> A sensor's resend is a second record, so each hour of history counts an identity once: the first received copy wins.
+
+Every 5 minutes a task (a scheduled statement) **rebuilds each touched hour from all its raw readings**. Adding to a running total would count a later resend twice. Try probe `s-17` in the **Interactive** view at the top.
+
+<Reveal label="Show the task in detail">
+
+- An accepted reading has an event time at most 5 minutes after, and at most 30 days before, its received time. Refused rows stay in raw, listed, until deletion. A tie on received time goes to partition, then offset.
+- An append-only stream marks new raw rows. <Cite id="snowflake--stream-append-only-type" /> One MERGE (a statement that updates or inserts) takes the distinct sensor and hour pairs of those rows that are accepted and no more than 60 days old, reads all their raw rows, keeps only the accepted ones, then counts each identity once, and writes count, sum, minimum, maximum and conflicting copies.
+- The stream position moves only if the transaction that used it commits, so a failed MERGE reads the same rows next time. It replaces a whole hour, so repeating it gives the same row from the same raw data. <Cite id="snowflake--stream-dml-consumes-all snowflake--stream-advance-on-commit" />
+- Rows landing mid-run are safe. A statement sees only data committed before it began, so the next run recomputes any hour the position did not cover. Snowflake runs one instance of the task at a time. <Cite id="snowflake--read-committed-statement-view snowflake--stream-range-to-transaction-start snowflake--task-one-instance-skips" />
+- Accepted raw rows are deleted by whole event hours older than 90 days; refused rows 90 days after their received time. The MERGE never rebuilds an hour older than 60 days, so it cannot work from partly deleted rows. The stream does not record deletes.
+- Same identity with another value: the first received wins, the conflict count rises, and a person looks. Same identity with two event times is a firmware fault: it can count in two hours, and a daily check lists it.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">5. Show the gaps</h3>
+
+Missing readings can only be found against a list of what should exist.
+
+So the registry drives the report: each sensor times each hour from install to retirement, joined to the hourly rows, which hold count, sum, minimum, maximum and conflicts. An hour with nothing shows coverage 0 and an empty average, never 0 degrees. A full hour expects 360 readings. A sensor's first and last hours expect only those due while it is installed; with none due, there is no coverage figure.
+
+A second task, every 5 minutes, lists **silent** sensors: installed at least 15 minutes ago, not retired, and no received reading for 15 minutes. It runs whether or not data arrived, and each run replaces the list, so it empties when probes recover. Above 20 percent listed, alert the platform team about the pipeline instead of sending staff to 20,000 freezers.
+
+AWS IoT Core's Last Will message reports a connection that dropped without a clean goodbye, not whether a connected probe still measures, so it does not replace this task. <Cite id="aws--iot-last-will" />
+
+</section>
+
+<h2 id="operate">Check it, break it, grow it</h2>
+
+A design is judged by how it fails and what it does when it grows.
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Quality checks</h3>
+
+- **Coverage** below 1 means readings never arrived or were refused.
+- **A conflict count** above zero, or one identity with two event times, needs a person.
+- **Refused rows** (clock fault, too late) are listed by a check.
+- **Daily averages** come from sums and counts, or a thin hour weighs as much as a full one. A day with nothing counted has no average.
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Observability</h3>
+
+Watch the clock-fault and late counts, the silent list and the error bucket.
+
+A Snowflake task can suspend itself after repeated failures, so alert on the age of the last successful run. <Cite id="snowflake--task-suspend-after-failures" />
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks</h3>
+
+<LoadFaults />
+
+<SensorFaults />
+
+Readings too late for their windows (a store was offline, say) raise no live alert. As a fallback, a daily query over raw finds readings above the limit that arrived over 5 minutes late, and opens one food safety review per sensor and hour. It cannot warn at the time; the reviewer checks in raw how long it lasted.
+
+<Reveal label="Show the repair for a stale stream or an oversized backlog">
+
+A Snowflake stream past its retention period loses unread changes and must be recreated. <Cite id="snowflake--stream-stale-unconsumed-lost" /> The same steps clear a backlog too big for one run. One operator at a time:
+
+1. Fix the cause. Suspend the task and wait for its run to finish. <Cite id="snowflake--alter-task-suspend-finishes-current-run" />
+2. Recreate the append-only stream without `SHOW_INITIAL_ROWS`, so it tracks changes from now, and resume. <Cite id="snowflake--stream-offset-initial-point" />
+3. Backfill with the same whole-hour MERGE, taking sensor and hour pairs from raw, one event hour at a time, oldest first, over the whole 60 days: up to 1,440 hours, so time the first and note which hours are done.
+4. Work in short turns: suspend, wait, recompute some hours, resume and let the task run once (with no new rows it has nothing to do). Check the new stream has not gone stale. A failed turn is run again.
+
+Older rows are read from raw and later ones arrive through the stream. An hour reached by both gets the same result from the same raw rows, and rows that arrive later rightly change it.
+
+No backfill brings back a reading that expired in Kafka before the loader read it. If the loader never fell more than the 7 days Kafka keeps behind, finish within three weeks of the last successful run: 30 days of lateness, plus 7, plus 21 stays inside the 60.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">Ten times the sensors</h3>
+
+<TenTimes />
+
+**First limit: the front door.** AWS IoT Core's default is 20,000 inbound publishes a second per account in a Region (2,000 in select Regions) and 500,000 concurrent connections (100,000 in select Regions). <Cite id="aws--iot-inbound-publish-account-quota aws--iot-concurrent-connections-quota" /> Today's load is half the larger publish default but 5 times the smaller one, so in a select Region ask for more before you start. At 10 times it is 5 times the larger default and twice the larger connection default. Both AWS IoT Core quotas are adjustable, so request before you grow.
+
+**Batching or not.** One reading per message is simplest. Six readings in one message every 60 seconds gives about 16,667 publishes a second at 1 million sensors, about 1.2 KB each (AWS IoT Core takes up to 128 KB). <Cite id="aws--iot-payload-128kb" /> It does not cut connections, delays alerts by up to 60 seconds, and both readers must unpack.
+
+<Reveal label="Show rebuild cost, partitions and an outage replay">
+
+**Rebuild cost.** Late in an hour a rebuild may read 36 million readings when only 3 million are new. Measure the Snowflake task against its 5 minute schedule, because a longer run makes later times skip. <Cite id="snowflake--task-one-instance-skips" /> A longer schedule or a 15 minute bucket reduces it.
+
+**Kafka partitions.** At an assumed 2,000 readings a second per consumer, start with 60 partitions, because adding partitions later moves keys. <Cite id="kafka--consumer-group-one-consumer-per-partition kafka--adding-partitions-remaps-keys" />
+
+<OutageReplay />
+
+Pacing keeps the surge near 15,000 a second on average, which is not a hard cap. Unpaced sensors would attempt up to 500,000.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. 20,000 sensors send every 20 seconds, 300 bytes each. Readings a second, bytes a day, expected readings per sensor per hour?">
+
+1,000 readings a second; 25.92 GB a day; 180 per sensor-hour.
+
+</Reveal>
+
+<Reveal question="2. A sensor-hour expects 360. It gets reading 1 value 4, reading 2 value 6, reading 2 value 6 again, and reading 3 value 9 dated a year ahead of its received time. Count once per sequence number; refuse an event time more than 5 minutes after received time. Count, average, coverage?">
+
+Count 2, average 5, coverage 2 of 360. The resend is counted once, and the row dated next year is listed as a clock fault.
+
+</Reveal>
+
+<Reveal question="3. Hour A has 360 readings averaging 4. Hour B has 36 averaging 10. What is the average over both?">
+
+(1,440 + 360) / 396, about 4.5, not 7. Show both coverages beside it.
+
+</Reveal>
+
+<Reveal question="4. 2,000 sensors sending every 10 seconds are offline for 30 minutes, then send backlog at 2 a second each beside live readings. Backlog each, drain time, extra publishes a second?">
+
+180 readings each, 90 seconds, 4,000 extra publishes a second.
+
+</Reveal>
+
+<Reveal question="5. A task reads a stream in one MERGE that rebuilds whole hours. The statement fails, then succeeds on the next run. Are readings counted twice or lost?">
+
+Counted twice or lost: neither. The failed transaction did not move the stream position, and the MERGE replaces hours from raw. This holds while raw still has the hour, the hour is within the 60 days the task rebuilds, and the stream has not gone stale.
+
+</Reveal>
+
+<Reveal question="Follow-up: can you order readings by arrival?">
+
+Strong: no need to; event time picks the hour and identity counts a reading once. Arrival still matters twice: of two copies the first received wins (then partition, offset), and a reading arriving after the watermark passed its window misses the live alert. Weak: "Kafka keeps order."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not average in the stream job and store that?">
+
+Strong: a reading hours late arrives after the window closed; raw plus recompute absorbs it, at the cost of more reads. Weak: "Increase allowed lateness to 7 days."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you know nothing is missing?">
+
+Strong: coverage per sensor-hour, driven by the registry. Weak: "Monitor errors."
+
+</Reveal>
+
+<Reveal question="Follow-up: is it exactly once?">
+
+Strong: say it per hop. Resends exist, and the history counts identities. Weak: "Yes, Kafka."
+
+</Reveal>
+
+<Reveal question="Follow-up: what if a whole day has no data?">
+
+Strong: the registry still lists every hour of installed sensors, with coverage 0 and empty averages. If the silence check ran, they are on its list, past 20 percent, so the platform alert fires. Weak: "The query returns nothing."
+
+</Reveal>
+
+</section>

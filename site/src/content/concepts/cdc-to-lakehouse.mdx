@@ -1,0 +1,264 @@
+<section data-section="need">
+
+## A deleted ride that stays counted
+
+A support agent deletes a test ride, yet the finance report still counts it, and the dashboard shows other rides as in progress long after they ended.
+
+Our rider app calls an API, the service the app talks to, and the API writes each ride to a table named `rides` in a PostgreSQL database, with `ride_id` as its key. It sets `updated_at` on every insert and update. A ride is inserted when it starts, updated when it ends and again when its fare is set, corrected by support now and then, and a test ride is deleted. Three readers want a copy in the warehouse: an operations dashboard (rides in progress), analysts (every version of a ride) and a finance job (daily revenue). The warehouse is Snowflake, where a stream and a task apply the changes, and this page shows how the parts connect. Later the team adds a column, `promo_code`.
+
+- **In order:** a late, repeated or older change never overwrites a newer one.
+- **Deleted and changed:** a deleted ride leaves the current answers, and a new column reaches the readers without a stop.
+- **Known freshness:** a reader can tell how stale the table is, and what it sees while changes land.
+
+<Reveal label="Show the words used on this page">
+
+- The **source** is the PostgreSQL table the API writes. The **capture loader** reads the source's change log and appends one **change row** per insert, update or delete to the **change log** table `rides_changes`. A change row holds the key, the operation, the position and the whole row as its **payload**.
+- The **position** says where the change sits in the source's log: the log point (a place in that log) of its transaction's commit, then the change's place inside that transaction, compared in that order. It rises in the order the log delivers changes, two changes to one key in one transaction stay distinct, and every change that commits after a snapshot's log point sorts above it. The scheme is ours, and [change data capture](/concepts/cdc-wal-debezium/) covers the log.
+- The **current table** `rides_current` holds one row per key. The **history table** `rides_history` holds one row per change. A **tombstone** is a current row marked deleted, kept with its position. The **control row** is our record of the last position applied and when.
+- A **stream** is a bookmark on a table, and its **offset** is where that bookmark stands: rows after it are waiting. A **task** is a saved statement that Snowflake runs on a schedule, both as on the change data capture page.
+
+</Reveal>
+
+One idea carries the page: **apply each key's changes by position, so a late, repeated or older change can never overwrite a newer one.**
+
+</section>
+
+<section data-section="flow">
+
+## From the source to the readers
+
+Each table in our design has one writer, and the position rule makes every other step safe to repeat.
+
+<h3 className="mt-8 text-name">The parts and who writes what</h3>
+
+- **The API** is the only writer of the source, and the source's own log records each change.
+- **The capture loader** reads that log and appends change rows to `rides_changes`. It is the only writer of that table, and it only appends: we never update a change row. <Cite id="snowflake--openflow-pg-cdc-rows-to-journal-first" />
+- **One task** reads its own stream of `rides_changes` and is the only writer of `rides_current`, `rides_history` and the control row. Its procedure also runs the first copy, a backfill, a reload and an erasure.
+- **Readers** only read, and each reader task has its own stream.
+
+Nobody edits the current or history table by hand: a fix is made in the source and flows through. Because we only insert change rows, an append-only stream sees every one and none is netted away. A standard stream on a mirror table shows only the net difference between two points, which [change data capture](/concepts/cdc-wal-debezium/) explains. <Cite id="snowflake--stream-append-only-type snowflake--stream-minimal-set snowflake--stream-standard-type" />
+
+<Reveal label="Show a managed connector with the same shape">
+
+Snowflake's Openflow Connector for PostgreSQL stores every state of every row from every changeset in journal tables, writes the changes to the journal first, and applies them to the destination table with a MERGE driven by the replication key. <Cite id="snowflake--openflow-pg-journal-every-state snowflake--openflow-pg-key-drives-merge" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Order and deletes</h3>
+
+A run keeps one change row per key and position, and for the current table the one with the highest position per key.
+
+<Reveal label="Show why the run does this first">
+
+By default MERGE raises an error when several source rows make the update or delete of one target row ambiguous, and duplicate source rows with no match are all inserted. <Cite id="snowflake--merge-multiple-source-error snowflake--merge-insert-source-duplicates snowflake--qualify-filters-window" />
+
+</Reveal>
+
+The guard decides each row: the run updates the current table only if the row's position is higher than the one stored for the key, and adds a history row only if (key, position) is not there yet. A logical slot, the source's bookmark for one reader of its log, normally sends a change once, but after a crash it can send recent changes again, so the reader must cope. <Cite id="postgres--logical-slot-once-and-resend postgres--logical-client-handles-repeats" /> Here is ride `r9` meeting the guard.
+
+<Guard />
+
+A delete is a change row whose operation is delete. We write a tombstone, not a physical delete, and it keeps its position, so an older insert or update that arrives afterwards cannot bring the row back. A delete for a key not yet seen also writes a tombstone, and readers take only the rows that are not tombstones. Each change row carries the whole row, because the task replaces the current row from the payload, and rides rows are small.
+
+<Reveal label="Show how an erasure works">
+
+- Snowflake's connector keeps deleted rows too: it marks them with the metadata column `_SNOWFLAKE_DELETED` and soft-deletes them in the destination rather than physically removing them. <Cite id="snowflake--openflow-pg-deleted-flag snowflake--openflow-pg-soft-delete-retention snowflake--openflow-pg-journal-retained" />
+- Soft deletes keep data, so an erasure request needs a physical delete in every copy ([security and governance](/concepts/governance-access-retention/)).
+- Erase only after the control row has applied the ride's delete. An append-only stream still returns rows deleted before its offset advances, so unconsumed change rows would be applied again. <Cite id="snowflake--append-only-deleted-before-offset" />
+- Keep the tombstone with its key and position and nothing else, and have the task skip any change row for an erased key at or below that position, in the current table and in history. A resent older change then cannot revive the ride.
+- The task procedure runs the erasure. It is the one exception to the loader being the only writer of `rides_changes`, and it deletes only the rows of the erased key.
+
+</Reveal>
+
+<Reveal label="Show what capture can miss, and the count check">
+
+- Capture needs a key. The connector replicates only INSERT for a table without a supported identity key, because UPDATE and DELETE need one. It also ignores TRUNCATE on the source, and those deletions are not applied to the destination. <Cite id="snowflake--openflow-pg-no-key-insert-only snowflake--openflow-pg-truncate-ignored" /> What the source log records to identify an updated or deleted row depends on its replica identity. <Cite id="postgres--replica-identity-wal" />
+- So a count check is part of the design, taken at one log point P. Count the source rows in a snapshot taken at P, which PostgreSQL exports when a slot is created. <Cite id="postgres--logical-exported-snapshot-handoff" /> Once the control row has applied past P, count the keys whose latest history row at or before P is not a delete. The two counts match.
+- A live source count compared with the current table is always off by the changes still on their way.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Apply in one transaction</h3>
+
+A run reads the stream's range from its offset up to the start of the run's transaction, and the offset moves only when that transaction commits, so changes committed meanwhile wait for the next run. <Cite id="snowflake--task-explicit-transaction snowflake--stream-range-to-transaction-start snowflake--stream-advance-on-commit" /> A scheduled task runs one instance at a time, and a start that falls inside a run is skipped. <Cite id="snowflake--task-one-instance-skips" /> A second task on the same stream would take changes from the first, so there is none.
+
+One procedure holds the MERGE into the current table, the history insert and the control row in one transaction. An unhandled error means the commit never runs and the open transaction is rolled back, so the offset does not move and the next run reads the same range. <Cite id="snowflake--procedure-unhandled-error-rollback" />
+
+<Reveal label="Show why the procedure must not catch an error, and the crash and first copy cases">
+
+- The procedure must not catch an error and then commit. A failed statement is rolled back on its own while the transaction stays open, so a COMMIT after a caught error keeps the statements before the error, advances the offset, and the stream never returns the failed part again. A handler, if there is one, runs ROLLBACK and raises the error again, so the run fails and counts toward suspension. <Cite id="snowflake--transaction-failed-statement-stays-open snowflake--procedure-handled-exception-commits" />
+- A crash after the source commit but before the loader appends loses nothing: the source keeps its log for the reader, and the loader may resend, which the guard absorbs.
+- The first copy of the existing rides comes from a snapshot taken at log point P0. Every change in the stream then commits after P0. The task procedure writes each copied row to the current table and to history with position P0, which sorts below every streamed change, so the guard and the count check work from the first row. Snowflake's connector also loads a snapshot first and then keeps copying incremental changes. <Cite id="snowflake--openflow-pg-snapshot-then-incremental" />
+- The control row says `loading` until the first run after the copy commits, then `live`, and a reader shows "not loaded" in between, never zero rides.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">A schema change end to end</h3>
+
+Adding `promo_code` is the easy case. The change log keeps each row's values as one payload, so adding the column at the source leaves `rides_changes` as it is. The order of steps is ours:
+
+1. Add the nullable column to `rides_current` and `rides_history`.
+2. Change the task to read it from the payload.
+3. Add the column at the source.
+
+Existing rows hold NULL until they change, as in Snowflake's connector, which adds the new column to the destination and keeps several journal tables for a source table that undergoes schema changes. <Cite id="snowflake--openflow-pg-add-column-null snowflake--openflow-pg-schema-generation-journals" /> The task procedure fills the column once for rows that never change, from a source snapshot taken at log point P, only where the current value is NULL and the stored position is below P. Nobody runs it by hand, so each table keeps one writer.
+
+<Reveal label="Show every other schema change">
+
+- A dropped source column is renamed with a suffix in the connector's destination table, which keeps its values. <Cite id="snowflake--openflow-pg-drop-column-renamed" />
+- A key that changes is soft-deleted and inserted as a new row by the connector, so two rows exist. <Cite id="snowflake--openflow-pg-key-change-two-rows" /> In our example a ride's key never changes. If one did, the loader would have to write a delete for the old key and an insert for the new one. Otherwise the old key stays live, and only the count check finds it.
+- A type change that maps to a different Snowflake type, and a numeric precision or scale change, are unsupported: replication of that table stops until it is restarted. <Cite id="snowflake--openflow-pg-unsupported-change-stops snowflake--openflow-pg-incompatible-type" />
+- A stream uses the current table schema, so incompatible changes between its offset and the advance can make queries fail, and making a column NOT NULL can fail a stream query on older rows. <Cite id="snowflake--stream-uses-current-schema snowflake--stream-not-null-column-fails" /> So change the change log table only by adding nullable columns while changes wait.
+- Before any other change, drain: pause the loader, let a run apply everything, check that the stream is empty, change the table and the task, then resume the loader. While the loader runs, new rows keep arriving, so an empty stream is luck, not a drain.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What a reader sees</h3>
+
+An empty stream is not proof of health. With no loader, `SYSTEM$STREAM_HAS_DATA` is false just as on a night with no rides, and the newest change row ages in both cases. <Cite id="snowflake--has-data-skips-task" />
+
+<Reveal label="Show the gap check that finds a stopped loader">
+
+Compare the two ends instead: every few minutes, read the newest `updated_at` in the source `rides` and the newest `updated_at` among the change rows, which sits in the payload, and alert when the gap grows past a few minutes. On a night with no rides both stop together, while a stopped loader, or one stopped for this table only, opens a gap. Also alert when the control row's applied time stops moving while the stream has rows. A green task proves neither. See [stalls and lag](/concepts/stalled-flow-sla-and-lag/) and [source and target reconciliation](/concepts/source-target-reconciliation/).
+
+</Reveal>
+
+Under READ COMMITTED a statement sees only data committed before it began, so two statements can see two different runs. A reader that needs the current rows and the control row together reads them in one statement. <Cite id="snowflake--read-committed-statement-view" /> A reader never uses the stream or the change log for state, and analysts who need every version read history.
+
+That is where the lakehouse comes in: the current table can be a Snowflake-managed Iceberg table in Iceberg format version 2 (V2), whose data and metadata files sit in external cloud storage that is not part of Snowflake. <Cite id="snowflake--iceberg-external-storage" /> How other engines read it is on [lake query engines](/concepts/query-engines-over-the-lake/) and [catalogs](/concepts/catalogs/).
+
+<Reveal label="Show closed figures, and what another engine changes">
+
+- Finance's daily figure stores the position it read. A nightly check recomputes each closed day at the current position, and a day that differs is reopened with a new version number ([late data into closed days](/concepts/late-data-into-closed-partitions/)).
+- If another engine also writes the Iceberg table, a standard stream reads those changes as new deletions and new insertions. So our task is the only writer. <Cite id="snowflake--stream-iceberg-external-engine-delete-insert" />
+- A reader of an Iceberg table uses the snapshot that was current when it loaded the metadata, until it refreshes. <Cite id="iceberg--reader-uses-loaded-snapshot" />
+- A dynamic table's refresh is applied atomically, so a derived table never shows a partial refresh. <Cite id="snowflake--dynamic-table-refresh-atomic" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## Sizing the run against the interval
+
+The first limit is the length of a run against the task interval, and the second is the stream's retention if the task stops.
+
+<Sizes />
+
+The stream's staleness, its 14-day extension and the task's suspension are Snowflake's documented behaviour. <Cite id="snowflake--stream-stale snowflake--stream-retention-extension snowflake--task-suspend-after-failures" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run each on a test copy of the pipeline.
+
+- Append the same change row to `rides_changes` twice, then run the task. Expect the current and history tables to stay as they were.
+- Delete a test ride at the source, then resend its insert. Expect a tombstone, not a live ride.
+- Compare the count of keys live at one log point P in history with the source snapshot count at P. Expect the same number.
+- Compare the newest `updated_at` in the source with the newest one in the change rows. Expect a gap of minutes at most, and stop the loader to see the alert fire.
+- Compare each current row's position with the newest history position for its key. Expect them to be equal.
+- Read the control row's applied time while the stream has rows. Expect it to move after every run.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Most of these failures leave the task green, so each needs a check on the tables it wrote.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<Reveal label="Show the reload rule">
+
+- The task procedure runs every reload from a source snapshot at log point P. A snapshot row is applied with position P only if that is above the stored position.
+- Every key still live in the current table, with a stored position below P and missing from the snapshot, was deleted while capture was down: write a tombstone at P.
+- Snapshot rows and these tombstones go to the current table and to history at position P, as in the first copy. A snapshot carries no deletes, so without this step those rows stay live.
+- It is correct only with the commit-then-change position: a row inserted after P sorts above P and is not tombstoned.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Which shape to choose</h3>
+
+The stream and task inside the warehouse suit changes that already land there: no extra service, and the code is SQL. The table is our rule for choosing.
+
+<Choices />
+
+<Reveal label="Show why freshness and other engines rarely decide it">
+
+A task can be scheduled every 10 seconds, and a triggered task runs when its stream has new data, so freshness alone rarely rules out the warehouse. <Cite id="snowflake--task-schedule-10-seconds snowflake--triggered-task-new-data" /> Other engines reading the table is no reason on its own, because a V2 Snowflake-managed Iceberg table can serve them.
+
+</Reveal>
+
+<Reveal label="Show the Spark or Flink shape and the error path">
+
+- A Spark or Flink job reads the change log from Kafka and merges into an Iceberg or Delta table. Events with the same key go to the same partition, which gives order per key, and added partitions remap keys ([partition sizing](/concepts/kafka-partition-sizing/)). <Cite id="kafka--same-key-same-partition kafka--adding-partitions-remaps-keys" />
+- Spark's foreachBatch gives at-least-once writes by default and a unique batch id, so the guard makes a repeated batch a no-op. <Cite id="spark--ss-foreachbatch-at-least-once spark--ss-foreachbatch-batch-id" />
+- In Iceberg only one source record can update any given target row, or an error is thrown. A Delta MERGE can fail when several source rows match the same target rows. Iceberg MERGE works by rewriting the data files that hold rows to update. <Cite id="iceberg--spark-merge-one-source-row delta--merge-multiple-source-rows iceberg--spark-merge-rewrites-files" /> See [merge](/concepts/merge-and-stateful-merge/), [streaming into Iceberg](/concepts/streaming-into-iceberg/) and [Spark streaming](/concepts/spark-structured-streaming/).
+- With the connector, the default on the first invalid row is Fail Table: the table is marked permanently failed and replication stops. The alternative, Log Errors and Continue, records each rejected row with its original payload in an error table and keeps going. <Cite id="snowflake--openflow-pg-fail-table-default snowflake--openflow-pg-error-table" /> The error table is a [quarantine](/concepts/medallion-lakehouse/).
+- In our shape the loader keeps a rejected change row with its position. Appending it to `rides_changes` later is safe because of the guard, and until then that key may be behind its source row. For money rows we choose stop: a batch row set aside leaves the other rows right, but a change set aside leaves its key wrong until it is applied. For a row that cannot matter, we continue and alert on the error table.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">What it costs, and when not to use it</h3>
+
+Our design costs three tables to keep right, one writer for each, a position that rises per key, and a check at both ends of the loader. If readers need only yesterday's current rows, a nightly full load needs none of it ([full and incremental loads](/concepts/full-and-incremental-loads/)). That is our judgement.
+
+<Reveal label="Show related pages">
+
+- A history that closes rows by time: [dimension history](/concepts/dimension-history/). Copying and masking on the way: [replication with transformation](/concepts/replication-with-transformation/).
+- Repeats: [idempotency keys](/concepts/idempotency-keys/). Order: [ordered delivery](/concepts/ordered-delivery/).
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. Ride r9 has change rows at positions 100 (insert), 120 (update, fare 4.00) and 140 (delete), and one run reads all three. What do the current and history tables hold afterwards?">
+
+The current table holds one tombstone for r9 with position 140. History holds three rows: (r9, 100), (r9, 120) and (r9, 140). The change log is append-only, so the stream returns all three, whereas a stream on a mirror table would net them away.
+
+</Reveal>
+
+<Reveal question="2. After a crash the loader sends positions 120 and 140 of r9 again, and the tables are as in question 1. What changes?">
+
+Nothing. The run keeps position 140 for the key, which is not higher than the stored 140, and history already holds (r9, 120) and (r9, 140).
+
+</Reveal>
+
+<Reveal question="3. The source changes fare from INT to VARCHAR, and the loader stops capturing rides, as the connector does on an unsupported type change. The task is green and the dashboard still loads. How do you find out, and what do you not do?">
+
+No change rows arrive, so the task skips its runs and stays green, and the control row looks like a night with no rides. The gap between the source's newest updated_at and the newest change row's grows, and that alert fires. Do not edit the current table's rows. Let a run drain what is left, change the fare column in the current and history tables and in the task, then restart capture of that table. If it reloads from a snapshot, use the reload rule, so rides deleted while capture was down become tombstones.
+
+</Reveal>
+
+<Reveal question="4. A task runs every 5 minutes, and the run that starts at 0:00 takes 7 minutes. A ride's change row lands in rides_changes 1 second after that run's transaction starts. Not counting the loader's lag, when can an analyst see it?">
+
+That run's range ended at its transaction start. The 5:00 start is skipped because the run is still going. The 10:00 start reads the change and ends at 17:00: about 17 minutes.
+
+</Reveal>
+
+<Reveal question="5. A dashboard page runs one query for the open-ride count and another for the control row's applied time, and they sometimes disagree. Why, and what fixes it?">
+
+Each statement sees data committed before it began, and a run can commit between them. Read both in one statement.
+
+</Reveal>
+
+</section>

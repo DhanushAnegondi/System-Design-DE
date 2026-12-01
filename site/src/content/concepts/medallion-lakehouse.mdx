@@ -1,0 +1,242 @@
+<section data-section="need">
+
+## A figure nobody can explain
+
+On 8 March our bike-share dashboard shows 5 rides and 19.25 of revenue, and finance asks where one of those fares came from.
+
+Each ride day the app's API (application programming interface) writes ride files to object storage, and three tables are built from them in turn, with a check between each. Our sample day has 7 ride rows: `r1` 3.50, `r2` 4.00 (it arrives in two files), `r3` 2.50, `r4` 5.00, `r5` 4.25 and `r6` with a fare of -1.00. Three needs follow:
+
+- **Explain:** from one figure on the dashboard, find the raw file it came from.
+- **Protect:** a bad row, or a bad day, must not reach the dashboard unseen.
+- **Rebuild:** a corrected rule or a corrected file can be run again, and a figure someone already read can be told from the new one.
+
+<Reveal label="Show the words used on this page">
+
+- A **bronze** table holds the source's rows as they arrived (raw). A **silver** table holds one cleaned, validated row per record (validated). A **gold** table holds figures shaped for reports (curated).
+- A **gate** is a check at one hop, plus what happens to a failing row and to a failing batch.
+- **Quarantine** keeps failing rows apart, with the reason, and does not delete them. To **hold** a batch is to not publish it: the previous published version stays.
+- **Provenance** is the columns that say which file and which source row a row came from. A **trace** is the walk from a gold figure back to the raw file.
+- A version is a number that changes when something changes. The input version belongs to the source's data for a day, and the rule version to our checks.
+
+</Reveal>
+
+One idea carries the page: **every hop keeps a way back, and a failing row is set aside with its reason, never lost.**
+
+</section>
+
+<section data-section="flow">
+
+## Three layers, a gate at each hop and a way back
+
+Each layer holds data at one level of checking, each hop has a gate, and every row keeps its file path so a figure can be traced back.
+
+<h3 className="mt-8 text-name">1. What each layer holds</h3>
+
+The medallion architecture describes layers that denote the quality of data in a lakehouse, which is object storage with tables on top. <Cite id="databricks--medallion-layers-definition" /> Databricks names them bronze (raw), silver (validated) and gold (enriched), and Microsoft Fabric names them bronze (raw), silver (enriched) and gold (curated). <Cite id="databricks--medallion-layers-quality azure--fabric-medallion-layer-names" /> The adjective differs by vendor, so this page says what each layer holds and uses raw, validated and curated as plain words. The goal is to improve structure and quality progressively as data passes each layer, and Databricks calls the pattern a recommended practice, not a requirement. <Cite id="databricks--medallion-incremental-improve databricks--medallion-recommended-not-required" />
+
+<Layers />
+
+<Cite id="databricks--bronze-raw-state-appended databricks--bronze-not-for-analysts databricks--medallion-silver-validated-cleaned databricks--silver-keeps-record-level azure--fabric-silver-fix-standardize-dedupe databricks--silver-operations-list databricks--medallion-gold-aggregated databricks--gold-dimensional-model databricks--medallion-gold-history-stays-silver databricks--medallion-multiple-gold-layers" />
+
+What each layer's jobs do is in [models per layer](/concepts/models-per-layer/) and [transformation layers](/concepts/transformation-layers/), where a layer ends is in [platform layers](/concepts/data-platform-layers/), and the shape of gold tables is in [table shapes for gold](/concepts/star-snowflake-obt-vault/).
+
+<Reveal label="Show what is new here: reprocessing and how silver reads bronze">
+
+Keeping all history in bronze is what enables reprocessing and auditing, and Fabric states the rule more strictly: store everything as it arrives, with no changes. <Cite id="databricks--medallion-bronze-reprocessing-auditing azure--fabric-bronze-no-changes" /> Silver is built by reading bronze, because writing to silver from ingestion would bring failures from schema changes or corrupt records. Databricks recommends streaming reads of bronze when all sources are append-only, and batch reads for small datasets. Our silver job is a batch rebuild of one ride day from a fixed bronze version, because the day is replaced as a unit; that choice is ours. <Cite id="databricks--silver-not-from-ingestion databricks--medallion-silver-streaming-reads-bronze databricks--medallion-batch-reads-small" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">2. The gate at each hop</h3>
+
+A gate has three parts in our wording: the check, what happens to a failing row, and what happens to a failing batch. A Databricks expectation, its name for a data quality rule, has three actions for a failing row. <Cite id="databricks--expectation-warn-default databricks--expectation-drop databricks--expectation-fail databricks--expectation-fail-rolls-back databricks--expectation-fail-no-metrics databricks--expectation-metrics-warn-drop" />
+
+<Reveal label="Show what each action does, and Fabric's version">
+
+<Actions />
+
+In Microsoft Fabric, a constraint on a materialized lake view, Fabric's stored view, either FAILs or DROPs. FAIL stops the refresh at the first violation and is the default. DROP keeps going, removes the records and shows the count in the lineage view. With both defined, FAIL wins. <Cite id="azure--fabric-mlv-constraint-fail-default azure--fabric-mlv-constraint-drop azure--fabric-mlv-fail-over-drop" />
+
+</Reveal>
+
+Our rule for each hop is in the table, and each row has its reason below it.
+
+<Gates />
+
+<Reveal label="Show why bronze checks the file and silver quarantines, and how the quarantine table works">
+
+Bronze's gate looks at the file, not at the rows. Databricks says minimal validation happens in bronze, and its example does no cleanup or validation there, and to ensure against dropped data it recommends storing most fields as string, VARIANT or binary. <Cite id="databricks--medallion-bronze-minimal-validation databricks--medallion-bronze-no-cleanup-example databricks--bronze-loose-types-guard" /> A file that cannot be read stops the run and is listed: that file-level gate is ours. What the producer promises about its files is in [data contracts](/concepts/data-contracts/).
+
+Silver quarantines, because money rows must stay findable. Databricks' example cleans customers and transactions by dropping nulls and quarantining invalid records. <Cite id="databricks--medallion-example-quarantines" /> Drop is for rows with no value: the dropped rows are not in the output, and the only record of them is a logged count.
+
+The Databricks quarantine pattern is one table with an `is_quarantined` column and two views over it, valid and invalid, so the two kinds of record take separate paths downstream. <Cite id="databricks--expectation-quarantine-pattern databricks--expectation-quarantine-one-table-two-views" /> We keep that shape and add a reason column, so a day's valid and quarantined rows are written in one commit to one table. That pattern is a streaming table, while our silver replaces a day. In Databricks' Lakeflow pipelines, expectations are not supported on tables targeted by REPLACE WHERE flows, so our flag and reason are computed columns and the day's counts come from the gate step, not from expectation metrics. <Cite id="databricks--expectation-no-replace-where databricks--transactions-multi-table" /> A constraint also cannot contain a subquery that references another table, so a rule against another table, such as a station that does not exist, is a join in silver, and a cross-table total is a validation step. <Cite id="databricks--expectation-no-subquery" />
+
+</Reveal>
+
+After silver writes, the share gate runs on that silver version. A quarantined share over 2% of the day's bronze rows holds the day, because a high share means a rule or the source changed. The 2% is our limit. The new silver rows are already visible in `rides_checked`, with the day's gate record set to held, and gold keeps its previous version. A 2% limit cannot work on 7 rows, where one bad row is already 14%, so the sample on this page uses 20%.
+
+The gold job computes the day's row from one silver version and checks it before its commit: rides equal the valid silver rows, revenue equals the sum of valid fares, and bronze rows equal valid plus quarantined plus duplicates plus replaced copies. A day with no valid rows is published only when the source says it had none. A failing check holds the day, which is the publish step of [write, audit, publish](/concepts/pipeline-tests-write-audit-publish/). Which checks to run, and their thresholds, are in [quality dimension checks](/concepts/quality-dimension-checks/) and [freshness, volume and anomaly checks](/concepts/freshness-volume-anomaly-checks/).
+
+<Reveal label="Show why the check is a step and not a table">
+
+In Databricks pipelines a validation table does not gate its downstream tables: reading it from another dataset does not make that dataset wait. To stop downstream work when a check fails, split validation and downstream work into separate pipelines and order them with a job. <Cite id="databricks--expectation-validation-table-no-gate databricks--expectation-split-pipelines-to-hold" /> In a triggered pipeline a failed flow does not make parallel flows fail, while in a continuous pipeline it stops the flow and all dependent flows. <Cite id="databricks--expectation-triggered-others-continue databricks--expectation-continuous-stops-dependents" /> Fabric differs: a column-level FAIL check on a materialized lake view blocks the views that depend on it, but the check runs after that view's refresh completes, so the checked view already holds the new rows. <Cite id="azure--fabric-mlv-validate-fail-blocks-downstream azure--fabric-mlv-checks-after-refresh" />
+
+</Reveal>
+
+So our gold check runs before the gold commit, as a step the orchestrator runs.
+
+<h3 className="mt-8 text-name">3. Find the raw file</h3>
+
+A trace needs columns that say where a row came from and versions that say which build it belongs to.
+
+<Reveal label="Show the provenance columns, and what lineage adds">
+
+In Databricks the file metadata column `_metadata` is hidden, so a read query must select it explicitly, and Databricks recommends selecting specific fields from it, such as `file_path`. <Cite id="databricks--file-metadata-hidden-select databricks--file-metadata-file-path databricks--file-metadata-select-specific-fields" /> A source column named `_metadata` wins over it, so rename the source's column: Databricks suggests `source_metadata`. <Cite id="databricks--file-metadata-source-column-wins databricks--file-metadata-rename-source-column" /> Bronze may add provenance columns such as the file name. <Cite id="databricks--medallion-bronze-provenance-columns" /> Silver and quarantine rows carry the file path and the source's ride id forward. They carry no row number, because none is among the `_metadata` fields: file path, name, size, modification time, block start and length. <Cite id="databricks--file-metadata-fields" />
+
+Lineage answers a different question. Unity Catalog captures lineage to the column level as much as possible, so it shows which tables and columns feed a figure, while the path of one row is its provenance columns. <Cite id="databricks--lineage-column-level" /> More on lineage is in [pipeline observability and lineage](/concepts/pipeline-observability-lineage/).
+
+</Reveal>
+
+Gold's row for 8 March stores the silver version it was built from, the day's input and rule versions, and the counts. Silver rows carry the input and rule versions they were built from. So the trace goes like this:
+
+1. Read gold's row for 8 March: 5 rides and 19.25, with the silver version and the input and rule versions.
+2. Filter current silver for 8 March and those versions. `r1` to `r5` come back with their file paths.
+3. `r4` shows `rides/2026-03-08/part-0002.json`. Open that file and read the raw record.
+4. The other way, `r6` is in the quarantine view with the reason "fare below 0" and its file path.
+
+The counts add up: 7 bronze rows = 5 valid + 1 quarantined + 1 duplicate of `r2`, merged, and 3.50 + 4.00 + 2.50 + 5.00 + 4.25 = 19.25. The trace filters by versions and does not use time travel, which reads a table as it was at an older version, because once vacuum, the clean-up of old files, runs, versions older than the retention period can no longer be read: the default is 7 days for data files and 30 days of history. <Cite id="delta--vacuum-ends-time-travel delta--vacuum-default-retention delta--log-retention-default" /> If silver's day now holds higher versions than gold's, the day was restated after the figure was read: say so, and trace the new version.
+
+<h3 className="mt-8 text-name">4. Late files and reruns</h3>
+
+<Reveal label="Show who writes each table and what a run reads">
+
+These rules for a day are our design, and each table has one writer. The ingest job writes bronze, the silver job writes `rides_checked`, and the gold job writes `daily_revenue`. Nobody edits a layer by hand: a fix is a new rule version or a corrected source file, and a quarantined row leaves quarantine only on a rerun with a higher rule version or a corrected file. A run for a ride day reads a closed input and records it ([platform layers](/concepts/data-platform-layers/) covers a closed input list): silver reads bronze at one table version and the source's list of files for that day, and gold reads silver at one version. Nothing reads the latest.
+
+</Reveal>
+
+Provisional means one thing here: the source has not marked the day's file list complete. The reader sees a `status` column, provisional or final, beside the figure in `daily_revenue`, and a day with no gold row reads "not loaded", never 0.
+
+<Reveal label="Show how a file is loaded once">
+
+One MERGE, a command that inserts or updates rows by a key, adds the file's rows only when its file path is not already in bronze. It is insert-only, so nothing is updated, and it commits once. Bronze is partitioned by ride day (our choice), so two loads of the same file read and add files in the same day, and the second fails with a concurrent modification exception. Its retry skips the path. <Cite id="delta--conflicting-write-fails delta--concurrent-append-same-partition" /> A corrected file must come under a new path. A known path whose size or modification time differs from the loaded file is refused and listed, never loaded over the old rows. <Cite id="databricks--file-metadata-fields" />
+
+</Reveal>
+
+<Reveal label="Show the one-row-per-ride rule">
+
+Copies of a ride are compared before the day's counts. A copy that fails a row rule is quarantined first, so it never replaces a valid copy of the same ride. With the same content, the copy from the first file path in sort order is kept and the rest count as duplicates. With different content, the copy from the higher input version wins and the losing copy counts as replaced. Two contents at the same input version are both quarantined with the reason "conflicting copies" until a higher version arrives. [Models per layer](/concepts/models-per-layer/) holds such pairs for a person, and here they go to quarantine with that reason.
+
+</Reveal>
+
+<Reveal label="Show two silver runs at once and a crash between commits">
+
+Two silver runs for one day, a rerun and a late-file run, can overlap. Silver replaces the day only if neither its input version nor its rule version is lower than the stored ones and one of them is higher. The stored versions are read in the same statement as the replace, because a read in an earlier statement is not covered by the replace's conflict check. Whether two writes conflict depends on whether they operate on the same files, and two commits that both replace the same day do (silver is partitioned by ride day, our choice), so the second fails with a concurrent modification exception. <Cite id="delta--conflict-disjoint-files delta--conflicting-write-fails databricks--transactions-multi-table" /> The failed run rereads the stored versions and stops unless neither of its versions is lower and one is higher, so a stale run cannot overwrite a newer one. Gold follows the same rule with the silver version it was built from.
+
+After the bronze commit and before silver's, the next run sees an input version newer than the one silver recorded and rebuilds the day. After silver's commit and before gold's, gold's stored silver version is behind: the next run reruns the gate on the current silver version and rebuilds gold only if it passes, and until then gold shows its previous version. Silver and quarantine rows share one commit, so they cannot disagree.
+
+</Reveal>
+
+<Reveal label="Show how a late or corrected file is handled">
+
+A corrected or late file comes under a new path, and the source writes a higher input version for the day. Bronze takes the new file, silver reruns for the day, gold reruns, and the day shows the new version. A figure someone already read keeps its version number, so a restatement can be told from the first number. A late file for a closed day is also in [late data into closed partitions](/concepts/late-data-into-closed-partitions/).
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## Where it grows first
+
+The first limit is the quarantine rate against the hold limit, not storage.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these on a test day before you trust the layers.
+
+- Count the day's rows: bronze rows must equal valid plus quarantined plus duplicates plus replaced copies. Expect equality, and any gap is a lost row.
+- Pick one gold figure and trace it to its raw file. Expect the file to open and to hold the row.
+- List the quarantine view with its reasons. Expect a reason and a file path on every row.
+- Start a gold build for a day whose gate record says held. Expect no new gold row, and the previous version still shown.
+- Load the same file twice. Expect the second load to add no rows.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A layer that is not gated looks the same as a healthy one until someone questions a figure.
+
+The production board at the top shows our design: each table has one writer, and the orchestrator runs the gate step between silver and gold. How runs are ordered across teams is in [platform orchestration](/concepts/orchestration-at-platform-scale/).
+
+<h3 className="mt-8 text-name">Four choices, and what makes each right</h3>
+
+<Reveal label="Show the table">
+
+<Choices />
+
+</Reveal>
+
+The conditions marked ours are our judgement.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">What it costs, and when not to use it</h3>
+
+Three hops cost three tables, three jobs and a gate to keep right. With one clean source, one reader and no deletion list, bronze plus one modelled layer needs none of this, and [models per layer](/concepts/models-per-layer/) teaches that shortcut. That is our judgement, and the pattern is a recommendation, not a requirement.
+
+Bronze keeps raw rows and the trace keeps the raw files, so a rider's erasure request must reach the raw files, bronze, silver and the quarantine view. It is complete only once vacuum has removed the old versions: until then the deleted rows can be read again, and a rebuild of bronze from the raw files brings the rider back. Databricks names two ways to remove a record, delete or obfuscate. <Cite id="databricks--deleted-recoverable-until-vacuum databricks--deletion-preferable-to-obfuscation" /> The deletion list is in [security and governance](/concepts/governance-access-retention/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. Silver reads 7 bronze rows for 8 March: r1 3.50, r2 4.00 (in two files), r3 2.50, r4 5.00, r5 4.25 and r6 with -1.00. The rules are one row per ride id and a fare of at least 0. The sample's hold limit is 20%. What do silver, quarantine and gold hold?">
+
+Silver holds the valid rows r1 to r5, with r2 kept once (both copies carry 4.00). Quarantine holds r6, and gold holds 5 rides and 19.25. The counts add up: 7 = 5 + 1 + 1. One of 7 rows is quarantined, 14%, under the 20% limit, so the day is not held.
+
+</Reveal>
+
+<Reveal question="2. 300,000 bronze rows arrive for the day. The normal quarantine is 0.5% and the hold limit is 2%. Today 9,000 rows fail the fare rule. Do you publish?">
+
+No. 9,000 / 300,000 = 3%, over 2% (6,000 rows), so the day is held and gold keeps its previous version. Find the cause, a source change or a wrong rule, and rerun silver with the fixed rule as a new rule version.
+
+</Reveal>
+
+<Reveal question="3. A drop rule removes rows with a negative fare and logs a count of 12. Finance says revenue is short. Can you list the 12 rows?">
+
+Not from the pipeline output: the dropped rows are not written, and only a count is logged. Run the rule's opposite on the day's bronze rows, from the files that run read and after the same merge of copies, to list them, and switch the rule from drop to quarantine.
+
+</Reveal>
+
+<Reveal question="4. Finance disputes r4's fare in the 19.25 for 8 March. Gold's row stores a silver version, an input version and a rule version. How do you find the raw record?">
+
+Read the versions stored in gold's row, then filter silver for 8 March at those input and rule versions. The versions are stored in the rows, so no time travel is needed. Take r4's file path, part-0002.json, open the file and read the record. If silver now holds higher versions, the figure was restated: trace the new one and say so. Lineage would show only the tables and columns.
+
+</Reveal>
+
+<Reveal question="5. A file with one corrected fare for 8 March arrives after gold published the 19.25. What happens to that figure?">
+
+The corrected file comes under a new path, and the source writes a higher input version for the day. Bronze takes the file as new rows, silver reruns for the day, and the corrected copy of the ride wins over the old one because it carries the higher input version. The old copy counts as replaced, so for a corrected fare on r1 to r5 the counts still add up: 8 bronze rows = 5 valid + 1 quarantined + 1 duplicate + 1 replaced. Gold reruns, and the day shows the new version. The earlier reading keeps its old version number.
+
+</Reveal>
+
+</section>

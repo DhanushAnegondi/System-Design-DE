@@ -1,0 +1,29 @@
+{
+  "010_totals": [
+    {
+      "row_count": 160,
+      "order_count": 160,
+      "amount": "28230.95"
+    }
+  ],
+  "020_duplicate_keys": [],
+  "030_diff_source": [],
+  "040_by_day": [
+    {
+      "placed_day": "2026-11-23",
+      "row_count": 155,
+      "amount": "27476.56"
+    },
+    {
+      "placed_day": "2026-11-24",
+      "row_count": 5,
+      "amount": "754.39"
+    }
+  ],
+  "050_extract_duplicates": [
+    {
+      "order_id": "ord_5012",
+      "copies": 2
+    }
+  ]
+}

@@ -1,0 +1,346 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+Welcome: Sam Lee shops on the web, uses the mobile app, pays through billing and once wrote to support, and each system knows Sam by its own id.
+
+A support agent with Sam on the line wants one screen, not four.
+
+<SamRecords />
+
+A **source record** is one row in one system, named by the system and its key. An **identifier** is an email or a phone number; we use a phone only if it is verified, as these are. Working out which records belong to one person is called **identity resolution**.
+
+`S1`, `A7` and `H3` should become one customer: the app record has the shop's email and support's phone. `B9` stays apart until some record links it.
+
+These needs are assumed; in an interview, ask for them first.
+
+**Functional**
+
+- One profile per customer for support.
+- A stable **customer id**, our own id for a group of records.
+- A wrong join can be undone.
+- A deletion request removes the person from our copies.
+
+**Non-functional**
+
+- A source change shows within about 15 minutes; analysts do not need raw emails.
+
+**Which mistake is worse?** An **over-merge** joins two people. A **missed match** splits one person in two. On a support screen that shows orders, an over-merge shows one person another's data, so we join only on exact, trusted identifiers. A marketing audience might accept looser matching.
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">Sizing</h2>
+
+Start with the number that rules out the obvious approach.
+
+Assumed records: 2 million in the CRM (customer relationship management system, the sales team's customer database), 5 million in the shop, 3 million in the app, 1.5 million in billing and 0.5 million in support. Each has 2 usable identifiers, and a customer has 2.4 records on average.
+
+<Matching />
+
+Comparing every record with every other is hopeless. Group by identifier value instead: a record only links to records holding the same value.
+
+One value can still blow up the work. A shop's own phone number on 10,000 records would imply about 50 million pairs and one giant customer, so we cap shared values.
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The design: clean, link, number</h2>
+
+Clean each value, link records that share one, then number each group: that order turns many systems' records into one customer view.
+
+Snowflake, a cloud data warehouse, runs a scheduled **task** that resolves the changes. Profiles go to Amazon DynamoDB, a key-value database, behind an API (a service the screen calls).
+
+<h3 className="mt-8 text-name">Rules, machine learning or a managed service?</h3>
+
+- **Our own exact rules** fit when identifiers are good and you must explain and undo every join. That is our choice here.
+- **Machine-learning (ML) matching or a managed service** fits when records share no exact value, such as names and addresses with typos. Add a review band for middling scores.
+
+AWS Entity Resolution, one such service, offers rule-based, ML and provider-led matching. <Cite id="aws--entity-resolution-matching-techniques" /> Its ML match groups carry a confidence score from 0.0 to 1.0, <Cite id="aws--entity-resolution-ml-confidence" /> and a workflow takes at most 20 data inputs. <Cite id="aws--entity-resolution-20-inputs" /> Either way, you still decide what a customer id means when groups merge and split.
+
+</section>
+
+<section data-section="model">
+
+<h2 id="model">Data model</h2>
+
+Keep what arrived, what we believe now and what we publish in separate tables.
+
+<StateTables />
+
+<OutputTables />
+
+Snowflake does not enforce primary keys on standard tables. <Cite id="snowflake--constraints-not-enforced" /> So "one row per source record" is a check you run after each load.
+
+</section>
+
+<section data-section="transform">
+
+<h2 id="flow">Follow one change</h2>
+
+Follow one change from a source system to the support screen.
+
+<h3 className="mt-8 text-name">1. Land it</h3>
+
+Each source sends **change rows** (source, source key, version, fields, delete flag) into a raw table that loaders only append to, each row stamped with its load time. We assume each source gives a rising version per record, and each row carries the whole record, not only what changed. Getting changes out of a source is its own job.
+
+A Snowflake **stream** marks what is new in that raw table. <Cite id="snowflake--stream-records-dml-changes" /> Ours is append-only (`APPEND_ONLY = TRUE`): it returns inserts only, so deleting raw rows later does not come back as a change. <Cite id="snowflake--stream-append-only-type" />
+
+<h3 className="mt-8 text-name">2. Run it as one transaction</h3>
+
+The task calls one procedure that does all the work in one explicit transaction, so its writes commit together. <Cite id="snowflake--task-explicit-transaction" />
+
+<Reveal label="Show what keeps a crash safe">
+
+- The procedure starts by copying the stream's rows into a work table. Statements in one transaction see the same stream rows, and the stream position moves only on commit. <Cite id="snowflake--stream-explicit-transaction-same-records snowflake--stream-dml-consumes-all snowflake--stream-advance-on-commit" />
+- In Snowflake a failed statement does not end the transaction, so the procedure's error handler rolls back. <Cite id="snowflake--transaction-failed-statement-stays-open" />
+- Work tables are created beforehand. A DDL (data definition) statement, such as creating a table, would commit the transaction early. <Cite id="snowflake--ddl-commits-active-transaction" />
+- Snowflake runs one instance of a scheduled task at a time, and only this procedure writes the identity tables. <Cite id="snowflake--task-one-instance-skips" />
+- Before any manual change, to the control lists (unusable, recheck, blocked) too, suspend the task and wait for the current run to finish. One manual change at a time, by one person. <Cite id="snowflake--alter-task-suspend-finishes-current-run" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Clean, then keep the newest version</h3>
+
+Trim and lower-case emails. Keep a phone number only if it is verified, in one international form. These rules are part of the identity: change one, and recheck the affected records.
+
+First list conflicts: the same version of a record with different content, either within the batch or against the stored row. Then keep the highest version of each source record, and apply it only if it is higher than the stored one. So an older or repeated row changes nothing.
+
+<Reveal label="Show conflicts and deletes">
+
+- A conflicting version is not applied. It goes to a conflicts table for a person, once per record, version and content, so a rerun adds no duplicate.
+- If the batch's highest version is itself in conflict, nothing applies for that record. A conflict on a lower version is still listed, and the higher version applies.
+- Which row arrived first matters: if one version 8 applied in an earlier run, a different version 8 later only conflicts. Both in one batch with nothing higher, neither applies.
+- After the conflict check, number the rows per record with `ROW_NUMBER` to keep at most one each. <Cite id="snowflake--row-number-unique-in-partition" /> By default, a Snowflake `MERGE` (one statement that updates or inserts) errors when several source rows make an update of one target row ambiguous. <Cite id="snowflake--merge-multiple-source-error" />
+- A delete is kept as a row marked deleted, with its version, so an older update arriving later cannot bring the record back. Its identifiers are removed.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">4. Link, then number</h3>
+
+A customer is a connected group: `S1` and `H3` share nothing, yet `A7` links both, so all three are `C1`. To find groups, give each record its own label, then keep giving every record the smallest label among those it links to, until nothing changes.
+
+A value held by more than 5 records is not used to link; it is listed as unusable. It stays listed until a person removes it. When a value is listed or removed, every holder is rechecked.
+
+<Reveal label="Show how ids survive merges and splits">
+
+- Each customer id remembers an **anchor** record: at first, the earliest-seen record of its group (ties by source, then key).
+- A group takes the lowest id whose anchor it holds. A group with none gets a new id from a counter. Ids are never reused.
+- Every other id anchored in the group becomes an **alias** that points to the winner, so aliases never chain.
+- If the group splits, an id anchored in the part that left is live again.
+- A deleted anchor moves before regrouping, lowest id first: to the earliest-seen remaining record of its old group that holds no other id's anchor. If all hold one, it goes to the earliest-seen remaining record. Ids sharing an anchor cannot split while they share it.
+- If no record remains, the id is marked removed and its anchor cleared.
+- A system that stored a merged id follows the alias. After a split, that is not enough: it must also have kept the source record (source and key), and look up that record's customer in `identity_map`. The profile API reads by customer id only. A record that was deleted or erased is not there: treat it as unavailable.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">5. Regroup only who is affected</h3>
+
+Recompute everyone when one full run a night is fresh enough, as in a small setup, keeping the same ids and anchors and committing in one transaction. With about 15 minutes to show a change, regroup only the affected records.
+
+<Reveal label="Show which records a run recomputes">
+
+1. Apply the batch to records and identifiers, and update the unusable list.
+2. Start with the changed records, the **recheck** table (records to look at again) and every holder of a value listed in this batch.
+3. Add everyone in their stored groups.
+4. Then add the stored groups of any record that now shares a usable value with one of those.
+
+No other record can be affected: a new link has a changed or rechecked record at one end, and a newly unusable value brings in all its holders.
+
+A recheck cleans the record's stored fields again, so a new rule takes effect without a new version. The task runs the procedure even when the stream is empty, so a recheck never waits for a source change.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">6. Choose the profile, then publish it</h3>
+
+The **golden record** is the one chosen value per field. Take the first non-empty value in a fixed source order (billing, CRM, shop, app, then support), then the newest source update time, then source and key. A blank does not erase a value, and we keep where each value came from.
+
+Publish through an **outbox**, a table of changes waiting to be sent, written in the same transaction. A publisher job sends its rows to DynamoDB.
+
+<Reveal label="Show the publish rules">
+
+- The procedure raises a batch number in a counter row, and writes one outbox row for every customer id whose golden record, alias target or removed state changed.
+- The publisher writes each as a full item replacement (`PutItem`), only if the item is absent or its stored batch number is lower. <Cite id="aws--dynamodb-putitem-replaces aws--dynamodb-attribute-not-exists aws--dynamodb-comparator-less-than" />
+- A removed or merged id is written as a marker item with no profile fields. It is never deleted.
+- A batch is done only after each item is accepted, or refused because the store already holds that batch or a newer one. Other errors are retried. Recording it done a second time changes nothing.
+- After a crash the publisher resends. Those refusals are harmless, and two publishers cannot put an older value back.
+- Readers can briefly see part of a batch: during a split, an old alias can still point to the former winner.
+- The API asks for a strongly consistent read (`ConsistentRead`), because DynamoDB's default read can return older data. <Cite id="aws--dynamodb-consistentread-latest" />
+
+</Reveal>
+
+Analysts should not need raw emails. Snowflake masking policies mask column values at query time, <Cite id="snowflake--dynamic-masking-at-query-time" /> and the feature needs Enterprise Edition or higher. <Cite id="snowflake--masking-enterprise" />
+
+</section>
+
+<h2 id="operate">Check it, break it, grow it</h2>
+
+A matching system is judged by its mistakes, so plan how to find and undo them.
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Quality checks</h3>
+
+- **One row per source record:** after each load, count rows per source and source key: one each, unless blocked or only in conflict.
+- **Large groups:** list groups above 10 records after each run.
+- **Missed matches:** sample records with the same name and postcode that were not joined.
+- **Drift:** on a schedule, regroup every undeleted record (single ones too) into a separate table, skipping listed values, and compare who is grouped with whom. Follow the manual-change rule; then a difference means a bug.
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Observability</h3>
+
+Alert on the age of the last successful run (from the task's run history), and on a source with no new rows for longer than expected: a source with nothing to send and a broken extract look alike.
+
+A Snowflake task can suspend itself after repeated failures (`SUSPEND_TASK_AFTER_NUM_FAILURES`). <Cite id="snowflake--task-suspend-after-failures" /> Watch the oldest unfinished publish batch and the conflicts table too.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks</h3>
+
+<MatchFaults />
+
+<RunFaults />
+
+<Reveal label="Show how to split joined strangers">
+
+1. Suspend the task, and let any current run finish. <Cite id="snowflake--alter-task-suspend-finishes-current-run" /> Stop the support screen showing the affected customers.
+2. In one transaction, list the bad value as unusable and add all its holders to the recheck table.
+3. Run the procedure. It reads the recheck table, even with an empty stream, and clears the rows it handled, in its transaction.
+4. Check that the people are now in separate groups. If not, another value still links them: list that one too.
+5. Publish. When the batch is done, show those customers again and resume the task.
+
+If you stop partway, leave the task suspended and the customers hidden, and start again at step 2; unsent outbox rows are still there. Ids follow the anchor rules. If a wrong value in a source caused the join, correct it at the source with a higher version. Tell whoever owns privacy, since data may have been shown.
+
+</Reveal>
+
+<Reveal label="Show how to join a split person">
+
+Records are joined only by adding evidence. Either a source gets the missing identifier (a new, higher version that the normal run handles), or you approve a new cleaning or linking rule. For a new rule, suspend the task, let its run finish, put every record the rule could touch, before or after, in the recheck table, run the procedure, publish and resume. A name is only a hint: never join on a name alone.
+
+</Reveal>
+
+<Reveal label="Show the stale stream repair">
+
+A stale Snowflake stream can no longer give its unread changes and must be recreated. <Cite id="snowflake--stream-stale-unconsumed-lost" />
+
+1. Fix the cause. Suspend the task and wait for its run to finish.
+2. Write down the replay start: a day before the last successful run **started**. Check that raw still holds everything since then.
+3. Recreate the append-only raw stream without `SHOW_INITIAL_ROWS`, so it tracks inserts from then on. <Cite id="snowflake--stream-offset-initial-point" />
+4. With the task still suspended, run the same procedure on the raw rows loaded since that start, in place of stream rows. Use bounded batches split by source record, so one record's rows are never in two batches.
+5. Check that the new stream is not stale, then resume the task.
+
+If you are interrupted, run again from the same start. The version rule applies nothing twice and blocked (erased) keys are dropped, so no record moves backwards. This assumes no load stays open for a day.
+
+A replay is a repair, not a rerun of history: its batches differ, so a conflict, a new id or a listed value can come out differently. Review those afterwards. A long outage with a stream that is not stale needs only the cause fixed and a resume, if one run can finish the backlog.
+
+</Reveal>
+
+<Reveal label="Show how to erase a person">
+
+First make sure the customer is not an over-merge; if it is, split it first and check that the split happened. Then suspend the task, wait for its run to finish, and in one transaction (rolled back on any error):
+
+1. Add every source key of the customer to a **blocked** list, even keys their source had already deleted. Search raw for the person's identifiers and check each hit.
+2. Delete their rows from raw, source records, identifiers, identity map, golden record, conflicts, recheck, work tables and outbox (sent or not), and any listed value that was only theirs.
+3. Mark the customer id, and every alias pointing to it, removed with anchors cleared.
+4. Write a removal marker (full replacement, no profile fields) with a new batch number for each of those ids.
+
+Resume. For those ids, the profile store holds only markers once the publisher finishes that batch. A new sign-up gets new source keys and is a new customer.
+
+Loaders keep running, so a late change for a blocked key can still land in raw, and stays until the next run drops and deletes it, one already waiting in the stream too. Search raw by blocked key after that run.
+
+Also ask each source system to delete, and search by the person's identifiers afterwards: a record under a key we had never seen is not blocked.
+
+**Deleted rows are not gone at once**, so say this in the deletion promise. Snowflake Time Travel keeps data for its retention period (up to 90 days on Enterprise Edition), <Cite id="snowflake--time-travel-enterprise-90-days" /> and Fail-safe may keep it recoverable for 7 days after that. <Cite id="snowflake--fail-safe-7-days" /> Copies in the profile store, exports and backups need their own deletion.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">Ten times the records</h3>
+
+<Daily />
+
+Assumed: 1 percent of records change a day, each change brings its group of 2.4, and the profile store takes 1,000 writes a second. Joins between groups raise the regrouped count.
+
+**What gives first:** the full rebuild and the full republish. Stay incremental, and keep group sizes bounded.
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+Rules for questions 1 and 2: records link when they share an email or a verified phone, and a customer is a group of linked records. Ids are given in arrival order, each anchored on the record that first received it; a group takes the lowest anchored id it holds.
+
+<Reveal question="1. Arriving in order: R1 (email x), R2 (phone p), R3 (email y), R4 (email x, phone p). How many customers at the end, with which ids?">
+
+Before `R4` the ids are `C1`, `C2`, `C3`. `R4` links `R1` and `R2`, so `R1`, `R2` and `R4` are `C1`, and `R3` is `C3`. `C2` becomes an alias of `C1`. Two customers.
+
+</Reveal>
+
+<Reveal question="2. R1 (email x), R2 (phone p), R3 (email y) and R4 (email x, phone p) arrived in that order. Then R4 is deleted by its source. Which customers remain?">
+
+`R1` and `R2` no longer link. `R1` is `C1`, `R2` is `C2` again and `R3` is `C3`: three customers. `R4` was not an anchor, so no anchor moves.
+
+</Reveal>
+
+<Reveal question="3. A value held by more than 5 records is not used to link. A shop's phone number is on 40 records. What happens, and how many pairs would it have implied?">
+
+It is listed and not used to link. It would have implied 40 x 39 / 2 = 780 pairs.
+
+</Reveal>
+
+<Reveal question="4. A publisher writes 300 of the 500 items of batch 7 and crashes. No other write touches those 500 keys. A write is accepted only if the item is absent or its stored batch number is lower. What happens on restart?">
+
+Batch 7 is resent. 300 are refused as already there, 200 are accepted, and then batch 7 is marked done.
+
+</Reveal>
+
+<Reveal question="5. A change applies only if its version is higher than the stored one, and the same version with other content goes to a conflicts list. Version 8 is stored. Version 7 arrives, then version 8 with a different name. What changes?">
+
+Nothing is applied. The second is listed as a conflict for a person.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not join on name and date of birth?">
+
+Strong: two people can share them; say what a wrong join costs, and use them only as a review signal. Weak: "It increases match rate."
+
+</Reveal>
+
+<Reveal question="Follow-up: a merged id was already sent to marketing. Now what?">
+
+Strong: they look up the alias; after a split, they must key by source record, so they should have kept it. Weak: "We update their table."
+
+</Reveal>
+
+<Reveal question="Follow-up: should a change show within seconds?">
+
+Strong: ask which action needs it; a sign-in screen may need the id lookup in seconds, which changes this design. Weak: "Stream it all."
+
+</Reveal>
+
+<Reveal question="Follow-up: prove the deletion.">
+
+Strong: blocked keys, a search by identifiers, the retention periods and the source systems. Weak: "The DELETE statement succeeded."
+
+</Reveal>
+
+<Reveal question="Follow-up: is a dynamic table (a table defined by a query) enough?">
+
+Strong: a query result alone does not remember which id a group had last time; keep id state in your own table. Weak: "Yes, it is incremental."
+
+</Reveal>
+
+</section>

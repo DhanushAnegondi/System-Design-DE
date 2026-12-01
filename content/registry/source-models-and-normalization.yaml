@@ -1,0 +1,41 @@
+title: Source models and normalization
+summary: Read an application's schema, split it until each fact lives once, then say what to flatten for analysts.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--oltp-records-interactions
+- azure--normalization-change-everywhere
+- azure--oltp-normalization-smaller-chunks
+- azure--normalization-definition
+- azure--normalization-redundancy-dependency
+- azure--normalization-no-unreferenced-rows
+- azure--normalization-first-form
+- azure--normalization-first-form-example
+- azure--normalization-primary-key-dependency
+- azure--normalization-nonkey-on-nonkey
+- azure--normalization-adv-room
+- azure--normalization-third-form
+- postgres--primary-key-identifier
+- postgres--primary-key-unique-not-null
+- postgres--foreign-key-must-match
+- postgres--foreign-key-null-not-checked
+- postgres--foreign-key-restrict
+- postgres--check-passes-on-null
+- azure--dimensions-denormalized
+- azure--dimensions-redundancy-cost
+- dbt--snapshots-scd2
+- postgres--pg16-unique-nulls-not-equal
+- azure--fabric-keys-not-enforced
+- postgres--materialized-view-not-current
+- azure--normalization-not-always-practical
+- azure--snowflake-when
+components: [C1, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [modeling-method, grain-and-fact-types]
+listing:
+  media:
+    src: /stills/source-models-and-normalization.png
+    alt: One wide ride sheet split into tables, and a flat station copy for analysts

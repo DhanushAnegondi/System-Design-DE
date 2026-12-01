@@ -1,0 +1,61 @@
+{
+  "estimates": [
+    {
+      "id": "version_rows",
+      "value": 8800,
+      "unit": "rows",
+      "formula": "stations + stations * changes * years",
+      "inputs": {
+        "stations": 800,
+        "changes": 2,
+        "years": 5
+      },
+      "label": "versioned station dimension after five years"
+    },
+    {
+      "id": "hourly_rows",
+      "value": 7008000,
+      "unit": "rows/year",
+      "formula": "stations * hours_per_day * days",
+      "inputs": {
+        "stations": 800,
+        "hours_per_day": 24,
+        "days": 365
+      },
+      "label": "new rows if a value changing every hour got versions"
+    },
+    {
+      "id": "mid_changes",
+      "value": 1666.67,
+      "unit": "events/day",
+      "formula": "mid_members / month_days",
+      "inputs": {
+        "mid_members": 50000,
+        "month_days": 30
+      },
+      "label": "changes the mid-size load takes, on average"
+    },
+    {
+      "id": "big_changes",
+      "value": 15.85,
+      "unit": "events/second",
+      "formula": "big_members / year_seconds",
+      "inputs": {
+        "big_members": 500000000,
+        "year_seconds": 31536000
+      },
+      "label": "changes the large load takes, on average"
+    }
+  ],
+  "terms": {
+    "stations": "stations (assumed)",
+    "changes": "versioning changes per station a year (assumed)",
+    "years": "years (assumed)",
+    "hours_per_day": "hours a day",
+    "days": "days a year",
+    "mid_members": "members changing 1 time a month (assumed)",
+    "month_days": "days a month (assumed)",
+    "big_members": "members changing 1 time a year (assumed)",
+    "year_seconds": "seconds a year"
+  }
+}

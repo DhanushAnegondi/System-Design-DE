@@ -1,0 +1,225 @@
+<section data-section="need">
+
+## A paid ride that looks unpaid
+
+A rider in our bike-share ends a ride at 08:09 and pays at 08:11, yet one perfectly reasonable way of matching the two says no payment was found.
+
+Do not worry if streaming feels slippery. We will take it with four rides, one idea at a time.
+
+Rides ending and payments arriving are two **streams**: records that keep coming, with no last one. Finance asks two things about them:
+
+- How many rides ended in each 10 minutes?
+- Was each ride paid within 10 minutes of ending?
+
+A job cannot remember every ride for ever, so someone has to say how long it waits. The one idea to take away: **the time rule you write is also the memory bill**, because it says how long the job must wait.
+
+Four words we will use all the way down:
+
+- A **window** is a slot of time we group records into. The start is in, the end is out.
+- A **join** matches records from the two streams by a key, here the ride id.
+- **State** is what a running job keeps in memory while it waits.
+- A **watermark** is the job's signal for how far event time (when things happened) has got. [Event time and watermarks](/concepts/event-time-watermarks/) explains it.
+
+</section>
+
+<section data-section="flow">
+
+## Choose a window
+
+Use a window when the question asks for a separate total for each slot of time, and pick its shape from the question.
+
+Our times are all UTC, and our 10 minute slots start at 08:00, 08:10 and so on.
+
+- **Tumbling**: one size, side by side, no overlap. "Rides in each 10 minutes." <Cite id="flink--tumbling-windows-no-overlap" />
+- **Sliding** (also called **hopping**): equal slots that start more often than they end, so they overlap. "Rides in the last 10 minutes, every 5." <Cite id="flink--sliding-windows-overlap spark--ss-sliding-windows-overlap" />
+- **Session**: no fixed start or end, it closes after a quiet gap. [Sessionization](/concepts/sessionization/) covers it. <Cite id="flink--session-window-no-fixed-bounds spark--session-window-expands-within-gap" />
+
+<WindowShapes />
+
+Both rows count the same four rides. The tumbling counts add up to 4. The sliding counts add up to 8, because each ride sits in two windows. So do not add sliding results together.
+
+Flink SQL offers tumbling, hopping, cumulating and session windows, and Spark offers tumbling, sliding and session windows. <Cite id="flink--sql-four-window-tvfs spark--ss-sliding-windows-overlap spark--session-window-expands-within-gap" /> A Flink SQL window aggregation sends only a final result, at the end of the window, and then clears its state. <Cite id="flink--sql-window-agg-final-only" />
+
+<Reveal label="Show cumulating windows, the running total shape">
+
+**Cumulating** windows (Flink SQL) keep one start and grow by a step up to a maximum. <Cite id="flink--sql-cumulate-windows" /> From 08:00 in 5 minute steps up to 20 minutes, our rides count 1 up to 08:05, 2 up to 08:10, 3 up to 08:15 and 4 up to 08:20. A 5 minute step over an hour gives "hour to date", every 5 minutes. With event time, output still waits for the watermark. <Cite id="flink--sql-window-agg-final-only" />
+
+</Reveal>
+
+## Three ways to join two streams
+
+All three joins match a ride to a payment by ride id, and what sets them apart is the time rule.
+
+Our payment rule: from the ride's end up to 10 minutes after it, both ends included, the same rule as on [enrichment joins](/concepts/enrichment-joins/). Assume no event is late. Here each join is an **inner** join, so an unmatched ride produces no row.
+
+<JoinTable />
+
+<h3 className="mt-8 text-name">Window join: both in the same slot</h3>
+
+A **window join** matches records with the same key that fall in the same window. In Flink SQL you set `window_start` and `window_end` equal on both sides. It supports inner, outer, anti and semi joins, sends its result at the end of the window and then clears that state. <Cite id="flink--window-join-needs-start-and-end flink--window-join-types flink--window-join-final-only" />
+
+The catch is r2: 08:09 and 08:11 are 2 minutes apart but sit in two different slots, so the join misses the pair. <Cite id="flink--tumbling-windows-no-overlap" />
+
+<h3 className="mt-8 text-name">Interval join: close enough in time</h3>
+
+An **interval join** matches records with the same key whose times are within a stated distance. In Flink SQL it needs an equality condition and a time bound on both sides, takes inputs that only add rows, and can remove old values from state. <Cite id="flink--interval-join-bounded flink--interval-join-append-only-state" />
+
+When can it forget? A ride ending at 08:09 can still match a payment timed up to 08:19. A payment at 08:11 only looks back, to rides that ended from 08:01 to 08:11.
+
+For planning, we assume a row is held until the watermark, taken across the inputs that are still active, passes the latest time a partner could have. If one input lags, everything waits longer. This is an estimate to plan with: when a row is really cleared depends on the operator. <Cite id="flink--datastream-interval-join-inclusive flink--two-input-watermark-min" />
+
+<h3 className="mt-8 text-name">Regular join: no time rule</h3>
+
+A **regular join** has no time rule, so Flink must keep both sides for ever. A **time to live** (state dropped after sitting unused) caps that, and might make results wrong. <Cite id="flink--regular-join-state-forever flink--regular-join-ttl-correctness" />
+
+The setting is `table.exec.state.ttl`. Its default, 0, means state is never cleared. With a value, state is kept at least that long without updates and cleared at some time after. <Cite id="flink--table-state-ttl-default-never flink--state-ttl-idle-minimum" /> It counts how long state sat idle, not the gap between the ride and the payment, so it is no stand-in for the 10 minute rule.
+
+<h3 className="mt-8 text-name">The same ideas in Spark</h3>
+
+Spark Structured Streaming can join two streams too, and the same question applies: what lets it forget?
+
+- An inner join of two streams can pile up past rows from both. Add a time condition on event time, so indefinitely old records are ruled out. <Cite id="spark--ss-stream-join-state-unbounded spark--ss-stream-join-needs-constraint" />
+- Data delayed more than the watermark delay may or may not be processed. <Cite id="spark--ss-join-watermark-guarantee" />
+- An outer join requires the watermark and time conditions. Its row with an empty side appears only after a wait, and can be delayed further while an input receives nothing. <Cite id="spark--ss-outer-join-must-bound spark--ss-outer-delayed-without-data spark--ss-watermark-advances-after-micro-batch" />
+- Joins work in append output mode. <Cite id="spark--ss-joins-append-mode-only" />
+- By default the smallest watermark of the inputs is used (`spark.sql.streaming.multipleWatermarkPolicy`), so a stalled input can delay cleanup. <Cite id="spark--ss-multiple-watermarks-min-default" /> A new row may still match one already held.
+
+Joining a stream to a fixed table needs no join state at all. <Cite id="spark--stream-static-not-stateful" />
+
+<Reveal label="Show where the DataStream API differs from SQL">
+
+- The DataStream window join behaves like an inner join. <Cite id="flink--datastream-window-join-inner" />
+- The DataStream interval join is inner only and event time only, and its bounds are inclusive by default. <Cite id="flink--datastream-interval-join-inner-only flink--datastream-interval-join-event-time-only flink--datastream-interval-join-inclusive" />
+- In a DataStream sliding window join, a pair that shares two windows is joined in each, so the same pair can come out twice. <Cite id="flink--datastream-sliding-join-per-window flink--window-copy-per-window" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What waiting costs
+
+Memory grows with the rate of records multiplied by how long each one has to wait.
+
+<Sizes />
+
+Windows have their own multiplier. In the DataStream API each event is copied into every window it belongs to, so a 60 minute window sliding every minute puts one event in <code>60 / 1</code> = 60 windows. A reducing or aggregating function keeps one value per window, while collecting the events keeps them all. <Cite id="flink--window-copy-per-window flink--window-state-size-by-function" />
+
+Spark's default state store keeps state in an in-memory map backed by files. For millions of keys, its guide points to garbage collection pauses and offers the RocksDB store instead. <Cite id="spark--ss-state-store-default-hdfs spark--rocksdb-state-for-many-keys" />
+
+How a Flink job gets its state back after a crash is on [Flink state and checkpoints](/concepts/flink-state-checkpoints/).
+
+</section>
+
+<section data-section="checks">
+
+<h3 className="mt-8 text-name">Checks you can run</h3>
+
+On a test copy, four small experiments make all of this visible.
+
+- Send a ride at 08:09 and its payment at 08:11: a 10 minute window join misses them, an interval join does not.
+- Send the same payment twice with the same content: expect one row in `ride_payments`, because its unique payment id (see In production) refuses the second insert. A join without that key can write the match again.
+- Pause the payment topic: expect the watermark to stall and state to grow, unless the quiet input is set aside as idle.
+- Send a ride with no payment: confirm where a person would see it.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Our design matches rides as they arrive for a quick view, and leaves the word "unpaid" to a nightly job that checks everything.
+
+The production board at the top shows who writes each table.
+
+<h3 className="mt-8 text-name">Which join to choose</h3>
+
+Say in one sentence what makes two records belong together, and the join follows.
+
+- **Window join**: they belong to the same fixed slot by definition, such as a station's bike count and its capacity reading for that slot.
+- **Interval join**: they are "within N minutes of each other". This is our ride and payment.
+- **Regular join with a time to live**: both tables keep changing, no time rule exists, and you accept that results might be wrong.
+- **Batch join**: the answer can wait and must be complete, and you can check that the raw inputs are complete.
+
+<h3 className="mt-8 text-name">Write the matches so a replay is safe</h3>
+
+Our join job writes `ride_payments` with a unique constraint on the payment id and inserts with `ON CONFLICT DO NOTHING`, so a second insert of the same payment adds no row. That only stops repeat matches.
+
+Spotting changed content is the raw writer's job, because it sees every event, including a corrected payment timed too far from the ride to match. It keeps one row per ride id and per payment id, again with `ON CONFLICT DO NOTHING`. In the same Read Committed transaction, a following statement compares the incoming record, written in one fixed form with its event time, with the committed row. <Cite id="postgres--pg16-on-conflict-do-nothing postgres--pg16-on-conflict-do-nothing-unseen postgres--pg16-read-committed-statement-snapshot" /> The same content is a repeat. Different content is stored as a conflict under its topic, partition and offset, so a retry keeps one conflict record, and the ride's status stays provisional until someone reviews it.
+
+Two different payment ids for one ride are two rows, and raise a "possible double charge" alert. If you count matched pairs, count each ride id and payment id once, keeping the window's start and end when you count per window. [Kafka delivery](/concepts/kafka-delivery-guarantees/) shows where repeats come from, and [windowed deduplication](/concepts/windowed-deduplication/) what a time-limited filter lets through.
+
+<h3 className="mt-8 text-name">Decide "unpaid" overnight</h3>
+
+"Not matched by this job" is not proof that a rider did not pay, so nobody is billed or messaged from the stream.
+
+The nightly job joins the raw ride and payment tables by ride id in UTC. It needs proof that nothing is missing: each service's list of what it sent, or verified Kafka offset coverage checked against the producers, for a date's rides and the payments up to 24 hours after.
+
+With that verified and no conflict open, each ride is marked paid in time, paid late or unpaid. Otherwise the status stays provisional, including on a day when nothing arrived and nobody can show that nothing was sent. "Unpaid" means no payment was found when the job checked, not that none will ever come.
+
+<Reveal label="Show which dates the nightly job redoes">
+
+- Among the last 7 ride-end dates, the whole dates whose rides have all had 24 hours of grace.
+- Any older date still provisional. The job records every date it has looked at, so a date with no rides is tracked too.
+- Any older date where the raw tables now disagree with what it published: a ride with no status, an unpaid or paid-late ride whose payments now say otherwise, or an open conflict.
+- It reads, checks and writes one date in one transaction at Repeatable Read, so every read in it sees the same data. A record committed after that read waits for a later run. <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
+- It is the only writer of `ride_payment_status`, one run at a time, and replaces a whole date, so a retry after a crash is a replacement. The table keeps when each date was checked.
+
+</Reveal>
+
+A low-volume alarm is a warning, not proof either way.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+A quiet input can hold the watermark back, and setting it aside as idle lets the watermark move on without it. <Cite id="flink--idle-input-holds-watermark flink--with-idleness flink--source-idle-timeout" />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, and be kind to yourself: drawing the times on a line helps.
+
+The payment rule is from the ride's end to 10 minutes after it, both ends included. No event is late. All joins are inner joins on ride id, times are UTC, 10 minute slots start on 10 minute boundaries and the sliding grid starts every 5 minutes. Ride x ends at 10:08, y at 10:19 and z at 10:21. Their payments are at 10:09, 10:22 and 10:33.
+
+<Reveal question="1. A tumbling 10 minute window join: which pairs match?">
+
+x only. y's two times fall in the 10:10 and 10:20 slots, and z's in the 10:20 and 10:30 slots.
+
+</Reveal>
+
+<Reveal question="2. An interval join with the payment rule: which pairs match?">
+
+x and y match. x was paid after 1 minute and y after 3. z was paid after 12 minutes.
+
+</Reveal>
+
+<Reveal question="3. A DataStream window join over 10 minute windows sliding every 5: which windows does each pair share, and how many rows come out?">
+
+x shares the windows starting 10:00 and 10:05, y shares the one starting 10:15, z shares none: 3 rows in all.
+
+</Reveal>
+
+<Reveal question="4. 50 rides a second, both inputs active, both watermarks 1 minute behind, and a ride is held until the common watermark passes its latest partner time. About how many rides are held?">
+
+About <code>50 x (600 + 60) = 33,000</code>. It is a planning estimate: actual cleanup depends on the operator.
+
+</Reveal>
+
+<Reveal question="5. A regular join has a 30 minute state time to live. A payment arrives 2 hours after the ride, and nothing else touched that key. Does it match?">
+
+Do not count on it. The state may be cleared any time after 30 idle minutes, and the exact moment is not promised.
+
+</Reveal>
+
+</section>

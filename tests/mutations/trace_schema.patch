@@ -1,0 +1,13 @@
+diff --git a/schema/trace.schema.json b/schema/trace.schema.json
+index 168a38c..8b60d1e 100644
+--- a/schema/trace.schema.json
++++ b/schema/trace.schema.json
+@@ -61,7 +61,7 @@
+         "phase": { "type": "string" },
+         "title": { "type": "string" },
+         "caption": { "type": "string" },
+-        "cards": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/CardId" } },
++        "cards": { "type": "array", "items": { "$ref": "#/$defs/CardId" } },
+         "sql": { "$ref": "#/$defs/Sql" },
+         "view": { "type": "string" },
+         "live": { "type": "array", "items": { "type": "string" } },

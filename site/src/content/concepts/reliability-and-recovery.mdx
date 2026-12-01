@@ -1,0 +1,201 @@
+<section data-section="need">
+
+## A bad release found at 09:00
+
+At 09:00 an operations analyst at our bike-share finds that the revenue table has shown fares 100 times too high since a release at 02:10, and no alert fired.
+
+Operations staff read a live revenue table that a loader refreshes every hour. The release at 02:10 wrote each fare 100 times too high, and every hour after it was on time. We want to:
+
+- say, before anything breaks, how late the table may be and how much data we may lose
+- wake the right person when the table stops being fresh, early enough to matter
+- put the table back with a restore we have already tried
+
+<Reveal label="Show the words used on this page">
+
+- An **indicator** is the measured thing, and an **objective** is the target set on it. The **error budget** is the bad time the objective allows, and the **burn rate** is how fast that budget is used.
+- The **recovery time objective** (RTO) is how long we accept between an interruption and being restored. The **recovery point objective** (RPO) is how much time since the last recovery point we accept. The **recovery point** is the moment we restore to.
+- The **raw copy** is input kept as received. **Provisional** means shown, but it may still change.
+
+</Reveal>
+
+One idea carries the page: **a backup you have not restored and queried is a hope, and the time to notice counts against the recovery time.**
+
+</section>
+
+<section data-section="flow">
+
+## Objectives, alerts and the way back
+
+We set one freshness objective, two burn alerts and recovery objectives per data set, then restore beside the live table in a fixed order.
+
+<h3 className="mt-8 text-name">1. What we measure and promise</h3>
+
+An indicator measures one aspect of performance, and an objective is a specific target set on it. <Cite id="azure--sli-definition azure--slo-definition azure--sli-threshold-alerted" />
+
+Our indicator is the table's age, which is now minus the newest published row's time, judged each minute. Our objective is that the age is at most 2 hours in 99% of the minutes in 30 days. A minute we cannot measure counts as bad, because a monitor that has no data must not show green. <Cite id="aws--cloudwatch-missing-data-default" />
+
+<Objective />
+
+30 days is 43,200 one-minute periods, and 99% of them is 42,768, so 432 may be bad. That allowance of 7.2 hours is the error budget. <Cite id="aws--cw-budget-example aws--cw-error-budget" />
+
+Fresh is not correct. The release at 02:10 publishes on time with wrong fares, so it spends none of this budget, and correctness needs its own check, such as the per-key counts in [quality dimension checks](/concepts/quality-dimension-checks/).
+
+<Reveal label="Show why a daily table needs another indicator">
+
+A table published once a day and judged per day is coarse. 30 days at 99% allows 0.3 late days, so one late day misses the objective. Use a longer window, a lower goal or a per-minute indicator. That advice is ours.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">2. Burn rate and two alerts</h3>
+
+Burn rate is the error rate over a look-back window divided by 100% minus the goal, so at a burn rate of 1 the budget lasts exactly the interval. <Cite id="aws--cw-burn-rate-formula" />
+
+Our thresholds are our own choice, and the table shows the bad minutes each needs.
+
+<Alerts />
+
+The page needs <Sum>14.4 x 1% x 60 = 8.64</Sum>, rounded up to 9 bad minutes of 60. The ticket needs <Sum>4,320 x 1% = 43.2</Sum>, rounded up to 44. A burn rate of 14.4 held for one hour uses 2% of the budget, and a total stall, a burn rate of 100, uses all of it in 7.2 hours.
+
+A stalled loader turns minutes bad only once the data is more than 2 hours old, so the page comes about 2 hours 9 minutes after the last good publish. That assumes data is current when published and each minute is judged. The slow alert exists because a burn rate of 1 never reaches 14.4 and would otherwise go unseen.
+
+<Reveal label="Show why a run deadline is not this alert">
+
+Airflow's deadline alerts respond when a Dag run passes a time threshold, and they are experimental. <Cite id="airflow--deadline-alert-dag-run-threshold airflow--deadline-alerts-experimental" /> They watch a run, not the age of the data, so a table that is old because nothing ran needs the age indicator. That last part is ours. The rule for the lateness itself is in [freshness and volume checks](/concepts/freshness-volume-anomaly-checks/).
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Recovery objectives for each data set</h3>
+
+The RTO is the longest acceptable delay between the interruption and restoration, and the RPO is the longest acceptable time since the last recovery point. <Cite id="aws--rto-definition aws--rpo-definition" />
+
+We set both per data set, and the numbers are ours.
+
+<Objectives />
+
+A derived table can lose no more than its raw input allows, provided the code that built it is kept. Because the RTO runs from the interruption, the time to notice and decide comes out of it.
+
+Our incident shows why. 02:10 to 09:00 is 410 minutes, past the 240 of the revenue table's RTO, before any repair starts. The only fix that helps is a correctness check that notices sooner.
+
+<h3 className="mt-8 text-name">4. Put it back: restore beside, replay, cut over</h3>
+
+This order is our design, and the first step is to stop every writer.
+
+1. **Stop and mark.** Stop every writer of the damaged data (loader, backfills, hand jobs) and confirm no run is executing. Mark the table provisional, correct up to the recovery point. Readers keep the last committed table.
+2. **Record.** Write down the newest change of the live table at the stop.
+3. **Pick the recovery point.** Take the moment just before the first bad write, found in run records or commit history, not the time we noticed.
+4. **Restore beside the live table.** Use a clone, a new instance or a new table, never the live table itself.
+5. **Check the copy.** Query it per key and per day against the raw copy. A finished restore job is not a check. <Cite id="aws--restore-not-checked-antipattern" />
+6. **Replay.** Load the good input after the recovery point from the raw copy, with the fixed code, through a load that refuses an older or repeated version per key, up to a recorded end position.
+7. **Cut over.** Check that the live table still shows the change recorded at the stop, then replace the affected days (delete and insert) in one transaction. Affected days are every day touched by raw input after the recovery point, late events included, not only the day of the release. A newer change means a writer was missed, so abort. This check is a guard, and stopping writers is the safety, because in Snowflake an insert can run alongside a delete. <Cite id="snowflake--insert-not-blocked-by-lock" />
+8. **Resume and wait.** Start the writers again. Provisional ends when reconciliation passes after the first normal run, and until then we keep the damaged copy.
+
+Reopen: a second bad write found later, or a reconciliation difference, marks the days provisional again and restarts at the first step with an earlier recovery point. A late event after the cutover goes through the normal versioned load. The reconciliation itself is in [source and target reconciliation](/concepts/source-target-reconciliation/).
+
+Rerun safe: restore targets are new names, the replay refuses repeats, a crash before the cutover commits changes nothing readers see, and a cutover run again stops at its own check, because the newest change is now the cutover: confirm the affected days equal the copy, then go on to resume.
+
+</section>
+
+<section data-section="size">
+
+## What rebuilding and copying cost
+
+Rebuild time and copy time both come out of the recovery time, after the time spent noticing.
+
+<Sizes />
+
+At this size the first limit you meet is detection. Seven workers is the fewest that fit before any check, and a copy of 2 TB takes about 2 hours 47 minutes before any check or replay. Both are estimates from stated assumptions.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test setup, run the drill before you need it.
+
+- Restore yesterday's table to a new name, count rows per day, compare them with the raw copy and time it.
+- Ask each data set the oldest point you can restore to today, and compare that with your slowest detection.
+- Stop the loader and confirm the page arrives, then stop the monitor and confirm someone notices.
+- Replay one day twice into a copy and expect no row to change the second time.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: the loader fills the raw copy and the live table, the replay job restores beside it, and a monitor on the live table pages on-call.
+
+<h3 className="mt-8 text-name">Which way back?</h3>
+
+Choose by what was damaged and how long ago, because each way costs something different. <Cite id="aws--rds-pitr-new-instance aws--replication-not-corruption-protection" />
+
+<FourWays />
+
+Continuous replication may not protect against corrupted or destroyed data unless there is versioning or point-in-time recovery too, so a replica alone is not a way back from a bad write.
+
+<Reveal label="Show how far back each store reaches">
+
+Our retention must be longer than our slowest detection, and each store sets its own limit.
+
+- Snowflake keeps history 1 day by default, and Enterprise Edition can set up to 90 days. <Cite id="snowflake--time-travel-default-one-day snowflake--time-travel-enterprise-90-days" /> Fail-safe is a further 7 days in which Snowflake may be able to recover data, but it is not a restore you run in this procedure. <Cite id="snowflake--fail-safe-7-days" />
+- Delta time travel needs both the log and the data files of that version. Vacuum's default file retention is 7 days and the log history defaults to 30 days. <Cite id="delta--time-travel-needs-log-and-files delta--vacuum-default-retention delta--log-retention-default" /> A restore past vacuumed files fails, and a downstream streaming reader may process the restore's changes as new data and produce duplicates. <Cite id="delta--restore-after-vacuum-fails delta--restore-downstream-duplicates" />
+- Amazon RDS uploads transaction logs every five minutes, and a point-in-time restore makes a new instance and leaves the source as it is. Check the latest restorable time, not the schedule. <Cite id="aws--rds-logs-every-five-minutes aws--rds-pitr-new-instance" />
+- Self-managed PostgreSQL archive recovery restores the whole cluster, not one table. Setting `archive_timeout` puts a limit on how old unarchived data can be, and it is off unless set. <Cite id="postgres--pg16-pitr-whole-cluster postgres--pg16-archive-timeout" />
+- An event log is a read deadline: a replay from it must finish before retention removes the input. <Cite id="kafka--retention-is-a-read-deadline" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">When not to use it</h3>
+
+A table that nobody reads on a schedule needs no burn alert, and a daily report read once a day needs a per-day indicator and a ticket, not a page. Run records and the alert job are in [observability and lineage](/concepts/pipeline-observability-lineage/). That is our judgement.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+<Reveal question="1. The freshness goal is 99% over 30 days of one-minute periods. A stall has already caused 300 bad minutes in this window, and a new one adds 200. Is the objective met?">
+
+No. 300 + 200 is 500 bad minutes, over the 432 allowed.
+
+</Reveal>
+
+<Reveal question="2. A 1-hour window with a goal of 99% holds 6 bad minutes. Does the page at a burn rate of 14.4 fire? And with 9 bad minutes?">
+
+No: 6 bad minutes of 60 is 10%, and 10% / 1% means the burn is 10, below 14.4. With 9 bad minutes the burn is 15, so the page fires.
+
+</Reveal>
+
+<Reveal question="3. A bad delete ran at 14:00 yesterday and is found 30 hours later. The table keeps 1 day of history. Which way back?">
+
+Rebuild from the raw copy, beside the table. 30 hours is past 24, so the history no longer reaches 14:00, and the rebuild is the only source left.
+
+</Reveal>
+
+<Reveal question="4. You restored the revenue table to 02:09, just before the bad release. Good rides arrived between 02:10 and 09:00. Do you cut over now?">
+
+No. The rides from 02:10 on are missing from the copy. Replay them from the raw copy with the fixed code, check the copy per key and per day, then cut over. The replay must refuse repeated versions.
+
+</Reveal>
+
+<Reveal question="5. The replay job crashes after writing half of one day and is run again. Does it leave duplicates?">
+
+No. The load refuses a repeated version per key, and nothing was cut over, so readers never saw the half day.
+
+</Reveal>
+
+</section>

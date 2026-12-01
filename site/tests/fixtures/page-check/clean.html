@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: 16px; font: 15px sans-serif; }
+  pre { white-space: pre-wrap; }
+  svg { max-width: 100%; height: auto; }
+</style>
+<!-- Nothing here is a fault. The look-alikes guard against false alarms. -->
+<main>
+  <h1>Clean page</h1>
+  <p>Iceberg keeps metadata/ beside s3://lake/orders/data/00000.parquet, and NoSQL stores do not.</p>
+  <div class="sd-board-deck">
+    <div role="tablist"><button role="tab" onclick="show('a')">First</button><button role="tab" onclick="show('b')">Second</button></div>
+    <div role="tabpanel" id="a"><svg width="300" height="40" viewBox="0 0 300 40"><text x="0" y="20" font-size="12">Source</text></svg></div>
+    <div role="tabpanel" id="b" hidden><svg width="300" height="40" viewBox="0 0 300 40"><text x="0" y="20" font-size="12">Target</text></svg></div>
+  </div>
+  <table><thead><tr><th>id</th></tr></thead><tbody><tr><td>1</td></tr><tr><td>2</td></tr><tr><td>3</td></tr><tr><td>4</td></tr><tr><td>5</td></tr></tbody></table>
+  <div data-code-card><pre><code>select 1</code></pre></div>
+  <div role="group" aria-label="Step controls"><button id="next" onclick="step()">Next</button></div>
+  <p id="at">Step 0</p>
+  <p>The setting spark.sql.sources.partitionOverwriteMode is a name, not a file.</p>
+  <section data-section="sources"><details><summary>Deep dive</summary><p>https://example.org/scripts/job.py</p></details></section>
+</main>
+<script>
+  const show = (id) => document.querySelectorAll("[role=tabpanel]").forEach((p) => (p.hidden = p.id !== id));
+  let at = 0;
+  const step = () => {
+    document.getElementById("at").textContent = `Step ${++at}`;
+    document.getElementById("next").disabled = at >= 3;
+  };
+</script>

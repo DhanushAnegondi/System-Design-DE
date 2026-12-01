@@ -1,0 +1,48 @@
+slug: concurrency-limits
+title: 'One runner or many'
+summary: Set concurrency limits from what the job shares.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--parallelism-per-scheduler
+- airflow--max-active-runs-per-dag
+- airflow--max-active-tasks-per-dag
+- airflow--backfill-concurrency-control
+- airflow--pools-limit-task-sets
+- airflow--pool-slots-per-task
+- airflow--pool-deferred-option
+- airflow--pool-priority-weights
+- airflow--default-pool-128
+- airflow--depends-on-past
+- airflow--sensor-reschedule-frees-slot
+- airflow--sensor-poke-holds-slot
+- snowflake--task-graph-one-instance-default
+- snowflake--task-overlap-policy-values
+- snowflake--task-one-instance-skips
+- spark--jdbc-numpartitions-connections
+- postgres--transaction-all-or-nothing
+- postgres--read-committed-is-default
+- postgres--pg16-for-update-locks-rows
+- postgres--pg16-max-connections-default
+- postgres--pg16-max-connections-restart
+- postgres--pg16-advisory-locks-not-enforced
+- postgres--pg16-try-advisory-xact-lock
+- postgres--pg16-advisory-session-lock-held
+- delta--conflicting-write-fails
+- delta--concurrent-append-same-partition
+- delta--disjoint-partition-conditions
+- iceberg--commit-retry-num-retries
+- airflow--task-idempotent-rerun
+- airflow--pass-large-data-by-path
+- aws--lambda-web-api
+- aws--cloudwatch-missing-data-default
+components: [C2, C3]
+versions: {airflow: 'stable', snowflake: 'stable', postgres: '16'}
+evidence: docs
+related: [job-sequencing-and-isolation, fan-out]
+listing:
+  media:
+    src: /stills/concurrency-limits.png
+    alt: Sixteen day loads run at once and their connections pass the server's limit

@@ -1,0 +1,111 @@
+{
+ "deltalake": "1.7.0",
+ "c1": {
+  "live_files": 30,
+  "files_per_day": {
+   "2026-03-01": 10,
+   "2026-03-02": 10,
+   "2026-03-03": 10
+  },
+  "live_bytes": 27210,
+  "disk_bytes": 27210,
+  "version": 29,
+  "rows": 300,
+  "distinct_ride_ids": 290
+ },
+ "c2": {
+  "live_files": 3,
+  "live_bytes": 5387
+ },
+ "c2b": {
+  "day": "2026-03-01",
+  "small_appends": 10,
+  "written_once": 1
+ },
+ "c3": {
+  "live_files": 3,
+  "metrics": {
+   "numFilesAdded": 3,
+   "numFilesRemoved": 30
+  },
+  "disk_bytes": 31195,
+  "live_bytes": 3985,
+  "rows": 300,
+  "distinct_ride_ids": 290,
+  "rows_equal_before": true,
+  "data_change_flags": [
+   false
+  ]
+ },
+ "c4": {
+  "version": 29,
+  "rows": 300,
+  "rows_equal_original": true
+ },
+ "c5": {
+  "numFilesAdded": 0,
+  "numFilesRemoved": 0
+ },
+ "c6": {
+  "default_dry_run": [],
+  "removed_files": 30,
+  "removed_are_the_unreferenced": true,
+  "disk_bytes_before": 31195,
+  "disk_bytes_after": 3985,
+  "current_rows_equal": true,
+  "old_version_error": {
+   "type": "FileNotFoundError",
+   "needs_removed_path": true
+  }
+ },
+ "c7a": {
+  "stale_handle_version": 29,
+  "table_version_before_stale_call": 30,
+  "outcome": "committed",
+  "error": null,
+  "rows": 310,
+  "rows_as_expected": true
+ },
+ "c7b": {
+  "stale_handle_version": 29,
+  "table_version_before_stale_call": 30,
+  "outcome": "failed",
+  "error": {
+   "type": "CommitFailedError",
+   "message": "Failed to commit transaction: Commit failed: a concurrent transaction deleted the same data your transaction deletes.\nHelp: you should retry this write operation. If it was based on data contained in the table, you should rerun the query generating the data."
+  },
+  "rows": 300,
+  "rows_as_expected": true
+ },
+ "c8": {
+  "second_compaction": "failed",
+  "new_data_files": 3,
+  "new_unreferenced_files": 3
+ },
+ "c7c": {
+  "stale_handle_version": 29,
+  "table_version_before_stale_call": 30,
+  "outcome": "failed",
+  "error": {
+   "type": "CommitFailedError",
+   "message": "Failed to commit transaction: Commit failed: a concurrent transaction deleted data this operation read.\nHelp: This transaction's query must be rerun to exclude the removed data. Also, if you don't care to require this check to pass in the future, the isolation level can be set to Snapshot Isolation."
+  },
+  "rows": 299,
+  "rows_as_expected": true
+ },
+ "c9": {
+  "numFilesAdded": 0,
+  "numFilesRemoved": 0,
+  "version_unchanged": true
+ },
+ "c10": {
+  "numFilesRemoved": 2,
+  "numFilesAdded": 1,
+  "bytes_rewritten": 1372,
+  "rows_rewritten": 110
+ },
+ "printed": {
+  "code": "dt = DeltaTable(path)\nprint(len(dt.file_uris()))\nprint(dt.optimize.compact()[\"numFilesAdded\"])\nprint(len(dt.vacuum()))  # a dry run: lists files, deletes nothing\n",
+  "output": "30\n3\n0\n"
+ }
+}

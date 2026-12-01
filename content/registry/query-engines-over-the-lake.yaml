@@ -1,0 +1,66 @@
+title: 'Lake query engines'
+summary: Which engine to run over one lake table, what queues when compute is full, and what stays shared after you split it.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- iceberg--catalog-shared-by-engines
+- iceberg--engines-listed
+- iceberg--commit-swaps-metadata-pointer
+- iceberg--catalog-tracks-current-metadata
+- aws--athena-reads-writes-iceberg
+- aws--athena-engine-from-trino
+- snowflake--glue-catalog-integration
+- duckdb--one-writer-process
+- duckdb--read-only-many-processes
+- duckdb--quack-multi-process-writes
+- iceberg--reader-uses-loaded-snapshot
+- iceberg--time-travel-by-id-branch-tag
+- aws--athena-version-travel-snapshot-id
+- snowflake--auto-refresh-per-table
+- snowflake--auto-refresh-default-30s
+- snowflake--external-time-travel-needs-refresh
+- aws--athena-queries-may-queue
+- aws--athena-quota-counts-queued
+- snowflake--warehouse-queues-when-full
+- aws--athena-quota-shared-workgroups
+- snowflake--warehouse-independent-compute
+- aws--athena-workgroups-separate
+- aws--athena-data-usage-cancel
+- aws--athena-data-usage-workgroup-alarm
+- aws--athena-reservation-exclusive
+- aws--athena-reservation-outside-quota
+- aws--athena-reservation-queue
+- spark--app-own-executors
+- spark--standalone-apps-fifo-all-nodes
+- spark--cores-max-limits-app
+- spark--scheduler-fair-share
+- spark--fair-mode-setting
+- spark--scheduler-fifo-default
+- spark--scheduler-fifo-delays-later
+- aws--s3-request-rate-per-prefix
+- databricks--warehouse-cluster-per-ten
+- databricks--peak-queued-queries
+- databricks--max-clusters-for-peak
+- databricks--warehouse-queue-max
+- aws--athena-reservation-dpu-scale
+- aws--athena-reservation-min-dpus
+- aws--athena-quota-refusal-error
+- aws--athena-dml-timeout-240
+- snowflake--max-concurrency-limit
+- snowflake--max-concurrency-default-8
+- snowflake--queued-timeout-zero-none
+- snowflake--queued-timeout-default-zero
+- snowflake--multicluster-scales-concurrency
+- snowflake--multicluster-enterprise
+- snowflake--bigger-size-clears-queue
+- snowflake--multicluster-best-for-concurrency
+components: [C2, C3]
+versions: {iceberg: 'latest', aws: 'current', snowflake: 'current', spark: 'latest', databricks: 'current', duckdb: '2.0'}
+evidence: docs
+related: [data-platform-layers, catalogs, concurrency-limits]
+listing:
+  media:
+    src: /stills/query-engines-over-the-lake.png
+    alt: One shared warehouse against two pools of compute, with the dashboard queue growing in one and staying empty in the other

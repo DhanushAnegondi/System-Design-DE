@@ -1,0 +1,44 @@
+title: 'Design a two-year backfill that runs beside the live hourly load.'
+summary: 'Work out how long two years takes to copy, build it aside, and switch finance over only after a day-by-day check.'
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--before-trigger-modifies-new
+- postgres--current-time-frozen-in-transaction
+- postgres--pg19-read-committed-updater-waits
+- postgres--pg16-hot-standby-eventually-consistent
+- postgres--pg16-current-wal-lsn
+- postgres--pg16-last-wal-replay-lsn
+- postgres--pg16-repeatable-read-one-snapshot
+- postgres--copy-query-result
+- pyiceberg--upsert
+- iceberg--spark-overwrite-isolation-level
+- iceberg--spark-validate-from-snapshot
+- iceberg--concurrent-writer-retries
+- iceberg--retry-validation
+- iceberg--spark-view-replace
+- postgres--pg19-open-transaction-blocks-vacuum
+- postgres--pg16-standby-conflict-cancel
+- iceberg--expire-default-five-days
+- iceberg--audit-branch-validate
+- iceberg--spark-fast-forward-procedure
+- iceberg--spark-cherrypick-limits
+- airflow--max-active-runs-per-dag
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/two-year-backfill.png
+    alt: Order ord_1 in the source, in what the job brings and in the new table, with an older batch ignored
+architecture:
+  id: two-year-backfill
+prompt_type: Design from scratch
+pattern: Batch & backfill
+format: Deep dive
+minutes: 25

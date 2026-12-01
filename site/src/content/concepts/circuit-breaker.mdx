@@ -1,0 +1,225 @@
+<section data-section="need">
+
+## The problem
+
+Every 10 seconds a job asks our bike-share payment partner for new payments, and one day the partner stops answering.
+
+The job does not remember that the last call failed. So it calls, waits, fails, and calls again, tick after tick.
+
+A **circuit breaker** stops an application from repeatedly trying to do something that is likely to fail. <Cite id="azure--circuit-breaker-purpose aws--circuit-breaker-stops-retries" />
+
+Think of the breaker in a home fuse box: when it is open, nothing flows through it.
+
+Six words are used the same way all the way down:
+
+- **Closed**: calls go through.
+- **Open**: calls are refused at once, and nothing is sent.
+- **Half-open**: a few trial calls go through.
+- A **failed call** was sent and got no good answer. A **refused call** was never sent.
+- The **cursor** marks how far we have read. It moves only after a successful pull is stored.
+
+**Requirements**
+
+- Stop calling a partner that is down.
+- Start again without waiting for a person.
+- Keep our place, so nothing the partner still holds is skipped.
+
+</section>
+
+<section data-section="flow">
+
+## Three states
+
+The breaker is a small gate in front of the call, and it is always in one of three states.
+
+**Closed** is the normal one. Calls go through and recent failures are counted; when they pass a limit within a time period, the breaker opens and starts a timer. <Cite id="azure--closed-threshold-opens" />
+
+**Open** is the pause. A request fails immediately. <Cite id="azure--open-fails-immediately" />
+
+**Half-open** is the careful test. A limited number of requests go through, and if one fails the breaker opens again. <Cite id="azure--half-open-limited azure--half-open-failure-reopens" /> This helps keep a recovering service from being suddenly flooded. <Cite id="azure--half-open-protects-recovery" />
+
+The board at the top of the page draws the moves between the three.
+
+### The numbers we chose
+
+These are our choices for this lesson, not a standard.
+
+- A **tick** is one turn of the job's 10-second timer. It sends one call, except that a refusing breaker sends none and retry only sends up to three.
+- It opens after 3 failures in a row. The Microsoft pattern counts failures over a time period instead.
+- It stays open for 60 seconds, counted from the failing tick.
+- It closes after 2 successful trial calls.
+
+## Watch it trip
+
+Here the partner is down from second 60 up to, but not including, second 200, and we try three ways of coping.
+
+- **No breaker**: one call every tick, whatever happened before.
+- **Retry only**: in a failing tick, three attempts, one straight after another.
+- **Breaker**: our three states.
+
+<Costs />
+
+Pick a way and read its ticks from left to right. The interactive view at the top steps through the breaker's run one moment at a time.
+
+<Policies />
+
+### The price of waiting
+
+A breaker that is open does not know the partner has come back.
+
+Suppose the partner returns at second 150 instead. Our breaker does not try again until second 200.
+
+<Recovery />
+
+### Your place in the data
+
+A refused or failed pull does not move the cursor, so the next successful pull asks again from the same place.
+
+This assumes the partner still has the older payments.
+
+<CursorStory />
+
+## What it does not do
+
+A breaker is one tool, and it is easy to expect too much of it.
+
+### It is not a retry
+
+A retry expects that trying again will eventually succeed, while a breaker stops trying for a while. <Cite id="azure--retry-expects-success" />
+
+The two can work together: the retry calls the operation through the breaker. <Cite id="azure--retry-through-breaker" />
+
+One common way to space retries is **exponential backoff**: after each retry the wait is multiplied by a rate, so with a rate of 2 it goes 3, 6, then 12 seconds. A maximum can cap the wait, and jitter, a random spread, can keep retries from landing together. AWS Step Functions calls these `BackoffRate`, `MaxDelaySeconds` and `JitterStrategy`. <Cite id="aws--exponential-backoff" />
+
+### It does not make a call safe to repeat
+
+A call that timed out may still have reached the other side.
+
+For calls that write, send an [idempotency key](/concepts/idempotency-keys/), so that a repeat can be recognised.
+
+### One bad record is not a broken source
+
+If the partner answers but one record cannot be read, the partner is not down.
+
+We send that record to a **dead-letter store**, a place that keeps records we could not process, and we do not count it against the breaker. This rule is our design. See [errors and replay](/concepts/errors-and-replay/).
+
+### When it may not fit
+
+Sometimes you do not need one at all.
+
+It may not fit when well-known retry methods are enough and the other side is built for them, <Cite id="azure--breaker-not-suitable-retries" /> or when a queue already routes failed messages to a dead-letter queue. <Cite id="azure--breaker-not-suitable-queues" />
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Try these against a stand-in partner that you can switch off.
+
+- Switch it off and count the calls that still reach it.
+- Switch it on again and time the first good pull.
+- Compare the cursor before and after the outage.
+- Restart the job while the breaker is open and see what it remembers.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+In a real system the breaker sits in front of a scheduled job, and other parts of the company want to know its state.
+
+The "In production" board at the top shows our design, from the payment partner to the finance and operations apps.
+
+### Choosing what shares a breaker
+
+Be careful with one breaker for several independent providers behind one name. <Cite id="azure--breaker-per-provider" />
+
+Many workers can share one breaker's state. One AWS example keeps it in a DynamoDB table with an expiry time. <Cite id="aws--breaker-state-in-dynamodb" />
+
+When many threads call the same service, the first failed call should set the expiry time, and later failures should not keep pushing it away. <Cite id="aws--breaker-first-failure-sets-expiry aws--breaker-do-not-extend-expiry" />
+
+### Giving people a handle
+
+A person should have a way to close the breaker by hand and reset its failure count. <Cite id="azure--breaker-manual-reset" />
+
+Send an event each time the state changes. This can help people monitor the health of what you call. <Cite id="azure--breaker-state-events" />
+
+### If the source is Kafka
+
+A Kafka consumer can pause partitions, and later polls return nothing from them until they are resumed. <Cite id="kafka--consumer-pause-until-resume" />
+
+A rebalance does not keep the pause, so your application code must call `pause` again if the breaker is still open. <Cite id="kafka--consumer-pause-lost-on-rebalance" />
+
+### What you trade
+
+A longer open time spares the partner more and finds its recovery later.
+
+### How you notice trouble
+
+Watch the changes of state, the number of refused calls and the age of the cursor.
+
+An open breaker with no alert looks like a quiet partner with nothing to send.
+
+### What can still fail
+
+The breaker has weak points of its own.
+
+- A restart can lose the state. We propose keeping it with the cursor or in a shared store.
+- A trial call can hang, so it needs a time limit of its own.
+- A limit that counts the wrong errors opens for the wrong reason.
+
+### Behaviour at scale
+
+With many workers, separate breakers each have to learn about the outage on their own.
+
+<Estimate />
+
+### Limits of these rules
+
+It has one worker and a scripted outage. Every failure is a timeout, failures are counted in a row rather than over a time window, retries do not back off, and there is no real network.
+
+### Follow-up questions an interviewer asks
+
+Try answering these out loud before you move on.
+
+- Where does the state live with 50 workers?
+- What happens to the data while the breaker is open?
+- How do you choose the failure limit?
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes to run the breaker by hand.
+
+Use the same rules. Ticks are at 0, 10, and so on up to 190 seconds. The partner is down from second 20 up to, but not including, second 90.
+
+<Reveal question="1. At which tick does the breaker open, and until when?">
+
+<PracticeAnswer only="open" />
+
+</Reveal>
+
+<Reveal question="2. How many calls are refused, sent and failed?">
+
+<PracticeAnswer only="calls" />
+
+</Reveal>
+
+<Reveal question="3. When is the first successful pull after recovery, with and without the breaker?">
+
+<PracticeAnswer only="first" />
+
+</Reveal>
+
+<Reveal question="4. When does the breaker close?">
+
+<PracticeAnswer only="close" />
+
+</Reveal>
+
+</section>

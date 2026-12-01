@@ -1,0 +1,488 @@
+{
+  "ground": "#ffffff",
+  "method": "derived: share s = ((sample - fits.from) . (fits.to - fits.from)) / |fits.to - fits.from|^2 in 8-bit sRGB; t = mean of the shares; value = apply.from + t * (apply.to - apply.from), rounded per channel. measured: computed style read in the served prototype with data-theme=light.",
+  "tokens": [
+    {
+      "token": "--row-hover",
+      "tool": "all",
+      "value": "rgba(224,224,228,0.55)",
+      "composite": "#eeeef0",
+      "kind": "non-text",
+      "contrastOnGround": 1.16,
+      "source": {
+        "type": "measured",
+        "file": "components/prototypes/Pipeline Components 2D.html",
+        "selector": ".tbl tbody tr:hover td (data-theme=light, #dt row 2)",
+        "computed": "background-color: color(srgb 0.878431 0.878431 0.894118 / 0.55)"
+      }
+    },
+    {
+      "token": "--divider",
+      "tool": "all",
+      "value": "#e0e0e4",
+      "kind": "non-text",
+      "contrastOnGround": 1.32,
+      "source": {
+        "type": "measured",
+        "file": "components/prototypes/Pipeline Components 2D.html",
+        "selector": "#dt tbody tr:nth-child(2) td (data-theme=light)",
+        "computed": "border-top-color: rgb(224, 224, 228)"
+      }
+    },
+    {
+      "token": "--faint",
+      "tool": "all",
+      "value": "#a4a4ac",
+      "kind": "non-text",
+      "contrastOnGround": 2.48,
+      "source": {
+        "type": "measured",
+        "file": "components/prototypes/Orders Pipeline Simulator.html",
+        "selector": ".steps li:not(.on):not(.done)::before (idle phase marker, data-theme=light)",
+        "computed": "border-top-color: rgb(164, 164, 172)"
+      }
+    },
+    {
+      "token": "--accent-strong",
+      "tool": "iceberg",
+      "value": "#8348df",
+      "kind": "non-text",
+      "contrastOnGround": 5.31,
+      "source": {
+        "type": "derived",
+        "t": 0.852048,
+        "fits": [
+          {
+            "sample": "#8b7ff0",
+            "from": "#0b0b0d",
+            "to": "#b3a6ff"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#6d28d9"
+        },
+        "note": "share of the Iceberg dark current colour (Iceberg Table Inside Out.html, var cur; the only fill set with one)"
+      }
+    },
+    {
+      "token": "--accent-fresh",
+      "tool": "iceberg",
+      "value": "#45198a",
+      "kind": "non-text",
+      "contrastOnGround": 11.94,
+      "source": {
+        "type": "derived",
+        "t": 0.363291,
+        "fits": [
+          {
+            "sample": "#cfc6ff",
+            "from": "#b3a6ff",
+            "to": "#ffffff"
+          }
+        ],
+        "apply": {
+          "from": "#6d28d9",
+          "to": "#000000"
+        },
+        "note": "dark fresh moves from the accent away from the dark ground; light moves the same share away from white. Dark colours: components/prototypes/apache-iceberg-glacier-fill/Iceberg.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-1",
+      "tool": "iceberg",
+      "value": "#decff6",
+      "kind": "non-text",
+      "contrastOnGround": 1.46,
+      "source": {
+        "type": "derived",
+        "t": 0.225488,
+        "fits": [
+          {
+            "sample": "#2a2250",
+            "from": "#0b0b0d",
+            "to": "#b3a6ff"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#6d28d9"
+        },
+        "note": "dark ramp step 1, components/prototypes/apache-iceberg-glacier-fill/Iceberg.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-2",
+      "tool": "iceberg",
+      "value": "#d3bff4",
+      "kind": "non-text",
+      "contrastOnGround": 1.68,
+      "source": {
+        "type": "derived",
+        "t": 0.298368,
+        "fits": [
+          {
+            "sample": "#332a66",
+            "from": "#0b0b0d",
+            "to": "#b3a6ff"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#6d28d9"
+        },
+        "note": "dark ramp step 2, components/prototypes/apache-iceberg-glacier-fill/Iceberg.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-3",
+      "tool": "iceberg",
+      "value": "#c8aef1",
+      "kind": "non-text",
+      "contrastOnGround": 1.95,
+      "source": {
+        "type": "derived",
+        "t": 0.376346,
+        "fits": [
+          {
+            "sample": "#3d337d",
+            "from": "#0b0b0d",
+            "to": "#b3a6ff"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#6d28d9"
+        },
+        "note": "dark ramp step 3, components/prototypes/apache-iceberg-glacier-fill/Iceberg.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-4",
+      "tool": "iceberg",
+      "value": "#bd9eee",
+      "kind": "non-text",
+      "contrastOnGround": 2.26,
+      "source": {
+        "type": "derived",
+        "t": 0.45214,
+        "fits": [
+          {
+            "sample": "#473c93",
+            "from": "#0b0b0d",
+            "to": "#b3a6ff"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#6d28d9"
+        },
+        "note": "dark ramp step 4, components/prototypes/apache-iceberg-glacier-fill/Iceberg.dc.html"
+      }
+    },
+    {
+      "token": "--accent-strong",
+      "tool": "delta",
+      "value": "#338a83",
+      "kind": "non-text",
+      "contrastOnGround": 4.11,
+      "source": {
+        "type": "derived",
+        "t": 0.852048,
+        "fits": [
+          {
+            "sample": "#8b7ff0",
+            "from": "#0b0b0d",
+            "to": "#b3a6ff"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#0f766e"
+        },
+        "note": "share of the Iceberg dark current colour (Iceberg Table Inside Out.html, var cur; the only fill set with one)"
+      }
+    },
+    {
+      "token": "--accent-fresh",
+      "tool": "delta",
+      "value": "#0a4f49",
+      "kind": "non-text",
+      "contrastOnGround": 9.43,
+      "source": {
+        "type": "derived",
+        "t": 0.334107,
+        "fits": [
+          {
+            "sample": "#7fe6d8",
+            "from": "#3fd9c4",
+            "to": "#ffffff"
+          }
+        ],
+        "apply": {
+          "from": "#0f766e",
+          "to": "#000000"
+        },
+        "note": "dark fresh moves from the accent away from the dark ground; light moves the same share away from white. Dark colours: components/prototypes/delta-lake-teal-fill/Delta.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-1",
+      "tool": "delta",
+      "value": "#cae0df",
+      "kind": "non-text",
+      "contrastOnGround": 1.38,
+      "source": {
+        "type": "derived",
+        "t": 0.222869,
+        "fits": [
+          {
+            "sample": "#0e3a37",
+            "from": "#0b0b0d",
+            "to": "#3fd9c4"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#0f766e"
+        },
+        "note": "dark ramp step 1, components/prototypes/delta-lake-teal-fill/Delta.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-2",
+      "tool": "delta",
+      "value": "#b9d7d5",
+      "kind": "non-text",
+      "contrastOnGround": 1.53,
+      "source": {
+        "type": "derived",
+        "t": 0.292081,
+        "fits": [
+          {
+            "sample": "#114943",
+            "from": "#0b0b0d",
+            "to": "#3fd9c4"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#0f766e"
+        },
+        "note": "dark ramp step 2, components/prototypes/delta-lake-teal-fill/Delta.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-3",
+      "tool": "delta",
+      "value": "#a7cdca",
+      "kind": "non-text",
+      "contrastOnGround": 1.72,
+      "source": {
+        "type": "derived",
+        "t": 0.3669,
+        "fits": [
+          {
+            "sample": "#155950",
+            "from": "#0b0b0d",
+            "to": "#3fd9c4"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#0f766e"
+        },
+        "note": "dark ramp step 3, components/prototypes/delta-lake-teal-fill/Delta.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-4",
+      "tool": "delta",
+      "value": "#93c1be",
+      "kind": "non-text",
+      "contrastOnGround": 1.98,
+      "source": {
+        "type": "derived",
+        "t": 0.448995,
+        "fits": [
+          {
+            "sample": "#196a5f",
+            "from": "#0b0b0d",
+            "to": "#3fd9c4"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#0f766e"
+        },
+        "note": "dark ramp step 4, components/prototypes/delta-lake-teal-fill/Delta.dc.html"
+      }
+    },
+    {
+      "token": "--accent-strong",
+      "tool": "postgres",
+      "value": "#4463d1",
+      "kind": "non-text",
+      "contrastOnGround": 5.31,
+      "source": {
+        "type": "derived",
+        "t": 0.852048,
+        "fits": [
+          {
+            "sample": "#8b7ff0",
+            "from": "#0b0b0d",
+            "to": "#b3a6ff"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#2448c9"
+        },
+        "note": "share of the Iceberg dark current colour (Iceberg Table Inside Out.html, var cur; the only fill set with one)"
+      }
+    },
+    {
+      "token": "--accent-fresh",
+      "tool": "postgres",
+      "value": "#0d1a48",
+      "kind": "non-text",
+      "contrastOnGround": 16.69,
+      "source": {
+        "type": "derived",
+        "t": 0.642324,
+        "fits": [
+          {
+            "sample": "#b8ccff",
+            "from": "#3d6cf0",
+            "to": "#ffffff"
+          }
+        ],
+        "apply": {
+          "from": "#2448c9",
+          "to": "#000000"
+        },
+        "note": "dark fresh moves from the accent away from the dark ground; light moves the same share away from white. Dark colours: components/prototypes/postgres-navy-fill/Postgres.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-1",
+      "tool": "postgres",
+      "value": "#c8d1f2",
+      "kind": "non-text",
+      "contrastOnGround": 1.52,
+      "source": {
+        "type": "derived",
+        "t": 0.248952,
+        "fits": [
+          {
+            "sample": "#0f1d4a",
+            "from": "#0b0b0d",
+            "to": "#3d6cf0"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#2448c9"
+        },
+        "note": "dark ramp step 1, components/prototypes/postgres-navy-fill/Postgres.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-2",
+      "tool": "postgres",
+      "value": "#b9c4ee",
+      "kind": "non-text",
+      "contrastOnGround": 1.72,
+      "source": {
+        "type": "derived",
+        "t": 0.320061,
+        "fits": [
+          {
+            "sample": "#13245a",
+            "from": "#0b0b0d",
+            "to": "#3d6cf0"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#2448c9"
+        },
+        "note": "dark ramp step 2, components/prototypes/postgres-navy-fill/Postgres.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-3",
+      "tool": "postgres",
+      "value": "#a8b6ea",
+      "kind": "non-text",
+      "contrastOnGround": 1.99,
+      "source": {
+        "type": "derived",
+        "t": 0.396277,
+        "fits": [
+          {
+            "sample": "#172c6b",
+            "from": "#0b0b0d",
+            "to": "#3d6cf0"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#2448c9"
+        },
+        "note": "dark ramp step 3, components/prototypes/postgres-navy-fill/Postgres.dc.html"
+      }
+    },
+    {
+      "token": "--accent-ramp-4",
+      "tool": "postgres",
+      "value": "#96a8e5",
+      "kind": "non-text",
+      "contrastOnGround": 2.33,
+      "source": {
+        "type": "derived",
+        "t": 0.4776,
+        "fits": [
+          {
+            "sample": "#1b357d",
+            "from": "#0b0b0d",
+            "to": "#3d6cf0"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#2448c9"
+        },
+        "note": "dark ramp step 4, components/prototypes/postgres-navy-fill/Postgres.dc.html"
+      }
+    },
+    {
+      "token": "--accent-tint",
+      "tool": "delta",
+      "value": "#ecf4f4",
+      "kind": "non-text",
+      "contrastOnGround": 1.12,
+      "source": {
+        "type": "derived",
+        "t": 0.078936,
+        "fits": [
+          {
+            "sample": "#f1eefc",
+            "from": "#ffffff",
+            "to": "#6d28d9"
+          },
+          {
+            "sample": "#eef2fd",
+            "from": "#ffffff",
+            "to": "#2448c9"
+          }
+        ],
+        "apply": {
+          "from": "#ffffff",
+          "to": "#0f766e"
+        },
+        "note": "mean share of the two light tints that exist (violet chip in components/prototypes/scenario-library/Scenarios.dc.html; navy tint in components/prototypes/simulation-workspace/Main.dc.html), applied to the Delta light accent"
+      }
+    }
+  ]
+}

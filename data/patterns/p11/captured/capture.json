@@ -1,0 +1,331 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T00:50:28+00:00",
+ "sql": {
+  "001_schema.sql": "DROP SCHEMA IF EXISTS p11 CASCADE;\n-- The role's grants go with the schema, so the role can be dropped after it.\nDROP ROLE IF EXISTS p11_reader;\nCREATE SCHEMA p11;\n\n-- One table per version; cents per minute per made-up zone. v1 and v2 are the practice values.\nCREATE TABLE p11.rates_v1 (zone text PRIMARY KEY, cents_per_minute int NOT NULL);\nINSERT INTO p11.rates_v1 VALUES ('north', 20), ('south', 15), ('east', 18);\n\nCREATE TABLE p11.release (\n    name text PRIMARY KEY,\n    live_version int NOT NULL,\n    highest_version int NOT NULL\n);\nINSERT INTO p11.release VALUES ('current_rates', 1, 1);\n\nCREATE VIEW p11.current_rates AS SELECT zone, cents_per_minute FROM p11.rates_v1;\n\nCREATE ROLE p11_reader;\nGRANT USAGE ON SCHEMA p11 TO p11_reader;\nGRANT SELECT ON p11.current_rates TO p11_reader;\n",
+  "steps.sql": "-- {version} is a whole number filled in by sdde.viewswap; %(name)s are bound parameters.\n\n-- step: build\n-- The primary key refuses a second price for a zone.\nCREATE TABLE p11.rates_v{version} (zone text PRIMARY KEY, cents_per_minute int NOT NULL);\n\n-- step: add_rate\nINSERT INTO p11.rates_v{version} VALUES (%(zone)s, %(cents)s);\n\n-- step: missing_zones\nSELECT z.zone FROM (VALUES ('north'), ('south'), ('east')) AS z (zone)\nWHERE NOT EXISTS (SELECT 1 FROM p11.rates_v{version} AS r WHERE r.zone = z.zone)\nORDER BY z.zone;\n\n-- step: bad_prices\nSELECT zone FROM p11.rates_v{version} WHERE NOT (cents_per_minute > 0) ORDER BY zone;\n\n-- step: rows\nSELECT zone, cents_per_minute FROM p11.rates_v{version} ORDER BY zone;\n\n-- step: view\nSELECT zone, cents_per_minute FROM p11.current_rates ORDER BY zone;\n\n-- step: release\nSELECT live_version, highest_version FROM p11.release WHERE name = 'current_rates';\n\n-- step: publish\nUPDATE p11.release\nSET live_version = %(new)s, highest_version = %(new)s\nWHERE name = 'current_rates'\n  AND live_version = %(expected)s\n  AND %(new)s > highest_version;\n\n-- step: roll_back\nUPDATE p11.release\nSET live_version = %(new)s\nWHERE name = 'current_rates'\n  AND live_version = %(expected)s\n  AND %(new)s < %(expected)s;\n\n-- step: replace_view\nCREATE OR REPLACE VIEW p11.current_rates AS\nSELECT zone, cents_per_minute FROM p11.rates_v{version};\n\n-- step: lock_timeout\nSELECT set_config('lock_timeout', %(timeout)s, true);\n\n-- step: waiting\nSELECT wait_event_type, wait_event FROM pg_stat_activity WHERE pid = %(pid)s;\n\n-- step: view_lock\nSELECT mode, granted FROM pg_locks\nWHERE pid = %(pid)s AND relation = 'p11.current_rates'::regclass AND NOT granted;\n\n-- step: spare_view\nCREATE VIEW p11.spare AS SELECT zone, cents_per_minute FROM p11.rates_v2;\n\n-- step: spare_renamed\nCREATE OR REPLACE VIEW p11.spare AS SELECT zone, cents_per_minute AS price FROM p11.rates_v2;\n\n-- step: spare_appended\nCREATE OR REPLACE VIEW p11.spare AS\nSELECT zone, cents_per_minute, 'peak'::text AS note FROM p11.rates_v2;\n\n-- step: spare_columns\nSELECT * FROM p11.spare LIMIT 0;\n\n-- step: drop_spare\nDROP VIEW p11.spare;\n\n-- step: as_reader\nSET ROLE p11_reader;\n\n-- step: drop_version\nDROP TABLE p11.rates_v{version};\n"
+ },
+ "s1": {
+  "view": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    20
+   ],
+   [
+    "south",
+    15
+   ]
+  ],
+  "rates_v2": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    25
+   ],
+   [
+    "south",
+    15
+   ]
+  ]
+ },
+ "s2": {
+  "rows_changed": 1,
+  "view": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    25
+   ],
+   [
+    "south",
+    15
+   ]
+  ],
+  "release": {
+   "live_version": 2,
+   "highest_version": 2
+  },
+  "rates_v1_before": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    20
+   ],
+   [
+    "south",
+    15
+   ]
+  ],
+  "rates_v1_after": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    20
+   ],
+   [
+    "south",
+    15
+   ]
+  ]
+ },
+ "s3": {
+  "inside": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    20
+   ],
+   [
+    "south",
+    15
+   ]
+  ],
+  "view": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    25
+   ],
+   [
+    "south",
+    15
+   ]
+  ],
+  "release": {
+   "live_version": 2,
+   "highest_version": 2
+  }
+ },
+ "s4": {
+  "problems": {
+   "missing_zones": [
+    "east"
+   ],
+   "bad_prices": [
+    "south"
+   ]
+  },
+  "rows_changed": 0,
+  "view": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    25
+   ],
+   [
+    "south",
+    15
+   ]
+  ],
+  "release": {
+   "live_version": 2,
+   "highest_version": 2
+  },
+  "second_north": "23505"
+ },
+ "s5": {
+  "roll_back": {
+   "rows_changed": 1,
+   "view": [
+    [
+     "east",
+     18
+    ],
+    [
+     "north",
+     20
+    ],
+    [
+     "south",
+     15
+    ]
+   ],
+   "release": {
+    "live_version": 1,
+    "highest_version": 2
+   }
+  },
+  "retry": {
+   "rows_changed": 0,
+   "view": [
+    [
+     "east",
+     18
+    ],
+    [
+     "north",
+     20
+    ],
+    [
+     "south",
+     15
+    ]
+   ],
+   "release": {
+    "live_version": 1,
+    "highest_version": 2
+   }
+  }
+ },
+ "s6": {
+  "waiting": [
+   "Lock",
+   "transactionid"
+  ],
+  "first_rows_changed": 1,
+  "second_rows_changed": 0,
+  "release": {
+   "live_version": 4,
+   "highest_version": 4
+  }
+ },
+ "s7": {
+  "view_before": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    25
+   ],
+   [
+    "south",
+    15
+   ],
+   [
+    "west",
+    22
+   ]
+  ],
+  "view_after": [
+   [
+    "east",
+    18
+   ],
+   [
+    "north",
+    25
+   ],
+   [
+    "south",
+    15
+   ]
+  ],
+  "release": {
+   "live_version": 5,
+   "highest_version": 5
+  }
+ },
+ "s8": {
+  "with_timeout": {
+   "sqlstate": "55P03",
+   "release": {
+    "live_version": 5,
+    "highest_version": 5
+   }
+  },
+  "waiting_lock": [
+   "AccessExclusiveLock",
+   false
+  ],
+  "new_reader": {
+   "sqlstate": "55P03"
+  },
+  "after_reader_commits": {
+   "live_version": 6,
+   "highest_version": 6
+  }
+ },
+ "s9": {
+  "renamed": {
+   "sql": "CREATE OR REPLACE VIEW p11.spare AS SELECT zone, cents_per_minute AS price FROM p11.rates_v2;",
+   "sqlstate": "42P16",
+   "column": null,
+   "constraint": null
+  },
+  "appended": [
+   "zone",
+   "cents_per_minute",
+   "note"
+  ]
+ },
+ "s10": {
+  "before": {
+   "live_version": 6,
+   "view": [
+    [
+     "east",
+     18
+    ],
+    [
+     "north",
+     25
+    ],
+    [
+     "south",
+     15
+    ]
+   ],
+   "live_table": "42501",
+   "rates_v1": "42501"
+  },
+  "after": {
+   "live_version": 7,
+   "view": [
+    [
+     "east",
+     18
+    ],
+    [
+     "north",
+     25
+    ],
+    [
+     "south",
+     15
+    ]
+   ],
+   "live_table": "42501",
+   "rates_v1": "42501"
+  }
+ },
+ "s11": {
+  "live": "2BP01",
+  "old": null,
+  "roll_back_to_dropped": "42P01",
+  "release": {
+   "live_version": 7,
+   "highest_version": 7
+  }
+ },
+ "estimate": {
+  "version_bytes": 1000000000,
+  "kept_bytes": 3000000000
+ }
+}

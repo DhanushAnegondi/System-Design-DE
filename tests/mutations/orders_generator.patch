@@ -1,0 +1,13 @@
+diff --git a/src/sdde/data/orders.py b/src/sdde/data/orders.py
+index 225e5e3..4c775b3 100644
+--- a/src/sdde/data/orders.py
++++ b/src/sdde/data/orders.py
+@@ -152,7 +152,7 @@ def _products(rng: np.random.Generator) -> list[tuple[str, str, str, Decimal]]:
+             f"SKU-{number}",
+             name,
+             category,
+-            Decimal(str(rng.uniform(low, high))).quantize(cent, rounding=ROUND_HALF_UP),
++            Decimal(str(rng.uniform(low, high))),
+         )
+         for number, (category, name, low, high) in enumerate(names.PRODUCTS, start=1001)
+     ]

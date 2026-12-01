@@ -1,0 +1,43 @@
+title: 'Kafka keys and partition count'
+summary: Size partitions for catching up, and spot a hot key.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--same-key-same-partition
+- kafka--custom-partitioner
+- kafka--adding-partitions-remaps-keys
+- kafka--semantic-partitioning-by-key
+- kafka--consumer-group-one-consumer-per-partition
+- kafka--partition-count-consumer-parallelism
+- kafka--producer-default-partitioner
+- kafka--partitioner-ignore-keys
+- kafka--retention-is-a-read-deadline
+- kafka--partition-fits-one-server
+- kafka--partitions-map-areas-limit
+- aws--msk-partitions-per-broker
+- kafka--consumer-groups-tool-shows-lag
+- kafka--metric-log-end-offset-per-partition
+- kafka--metric-log-size-per-partition
+- kafka--markers-take-offsets
+- kafka--consumer-commit-order-semantics
+- kafka--cannot-reduce-partitions
+- kafka--new-partitions-not-immediately-visible
+- kafka--auto-offset-reset-default-latest
+- kafka--latest-reset-loses-new-partition-records
+- kafka--reset-by-duration-when-partitions-grow
+- kafka--by-duration-exceeds-metadata-age
+- kafka--consumer-commit-before-process
+- kafka--producer-app-resends-not-deduplicated
+- kafka--share-group-exceeds-partitions
+- kafka--share-group-gives-up-order
+- aws--lambda-web-api
+components: [C2, C3]
+versions: {kafka: '4.4'}
+evidence: docs
+related: [kafka-partitions-offsets-groups, ordered-delivery, skew-and-late-data-detection]
+listing:
+  media:
+    src: /stills/kafka-partition-sizing.png
+    alt: Twenty-four partitions as bars, with one far above the rest

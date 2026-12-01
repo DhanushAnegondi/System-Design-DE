@@ -1,0 +1,23 @@
+{
+  "older_than": "2026-11-26T05:12:06.292000+00:00",
+  "expired_snapshot_ids": [
+    1673427146111657993,
+    7950645744031753034,
+    8042897600183973047,
+    5414115120369836327
+  ],
+  "no_longer_referenced": [
+    "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet",
+    "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet",
+    "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
+    "warehouse/idempotent/db/orders/metadata/01bd3c47-3e29-4380-a1d4-60c97cdb74fa-m0.avro",
+    "warehouse/idempotent/db/orders/metadata/edd0a0d3-de31-48be-ba42-253ea014b274-m0.avro",
+    "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.avro",
+    "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m1.avro",
+    "warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro",
+    "warehouse/idempotent/db/orders/metadata/snap-5414115120369836327-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.avro",
+    "warehouse/idempotent/db/orders/metadata/snap-7950645744031753034-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.avro",
+    "warehouse/idempotent/db/orders/metadata/snap-8042897600183973047-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.avro"
+  ],
+  "deleted": []
+}

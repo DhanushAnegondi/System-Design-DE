@@ -1,0 +1,51 @@
+import type { TopicArch } from "./types";
+
+const topic: TopicArch = {
+  slug: "sessionization",
+  workflow: [
+    { icon: "kafka", title: "Collect events" },
+    { icon: "snowflake", title: "Find gaps" },
+    { icon: "snowflake", title: "Rewrite visits" },
+    { icon: "web", title: "Report" },
+  ],
+  scale: "A small setup can drop the topic, the stream and the live job: one scheduled query recomputes the last few days in full and replaces them.",
+  spread: true,
+  nodes: [
+    { id: "riderapp", icon: "web", name: "Rider mobile app", role: "the rider", job: "Sends each tap with an event ID and the time it happened. It may send the same one again.", at: [0, 0], cards: ["aws--lambda-web-api"] },
+    { id: "eventsapi", icon: "api", name: "Events API", role: "service", job: "Accepts events and writes them to the topic, keyed by rider.", at: [0, 1], cards: ["aws--lambda-web-api"] },
+    { id: "topic", icon: "kafka", name: "Event topic", role: "app-events", job: "Carries every event. The loader and the live job each read it.", at: [1, 1], cards: ["aws--msk-managed-kafka"] },
+    { id: "loader", icon: "job", name: "Event loader job", role: "loader", job: "Reads the topic and writes one row for each delivery.", at: [1, 2], cards: ["snowflake--stream-append-only-type"] },
+    { id: "events", icon: "snowflake", name: "Events table", role: "Snowflake", job: "Holds every delivery. An append-only stream on it gives the new rows to the session task.", at: [2, 2], cards: ["snowflake--stream-append-only-type"] },
+    { id: "task", icon: "snowflake", name: "Session task", role: "one transaction", job: "Takes the new rows from the stream and drops repeats by event ID. Reads one row per event ID inside each rider's recompute window, then replaces the affected visits.", at: [3, 1], cards: ["snowflake--stream-explicit-transaction-same-records", "snowflake--stream-advance-on-commit"] },
+    { id: "sessions", icon: "snowflake", name: "Sessions table", role: "Snowflake", job: "Holds the visits that reports read.", at: [4, 1], cards: ["snowflake--stream-advance-on-commit"] },
+    { id: "review", icon: "snowflake", name: "Review table", role: "for a person", job: "Holds known IDs that came back different, and events past the final cut-off.", at: [3, 2], cards: ["snowflake--stream-explicit-transaction-same-records"] },
+    { id: "privacy", icon: "service", name: "Privacy service", role: "erasure", job: "Erases from the events table and the live database, and tells the session task which rider and time to recompute.", at: [2, 1], cards: ["aws--lambda-web-api"] },
+    { id: "alert", icon: "alert", name: "Alerting", role: "checks counts", job: "After the task commits, tells a person when events in visits differ from the number of different events.", at: [4, 2], cards: ["aws--cloudwatch-missing-data-default"] },
+    { id: "livejob", icon: "flink", name: "Live job", role: "Flink", job: "Reads the same topic and drops a repeated event ID before counting, remembering each ID for an assumed 24 hours. Writes recent visits when a window closes, marked provisional.", at: [1, 0], cards: ["flink--session-window-merges"] },
+    { id: "livedb", icon: "database", name: "Live database", role: "recent visits", job: "Holds recent, provisional visits. Erasures reach it too.", at: [2, 0], cards: ["postgres--pg16-transaction-atomic"] },
+    { id: "report", icon: "api", name: "Reporting API", role: "service", job: "Reads visits per day with a 'read up to' time, and the recent provisional ones. On a cache miss it fills the cache.", at: [4, 0], cards: ["aws--elasticache-lazy-loading"] },
+    { id: "cache", icon: "cache", name: "Cache", role: "assumed 15 min", job: "Keeps the figures and their 'read up to' time for an assumed 15 minutes.", at: [5, 0], cards: ["aws--elasticache-lazy-loading"] },
+    { id: "webapp", icon: "web", name: "Product web app", role: "readers", job: "Shows visits per day and how long they lasted.", at: [5, 1], cards: ["aws--lambda-web-api"] },
+  ],
+  edges: [
+    { from: "riderapp", to: "eventsapi", label: "taps", kind: "data", sCurve: true },
+    { from: "eventsapi", to: "topic", label: "send", kind: "data" },
+    { from: "topic", to: "loader", label: "read", kind: "data" },
+    { from: "loader", to: "events", label: "rows", kind: "data", sCurve: true },
+    { from: "events", to: "task", label: "reads", kind: "data", sCurve: true },
+    { from: "task", to: "sessions", label: "swap", kind: "data" },
+    { from: "task", to: "review", label: "hold", kind: "data" },
+    { from: "task", to: "alert", label: "counts", kind: "control", sCurve: true },
+    { from: "privacy", to: "events", label: "erase", kind: "data", sCurve: true },
+    { from: "privacy", to: "task", label: "redo", kind: "control", sCurve: true },
+    { from: "privacy", to: "livedb", label: "erase", kind: "data" },
+    { from: "topic", to: "livejob", label: "read", kind: "data", sCurve: true },
+    { from: "livejob", to: "livedb", label: "recent", kind: "data", sCurve: true },
+    { from: "livedb", to: "report", label: "live", kind: "data" },
+    { from: "sessions", to: "report", label: "daily", kind: "data" },
+    { from: "report", to: "cache", label: "fill", kind: "data", sCurve: true },
+    { from: "report", to: "webapp", label: "show", kind: "data", sCurve: true },
+  ],
+};
+
+export default topic;

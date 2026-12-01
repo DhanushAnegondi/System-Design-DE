@@ -1,0 +1,64 @@
+title: 'Spark joins and adaptive execution'
+summary: Choose broadcast, shuffle hash or sort-merge and say what adaptive execution changes.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- spark--cluster-executors
+- spark--shuffle-key-values-colocated
+- spark--shuffle-expensive-io
+- aws--glue-broadcast-to-workers
+- aws--glue-broadcast-join-no-shuffle
+- aws--glue-broadcast-fits-executor
+- aws--glue-shuffle-hash-join
+- aws--glue-sort-merge-join
+- spark--broadcast-hint-nested-loop
+- spark--broadcast-threshold-default
+- spark--stats-missing-hinder
+- spark--explain-cost-estimates
+- spark--analyze-table-statistics
+- spark--broadcast-hint-ignores-threshold
+- spark--merge-hint-sort-merge
+- spark--shuffle-hash-hint
+- spark--join-hint-priority
+- spark--join-hint-not-guaranteed
+- spark--aqe-enabled-default
+- spark--aqe-reoptimizes-mid-query
+- spark--aqe-smj-to-broadcast
+- spark--aqe-broadcast-threshold-default
+- spark--aqe-smj-to-shuffled-hash
+- spark--aqe-shuffled-hash-threshold-default
+- spark--aqe-coalesce-enabled-default
+- spark--aqe-coalesce-parallelism-first
+- spark--aqe-coalesce-busy-cluster
+- spark--aqe-skew-join-enabled-default
+- spark--aqe-skew-factor-default
+- spark--aqe-skew-threshold-default
+- spark--aqe-shuffled-hash-needs-advisory
+- spark--aqe-force-skew-default
+- spark--shuffle-partitions-default
+- spark--aqe-initial-partition-num
+- spark--stats-runtime-in-sql-ui
+- spark--web-ui-join-output-rows
+- spark--web-ui-broadcast-data-size
+- spark--web-ui-task-summary
+- spark--web-ui-shuffle-spill
+- iceberg--spark-insert-overwrite-atomic
+- iceberg--spark-overwrite-default-static
+- iceberg--spark-static-overwrite-filter
+- iceberg--spark-static-overwrite-columns-only
+- iceberg--spark-dynamic-overwrite
+- spark--broadcast-timeout-default
+- spark--null-safe-equal
+- spark--null-comparison-unknown
+- iceberg--time-travel-spark-sql
+- iceberg--time-travel-by-id-branch-tag
+components: [C2, C3]
+versions: {spark: '4.3.0', iceberg: '1.12.0'}
+evidence: docs
+related: [local-and-distributed-aggregation, partitioning-and-bucketing, enrichment-joins]
+listing:
+  media:
+    src: /stills/spark-joins-and-aqe.png
+    alt: Rides and stations moving between three workers for a broadcast, shuffle hash or sort-merge join

@@ -1,0 +1,212 @@
+<section data-section="need">
+
+## Two refunds in a very large file
+
+A bike-share company keeps its rides in large files, and two refunds to one ride, `r2`, take its fare from 600 to 300 and then to 0.
+
+That ride shares one file with many other rides. You have two choices, and both are good ones:
+
+- Rewrite the whole file at each refund, so readers have nothing extra to do.
+- Note each change beside the file, and let someone combine them later.
+
+**Apache Hudi** is a table format: it keeps a table as files in storage and tracks what happened to them. It calls the first choice **copy-on-write** and the second **merge-on-read**. This page shows what each one does on disk, what readers see, and how to choose.
+
+To watch one ride change, choose **Interactive**, then press **next**.
+
+Six words carry the whole page:
+
+- **Record key**: the column that identifies a record. Ours is `ride_id`.
+- **Base file**: a file holding full records, for example in Parquet format.
+- **Log file**: a side note holding changes to a base file.
+- **File group**: the files that hold one set of records over time, under one file ID.
+- **File slice**: one version of a file group, made of a base file and its log files.
+- **Timeline**: the table's diary of everything done to it.
+
+</section>
+
+<section data-section="flow">
+
+## What the table writes down
+
+The timeline is a log of all actions performed on the table. <Cite id="hudi--timeline-records-actions" />
+
+Each entry is called an **instant**, a point in time, and an action is REQUESTED, INFLIGHT or COMPLETED. <Cite id="hudi--action-states" />
+
+An **upsert** updates records that exist and inserts the ones that do not. On a copy-on-write table it is recorded as a COMMIT, and on merge-on-read as a DELTA_COMMIT, where some or all of the data may go only to logs. <Cite id="hudi--upsert-action-by-type hudi--action-commit hudi--action-commit-delta-commit" /> Other actions have their own entries, such as compaction and cleaning.
+
+Readers do not see a write that failed half way. <Cite id="hudi--failed-writes-ignored hudi--readers-only-committed" /> If writing continues, a later commit cleans up what it left. <Cite id="hudi--rollback-automatic" /> For this all-or-nothing behaviour Hudi relies on atomic operations of the storage underneath, such as a PUT to object storage. <Cite id="hudi--atomicity-from-storage" />
+
+<h3 className="mt-8 text-name">Where a ride lives</h3>
+
+Inside a partition, a section of the table such as one day, records are split into file groups, each with a file ID. A file group holds file slices. <Cite id="hudi--file-groups-slices" /> A slice has one base file, plus the log files from commits that completed before the next base file was requested. <Cite id="hudi--slice-base-and-logs" />
+
+So a refund never has to touch the whole table, only the file group that holds that ride.
+
+<h3 className="mt-8 text-name">Copy-on-write or merge-on-read</h3>
+
+The difference is what an update leaves behind.
+
+<Types />
+
+With copy-on-write, an update or delete creates a new base file in the file group, and no log files are written. <Cite id="hudi--cow-new-base-files" /> With merge-on-read, updates and deletes go to log files, which are merged with the base files while the query runs. <Cite id="hudi--mor-log-files-merged hudi--mor-merge-at-query" /> Typically, inserts still go into base files. <Cite id="hudi--inserts-base-updates-logs" /> <Cite id="hudi--tradeoff-write-latency" />
+
+<h3 className="mt-8 text-name">Two ways to read</h3>
+
+- A **snapshot query** sees the table as of the latest completed action. <Cite id="hudi--snapshot-latest-completed" />
+- A **read-optimized query**, on merge-on-read, reads base files only, so it can be behind. In Hudi's example it does not see data written after the last compaction. <Cite id="hudi--read-optimized-older" />
+
+**Compaction** merges logs into a new base file. It applies to merge-on-read only, is first scheduled as a plan on the timeline, and completes as a COMMIT. <Cite id="hudi--compaction-mor-only hudi--compaction-schedule-then-execute hudi--compaction-completes-as-commit" />
+
+<Reveal label="Show when compaction is scheduled">
+
+`hoodie.compact.inline.max.delta.commits` is 5 by default: for triggers that count commits, that many delta commits must follow the last compaction before a new one is attempted. <Cite id="hudi--compact-max-delta-commits-5" /> The setting does not say who runs it, so check how your writer does.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Which one to choose</h3>
+
+- **Copy-on-write** when updates are few and the table is read far more than written, or loaded in batches. Hudi describes it as optimised for read-heavy work and lists batch pipelines for it. <Cite id="hudi--cow-read-heavy hudi--cow-batch-etl-fit" />
+- **Merge-on-read** when updates are frequent, write delay matters, and someone will run compaction. Hudi lists change data capture, a feed of database changes, for it. <Cite id="hudi--mor-cdc-fit" />
+
+Decide before you start. The writer setting `hoodie.datasource.write.table.type` defaults to `COPY_ON_WRITE`, and its description says it cannot change between writes. <Cite id="hudi--table-type-default-cow" />
+
+<Reveal label="Show upsert, insert and duplicate keys">
+
+Upsert looks up each record in an **index** to tag it as an insert or an update. <Cite id="hudi--upsert-uses-index" /> Insert skips that lookup, and suits a table that can tolerate duplicates. <Cite id="hudi--insert-skips-index-lookup hudi--insert-tolerates-duplicates" />
+
+So if the same batch arrives again, we expect upsert to treat it as updates of keys its index can see, while insert may add copies.
+
+Upsert does not by itself promise one row per key across the whole table. The default index for Spark and Java writers, SIMPLE, needs keys to be unique within a partition. <Cite id="hudi--default-index-simple-partition" /> The global record index enforces uniqueness across all partitions. <Cite id="hudi--global-record-index-uniqueness" /> Check which one your table uses.
+
+</Reveal>
+
+<Reveal label="Show which write wins">
+
+The **merge mode** picks the winner when two writes carry the same record key.
+
+- With no ordering field it defaults to `COMMIT_TIME_ORDERING`: the latest write wins. <Cite id="hudi--default-merge-mode-inferred hudi--commit-time-latest-wins" />
+- With one, set in `hoodie.table.ordering.fields`, it defaults to `EVENT_TIME_ORDERING`: the highest ordering value wins. <Cite id="hudi--event-time-ordering-default-with-field hudi--event-time-highest-value hudi--merge-mode-config-default" />
+
+Under commit-time ordering, an old batch replayed later can bring old fares back. Event-time ordering guards against that. Choose when you create the table and do not change it. <Cite id="hudi--merge-mode-not-altered" /> We suggest setting `hoodie.write.record.merge.mode` yourself, and testing deletes and equal ordering values on your own table.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What a batch of changes costs
+
+Where the changed rides sit matters as much as how many there are.
+
+<Cost />
+
+The first limit you meet is write time with copy-on-write. With merge-on-read it is the work of merging at read time, and compaction falling behind.
+
+<h3 className="mt-8 text-name">How long old slices stay</h3>
+
+**Cleaning** deletes older file slices, and automatic cleaning is on by default. <Cite id="hudi--clean-automatic-default" /> With the `KEEP_LATEST_COMMITS` policy, `hoodie.clean.commits.retained` defaults to 10. <Cite id="hudi--cleaner-retains-10" />
+
+A long query may still be using an older slice, and breaks if that slice is cleaned first. <Cite id="hudi--cleaned-slices-break-long-queries" /> The same setting limits how far back an incremental query, one that asks only for what changed, can read. <Cite id="hudi--retention-limits-incremental" />
+
+<Retention />
+
+So size retention from your longest query and your commit rate, not from the default. <Cite id="hudi--cleaner-sizing-example" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Five quick looks tell you whether a table is healthy.
+
+- Look on the timeline for actions that stay REQUESTED or INFLIGHT.
+- On merge-on-read, count log files per file group and watch the trend.
+- Compare how long old slices stay with your longest query.
+- Ask each dashboard owner which query type they use.
+- Read the table's merge mode and index type, and see that they match what you assumed.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Start with one writer, because a second one changes the rules.
+
+The In production board at the top shows a larger setup, where compaction and cleaning run in their own job. Hudi counts that as multiple writers, even though only one job loads data. <Cite id="hudi--separate-service-job-is-multiwriting" /> Running those services inside the writer job avoids it.
+
+<h3 className="mt-8 text-name">Two jobs writing one table</h3>
+
+The default mode is `SINGLE_WRITER`: one active writer. <Cite id="hudi--concurrency-default-single-writer" />
+
+For several writers, Hudi uses file-level optimistic concurrency control (OCC): if two write the same file group, only one succeeds. <Cite id="hudi--occ-one-writer-per-file-group" /> Hudi's 1.2.1 concurrency docs call this multi-writer feature "currently experimental". <Cite id="hudi--occ-experimental" />
+
+If you choose it, set up all of these:
+
+- the concurrency mode;
+- an external lock provider; <Cite id="hudi--multi-writer-needs-lock" />
+- `hoodie.cleaner.policy.failed.writes` set to `LAZY`, which is required. <Cite id="hudi--multi-writer-lazy-failed-writes" />
+
+`LAZY` clears a failed write after its heartbeat times out, when cleaning runs. Hudi also warns that inserts might create duplicates with several writers, even with deduplication on. <Cite id="hudi--multi-writer-insert-duplicates" />
+
+<Reveal label="Show lock providers and the non-blocking mode">
+
+The file system lock provider is not for production, and is not supported on cloud storage such as Amazon S3 or Google Cloud Storage. <Cite id="hudi--filesystem-lock-not-production" /> A storage-based provider uses conditional writes on one lock file. <Cite id="hudi--storage-based-lock" />
+
+Non-blocking concurrency control currently works only for merge-on-read tables that use the simple bucket index or the partition-level bucket index. <Cite id="hudi--nbcc-mor-bucket-only" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What breaks</h3>
+
+Open one to see how you notice it and how you repair it.
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Answer each out loud, then open it for a strong and a weak reply.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes, and open each answer only after you have your own.
+
+<Reveal question="1. A merge-on-read table has a base file written at 10:00. Updates are committed at 10:05, compaction is scheduled at 10:07 and completes at 10:10, and another update is committed at 10:12 that only appends to a log. All of it is in one file group. At 10:15, which updates do a snapshot query and a read-optimized query show?">
+
+A snapshot query shows both, 10:05 and 10:12. A read-optimized query shows 10:05, which compaction wrote into a base file, and not 10:12, which is still only in a log.
+
+</Reveal>
+
+<Reveal question="2. On a copy-on-write table, 4 commits each update rows in the same file group. How many new base files are written for that group?">
+
+Four. Each commit that updates the group writes a new base file version.
+
+</Reveal>
+
+<Reveal question="3. A merge-on-read table schedules compaction only by counting commits, with the default of 5. There have been three delta commits since the last compaction. Is a new one scheduled?">
+
+No. With only that trigger, scheduling is not attempted with fewer than five.
+
+</Reveal>
+
+<Reveal question="4. Commits arrive every 10 minutes, the cleaner keeps the latest 10 commits, and a report runs for 3 hours. Is the report safe from the cleaner?">
+
+No. Ten commits at 10 minutes each cover about 100 minutes, less than 3 hours, so the report can lose a slice it needs. Keep at least 18 commits, about 180 minutes, plus a margin.
+
+</Reveal>
+
+<Reveal question="5. A table was created with no ordering field and no merge mode set. Two successful upserts update ride r2 in the same partition. The first sets the fare to 0. The second commits later and carries an older value from the source, 300. What fare does a snapshot query show?">
+
+300. The mode defaults to commit-time ordering, so the later write wins, even though its value is older at the source.
+
+</Reveal>
+
+</section>

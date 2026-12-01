@@ -1,0 +1,255 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+An order service publishes order events and finance reads revenue from a warehouse, and the interviewer asks for exactly once.
+
+Say between which two points a thing happens exactly once, and make the last write safe to repeat anyway. A **boundary** is a hand-over between two systems. These needs are assumed for the exercise; in an interview, ask for them first.
+
+**Functional**
+
+- Every order event reaches the warehouse.
+- Keep one current row per order, and daily revenue.
+- Replay without counting twice.
+
+**Non-functional**
+
+- Data visible within minutes.
+- 500 events a second, assumed both at peak and sustained.
+- Each number says whether it is **provisional** (it may still change) or **final**.
+
+<Reveal label="Show the words used on this page">
+
+- An **offset** is a record's position in a partition (one ordered slice of a topic).
+- A **channel** is the path one partition's rows take into a table; its **offset token** is the position Snowflake stores for it.
+- A **raw table** holds rows as received, and the **order table** holds one row per order.
+- **Replay** means reading old records again, and **rejected** rows are ones the load refused.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">Sizing</h2>
+
+Retention and spare capacity decide how long you have to repair a stopped load.
+
+<Load />
+
+A record deleted by retention cannot be read again, and a broker (a Kafka server) keeps 168 hours by default. Keep the raw table as the longer copy. <Cite id="kafka--retention-is-a-read-deadline kafka--retention-hours-default" />
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Promise each boundary</h2>
+
+Exactly once is only a useful promise when you name its two ends, because writing to an outside system needs the read position kept with what was stored.
+
+Kafka defines at most once, at least once and exactly once, and for an outside system the consumer's position must be coordinated with the output. <Cite id="kafka--delivery-semantics-definitions kafka--external-system-limitation" />
+
+<Boundaries />
+
+The service writes the order and the event in one database transaction, called an **outbox**, and a relay publishes it. The relay can publish twice. <Cite id="aws--outbox-same-transaction aws--outbox-duplicates-idempotent" />
+
+With `enable.idempotence` the producer writes one copy despite its own retries, within one session. It cannot remove a record the application sends again. <Cite id="kafka--producer-idempotent-delivery kafka--producer-idempotence-single-session kafka--producer-app-resends-not-deduplicated" />
+
+For durability use `acks=all` and set `min.insync.replicas` above 1; its default is 1. <Cite id="kafka--acks-all-in-sync-guarantee kafka--min-insync-replicas-default-one" />
+
+The Snowflake Connector for Kafka (version 4) states exactly-once, ordered delivery, and uses the partition offset as the channel's offset token. <Cite id="snowflake--kafka-connector-v4-exactly-once snowflake--kafka-connector-offset-token" /> The token is saved when the rows commit. On reopening, uncommitted buffered rows are discarded and the connector reads from after the last committed offset. <Cite id="snowflake--offset-token-persisted-on-commit snowflake--channel-reopen-discards-uncommitted snowflake--kafka-connector-offset-token" /> Snowflake does not use the token to refuse a resent row; the client must. <Cite id="snowflake--offset-token-not-dedup snowflake--named-channel-exactly-once" />
+
+Order holds within a channel, not across channels into one table, so a version from the source decides which event is newer. <Cite id="snowflake--channel-order-not-across" />
+
+<Choice />
+
+All three still need the merge below, because a relay can send a message twice. Snowflake keeps a pipe's file history for 14 days and COPY's for 64 days. <Cite id="snowflake--pipe-record-14-days snowflake--copy-load-metadata-64-days kafka--consumer-offset-stored-with-output" />
+
+<Reveal label="Show lost channels and transactions">
+
+- A channel unused for 30 days is deleted with its token. Without it, a re-read can load the same rows again. The stage shows that case and assumes a restart from the first record; the docs read do not say where the connector starts without a token, so it could also skip rows (next item). <Cite id="snowflake--channel-removed-after-30-days" />
+- If a consumer has no committed offset, the default reset is `latest`, which skips records already there. Check your connector's setting and treat a sudden gap as missing data. <Cite id="kafka--auto-offset-reset-default-latest" />
+- If a producer uses transactions, readers need `isolation.level=read_committed` to skip aborted records; the default is `read_uncommitted`. Check what your connector's consumer uses. <Cite id="kafka--consumer-isolation-level" />
+- Elastic Channels are at least once and unordered, so we do not use them where a design depends on offsets. <Cite id="snowflake--elastic-channels-at-least-once" />
+
+</Reveal>
+
+</section>
+
+<section data-section="model">
+
+<h2 id="model">Data model</h2>
+
+Keep every delivery in raw, and keep exactly one row per order for readers.
+
+<Tables />
+
+Store topic, partition and offset on every raw row; the connector records them by default. <Cite id="snowflake--kafka-connector-offset-partition-metadata snowflake--kafka-connector-topic-metadata" /> Revenue is the sum of amount for orders whose status is paid, by order day. A cancelled order is a versioned row, so a late older event cannot bring it back.
+
+</section>
+
+<section data-section="transform">
+
+<h2 id="flow">Load raw rows into orders</h2>
+
+One task is the only writer of what readers see, so every rule lives in one place.
+
+A **stream** (a change tracker on a table) gives the new raw rows. Its position moves when the consuming transaction commits and stays if it fails. <Cite id="snowflake--stream-append-only-type snowflake--stream-advance-on-commit" /> The task calls a procedure that uses an explicit transaction, so all its statements read the same changes. <Cite id="snowflake--stream-explicit-transaction-same-records snowflake--task-explicit-transaction" /> A scheduled task runs one instance at a time. <Cite id="snowflake--task-one-instance-skips" />
+
+Primary keys on standard tables are not enforced. <Cite id="snowflake--constraints-not-enforced" /> By default a MERGE errors when several source rows make an update or delete ambiguous, and several unmatched source rows can create duplicates. So reduce to one row per order first. <Cite id="snowflake--merge-multiple-source-error snowflake--merge-insert-source-duplicates snowflake--qualify-filters-window" />
+
+1. Compare all rows, new and already applied, by event id and by order and version. Identical copies are harmless.
+2. Different content for one id or version is a **conflict**: not applied, not counted as resolved.
+3. Among the rest, take the highest version and apply it only if newer than the order row, inserting a new order.
+4. In the same transaction, record each handled id as applied, superseded or duplicate.
+
+**Which day is final.** After each hour's outbox is published, the relay writes a manifest: the hour, a version, the event ids (an empty list if none) and the order days they affect. A day is final, as of a recorded committed input boundary, only when every expected manifest is present, every listed id is applied or set aside with a reason, and no conflict is open. Missing is unknown, not zero. Zero also needs the reconciled eligible total to be zero.
+
+Later manifests, new or rejected events, conflicts and corrections reopen every affected day, old and new, as provisional before a reader sees the input. If a day's input version changes during a check, the check is retried. The same task does the reopening and the check, and backfills and manual repairs queue their input for it.
+
+Readers query totals and status together and never read raw. Between a load and the next run, a day can still read final as of its recorded boundary, so the query shows that boundary.
+
+</section>
+
+<h2 id="operate">Check it, watch it, repair it</h2>
+
+A promise is only worth what your checks can show and your repair can redo.
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Checks</h3>
+
+Compare what the service published with what you applied.
+
+- Ids in the latest manifests, less applied and set-aside ids, is empty.
+- One row per order id in the order table.
+- Conflict count and rejected row count.
+
+With the default server-side check (`snowflake.validation`), turn on error logging with `ERROR_LOGGING` before loading, and reconcile against a source list too, since error tables miss some failures. <Cite id="snowflake--kafka-connector-server-validation snowflake--error-logging-table-property snowflake--error-tables-not-all-errors" /> A committed offset is progress, not proof of every row: rejected rows are skipped. <Cite id="snowflake--streaming-on-error-continue snowflake--offset-not-proof-of-insert" />
+
+<Reveal label="Show the error settings">
+
+With `errors.tolerance=none`, the default, the task fails on the first error. With the default server-side check, errors are found asynchronously, so a few later records may already be in. <Cite id="snowflake--kafka-connector-errors-none-default snowflake--kafka-connector-server-validation" /> With `snowflake.validation=client_side`, `errors.tolerance=all` and no dead letter topic, bad records are dropped. <Cite id="snowflake--kafka-connector-silent-drop" />
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Observability</h3>
+
+Alert on signs that a number will be wrong or late.
+
+- A manifest 30 minutes late.
+- Consumer lag age past a set share of retention.
+- Any channel error count above 0.
+- A failed or suspended task, or a day still provisional after one day.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks, and replay</h3>
+
+Repair always goes back through raw, the version rules and the day check.
+
+<Faults />
+
+If a stream goes stale because it was not consumed in time, recreate it and merge from raw, leaving out ids already applied. <Cite id="snowflake--stream-stale" />
+
+**Replay a bad day** into raw, where copies are fine, and let the same version and conflict rules process it. A wrong event with the same version needs a corrected event with a new version, or a reviewed rebuild.
+
+<Reveal label="Show how to rebuild a table safely">
+
+Build a replacement from a recorded raw boundary, then catch up every later input through a second one and reconcile ids, conflicts and totals. Pause the one writer for the last catch-up and the swap, move the stream and task state, and resume after checking. Affected days stay provisional until then. `ALTER TABLE ... SWAP WITH` swaps two tables in one transaction. <Cite id="snowflake--alter-table-swap-with" />
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">10 and 100 times the events</h3>
+
+First check that partitions and connector tasks give more throughput than events arrive.
+
+One partition is read by one consumer in a group. <Cite id="kafka--consumer-group-one-consumer-per-partition" /> At 10 times arrival, 5,000 a second, the same 2,000 a second capacity never catches up. When hourly files meet the need, skip streaming.
+
+At 100 times, 50,000 a second, 168 hours of records is an estimated 30.24 billion, about 30.24 TB before compression. Change the partition count and connector tasks first, because a consumer beyond the partition count has nothing to read, and then size the raw table for that volume.
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. A channel's last committed token is 540, and the connector crashes with rows 541 to 560 sent but not committed. Where does it resume, and what happens to the buffered rows?">
+
+After 540, at 541. The uncommitted buffered rows are discarded when the channel reopens.
+
+</Reveal>
+
+<Reveal question="2. A batch holds versions 3, 2 and 3 (identical) for one order whose row is at version 1. What does the merge do?">
+
+The two version 3 rows are identical, so there is no conflict. Reduce to one row, the order becomes version 3, and every id is recorded with its disposition. If the two differed, it would be an open conflict and the day would stay provisional.
+
+</Reveal>
+
+<Reveal question="3. The raw table holds the same record twice, at partition 0, offset 90. Does revenue double?">
+
+No, it does not. The order table holds one row per order, and revenue reads that table.
+
+</Reveal>
+
+<Reveal question="4. The token has passed offset 800, but the day check is missing one id that was at offset 790. Where do you look first?">
+
+At the channel error counts and the error table, then at the topic if the record is still kept.
+
+</Reveal>
+
+<Reveal question="5. 200 events a second arrive, the connector is down 3 hours, and it can load 1,000 a second. What is the backlog, and how long to catch up?">
+
+2,160,000 events; at 800 a second of spare capacity, 2,700 s, which is 45 minutes.
+
+</Reveal>
+
+<Reveal question="6. Hour 03:00 has a manifest with an empty list. Hour 04:00 has no manifest. Which can be counted as zero?">
+
+Only 03:00. The day stays provisional.
+
+</Reveal>
+
+<Reveal question="Follow-up: is it exactly once?">
+
+Strong: within a channel, from the connector to the raw table, as documented; end to end it is effectively once because the merge ignores repeats. Weak: "Yes, Kafka does that."
+
+</Reveal>
+
+<Reveal question="Follow-up: the offset is committed, so is the row there?">
+
+Strong: no, rejected rows are skipped and the checkpoint can pass them. Weak: "Yes."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you replay a bad day?">
+
+Strong: the same pipeline and rules, or rebuild aside to a recorded boundary, catch up with the writer paused, reconcile, swap. Weak: "Truncate and reload live."
+
+</Reveal>
+
+<Reveal question="Follow-up: why keep cancelled orders?">
+
+Strong: a late older event would otherwise create them again. Weak: "Deleting is cleaner."
+
+</Reveal>
+
+<Reveal question="Follow-up: where would you not pay for streaming?">
+
+Strong: when hourly files meet the need. Weak: "Streaming is always better."
+
+</Reveal>
+
+</section>

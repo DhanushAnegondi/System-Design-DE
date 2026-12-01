@@ -1,0 +1,55 @@
+title: 'Lambda and Kappa'
+summary: 'Compare batch plus speed paths with one replayable stream: what a replay needs, what limits it, and how to run a fixed version beside the live one.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--lambda-batch-latency
+- azure--lambda-two-paths
+- azure--lambda-batch-speed-layers
+- azure--lambda-recompute-from-raw
+- azure--lambda-duplicate-logic
+- azure--kappa-single-path
+- azure--kappa-replay-recompute
+- kafka--events-decoupled-durable-replay
+- azure--kappa-mirror-long-term-storage
+- kafka--retention-is-a-read-deadline
+- kafka--retention-hours-default
+- kafka--retention-bytes-per-partition
+- kafka--compaction-keeps-last-value
+- kafka--tiered-storage-remote-segments
+- kafka--tiered-storage-off-by-default
+- kafka--tiered-storage-no-compacted
+- kafka--tiered-storage-remote-deleted-at-retention
+- kafka--auto-offset-reset-default-latest
+- spark--ss-kafka-starting-offsets-default
+- flink--kafka-source-default-earliest
+- kafka--consumer-auto-offset-reset
+- spark--ss-kafka-fail-on-data-loss
+- spark--ss-kafka-fail-on-data-loss-default
+- kafka--streams-reset-stop-instances
+- kafka--streams-reset-input-to-beginning
+- kafka--streams-reset-not-output-topics
+- kafka--streams-reset-downstream-yours
+- kafka--streams-reset-local-state
+- flink--processing-time-is-machine-clock
+- flink--event-time-consistent-if-all-arrived
+- flink--event-time-determinism-limit
+- flink--late-elements-dropped-default
+- kafka--compaction-delete-markers-missed
+- kafka--delete-retention-default-24h
+- kafka--adding-partitions-remaps-keys
+- kafka--external-system-limitation
+- spark--streaming-same-operations
+- spark--streaming-some-operations-unsupported
+- flink--bounded-same-final-results
+- flink--batch-mode-bounded-only
+components: [C2, C3]
+versions: {kafka: '4.4', spark: 'latest', flink: '2.3', azure: 'current'}
+evidence: docs
+related: [kafka-partitions-offsets-groups, kafka-delivery-guarantees, errors-and-replay, spark-structured-streaming, full-and-incremental-loads]
+listing:
+  media:
+    src: /stills/batch-stream-or-replay.png
+    alt: The topic, the live job and the replaying job, each with its own table, and the serving view that moves after a comparison

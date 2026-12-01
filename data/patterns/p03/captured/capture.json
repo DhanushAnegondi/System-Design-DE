@@ -1,0 +1,175 @@
+{
+ "captured_at": "2026-11-27T18:03:26+00:00",
+ "batch_id": "2026-11-20",
+ "marker": {
+  "batch_id": "2026-11-20",
+  "files": [
+   {
+    "name": "part-1.csv",
+    "rows": 100,
+    "sha256": "ad3169678f3d9748fe3cebeb8c003c6dfbfcb3c2953dd032cb2ba6103ba064d8"
+   },
+   {
+    "name": "part-2.csv",
+    "rows": 100,
+    "sha256": "628f7f5104ad792fcd87791e11c58aeb78ee85dabba193bd12e69baeac89bb98"
+   },
+   {
+    "name": "part-3.csv",
+    "rows": 100,
+    "sha256": "3abff0cde609b48c6129f6af5792bafc850cd2e1f5b3e973e3e26839845edce3"
+   }
+  ]
+ },
+ "steps": [
+  {
+   "step": "w0",
+   "files": [],
+   "fixed_time": 0,
+   "any_file": null,
+   "marker": {
+    "state": "waiting"
+   }
+  },
+  {
+   "step": "w1",
+   "files": [
+    "part-1.csv"
+   ],
+   "fixed_time": 100,
+   "any_file": 100,
+   "marker": {
+    "state": "waiting"
+   }
+  },
+  {
+   "step": "w2",
+   "files": [
+    "part-1.csv",
+    "part-2.csv"
+   ],
+   "fixed_time": 150,
+   "any_file": 150,
+   "marker": {
+    "state": "waiting"
+   }
+  },
+  {
+   "step": "w3",
+   "files": [
+    "part-1.csv",
+    "part-2.csv"
+   ],
+   "fixed_time": 200,
+   "any_file": 200,
+   "marker": {
+    "state": "waiting"
+   }
+  },
+  {
+   "step": "w4",
+   "files": [
+    "part-1.csv",
+    "part-2.csv",
+    "part-3.csv"
+   ],
+   "fixed_time": 300,
+   "any_file": 300,
+   "marker": {
+    "state": "waiting"
+   }
+  },
+  {
+   "step": "w5",
+   "files": [
+    "_READY.json.tmp",
+    "part-1.csv",
+    "part-2.csv",
+    "part-3.csv"
+   ],
+   "fixed_time": 300,
+   "any_file": 300,
+   "marker": {
+    "state": "waiting"
+   }
+  },
+  {
+   "step": "w6",
+   "files": [
+    "_READY.json",
+    "part-1.csv",
+    "part-2.csv",
+    "part-3.csv"
+   ],
+   "fixed_time": 300,
+   "any_file": 300,
+   "marker": {
+    "state": "ready",
+    "rows": 300
+   }
+  }
+ ],
+ "checks": {
+  "removed": {
+   "state": "held",
+   "file": "part-3.csv",
+   "reason": "missing",
+   "rows_in_file": null
+  },
+  "short": {
+   "state": "held",
+   "file": "part-2.csv",
+   "reason": "rows",
+   "rows_in_file": 99
+  },
+  "changed_digit": {
+   "state": "held",
+   "file": "part-1.csv",
+   "reason": "sha256",
+   "rows_in_file": 100
+  }
+ },
+ "triggers": {
+  "first": {
+   "state": "done",
+   "rows": 300,
+   "writer_called": true
+  },
+  "again": {
+   "state": "duplicate",
+   "writer_called": false
+  },
+  "other_marker": {
+   "state": "held",
+   "reason": "conflict",
+   "writer_called": false
+  }
+ },
+ "stopped": {
+  "after_stop": {
+   "output_rows": 300,
+   "output_sha256": "7ecb725dad425e1e296e01ef9467a9a50ec70d71b8382a0fdc191aed5dd80b18",
+   "done_records": 0
+  },
+  "rerun": {
+   "state": "done",
+   "rows": 300
+  },
+  "rerun_output_sha256": "7ecb725dad425e1e296e01ef9467a9a50ec70d71b8382a0fdc191aed5dd80b18",
+  "done_records": 1
+ },
+ "empty": {
+  "state": "ready",
+  "rows": 0
+ },
+ "deadline": {
+  "state": "timed_out",
+  "checks": 37,
+  "first": "02:00",
+  "last": "05:00"
+ },
+ "estimate": {
+  "poke_slot_hours": 120.0,
+  "checking_slot_hours": 0.8
+ }
+}

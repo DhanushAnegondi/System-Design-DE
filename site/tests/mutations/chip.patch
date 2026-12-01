@@ -1,0 +1,13 @@
+diff --git a/site/src/components/proto/readouts/chip.tsx b/site/src/components/proto/readouts/chip.tsx
+index b73da65..d843555 100644
+--- a/site/src/components/proto/readouts/chip.tsx
++++ b/site/src/components/proto/readouts/chip.tsx
+@@ -34,7 +34,7 @@ export function tableReadout({ files, pointers, rows }: State, table: string) {
+     metadata: metadata ? `v${parseInt(metadata, 10)}` : null,
+     snapshot: snapshot ? `${snapshot.slice(0, 4)}…${snapshot.slice(-4)}` : null,
+     // shortcut: counts every data file in the state; filter by table when a trace holds two.
+-    dataFiles: Object.values(files).filter((f) => f.kind === "data" && f.op === "write").length,
++    dataFiles: Object.values(files).filter((f) => f.kind === "data").length,
+     records: rows[table]?.length ?? 0,
+   };
+ }

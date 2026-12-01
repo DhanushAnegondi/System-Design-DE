@@ -1,0 +1,32 @@
+title: 'Observability and lineage'
+summary: Record one row per attempt before the work starts, then find silent runs, list what is downstream, and open one alert for each problem.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- duckdb--recursive-cte-cycles
+- duckdb--on-conflict-do-update
+- dbt--run-results-only-executed
+- dbt--graph-plus-selects-descendants
+- dbt--column-lineage-catalog-plan
+- airflow--openlineage-extensible-specification
+- airflow--success-leaf-can-hide-failure
+- airflow--callbacks-worker-only
+- airflow--deadline-alert-dag-run-threshold
+- snowflake--lineage-omits-filter-only-tables
+- snowflake--lineage-hides-deleted-tables
+- snowflake--object-dependencies-exclude-data-movement
+- snowflake--constraints-not-enforced
+- aws--alarm-missing-data-default
+- aws--alarm-missing-all-insufficient-data
+- aws--alarm-missing-data-breaching
+- aws--composite-alarm-reduces-noise
+components: [C2, C3]
+versions: {duckdb: '2.0.1', dbt: 'docs', airflow: 'docs', snowflake: 'latest', aws: 'latest'}
+evidence: docs
+related: [quality-dimension-checks, pipeline-tests-write-audit-publish, data-contracts]
+listing:
+  media:
+    src: /stills/pipeline-observability-lineage.png
+    alt: One failed night, from the run row to one alert, with the datasets affected

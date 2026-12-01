@@ -1,0 +1,176 @@
+/* Tailwind mapping of src/styles/tokens.css. No raw values here. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-plate: var(--plate);
+  --color-ink: var(--ink);
+  --color-edge: var(--edge);
+  --color-mid: var(--mid);
+  --color-lo: var(--lo);
+  --color-divider: var(--divider);
+  --color-row-hover: var(--row-hover);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fresh: var(--accent-fresh);
+  --color-accent-dim: var(--accent-dim);
+  --color-accent-tint: var(--accent-tint);
+  --color-accent-ramp-1: var(--accent-ramp-1);
+  --color-accent-ramp-2: var(--accent-ramp-2);
+  --color-accent-ramp-3: var(--accent-ramp-3);
+  --color-accent-ramp-4: var(--accent-ramp-4);
+  --color-focus: var(--focus);
+  --color-state-write: var(--state-write);
+  --color-state-read: var(--state-read);
+  --color-state-current: var(--state-current);
+  --color-state-normal: var(--state-normal);
+  --color-state-dead: var(--state-dead);
+  --color-state-idle: var(--state-idle);
+  --color-row-current: var(--row-current);
+  --color-row-changed: var(--row-changed);
+  --color-row-selected: var(--row-selected);
+  --color-row-newest: var(--row-newest);
+  --color-status-ok: var(--status-ok);
+  --color-status-warn: var(--status-warn);
+  --color-status-neutral: var(--status-neutral);
+  --color-status-fail: var(--status-fail);
+
+  /* registry (shadcn) colour names. "muted" keeps its shadcn meaning (a quiet fill); muted text is text-muted-foreground. */
+  --color-background: var(--ground);
+  --color-foreground: var(--ink);
+  --color-card: var(--plate);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--ground);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--ground);
+  --color-secondary: var(--row-hover);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--row-hover);
+  --color-muted-foreground: var(--muted);
+  --color-accent-foreground: var(--accent-soft);
+  --color-destructive: var(--status-fail-text);
+  --color-border: var(--lo);
+  --color-input: var(--lo);
+  --color-ring: var(--focus);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-heading: var(--font-sans);
+
+  --text-display: var(--t-display);
+  --text-display--line-height: var(--t-display-lh);
+  --text-display--font-weight: var(--t-display-weight);
+  --text-display--letter-spacing: var(--t-display-tracking);
+  --text-h1: var(--t-h1);
+  --text-h1--line-height: var(--t-h1-lh);
+  --text-h1--font-weight: var(--t-h1-weight);
+  --text-h1--letter-spacing: var(--t-h1-tracking);
+  --text-h2: var(--t-h2);
+  --text-h2--line-height: var(--t-h2-lh);
+  --text-h2--font-weight: var(--t-h2-weight);
+  --text-h2--letter-spacing: var(--t-h2-tracking);
+  --text-name: var(--t-name);
+  --text-name--line-height: var(--t-name-lh);
+  --text-name--font-weight: var(--t-name-weight);
+  --text-name--letter-spacing: var(--t-name-tracking);
+  --text-body: var(--t-body);
+  --text-body--line-height: var(--t-body-lh);
+  --text-body--font-weight: var(--t-body-weight);
+  --text-card-title: var(--t-card-title);
+  --text-card-title--line-height: var(--t-card-title-lh);
+  --text-card-title--font-weight: var(--t-card-title-weight);
+  --text-mono-md: var(--t-mono-md);
+  --text-mono-md--line-height: var(--t-mono-md-lh);
+  --text-mono-md--font-weight: var(--t-mono-md-weight);
+  --text-mono-sm: var(--t-mono-sm);
+  --text-mono-sm--line-height: var(--t-mono-sm-lh);
+  --text-mono-sm--font-weight: var(--t-mono-sm-weight);
+  --text-mono-xs: var(--t-mono-xs);
+  --text-mono-xs--line-height: var(--t-mono-xs-lh);
+  --text-mono-xs--font-weight: var(--t-mono-xs-weight);
+  --text-mono-xs--letter-spacing: var(--t-mono-xs-tracking);
+
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --radius-2xl: var(--r-xl);
+  --radius-3xl: var(--r-xl);
+  --radius-4xl: var(--r-xl);
+
+  --ease-hl: var(--ease-hl);
+
+  /* vendored Bklit charts */
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-chart-line-primary: var(--chart-line-primary);
+  --color-chart-line-secondary: var(--chart-line-secondary);
+  --color-chart-brush-border: var(--chart-brush-border);
+  --color-chart-tooltip-background: var(--chart-tooltip-background);
+  --color-chart-tooltip-foreground: var(--chart-tooltip-foreground);
+  --color-chart-tooltip-muted: var(--chart-tooltip-muted);
+  --color-chart-scale-02: var(--chart-scale-02);
+  --color-chart-scale-03: var(--chart-scale-03);
+  --color-chart-scale-04: var(--chart-scale-04);
+  --color-chart-scale-05: var(--chart-scale-05);
+  --color-chart-segment-line: var(--chart-segment-line);
+  --color-chart-segment-background: var(--chart-segment-background);
+  --color-chart-marker-badge-foreground: var(--chart-marker-badge-foreground);
+  --color-chart-marker-badge-background: var(--chart-marker-badge-background);
+  --color-chart-indicator-secondary-color: var(--chart-indicator-secondary-color);
+  --color-chart-indicator-color: var(--chart-indicator-color);
+  --color-chart-scale-pattern-color: var(--chart-scale-pattern-color);
+  --chart-scale-05: var(--chart-scale-05);
+  --chart-scale-04: var(--chart-scale-04);
+  --chart-scale-03: var(--chart-scale-03);
+  --chart-scale-02: var(--chart-scale-02);
+  --color-chart-scale-01: var(--chart-scale-01);
+  --color-chart-scale-mix: var(--chart-scale-mix);
+  --color-chart-label: var(--chart-label);
+  --color-chart-marker-foreground: var(--chart-marker-foreground);
+  --color-chart-marker-border: var(--chart-marker-border);
+  --color-chart-marker-background: var(--chart-marker-background);
+  --chart-tooltip-muted: var(--chart-tooltip-muted);
+  --chart-tooltip-foreground: var(--chart-tooltip-foreground);
+  --chart-tooltip-background: var(--chart-tooltip-background);
+  --chart-brush-border: var(--chart-brush-border);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-crosshair: var(--chart-crosshair);
+  --chart-line-secondary: var(--chart-line-secondary);
+  --chart-line-primary: var(--chart-line-primary);
+  --color-chart-foreground-muted: var(--chart-foreground-muted);
+  --color-chart-foreground: var(--chart-foreground);
+  --color-chart-background: var(--chart-background);
+  --color-chart-negative: var(--chart-negative);
+  --color-chart-positive: var(--chart-positive);
+}
+
+/* Reduced motion: every duration token becomes --d-rm. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-fast: var(--d-rm);
+    --d-card-in: var(--d-rm);
+    --d-card-out: var(--d-rm);
+    --d-paint: var(--d-rm);
+    --d-fade: var(--d-rm);
+    --d-vanish: var(--d-rm);
+    --d-enter: var(--d-rm);
+    --d-camera: var(--d-rm);
+    --d-view: var(--d-rm);
+    --d-travel: var(--d-rm);
+    --d-travel-batch: var(--d-rm);
+    --d-travel-ghost: var(--d-rm);
+    --d-scan-step: var(--d-rm);
+    --d-scan-pitch: var(--d-rm);
+    --d-scan-hold: var(--d-rm);
+    --stagger-row: var(--d-rm);
+    --stagger-row-max: var(--d-rm);
+  }
+}

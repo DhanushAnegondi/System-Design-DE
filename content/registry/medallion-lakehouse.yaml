@@ -1,0 +1,75 @@
+title: 'Medallion'
+summary: Raw, validated and curated layers with a quality gate at each hop, and one gold figure traced back to its raw file.
+tool: delta
+register: explainer
+dataset: orders
+traces: []
+cards:
+- databricks--medallion-layers-definition
+- databricks--medallion-layers-quality
+- azure--fabric-medallion-layer-names
+- databricks--medallion-incremental-improve
+- databricks--medallion-recommended-not-required
+- databricks--bronze-raw-state-appended
+- databricks--bronze-not-for-analysts
+- databricks--medallion-silver-validated-cleaned
+- databricks--silver-keeps-record-level
+- azure--fabric-silver-fix-standardize-dedupe
+- databricks--silver-operations-list
+- databricks--medallion-gold-aggregated
+- databricks--gold-dimensional-model
+- databricks--medallion-gold-history-stays-silver
+- databricks--medallion-multiple-gold-layers
+- databricks--medallion-bronze-reprocessing-auditing
+- azure--fabric-bronze-no-changes
+- databricks--silver-not-from-ingestion
+- databricks--medallion-silver-streaming-reads-bronze
+- databricks--medallion-batch-reads-small
+- databricks--expectation-warn-default
+- databricks--expectation-drop
+- databricks--expectation-fail
+- databricks--expectation-fail-rolls-back
+- databricks--expectation-fail-no-metrics
+- databricks--expectation-metrics-warn-drop
+- azure--fabric-mlv-constraint-fail-default
+- azure--fabric-mlv-constraint-drop
+- azure--fabric-mlv-fail-over-drop
+- databricks--medallion-bronze-minimal-validation
+- databricks--medallion-bronze-no-cleanup-example
+- databricks--bronze-loose-types-guard
+- databricks--medallion-example-quarantines
+- databricks--expectation-quarantine-pattern
+- databricks--expectation-quarantine-one-table-two-views
+- databricks--expectation-no-replace-where
+- databricks--transactions-multi-table
+- databricks--expectation-no-subquery
+- databricks--expectation-validation-table-no-gate
+- databricks--expectation-split-pipelines-to-hold
+- databricks--expectation-triggered-others-continue
+- databricks--expectation-continuous-stops-dependents
+- azure--fabric-mlv-validate-fail-blocks-downstream
+- azure--fabric-mlv-checks-after-refresh
+- databricks--file-metadata-hidden-select
+- databricks--file-metadata-file-path
+- databricks--file-metadata-select-specific-fields
+- databricks--file-metadata-source-column-wins
+- databricks--file-metadata-rename-source-column
+- databricks--medallion-bronze-provenance-columns
+- databricks--file-metadata-fields
+- databricks--lineage-column-level
+- delta--vacuum-ends-time-travel
+- delta--vacuum-default-retention
+- delta--log-retention-default
+- delta--conflicting-write-fails
+- delta--concurrent-append-same-partition
+- delta--conflict-disjoint-files
+- databricks--deleted-recoverable-until-vacuum
+- databricks--deletion-preferable-to-obfuscation
+components: [C2, C3]
+versions: {delta: 'latest', databricks: 'latest', azure: 'latest'}
+evidence: docs
+related: [models-per-layer, data-platform-layers, pipeline-tests-write-audit-publish]
+listing:
+  media:
+    src: /stills/medallion-lakehouse.png
+    alt: One ride day followed through bronze, silver and gold, and back along its trace to the raw file

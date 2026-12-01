@@ -1,0 +1,261 @@
+<section data-section="need">
+
+## The problem
+
+A bike-share team is about to design the system that collects what riders do in its app, and nobody has said whether that means 20 events a second or 20,000.
+
+Those two sizes call for different designs. For us, the first goes straight into one database, while for the second we add a stream and plan for several machines.
+
+Welcome. Sizing is a chain you can follow by hand: write each assumption with its unit, multiply, and finish with a decision that the number changes.
+
+**What the sizing has to answer**
+
+- How many events arrive in an average second, and in the busiest one?
+- How much disk do the kept events need?
+- How many slices does the stream need, and which limit decides it?
+
+A few words are used the same way all the way down:
+
+- An **assumption** is a number we chose. In an interview you ask for it first.
+- **Throughput** is how many events or bytes pass each second. The **average rate** spreads a day evenly, and the **peak rate** is the busiest second.
+- A **stream** is a log that programs write events to and other programs read from.
+- A **shard** (in Amazon Kinesis) or a **partition** (in Apache Kafka) is one slice of a stream, with its own limit.
+- A **consumer** is a program that reads from the stream, and a **backlog** is what still waits to be read.
+- **Retention** is how long data is kept, **copies** (replication) how many times each byte is stored, and **headroom** the capacity left unused on purpose.
+
+Here is our example, the numbers we assume for the bike-share app. We use decimal units: 1 KB is 1,000 bytes, 1 MB is 1,000,000 bytes, and a day has 86,400 seconds.
+
+<Traffic />
+
+<Keeping />
+
+</section>
+
+<section data-section="flow">
+
+## One slice, several limits
+
+A slice of a stream has more than one limit, so work out a count for each limit and keep the largest.
+
+We use a **provisioned** Amazon Kinesis data stream as the example, which means you choose the number of shards yourself. <Cite id="aws--kinesis-provisioned-mode" />
+
+A provisioned Amazon Kinesis Data Streams shard takes up to 1 MB or 1,000 records a second of writes, and gives up to 2 MB or 2,000 records a second of reads. <Cite id="aws--kinesis-shard-limits" />
+
+Consumers that read with `GetRecords` (the call that fetches records from one shard) share that 2 MB a second of each Kinesis shard between them. <Cite id="aws--kinesis-read-total-per-shard aws--kinesis-shared-read-throughput" />
+
+AWS's quota table gives the 2,000 records a second per shard and does not say how several readers split them, so, to be cautious, we count the 2,000 records as shared too.
+
+Reads have one more limit: five `GetRecords` calls a second for each provisioned Amazon Kinesis Data Streams shard, from all readers together. <Cite id="aws--kinesis-five-read-transactions" /> Check it separately, because a shard count does not show it.
+
+<Slices />
+
+## Catching up, as a separate Apache Kafka example
+
+Being able to keep up is not enough, because a system that was down has to work through its backlog too.
+
+This is its own system with the same peak. It does not mean 24 Kafka consumers can work on the 12-shard Kinesis stream.
+
+Picture an Apache Kafka topic (Kafka's name for a stream) with at least 24 partitions, one consumer group (programs that share the reading), events spread evenly, and each consumer handling 1,000 events a second.
+
+In a consumer group, each partition is read by one consumer at a time. <Cite id="kafka--consumer-group-one-consumer-per-partition" /> So 24 consumers can only all work if the topic has at least 24 partitions.
+
+At the peak, 12 consumers keep up with a little to spare. Now they stop for one hour, and events keep arriving at the peak rate the whole time, during the stop and after it.
+
+<CatchUp />
+
+So 12 consumers keep up, yet need more than a day to recover while events arrive at the peak rate. That is why we size for catching up.
+
+<Reveal question="Is retention long enough for this backlog?">
+
+With the delete cleanup policy, `retention.ms` sets how soon consumers must read before old data is thrown away. <Cite id="kafka--retention-is-a-read-deadline" /> Here no waiting event gets much older than an hour, far inside seven days.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## Behind the stream: disk, memory and files
+
+The same few numbers also size the machines behind the stream.
+
+Our disk figure is the daily bytes times days times copies, then divided by 0.6 to leave room. Indexes and other overhead are left out.
+
+<Reveal question="On your own Kafka brokers, what sets the disk, memory and network?">
+
+A **broker** is one Kafka server. Kafka's `log.retention.hours` is 168, or 7 days, by default, and a common production setting is 3 copies. <Cite id="kafka--retention-hours-default kafka--replication-factor-three-common" />
+
+<Cite id="kafka--memory-estimate-30-seconds" />
+
+<Memory />
+
+</Reveal>
+
+### The lake copy
+
+The **lake** is cheap file storage for the history, where size is counted per day and per year.
+
+<Lake />
+
+**Apache Iceberg** is a table format that keeps track of the files in a lake table. Its `write.target-file-size-bytes` default is 536,870,912 bytes (512 MiB), so 20 GB a day is about 38 files if they are written, or later compacted (merged), to that size. <Cite id="iceberg--target-file-size-512mb" />
+
+Fresh data and large files pull in opposite directions.
+
+<Reveal question="Fresh data or large files: which do you pick?">
+
+We assume each commit writes at least one file.
+
+<Freshness />
+
+</Reveal>
+
+<Reveal question="How would Apache Spark split one day of those files for reading?">
+
+Spark's `spark.sql.files.maxPartitionBytes` defaults to 134,217,728 bytes (128 MiB) for file sources, and guides how files are packed and split into read partitions. <Cite id="spark--files-max-partition-bytes" />
+
+Cut into 128 MiB pieces, 20 GB is about 150 pieces. That is not a task count: file format, whether a file can be split, file layout, the cost of opening files and Spark's suggested partition-count settings all change it. <Cite id="spark--files-max-partition-num-suggested" />
+
+Check the physical plan or the executed scan to see what really ran.
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Run these on any estimate before you trust it.
+
+- Every line has a unit, and the units cancel the way you expect.
+- Anything live is sized from the peak, never from the average.
+- The storage line includes days, copies and free space.
+- Every limit of a slice has been divided, and the largest count kept.
+- Quotas and settings change, so read the current page and say which figure and which mode you used.
+- Once you have a measured day, compare it with the estimate and redo the chain where they are far apart.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The numbers become a design: one stream in the middle, a fast path for riders and a slow path into the lake.
+
+### The two paths
+
+Each event carries an **event id**, and the app keeps it until the API says it was accepted.
+
+On the live path, the design needs one order for each bike's events, set once when the event is made and kept on every resend. How to produce that order is a design question this sizing page leaves open.
+
+The live consumer stores a bike's first event, then replaces the state only with a later event in that order, checking and writing in one database statement. It saves its read position only after the write, so after a restart it reads again from the last saved position, as long as the stream still keeps those events. A repeat, whether resent or read again, is not later, so it changes nothing.
+
+On the lake path, one commit adds the files and also records how far in the stream the loader read. A restarted loader reads that position from the table and carries on from there. Do not count on only one loader ever running: a stalled one can wake after its replacement has started. So the table may hold an event twice, and the nightly report counts each event id once.
+
+An empty day does not shrink the design, because capacity comes from the peak you expect. A day with no events at all should alert a person.
+
+### Which way, and when
+
+Pick the number by what it decides. The shard counts are for provisioned Amazon Kinesis Data Streams.
+
+<WhichWay />
+
+### At 10 times
+
+With 10 times the riders, the write record limit still binds, and we would plan 166 provisioned Amazon Kinesis Data Streams shards.
+
+<Reveal question="What else changes at 10 times?">
+
+<TenTimes />
+
+</Reveal>
+
+### What breaks, and how you notice
+
+Three mistakes show up most, and each has a sign you can watch.
+
+- **Sized on the average.** 2,315 events a second asks for 3 shards on provisioned Amazon Kinesis Data Streams, but the peak needs 12. Writes are rejected for going over the limit (throttled) at peak. Notice it in `WriteProvisionedThroughputExceeded`, which counts rejected records. <Cite id="aws--kinesis-write-throttle-metric" /> Repair by adding shards. The producer (the program that writes to the stream) must send rejected records again and keep them until accepted, because one `PutRecords` call can fail for some records and not others. <Cite id="aws--kinesis-putrecords-partial-failure" /> A resend after an unclear reply can repeat an event, so each reader has to handle repeats: the live path by the bike's order of events, the nightly report by the event id.
+- **Copies left out on Kafka brokers.** The plan says 700 GB and the disks need 2.1 TB before free space. Notice disk use climbing toward full in the first week. Repair by adding disk, or add brokers and move partitions onto them, since new brokers get no partitions by themselves. <Cite id="kafka--new-brokers-get-no-partitions" /> Shortening retention deletes data, so first check that every consumer has read past what would go.
+- **One busy key.** A **key** decides which slice an event goes to, so one very busy key fills one Kinesis shard or Kafka partition while the average looks fine. <Cite id="aws--kinesis-partition-key-hash kafka--same-key-same-partition" /> Notice it in numbers for each slice. Kinesis's shard-level metrics are not on by default and cost extra. <Cite id="aws--kinesis-shard-metrics-off-by-default" /> More slices do not split one key, so the key itself has to change. The page on Kafka keys and partition count goes further.
+
+### When to stop estimating
+
+Stop when the next digit would not change a choice. Round hard, keep the units, and run the chain again when an input moves by 10 times.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before opening each one.
+
+<Reveal question="Where does the factor of 5 come from?">
+
+**Strong:** it is an assumption. I would take it from traffic measured by second or minute, and show the design at 3 and at 10 times the average.
+
+**Weak:** "Industry standard."
+
+</Reveal>
+
+<Reveal question="Is 12 provisioned Amazon Kinesis Data Streams shards your answer?">
+
+**Strong:** 12 is the floor. Headroom, busy keys, more readers and catching up all push it up, so I would state the figure I plan and why.
+
+**Weak:** "Yes."
+
+</Reveal>
+
+<Reveal question="What dominates the cost?">
+
+**Strong:** I would say which quantity is largest here, then look up the current price list before turning it into money.
+
+**Weak:** A money figure with no source.
+
+</Reveal>
+
+<Reveal question="How accurate does this have to be?">
+
+**Strong:** enough to choose between designs. I say which input I would measure first, such as the peak factor.
+
+**Weak:** Five decimal places.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, write the unit on every line, and answer before you open each one.
+
+In all five, 1 MB is 1,000,000 bytes and a day has 86,400 seconds.
+
+<Reveal question="1. Sensors send 86,400,000 events a day of 2,000 bytes each, and the peak second is 3 times the average. A provisioned Amazon Kinesis Data Streams shard takes up to 1 MB or 1,000 records a second of writes. With keys even, how many shards at the write limits, and which limit decides it?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. Sensors send 86,400,000 events a day of 2,000 bytes each. The events are kept 3 days on Apache Kafka brokers with 3 copies, and disks are planned at most 60% full. How much disk?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. A provisioned Amazon Kinesis data stream has 12 shards. Peak writes are 5.8 MB a second, in records of 500 bytes. Three applications each read every event with GetRecords. Each provisioned Amazon Kinesis Data Streams shard gives up to 2 MB or 2,000 records a second of reads; readers share the 2 MB, and count the 2,000 records as shared too. With keys even, do the reads fit?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. A consumer fleet handles 5,000 events a second and events arrive at 4,000 a second. The fleet was down for 20 minutes. How long to catch up, if arrival stays the same?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+<Reveal question="5. A loader commits every 5 minutes with 4 writers, each writing one file per commit. The compressed data is 28.8 GB a day. How many files a day, and what average size?">
+
+<PracticeAnswer only={5} />
+
+</Reveal>
+
+</section>

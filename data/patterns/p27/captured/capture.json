@@ -1,0 +1,579 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T16:02:50+00:00",
+ "sql": {
+  "001_schema.sql": "-- P27 fixture: 300 rides, day = 2026-03-01 + n / 100, fare = 5 + n % 20, and an up-to-date summary.\nDROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n\nCREATE TABLE rides (\n    ride_id text PRIMARY KEY,\n    ride_day date NOT NULL,\n    fare numeric(8, 2) NOT NULL\n);\n\nINSERT INTO rides (ride_id, ride_day, fare)\nSELECT 'x' || lpad(n::text, 3, '0'), DATE '2026-03-01' + n / 100, 5 + n % 20\nFROM generate_series(0, 299) AS n;\n\nCREATE TABLE day_revenue (\n    ride_day date PRIMARY KEY,\n    rides bigint NOT NULL,\n    revenue numeric NOT NULL\n);\n\nINSERT INTO day_revenue (ride_day, rides, revenue)\nSELECT ride_day, count(*), sum(fare) FROM rides GROUP BY ride_day;\n",
+  "cards.sql": "-- step: views\nCREATE VIEW day_revenue_live AS\nSELECT ride_day, count(*) AS rides, sum(fare) AS revenue FROM rides GROUP BY ride_day;\nCREATE MATERIALIZED VIEW day_revenue_mv AS SELECT * FROM day_revenue_live;\nCREATE UNIQUE INDEX day_revenue_mv_day ON day_revenue_mv (ride_day);\nCREATE TABLE refresh_log (summary text PRIMARY KEY, as_of timestamptz NOT NULL);\nINSERT INTO refresh_log VALUES ('day_revenue_mv', now()), ('day_revenue', now());\n\n-- step: refresh_job\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(270027);\nREFRESH MATERIALIZED VIEW CONCURRENTLY day_revenue_mv;\nUPDATE refresh_log SET as_of = greatest(as_of, now()) WHERE summary = 'day_revenue_mv';\nCOMMIT;\n\n-- step: marks\nCREATE TABLE ride_mark (\n    mark_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n    ride_day date NOT NULL,\n    marked_at timestamptz NOT NULL DEFAULT now()\n);\nCREATE FUNCTION mark_ride_day() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n    IF TG_OP <> 'INSERT' THEN\n        INSERT INTO ride_mark (ride_day) VALUES (OLD.ride_day);\n    END IF;\n    IF TG_OP <> 'DELETE' THEN\n        INSERT INTO ride_mark (ride_day) VALUES (NEW.ride_day);\n    END IF;\n    RETURN NULL;\nEND\n$$;\nCREATE FUNCTION mark_all_days() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n    INSERT INTO ride_mark (ride_day) SELECT ride_day FROM day_revenue;\n    RETURN NULL;\nEND\n$$;\nCREATE TRIGGER ride_mark_row AFTER INSERT OR UPDATE OR DELETE ON rides\n    FOR EACH ROW EXECUTE FUNCTION mark_ride_day();\nCREATE TRIGGER ride_mark_truncate AFTER TRUNCATE ON rides\n    FOR EACH STATEMENT EXECUTE FUNCTION mark_all_days();\n\n-- step: incremental_job\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(270028);\nCREATE TEMP TABLE claimed (ride_day date) ON COMMIT DROP;\nWITH taken AS (DELETE FROM ride_mark RETURNING ride_day)\nINSERT INTO claimed SELECT DISTINCT ride_day FROM taken;\nDELETE FROM day_revenue WHERE ride_day IN (SELECT ride_day FROM claimed);\nINSERT INTO day_revenue (ride_day, rides, revenue)\nSELECT ride_day, count(*), sum(fare)\nFROM rides\nWHERE ride_day IN (SELECT ride_day FROM claimed)\nGROUP BY ride_day;\nUPDATE refresh_log SET as_of = greatest(as_of, now()) WHERE summary = 'day_revenue';\nCOMMIT;\n\n-- step: rebuild\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(270028);\nDELETE FROM ride_mark;\nDELETE FROM day_revenue;\nINSERT INTO day_revenue (ride_day, rides, revenue)\nSELECT ride_day, count(*), sum(fare) FROM rides GROUP BY ride_day;\nUPDATE refresh_log SET as_of = greatest(as_of, now()) WHERE summary = 'day_revenue';\nCOMMIT;\n\n-- step: compare\nWITH base AS (\n    SELECT ride_day, count(*) AS rides, sum(fare) AS revenue FROM rides GROUP BY ride_day\n)\nSELECT ride_day, s.rides AS summary_rides, s.revenue AS summary_revenue,\n    b.rides AS base_rides, b.revenue AS base_revenue\nFROM base AS b\nFULL JOIN day_revenue AS s USING (ride_day)\nWHERE (s.rides, s.revenue) IS DISTINCT FROM (b.rides, b.revenue)\n    AND NOT EXISTS (\n        SELECT FROM ride_mark AS m WHERE m.ride_day = coalesce(b.ride_day, s.ride_day)\n    )\nORDER BY ride_day;\n\n-- step: checks\nSELECT summary, now() - as_of AS age FROM refresh_log ORDER BY summary;\nSELECT count(*) AS pending_marks, min(marked_at) AS oldest_mark FROM ride_mark;\n\n-- step: shortcut_unique_marks\nALTER TABLE ride_mark ADD CONSTRAINT one_mark_per_day UNIQUE (ride_day);\nCREATE OR REPLACE FUNCTION mark_ride_day() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n    IF TG_OP <> 'INSERT' THEN\n        INSERT INTO ride_mark (ride_day) VALUES (OLD.ride_day) ON CONFLICT (ride_day) DO NOTHING;\n    END IF;\n    IF TG_OP <> 'DELETE' THEN\n        INSERT INTO ride_mark (ride_day) VALUES (NEW.ride_day) ON CONFLICT (ride_day) DO NOTHING;\n    END IF;\n    RETURN NULL;\nEND\n$$;\n\n-- step: shortcut_compute_first\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(270028);\nCREATE TEMP TABLE fresh ON COMMIT DROP AS\nSELECT ride_day, count(*) AS rides, sum(fare) AS revenue\nFROM rides\nWHERE ride_day IN (SELECT ride_day FROM ride_mark)\nGROUP BY ride_day;\nDELETE FROM ride_mark;\nDELETE FROM day_revenue WHERE ride_day IN (SELECT ride_day FROM fresh);\nINSERT INTO day_revenue SELECT * FROM fresh;\nUPDATE refresh_log SET as_of = greatest(as_of, now()) WHERE summary = 'day_revenue';\nCOMMIT;\n"
+ },
+ "seed": {
+  "rides": 300,
+  "revenue": "4350.00",
+  "summary": [
+   [
+    "2026-03-01",
+    100,
+    "1450.00"
+   ],
+   [
+    "2026-03-02",
+    100,
+    "1450.00"
+   ],
+   [
+    "2026-03-03",
+    100,
+    "1450.00"
+   ]
+  ]
+ },
+ "stale": {
+  "view": [
+   101,
+   "1460.00"
+  ],
+  "matview": [
+   100,
+   "1450.00"
+  ],
+  "matview_refreshed": [
+   101,
+   "1460.00"
+  ]
+ },
+ "readers": {
+  "plain": {
+   "waiting": "relation",
+   "read": [
+    101,
+    "1460.00"
+   ]
+  },
+  "concurrently": {
+   "waiting": "finished",
+   "read": [
+    100,
+    "1450.00"
+   ]
+  },
+  "second_refresh": "relation"
+ },
+ "requirements": {
+  "no_unique_index": "55000",
+  "partial_unique_index": "55000",
+  "read_with_no_data": "55000",
+  "concurrently_with_no_data": "0A000",
+  "after_plain_then_concurrently": [
+   100,
+   "1450.00"
+  ]
+ },
+ "mid_refresh": {
+  "first": [
+   100,
+   "1450.00"
+  ],
+  "as_of_before_that_commit": true,
+  "reader_while_open": {
+   "matview": [
+    100,
+    "1450.00"
+   ],
+   "as_of_unchanged": true
+  },
+  "next": [
+   101,
+   "1460.00"
+  ]
+ },
+ "two_refresh_jobs": {
+  "waiting": "advisory",
+  "second_result": [
+   101,
+   "1460.00"
+  ]
+ },
+ "older_job_commits_last": {
+  "as_of_kept": true
+ },
+ "refresh_rollback": {
+  "matview": [
+   100,
+   "1450.00"
+  ],
+  "as_of_unchanged": true
+ },
+ "refresh_empty_base": [],
+ "marks": {
+  "insert": {
+   "marks": [
+    "2026-03-03"
+   ],
+   "summary": [
+    [
+     "2026-03-01",
+     100,
+     "1450.00"
+    ],
+    [
+     "2026-03-02",
+     100,
+     "1450.00"
+    ],
+    [
+     "2026-03-03",
+     101,
+     "1460.00"
+    ]
+   ]
+  },
+  "fare_update": {
+   "marks": [
+    "2026-03-01",
+    "2026-03-01"
+   ],
+   "summary": [
+    [
+     "2026-03-01",
+     100,
+     "1470.00"
+    ],
+    [
+     "2026-03-02",
+     100,
+     "1450.00"
+    ],
+    [
+     "2026-03-03",
+     100,
+     "1450.00"
+    ]
+   ]
+  },
+  "day_move": {
+   "marks": [
+    "2026-03-01",
+    "2026-03-02"
+   ],
+   "summary": [
+    [
+     "2026-03-01",
+     101,
+     "1455.00"
+    ],
+    [
+     "2026-03-02",
+     99,
+     "1445.00"
+    ],
+    [
+     "2026-03-03",
+     100,
+     "1450.00"
+    ]
+   ]
+  },
+  "delete_day": {
+   "marks": [
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03",
+    "2026-03-03"
+   ],
+   "summary": [
+    [
+     "2026-03-01",
+     100,
+     "1450.00"
+    ],
+    [
+     "2026-03-02",
+     100,
+     "1450.00"
+    ]
+   ]
+  }
+ },
+ "quiet": {
+  "seeded": {
+   "summary": [
+    [
+     "2026-03-01",
+     100,
+     "1450.00"
+    ],
+    [
+     "2026-03-02",
+     100,
+     "1450.00"
+    ],
+    [
+     "2026-03-03",
+     100,
+     "1450.00"
+    ]
+   ],
+   "as_of_advanced": true
+  },
+  "empty": {
+   "summary": [],
+   "as_of_advanced": true
+  }
+ },
+ "abort": {
+  "marks": 1,
+  "d3": [
+   100,
+   "1450.00"
+  ],
+  "as_of_unchanged": true
+ },
+ "writer_open": {
+  "job_waiting": "finished",
+  "first": [
+   100,
+   "1450.00"
+  ],
+  "marks_left": 1,
+  "next": [
+   101,
+   "1460.00"
+  ]
+ },
+ "writer_between": {
+  "first": [
+   101,
+   "1460.00"
+  ],
+  "marks_left": 1,
+  "next": [
+   101,
+   "1460.00"
+  ],
+  "marks_end": 0
+ },
+ "two_incremental_jobs": {
+  "waiting": "advisory",
+  "second_error": null,
+  "d3": [
+   102,
+   "1470.00"
+  ]
+ },
+ "job_during_rebuild": {
+  "waiting": "advisory",
+  "second_error": null,
+  "d3": [
+   101,
+   "1460.00"
+  ]
+ },
+ "one_mark_per_change": {
+  "marks": 1,
+  "next": [
+   102,
+   "1470.00"
+  ]
+ },
+ "shortcut_unique_marks": {
+  "summary": [
+   101,
+   "1460.00"
+  ],
+  "base": [
+   102,
+   "1470.00"
+  ],
+  "marks": 0
+ },
+ "shortcut_compute_first": {
+  "summary": [
+   100,
+   "1450.00"
+  ],
+  "base": [
+   101,
+   "1460.00"
+  ],
+  "marks": 0
+ },
+ "truncate": {
+  "with_trigger": {
+   "marks": [
+    "2026-03-01",
+    "2026-03-02",
+    "2026-03-03"
+   ],
+   "summary": []
+  },
+  "without_trigger": {
+   "marks": [],
+   "summary": [
+    [
+     "2026-03-01",
+     100,
+     "1450.00"
+    ],
+    [
+     "2026-03-02",
+     100,
+     "1450.00"
+    ],
+    [
+     "2026-03-03",
+     100,
+     "1450.00"
+    ]
+   ],
+   "compare": [
+    [
+     "2026-03-01",
+     100,
+     "1450.00",
+     null,
+     null
+    ],
+    [
+     "2026-03-02",
+     100,
+     "1450.00",
+     null,
+     null
+    ],
+    [
+     "2026-03-03",
+     100,
+     "1450.00",
+     null,
+     null
+    ]
+   ]
+  },
+  "during_job": {
+   "waiting": "relation",
+   "marks": [
+    "2026-03-01",
+    "2026-03-02",
+    "2026-03-03"
+   ],
+   "summary": []
+  }
+ },
+ "compare": {
+  "pending_change": [],
+  "unmarked_insert": [
+   [
+    "2026-03-03",
+    100,
+    "1450.00",
+    101,
+    "1460.00"
+   ]
+  ],
+  "unmarked_day_delete": [
+   [
+    "2026-03-01",
+    100,
+    "1450.00",
+    null,
+    null
+   ]
+  ],
+  "after_rebuild": []
+ },
+ "rebuild_writer_open": {
+  "waiting": "finished",
+  "first": [
+   100,
+   "1450.00"
+  ],
+  "marks_left": 1,
+  "next": [
+   101,
+   "1460.00"
+  ]
+ },
+ "checks": [
+  [
+   "day_revenue",
+   "day_revenue_mv"
+  ],
+  1
+ ],
+ "ran": {
+  "checks": {
+   "sql": "SELECT summary, now() - as_of AS age FROM refresh_log ORDER BY summary;\nSELECT count(*) AS pending_marks, min(marked_at) AS oldest_mark FROM ride_mark;",
+   "results": [
+    [
+     [
+      "day_revenue",
+      "0:00:00.659604"
+     ],
+     [
+      "day_revenue_mv",
+      "0:00:00.659604"
+     ]
+    ],
+    [
+     [
+      1,
+      "2026-11-28 16:02:44.711135+00:00"
+     ]
+    ]
+   ]
+  },
+  "compare": {
+   "sql": "WITH base AS (\n    SELECT ride_day, count(*) AS rides, sum(fare) AS revenue FROM rides GROUP BY ride_day\n)\nSELECT ride_day, s.rides AS summary_rides, s.revenue AS summary_revenue,\n    b.rides AS base_rides, b.revenue AS base_revenue\nFROM base AS b\nFULL JOIN day_revenue AS s USING (ride_day)\nWHERE (s.rides, s.revenue) IS DISTINCT FROM (b.rides, b.revenue)\n    AND NOT EXISTS (\n        SELECT FROM ride_mark AS m WHERE m.ride_day = coalesce(b.ride_day, s.ride_day)\n    )\nORDER BY ride_day;",
+   "results": [
+    []
+   ]
+  },
+  "incremental_job": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(270028);\nCREATE TEMP TABLE claimed (ride_day date) ON COMMIT DROP;\nWITH taken AS (DELETE FROM ride_mark RETURNING ride_day)\nINSERT INTO claimed SELECT DISTINCT ride_day FROM taken;\nDELETE FROM day_revenue WHERE ride_day IN (SELECT ride_day FROM claimed);\nINSERT INTO day_revenue (ride_day, rides, revenue)\nSELECT ride_day, count(*), sum(fare)\nFROM rides\nWHERE ride_day IN (SELECT ride_day FROM claimed)\nGROUP BY ride_day;\nUPDATE refresh_log SET as_of = greatest(as_of, now()) WHERE summary = 'day_revenue';\nCOMMIT;",
+   "results": [
+    [
+     [
+      ""
+     ]
+    ]
+   ]
+  },
+  "marks": {
+   "sql": "CREATE TABLE ride_mark (\n    mark_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n    ride_day date NOT NULL,\n    marked_at timestamptz NOT NULL DEFAULT now()\n);\nCREATE FUNCTION mark_ride_day() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n    IF TG_OP <> 'INSERT' THEN\n        INSERT INTO ride_mark (ride_day) VALUES (OLD.ride_day);\n    END IF;\n    IF TG_OP <> 'DELETE' THEN\n        INSERT INTO ride_mark (ride_day) VALUES (NEW.ride_day);\n    END IF;\n    RETURN NULL;\nEND\n$$;\nCREATE FUNCTION mark_all_days() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n    INSERT INTO ride_mark (ride_day) SELECT ride_day FROM day_revenue;\n    RETURN NULL;\nEND\n$$;\nCREATE TRIGGER ride_mark_row AFTER INSERT OR UPDATE OR DELETE ON rides\n    FOR EACH ROW EXECUTE FUNCTION mark_ride_day();\nCREATE TRIGGER ride_mark_truncate AFTER TRUNCATE ON rides\n    FOR EACH STATEMENT EXECUTE FUNCTION mark_all_days();",
+   "results": []
+  },
+  "rebuild": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(270028);\nDELETE FROM ride_mark;\nDELETE FROM day_revenue;\nINSERT INTO day_revenue (ride_day, rides, revenue)\nSELECT ride_day, count(*), sum(fare) FROM rides GROUP BY ride_day;\nUPDATE refresh_log SET as_of = greatest(as_of, now()) WHERE summary = 'day_revenue';\nCOMMIT;",
+   "results": [
+    [
+     [
+      ""
+     ]
+    ]
+   ]
+  },
+  "refresh_job": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(270027);\nREFRESH MATERIALIZED VIEW CONCURRENTLY day_revenue_mv;\nUPDATE refresh_log SET as_of = greatest(as_of, now()) WHERE summary = 'day_revenue_mv';\nCOMMIT;",
+   "results": [
+    [
+     [
+      ""
+     ]
+    ]
+   ]
+  },
+  "shortcut_compute_first": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(270028);\nCREATE TEMP TABLE fresh ON COMMIT DROP AS\nSELECT ride_day, count(*) AS rides, sum(fare) AS revenue\nFROM rides\nWHERE ride_day IN (SELECT ride_day FROM ride_mark)\nGROUP BY ride_day;\nDELETE FROM ride_mark;\nDELETE FROM day_revenue WHERE ride_day IN (SELECT ride_day FROM fresh);\nINSERT INTO day_revenue SELECT * FROM fresh;\nUPDATE refresh_log SET as_of = greatest(as_of, now()) WHERE summary = 'day_revenue';\nCOMMIT;",
+   "results": [
+    [
+     [
+      ""
+     ]
+    ]
+   ]
+  },
+  "shortcut_unique_marks": {
+   "sql": "ALTER TABLE ride_mark ADD CONSTRAINT one_mark_per_day UNIQUE (ride_day);\nCREATE OR REPLACE FUNCTION mark_ride_day() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n    IF TG_OP <> 'INSERT' THEN\n        INSERT INTO ride_mark (ride_day) VALUES (OLD.ride_day) ON CONFLICT (ride_day) DO NOTHING;\n    END IF;\n    IF TG_OP <> 'DELETE' THEN\n        INSERT INTO ride_mark (ride_day) VALUES (NEW.ride_day) ON CONFLICT (ride_day) DO NOTHING;\n    END IF;\n    RETURN NULL;\nEND\n$$;",
+   "results": []
+  },
+  "views": {
+   "sql": "CREATE VIEW day_revenue_live AS\nSELECT ride_day, count(*) AS rides, sum(fare) AS revenue FROM rides GROUP BY ride_day;\nCREATE MATERIALIZED VIEW day_revenue_mv AS SELECT * FROM day_revenue_live;\nCREATE UNIQUE INDEX day_revenue_mv_day ON day_revenue_mv (ride_day);\nCREATE TABLE refresh_log (summary text PRIMARY KEY, as_of timestamptz NOT NULL);\nINSERT INTO refresh_log VALUES ('day_revenue_mv', now()), ('day_revenue', now());",
+   "results": []
+  }
+ }
+}

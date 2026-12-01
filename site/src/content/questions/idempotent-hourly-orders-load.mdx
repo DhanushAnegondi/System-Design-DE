@@ -1,0 +1,236 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+A shop's orders live in Postgres; the finance team wants revenue for each day, and analysts want to ask questions in SQL.
+
+So every hour we copy what changed into a second table built for reading. Copies can fail and run again, and that must not count an order twice. A load that gives the same result however often it runs on the same input is called idempotent. The target table uses Apache Iceberg, a format for tables made of files. These needs are assumed for the exercise; in an interview, ask for them before you draw anything.
+
+**Functional**
+
+- Load new and changed orders from Postgres into an Iceberg table every hour.
+- Keep one row per `order_id`. An order changes state (placed, paid, shipped, refunded, cancelled), so appending is not enough.
+- Rerunning a load on the same input changes nothing.
+- Reload one past day with a corrected rule that drops quickly cancelled orders.
+- Keep old versions readable for a few days, for audits.
+
+**Non-functional**
+
+- **Freshness:** a committed change shows within one hourly load plus its run time, while writes keep to the time limit in the design.
+- **Correctness:** no order stored twice; money matches the source under the same rule.
+- **Availability:** analysts can query while a load runs.
+- **Late updates:** a change that commits shortly after its window was read is still picked up.
+- **Scale and retention:** as in the sizing below.
+
+</section>
+
+<h2 id="estimate">Sizing</h2>
+
+<Estimates />
+
+This assumes three changes per order. A real extract can be smaller, if the source collapses changes, or larger, if the overlap rereads rows and Iceberg rewrites files. <Cite id="pyiceberg--overwrite-rewrites-files" />
+
+<section data-section="model">
+
+<h2 id="model">Data model</h2>
+
+**Source, `public.orders`:** one row per order, its current state, keyed by `order_id`.
+
+A trigger is code the database runs by itself. Here a `BEFORE` trigger sets `updated_at` on every insert and update, so no writer can forget. <Cite id="postgres--before-trigger-modifies-new" />
+
+Money is `numeric`, the Postgres type for exact amounts. <Cite id="postgres--numeric-for-money" /> Times are `timestamp with time zone`, stored as UTC. <Cite id="postgres--timestamptz-stored-utc" />
+
+**Target, `db.orders`:** one row per `order_id`, the latest state as of the last load: the source columns plus `_load_id` and `_extracted_at`. It is partitioned by `day(placed_at)`: rows are grouped by the day the order was placed. Placement time never changes here, so an order's updates stay in one day. <Cite id="iceberg--transform-day" /> The naive load writes a second table with the same shape, `db.orders_naive`.
+
+<SampleRows />
+
+<h3 id="storage" className="mt-8 text-name">Why Iceberg</h3>
+
+Many rows change while people query. A catalog tracks each table's current metadata. <Cite id="iceberg--catalog-tracks-current-metadata" /> A writer commits by swapping that pointer from the old version to the new one. <Cite id="iceberg--commit-swaps-metadata-pointer" />
+
+The swap is atomic, so nobody sees half a load. <Cite id="iceberg--commit-atomic-replace" /> A reader stays on the snapshot it loaded until it refreshes. <Cite id="iceberg--reader-uses-loaded-snapshot" />
+
+Files are never edited. <Cite id="iceberg--files-immutable" /> Until a snapshot expires you can read it by id, to compare the table before and after a suspect load. <Cite id="pyiceberg--time-travel-snapshot-id" />
+
+[Step through what one commit writes](/concepts/iceberg-one-commit/).
+
+</section>
+
+<section data-section="transform">
+
+<h2 id="design">Transformation</h2>
+
+Every hour, export the changed orders from Postgres to a CSV file, then merge them into the Iceberg table.
+
+The diagram at the top also shows the naive load, which appends every extract.
+
+<h3 className="mt-8 text-name">1. Schedule</h3>
+
+An Airflow cron data-interval timetable runs hourly and passes the completed hour's start and end to the extract. The extract moves the start back by the overlap and keeps the end exclusive. <Cite id="airflow--cron-data-interval-timetable" /> <Cite id="airflow--data-interval" />
+
+Do not use a bare `@hourly`. <Cite id="airflow--schedule-hourly" /> In Airflow 3 a bare cron string defaults to a trigger timetable with a zero-width interval, so the window selects no rows. <Cite id="airflow--bare-cron-trigger-timetable" />
+
+<h3 className="mt-8 text-name">2. Extract</h3>
+
+`copy ... to` writes the result of a query, here every order whose `updated_at` falls in the window. <Cite id="postgres--copy-query-result" /> CSV is one of its formats. <Cite id="postgres--copy-formats" />
+
+<h3 className="mt-8 text-name">3. Overlap the window</h3>
+
+A change can be saved after the extract has read its window, yet carry a time inside that window. Example times; the window being read ends at 01:00:00.
+
+<ol id="overlap-timeline" className="mt-4 border-l border-mid">
+  <li className="grid gap-x-4 py-2 pl-4 sm:grid-cols-[6rem_minmax(0,1fr)]"><span className="font-mono text-mono-md"><time>00:59:58</time></span><span>Transaction T1 begins and changes an order. The trigger stamps <code>updated_at = 00:59:58</code>.</span></li>
+  <li className="grid gap-x-4 py-2 pl-4 sm:grid-cols-[6rem_minmax(0,1fr)]"><span className="font-mono text-mono-md"><time>01:00:00</time></span><span>The extract reads. T1 has not committed, so the change is invisible.</span></li>
+  <li className="grid gap-x-4 py-2 pl-4 sm:grid-cols-[6rem_minmax(0,1fr)]"><span className="font-mono text-mono-md"><time>01:00:03</time></span><span>T1 commits. The row still says <code>00:59:58</code>, so a next window starting at 01:00:00 misses it.</span></li>
+</ol>
+
+A window is the span of time one run reads. So start each window a little early, and make the load safe to repeat, because the overlap reads some rows twice.
+
+Why: under the default isolation level, a plain `select` sees only what was committed before it began. <Cite id="postgres--read-committed-is-default" /> <Cite id="postgres--select-never-sees-uncommitted" /> The trigger normally stamps the time the writer's transaction *started*. <Cite id="postgres--current-time-frozen-in-transaction" />
+
+Start times alone would let a row's time go backwards: a transaction that started earlier can change an order after a newer change to it has committed. So on an update, our trigger never stamps a time at or before the row's current `updated_at`. The last change to a row then carries its latest time, which the "only if newer" rule in step 4 relies on. <Cite id="postgres--greatest-largest-of-list" />
+
+**Bound the delay.** The overlap covers a late commit only if no write stays open longer than it. Our design uses a 10 minute overlap and sets `transaction_timeout` to 5 minutes for every role that writes orders, so Postgres ends a session whose transaction runs longer. <Cite id="postgres--transaction-timeout" /> Prepared transactions are not covered, so our writers do not use them. <Cite id="postgres--transaction-timeout-prepared" />
+
+If that bound is broken, every run can succeed while a change stays missing. So our design also compares the whole source with the target once a day, under the same eligibility rule, because a late change can belong to an old order. It then merges the affected rows again.
+
+<h3 className="mt-8 text-name">4. Load</h3>
+
+The first load appends (adds rows) to the empty table. Later loads upsert with PyIceberg, the Python library for Iceberg: a row whose `order_id` is already there is updated, and a new one is inserted. <Cite id="pyiceberg--upsert" /> <Cite id="pyiceberg--upsert-join-columns" />
+
+The pipeline applies "only if newer" itself: keep the latest row per `order_id` in the batch, drop rows no newer than the table's copy, and skip the write if none are left. <Cite id="pyiceberg--upsert-condition" />
+
+The naive load only appends. <Cite id="pyiceberg--append" /> An append only adds data files, so a row already in the table is stored again. <Cite id="iceberg--operation-append" />
+
+</section>
+
+<h2 id="check">Check it, break it, change it</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Quality checks</h3>
+
+Each check is a SQL query run on the loaded tables.
+
+The number matches its name in the results.
+
+- **Uniqueness:** duplicate keys in the table (020), and in the extract before the load (050).
+- **Completeness and accuracy:** the row diff (030) returns rows that differ between source and target, counting copies, so it catches missing, extra and stale rows.
+- **Consistency:** totals (010) give rows, distinct orders and the sum of `amount`; a per-day split (040) does the same by day.
+- **Freshness (proposed):** watch the last successful publish and the age of the oldest pending window. Old row times alone can just mean a quiet source. A change that broke the write time limit raises neither alert; only the daily comparison finds it.
+- **Not covered:** nothing recomputes `amount` from quantity and unit price.
+
+The duplicate and diff checks pass when they return no rows. Totals are readouts.
+
+<ByDay />
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Observability</h3>
+
+This log lists the snapshots created by these writes.
+
+A snapshot is a record of the table at one moment. Old snapshots can be removed (expired). This SQL reads the ones left. <Cite id="pyiceberg--inspect-snapshots" />
+
+<TableCheck check="snapshots" caption="Snapshot log of the table" />
+
+**A trap: alerting on every snapshot that lost rows.** Here that rule fires once, on the delete half of the backfill's overwrite. It is a false alarm. Judge the snapshot a commit leaves current. <Cite id="pyiceberg--overwrite-snapshot-count" />
+
+A rerun that changes nothing writes no snapshot, so this log cannot tell a quiet hour from a dead job.
+
+Keep a run table with one row per load, and alert on the age of the last success.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">Failure modes</h3>
+
+**Rerun:** the last hourly file is loaded again.
+
+The naive load appends all of it. The idempotent load finds nothing newer and writes nothing.
+
+**Backfill** (loading a past period again): the corrected day drops some orders. The naive load appends the corrected rows beside the old ones. The idempotent load overwrites that day: matching data is deleted, then the new rows are appended. <Cite id="pyiceberg--overwrite-filter" />
+
+<Results />
+
+Two "fail" results are expected:
+
+- **Row diff (030), idempotent load, after the backfill: 6 rows**, all `missing_in_target`. They are the orders the corrected day leaves out (cancelled within an hour of placement), and the source still has them. Proposed: compare against a source filtered by the same rule.
+- **Duplicate input keys (050), at the rerun, both loads:** `ord_5012` appears twice. The replay added the second copy to the extract file both loads read. It checks the input, not the load, and after the backfill there is no hourly extract to check.
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">Curveball</h3>
+
+<h4 className="mt-6 font-semibold">A backdated refund</h4>
+
+**"Finance says a refund was backdated into a window you already loaded."**
+
+The next window starts early. A refund dated shortly before the last cutoff is extracted, is newer than the table's copy, and the upsert updates the order. `load_0003` plants exactly this case.
+
+- Keep each batch, by window.
+- Keep a bookmark of the last window published (a watermark). Move it only after the target commit succeeds.
+- Run one writer at a time per day of data.
+- Give hourly loads and backfills the same eligibility rule. Otherwise a wide extract reinserts an excluded order, because the merge accepts a key the target lacks.
+
+A wider window recovers a late update only if the source still shows it and its version wins. The trigger's rising stamp makes the latest version of a row win.
+
+<h4 className="mt-6 font-semibold">100 times the volume</h4>
+
+The same assumptions with 100 times the orders. The shape changes from hourly polling to change capture and streaming.
+
+<ScaleEstimates />
+
+- **Capture changes, do not poll.** Polling means asking the table again and again what changed. Change data capture reads the changes from the database's log instead: Postgres can decode that log into a stream of changes. In this design a log capture service sends inserts, updates and deletes to Kafka, which stores streams of events. A query on `updated_at` cannot return a deleted row. <Cite id="postgres--logical-decoding-wal" />
+- **Keep each order in order.** Kafka splits a stream into partitions, each an ordered log. Use `order_id` as the event's key and have every producer pick the partition by the same hash of it. <Cite id="kafka--producer-default-partitioner" /> <Cite id="kafka--client-murmur2-random" /> In our design no producer names a partition, sets `partitioner.ignore.keys` or plugs in its own partitioner; each can send one order to different partitions. <Cite id="kafka--partitioner-ignore-keys" /> <Cite id="kafka--custom-partitioner" /> Adding partitions can move a key too. <Cite id="kafka--adding-partitions-remaps-keys" /> To change the count, we would stop the producers, let the consumers finish the old topic, then restart on a new one.
+- **Use a streaming engine.** Flink, a stream processing engine, has an Iceberg writer that can upsert by key into a table in format version 2. <Cite id="iceberg--flink-upsert-primary-key" />
+- **Mind the key.** On a partitioned table the partition's source column must be part of it, so here the key is (`order_id`, `placed_at`). That relies on `placed_at` never changing. <Cite id="iceberg--flink-upsert-partition-equality" />
+- **Commit rate.** Flink commits to Iceberg after a successful checkpoint (a saved recovery point). The checkpoint interval sets the expected pace. Watch for successful checkpoints that do not produce an Iceberg commit. <Cite id="iceberg--flink-commit-after-checkpoint" /> <Cite id="iceberg--flink-commit-can-fail" />
+- **Compact.** `rewriteDataFiles` combines small files into larger ones (compaction). <Cite id="iceberg--compact-data-files" />
+- **Partition.** Start with `day(placed_at)`. You can change it later; old data keeps its layout. <Cite id="iceberg--partition-evolution" />
+- **Watch the replication slot.** A replication slot is Postgres's bookmark for a reader of its write-ahead log (WAL), its log of changes. The slot holds back WAL even when nothing reads it, so alert on its size. <Cite id="postgres--replication-slot-retains-wal" />
+- **Check with SQL.** Schedule the duplicate and diff checks. In Spark, read the `snapshots` and `files` metadata tables. <Cite id="iceberg--spark-metadata-tables" />
+- **Not covered here:** how a delete event reaches the Iceberg table, whether upsert leaves delete files, and how compaction clears them.
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+<h3 id="rubric" className="mt-6 text-name">What a strong answer covers</h3>
+
+- Names the [consumers and freshness target](#requirements) before choosing tools.
+- [Does the arithmetic](#estimate) and says which inputs are assumed.
+- Says [what one row is and which column identifies it](#model) (grain and key) for both tables.
+- Chooses [merge over append](#design), says why, and what upsert does not do for you.
+- Covers [rerun and backfill](#resilience) and [late updates](#curveball) with an overlap and a limit on how long a write may stay open.
+- Names a [check per quality dimension](#quality) and admits the missing ones.
+- Knows [what makes a load visible](#storage): one atomic pointer swap.
+
+Answer first, then open the answer.
+
+<Reveal question="1. The Iceberg commit succeeds but the worker crashes before recording progress. What do you replay, and how do you tell whether the retry changed the table?">
+
+Replay the kept batch for that window. The merge drops rows that are not newer and skips the write if none are left. Compare the current snapshot id before and after: unchanged means nothing was written. A rerun of `load_0003` wrote nothing. The first load is an append, so retrying that one safely needs the merge instead.
+
+</Reveal>
+
+<Reveal question="2. A refund commits after the overlap has passed. How do you detect and repair the missed update?">
+
+Detect it by comparing source and target with the row diff. Repair it by extracting a wider window and running the same merge. Our trigger never stamps a row at or before its previous `updated_at`, so the refund is newer than the table's copy and the merge keeps it. With a plain start-time stamp it could be older, and the merge would drop it.
+
+</Reveal>
+
+<Reveal question="3. An hourly load and a corrected-day backfill both change the same day. How do you order the writes and check the result?">
+
+Run one writer at a time for that day, with the same eligibility rule so neither undoes the other. Then check for duplicate keys, and compare the day against a source filtered by the corrected rule.
+
+</Reveal>
+
+</section>

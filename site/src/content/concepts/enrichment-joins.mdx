@@ -1,0 +1,221 @@
+<section data-section="need">
+
+## The problem
+
+A ride ends in our bike-share, and the record says which zone it was in and how many minutes it took, but not what to charge.
+
+The price per minute lives somewhere else and it changes during the day, so adding it means choosing which price, as of when.
+
+To **enrich** a record is to add columns to it from somewhere else.
+
+Five more words are used the same way all the way down:
+
+- A **stream** is records that keep arriving.
+- **Event time** is when something happened.
+- **Processing time** is the clock of the machine at the moment it handles the record.
+- A **watermark** is the signal for how far event time has progressed.
+- **State** is what a running job remembers between records.
+
+**Requirements**
+
+- Give each ride the price that belongs to it.
+- Check that a payment followed the ride.
+- Keep a ride that has no price in view, so a person can look at it.
+
+</section>
+
+<section data-section="flow">
+
+## Which price?
+
+A ride can take the price as it stands when we handle it or the price as it stood when the ride ended, and a payment is matched from a second stream.
+
+In our pipeline a price counts from its own time, that minute included.
+
+<Inputs />
+
+### Static: ask for the price now
+
+We call this the static join. Flink, an engine for processing streams, calls it a **lookup join**, which is typically used to enrich a table with data queried from an external system. <Cite id="flink--lookup-join-external-system" />
+
+It uses the rows that match at the moment the ride is processed, and a later change to such a row does not update the result already produced. <Cite id="flink--lookup-join-at-processing-time" />
+
+So the answer depends on when the ride is handled. Ride r2 ended at 11:58 and is handled at 12:02, so it gets the newer price. <Cite id="flink--processing-time-latest-value" />
+
+### Temporal: the price at the ride's time
+
+An **event-time temporal join** gives each ride the version of the price at the ride's own time. <Cite id="flink--temporal-join-version-at-time" />
+
+It needs a **versioned table**, one that keeps the versions of each row over time. That table needs a primary key (the column that names the thing, here the zone) and an event-time attribute. <Cite id="flink--versioned-table-needs" /> The equality condition of the join must contain that key. <Cite id="flink--temporal-join-needs-key" />
+
+Its result is triggered by watermarks from both sides, so both need their watermarks set correctly. <Cite id="flink--temporal-join-watermark-both" />
+
+In Flink 2.3 SQL, with our table names, it reads like this.
+
+<TemporalSql />
+
+### Streaming: wait for the second record
+
+Here the thing to join is not a price but another event, the payment, and it may arrive later.
+
+An **interval join** needs an equality condition and a time bound on both sides. <Cite id="flink--interval-join-bounded" /> We match a payment for the same ride, made from the ride's end up to 10 minutes after it, both ends included.
+
+<IntervalSql />
+
+### Compare the answers
+
+Choose a join and read what the same four rides get.
+
+<WhichPrice />
+
+### Why a rerun can change an answer
+
+Working by event time allows consistent results despite late or out-of-order events, and replay from records kept in persistent storage. <Cite id="flink--event-time-replayable" /> A result that depends on processing time is not deterministic. <Cite id="flink--processing-time-not-deterministic" />
+
+<Rerun />
+
+## What the job must remember
+
+State is what separates these joins in running cost, because each one keeps a different amount.
+
+- **Static.** The job asks the external table, and we keep no price history for it.
+- **Streaming.** An interval join takes inputs whose rows are only added, never changed, each with a time attribute, and Flink can remove old values from its state. <Cite id="flink--interval-join-append-only-state" />
+- **Temporal.** As time passes, versions that are no longer needed are removed from the state. <Cite id="flink--temporal-join-prunes-versions" />
+
+### The join to be careful with
+
+A **regular join** of two streams, with no time bound, keeps both inputs in state forever. <Cite id="flink--regular-join-state-forever" />
+
+A **time-to-live**, after which state is dropped, limits its size, and might make results wrong. <Cite id="flink--regular-join-ttl-correctness" />
+
+### Behaviour at scale
+
+State follows the rate of records times how long each one is kept.
+
+<Estimate />
+
+## When a row finds no match, or an old one
+
+A ride can find no price, a source can go quiet, and a saved price can be out of date.
+
+### A zone with no price
+
+An inner join drops the ride. A left join also keeps each row on the left that matched nothing, and a temporal join can be written as a left join. <Cite id="flink--left-join-keeps-unmatched flink--temporal-join-allows-left" />
+
+Our pipeline uses the left join and sends the empty price for review.
+
+<NoPrice />
+
+### A source that goes quiet
+
+An input that stops sending can hold watermarks back, and the joined rows with them.
+
+The setting `table.exec.source.idle-timeout` marks a source that sends nothing for that long as idle, so that downstream tasks can advance their watermarks. <Cite id="flink--source-idle-timeout" />
+
+### A cached lookup
+
+The JDBC connector, which reads a table in a database, has its lookup cache off by default, so every request goes to the database. <Cite id="flink--lookup-cache-off-by-default" /> Turned on, the cached rows might not be the latest. <Cite id="flink--lookup-cache-might-be-stale" />
+
+### What fails, and how you notice
+
+Watch these three signs.
+
+- Output stops while input still arrives: compare the watermarks of each source.
+- The share of rides with an empty price rises: count them.
+- A cached lookup serves an old price: compare a sample of rides with the price table.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Try these with a few hand-made records.
+
+- End a ride before a price change and handle it after: see which price arrives.
+- Run the same input twice, a day apart, and compare each ride.
+- Send a ride from a zone that has no price.
+- Pay one ride after its 10 minutes have passed.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+In our design one stream job does the price and payment joins, and an API serves the results to the operations team.
+
+The "In production" board at the top shows who writes each store, from the rider's web app to the alerts.
+
+The price publisher saves the number of the last price row it sent only after sending, so a crash can send a row again. Before relying on it, check how your join and your output step treat a repeat.
+
+"Read up to" on the operations screen is the newest ride time among the priced rows that the reporting API read.
+
+### Another engine
+
+Spark Structured Streaming can join a stream with a static DataFrame (a fixed table), and such joins keep no state. <Cite id="spark--stream-static-join spark--stream-static-not-stateful" />
+
+### What you trade
+
+A static join keeps no history and needs no watermark, and its answer moves with the clock. A temporal join gives the value of the time, and asks for versions, watermarks and state.
+
+### When not to use a temporal join
+
+Skip it when the reference value never changes for a given key. When the result can wait for a nightly batch, join in the warehouse instead.
+
+### What the tables leave out
+
+These tables apply no watermarks, so they show which rows match and not when each comes out.
+
+They hold no ride that arrives behind the watermark: test what your engine version does with one.
+
+### Follow-up questions an interviewer asks
+
+Say your answers out loud before moving on.
+
+- Why do two reruns give different prices?
+- What happens when one source goes quiet?
+- How much state will this need?
+- Where do unmatched rows go?
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with the four rides and the price table under "Which price?".
+
+A static join asks a table that holds only the newest price at the moment the ride is handled: 20 before 12:00, and 25 from 12:00 on. Zone east has no price.
+
+<Reveal question="1. With the static join, what does each north ride cost?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. With the temporal join, what does each north ride cost?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. The whole input is replayed tomorrow at 09:00 and the price is still 25. What do r1 to r3 total, static and temporal?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. An interval join allows a payment from the ride's end to 10 minutes after it, both ends included. Which rides match?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+<Reveal question="5. What happens to r4 with an inner join, and with a left join?">
+
+<PracticeAnswer only={5} />
+
+</Reveal>
+
+</section>

@@ -1,0 +1,28 @@
+# content/claims/cdc.md claim 30 and the senior layer. Stated assumptions, not measurements.
+estimation:
+  wal_mib_per_second: 12
+  stopped_seconds: 900
+  failed_runs: 10
+  interval_minutes: 5
+  day_minutes: 1440
+
+terms:
+  wal_mib_per_second: MiB of WAL each second (assumed)
+  stopped_seconds: seconds with the reader stopped (assumed)
+  failed_runs: failed runs in a row before suspension (the default)
+  interval_minutes: minutes between runs (assumed)
+  day_minutes: minutes in a day
+
+estimates:
+  wal_kept:
+    expr: wal_mib_per_second * stopped_seconds
+    unit: MiB
+    label: new WAL kept while a log reader is stopped
+  suspended_after:
+    expr: failed_runs * interval_minutes
+    unit: minutes
+    label: time until a task that fails every run is suspended, about
+  runs_a_day:
+    expr: day_minutes / interval_minutes
+    unit: runs
+    label: scheduled run times in a day

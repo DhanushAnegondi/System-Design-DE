@@ -1,0 +1,263 @@
+<section data-section="need">
+
+## The problem
+
+An operations manager watches one busy station's ride events pile up, while most of the programs meant to process them have little to do.
+
+Our bike-share sends three kinds of ride event, unlocked, locked and paid, to one Kafka **topic**, which is a named stream of events. How we split that stream decides whether this happens. Welcome, and take it one step at a time.
+
+The numbers are assumed, and we use them all the way through: a peak of 10,000 events a second, 500 bytes each, and one program that handles 1,000 events a second, including its database write.
+
+A few words first:
+
+- A **partition** is one ordered log inside a topic. A topic has one or more of them.
+- A **key** is the value in an event that picks its partition.
+- A **consumer** is a program that reads events. A **consumer group** is a set of consumers that share a topic's partitions.
+- A consumer **commits** when it saves how far it has read. **Lag** is how many events are written but not yet committed as read.
+- A **hot partition** gets far more than the others. The **hot key** is the key value behind it.
+- To **catch up** is to work off a backlog while new events keep arriving.
+- A **broker** is one Kafka server.
+
+**Requirements**
+
+- The events of one ride are read in the order they were written.
+- The consumers keep up at peak, and can work off an outage.
+- A partition that falls behind gets noticed.
+
+</section>
+
+<section data-section="flow">
+
+## Choose the key first
+
+Pick as the key the smallest thing whose events must stay in order.
+
+Events with the same key go to the same partition, and a partition is read in the order written. <Cite id="kafka--same-key-same-partition" /> That holds while the partitioner and the partition count stay the same. <Cite id="kafka--custom-partitioner kafka--adding-partitions-remaps-keys" /> The **partitioner** is the part of the sender that picks the partition.
+
+Our ride events need order per ride, not per station, so our key is the ride id. We would choose the station id only if something needed order across all the events of one station. <Cite id="kafka--semantic-partitioning-by-key" />
+
+<KeyChoices />
+
+### The key also decides who can help
+
+In a consumer group, each partition has one consumer at a time, so the partition count limits how many consumers of the group can work. <Cite id="kafka--consumer-group-one-consumer-per-partition kafka--partition-count-consumer-parallelism" />
+
+A key spreads load only as evenly as its values are used. With only a few values, or one very busy value, adding partitions does not spread that value, because its events still share one partition. <Cite id="kafka--same-key-same-partition" />
+
+### Three things that change where events go
+
+- **No key.** With no key and no chosen partition, the default producer fills one partition for a while and then moves on. This is called a sticky partition. <Cite id="kafka--producer-default-partitioner" /> The events of one ride can then sit in different partitions.
+- **Keys switched off.** With `partitioner.ignore.keys=true`, keys stop choosing partitions even when the events have keys. <Cite id="kafka--partitioner-ignore-keys" />
+- **Mixed sender libraries.** Different producer clients must turn a key into bytes and pick the partition in compatible ways, or one key can go to two partitions. Check their documented settings before mixing them.
+
+</section>
+
+<section data-section="size">
+
+## How many partitions?
+
+Count what the slowest consumer group needs to keep up and then to catch up, and check what that costs the brokers.
+
+### Keeping up
+
+At 10,000 events a second and 1,000 per consumer, you need at least 10 partitions, if the load is even. Ten consumers can all work only if there are at least ten partitions.
+
+The sending side here is 5 MB a second, before copies and compression. So in this example the consumer rate sets the count, not the bytes. Size for the slowest consumer group that reads the topic.
+
+### Catching up
+
+Suppose every consumer is down for one hour at peak: 36 million events are then waiting.
+
+Each consumer below has its own partition, new events keep arriving at 10,000 a second, the load is even and the database keeps up too.
+
+<CatchUp />
+
+With 10 there is no spare rate, so the backlog never shrinks. We pick 24 partitions and 24 consumers.
+
+Retention also limits how long you have. With the delete cleanup policy, `retention.ms` limits how long the log is kept, so it is also how soon consumers must read. <Cite id="kafka--retention-is-a-read-deadline" /> Our rule: keep it comfortably longer than the outage plus the catch-up.
+
+### What partitions cost
+
+More partitions can spread work further, but each one has a price.
+
+Each partition must fit on one server, so a topic's load spreads over at most as many servers as it has partitions, not counting copies. <Cite id="kafka--partition-fits-one-server" />
+
+<Reveal label="Show what each partition costs a broker">
+
+A broker needs at least 2 memory map areas for every partition it holds. Kafka's docs warn that 50,000 partitions on one broker means 100,000 map areas and a likely crash with the default `vm.max_map_count`, a Linux setting. <Cite id="kafka--partitions-map-areas-limit" />
+
+A hosted service has its own advice. Amazon MSK, AWS's managed Kafka, recommends 1,000 partitions, copies included, for each `kafka.m5.large` Standard broker, and does not enforce it. <Cite id="aws--msk-partitions-per-broker" />
+
+Say you run 200 topics, each with 24 partitions and 3 copies. That is 14,400 partition copies, so by that recommendation alone you would want at least 15 such brokers.
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Find the hot key
+
+Look at each partition, not at the topic as a whole.
+
+Say the key is the station id and station `S1` sends 30% of all events. Its partition gets 3,000 events a second of its own. Assume the other 7,000 spread evenly over all 24 partitions, about 292 each. So the busy partition gets about 3,292 a second.
+
+Its one consumer does 1,000, so its lag grows by about 2,292 a second, which is 8.25 million in an hour. The other partitions get about 292 a second, so their lag stays near zero. More consumers do not help.
+
+### Where to look
+
+- The consumer group tool, `kafka-consumer-groups.sh`, shows how far behind the group is, partition by partition. <Cite id="kafka--consumer-groups-tool-shows-lag" />
+- A broker reports an end offset (`LogEndOffset`) and a size (`Size`) for each partition. <Cite id="kafka--metric-log-end-offset-per-partition kafka--metric-log-size-per-partition" /> An **offset** is an event's position number in its partition.
+- Read the end offset twice and divide the difference by the seconds between. Going from 5,000,000 to 5,197,500 in 60 seconds is about 3,292 a second.
+
+That is how fast offsets advance, not an exact count of events. Transaction markers take offsets too, <Cite id="kafka--markers-take-offsets" /> and aborted or later removed records can widen the gap. When the exact number matters, count in your application.
+
+### Our alert
+
+Alert on any partition whose offset advance is over twice that of the middle partition (the median) and above a minimum rate you choose, so a nearly empty topic does not set it off. Also alert on a partition whose lag keeps growing.
+
+Then count the keys in a sample of that partition. It may hold one hot key, or several busy keys that landed together.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Here is how we would keep each ride's state right, and the board at the top shows the pieces together.
+
+- The ride API saves the ride's new state and an **outbox** row in one transaction. The outbox is a table of events waiting to be sent. Each row gets the ride's next sequence number.
+- Two changes to one ride must take turns, so the number is taken from the ride's own row, which stays locked until the transaction commits.
+- One publisher job sends the rows to the topic, in sequence order for each ride and keyed by ride id. It marks a row sent only after Kafka acknowledges it, so after a crash it may send a row again.
+- Each event carries the event id, the sequence number and the whole ride state.
+- A consumer writes the state to the serving database only if the number is higher than the one stored, or the ride is new, in one conditional write. It commits its position after that write. A crash in between means the event is processed again, <Cite id="kafka--consumer-commit-order-semantics" /> and the second write changes nothing.
+
+For the serving database, the number check is enough because each event holds the whole state. It is not enough for events that are changes, such as "add 5": there, wait for or recover a missing number before applying later ones, and save each event id together with its effect.
+
+### What breaks, and how you notice
+
+- **One station gets hot**, on a topic keyed by station id. One partition's lag grows while the others stay level. If only each ride's order matters, change the key to the ride id (a migration, below); if not, see splitting a hot key, further down. While the lag grows, watch the retention deadline.
+- **A ride's latest event is skipped**, for example in a new partition. To notice it, let the consumers catch up, then compare each ride's number in the ride database with the number in the serving database. A ride that is behind or missing may have had an event skipped, or its event may still be on the way. We give no tested repair here. Sending the event again is not enough on its own: if the group still has no saved position on that partition and starts from `latest`, the resend can be skipped too. Where consumers start is covered below.
+
+### Changing the count or the key on a live topic
+
+Treat either one as a migration to plan and rehearse, not as one command.
+
+- Kafka cannot reduce a topic's partition count. <Cite id="kafka--cannot-reduce-partitions" />
+- Adding partitions can send a key to a different partition, and old records are not moved. <Cite id="kafka--adding-partitions-remaps-keys" /> So an old and a new event of one ride can be read in either order.
+- New partitions are not visible at once, because clients learn of them only when they next refresh their view of the topic. <Cite id="kafka--new-partitions-not-immediately-visible" /> Until then they can disagree about the count.
+- `auto.offset.reset` says where a consumer starts when it has no saved position for a partition, or the saved one is out of range. It is `latest` by default, <Cite id="kafka--auto-offset-reset-default-latest" /> so a consumer can silently miss events written to a new partition before it discovers it. <Cite id="kafka--latest-reset-loses-new-partition-records" />
+
+For consumers of a topic that may gain partitions, Kafka recommends `by_duration` instead of `latest`. It starts a given length of time back. <Cite id="kafka--reset-by-duration-when-partitions-grow" />
+
+With the classic group protocol, that length must exceed your actual metadata refresh interval (`metadata.max.age.ms`, client default 300000 ms) plus the rebalance time. A **rebalance** is the group sharing out partitions again. <Cite id="kafka--by-duration-exceeds-metadata-age" />
+
+`by_duration:PT6M`, six minutes, is an example, not a limit that always holds: a restart, an outage or a slow rebalance can take longer. In a planned change, also set and check each new partition's starting offset while the producers are stopped.
+
+Our rule of thumb: for the same key and more capacity, when a pause is acceptable, look at adding partitions. A different key needs a new topic. Enough partitions from the start avoids adding them later.
+
+Below is an outline of our design, with no guarantee. It is not a Kafka procedure. It lists what your own plan has to prove.
+
+<Reveal label="Show the outline for adding partitions or changing the key">
+
+**Adding partitions, when each ride's order matters**
+
+1. Stop every producer of the topic and keep them stopped, holding new events upstream. Settle every send that is unfinished or has an unknown result, without letting a ride's later event overtake an earlier one. Record the current step of the change where a restarted producer must read it.
+2. Record each partition's end offset. Every consumer group must have processed and committed up to it. An empty partition counts once its committed, or deliberately set next, offset equals the end.
+3. Add the partitions. Then, before any write, set and check a starting offset on every new partition for every group.
+4. Resume with one publisher that sends each ride's events in order.
+
+After a crash, keep the producers stopped and continue from the recorded step.
+
+**Changing the key, for example from station id to ride id**
+
+Follow the same outline with a new topic. Create it, stop the producers and drain the old topic. Set and check every group's start at the beginning of every new partition, point the groups at the new topic, then start the producers with the new key. Setting `earliest` is not enough on its own: it covers only a group with no saved offset, and the default is `latest`. <Cite id="kafka--auto-offset-reset-default-latest" />
+
+**What this outline does not settle**
+
+- A producer you did not know about, or a delayed copy of one. A stored flag does not stop a process that is already past its check, and an end offset that stays still is not a fence. A fence is something that stops an old producer from writing at all, and how to build one is yours to prove.
+- Repeats. Commit after the work, so a crash means events are processed again rather than skipped. <Cite id="kafka--consumer-commit-order-semantics kafka--consumer-commit-before-process" /> A resend by your application can also arrive twice, <Cite id="kafka--producer-app-resends-not-deduplicated" /> so save a seen event id together with its effect.
+- Replays. Reading old partitions again needs each ride's order kept across old and new. Applying only a higher number covers our serving database, but not events that are changes.
+- Kafka Streams state and transactional producers need a migration plan of their own.
+
+</Reveal>
+
+### Split a hot key, or share the work?
+
+It depends on whether the order inside that key matters.
+
+- **Order does not matter**, for example counting events per station. Split the key into `S1-0` to `S1-n` and add the parts up later. Two parts can still land in one partition, so check the rates again.
+- **Order matters per station.** Splitting loses it. Keep one key and make that one path faster.
+- **Independent tasks.** A **share group** lets more consumers than partitions work on a topic, <Cite id="kafka--share-group-exceeds-partitions" /> at the expense of record ordering. <Cite id="kafka--share-group-gives-up-order" /> It does not fit our per-ride order. Also check that your cluster supports share groups.
+
+### Follow-up questions an interviewer asks
+
+Try each one aloud before you open it; a rough answer is fine.
+
+<Reveal question="How many partitions?">
+
+**Strong:** start from the slowest consumer's measured rate, the catch-up time you promise and what the brokers can hold. Say your assumptions.
+
+**Weak:** "A multiple of the broker count", with no rate.
+
+</Reveal>
+
+<Reveal question="Lag on one partition only. What do you do?">
+
+**Strong:** first compare the rates partition by partition. If this one gets far more, find the key: more consumers in the group cannot split one partition. If it gets no more than the others, look at its consumer and what is slowing it.
+
+**Weak:** "Add consumers."
+
+</Reveal>
+
+<Reveal question="Can we just add partitions?">
+
+**Strong:** not as one command. Keys can move, order across the change can break and `latest` can skip records. Plan the pause, the drain and the new partitions' starting offsets, and say what you have not proved.
+
+**Weak:** "Yes, Kafka rebalances."
+
+</Reveal>
+
+<Reveal question="Why not 1,000 partitions, just in case?">
+
+**Strong:** each copy of a partition costs broker resources, and the count cannot be lowered.
+
+**Weak:** "Partitions are free."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, and give each answer a number where you can.
+
+<Reveal question="1. Peak is 6,000 events a second, spread evenly over the partitions. One consumer handles 500 a second. All consumers are down for 30 minutes while events keep arriving at 6,000 a second. With 18 partitions and 18 consumers, how long to catch up? And with 12 of each?">
+
+The backlog is 6,000 times 1,800 seconds, which is 10,800,000. With 18 consumers the spare rate is 9,000 minus 6,000, so 3,000 a second, and 3,600 seconds clears it: one hour. With 12 there is no spare rate, so it never catches up.
+
+</Reveal>
+
+<Reveal question="2. A topic has 12 partitions and one consumer group with 12 consumers, one on each. Of 6,000 events a second, 40% carry one key; the other 3,600 spread evenly over all 12 partitions. A consumer handles 1,500 a second. What happens, and does doubling the partitions and consumers help?">
+
+The hot partition gets 2,400 plus 300, which is 2,700, so its lag grows by 1,200 a second. Each other partition gets 300. With 24 partitions the hot one still gets 2,400 plus 150, which is 2,550: still growing.
+
+</Reveal>
+
+<Reveal question="3. Each event of an order is a change (item added, item removed), so the changes must be applied in order. A producer keys them by order id. You add partitions while it keeps sending, and one consumer group reads with auto.offset.reset=latest. Name two problems, and what your plan must cover.">
+
+First, a later event of an order can land in another partition and be read before an earlier one. Second, events in a new partition can be skipped before the group discovers it.
+
+An outline with no guarantee: stop every producer and hold new events, settle unfinished sends, wait until the group has processed and committed up to the recorded ends, add the partitions, set and check the group's start on each new one, then resume. `by_duration` is what Kafka recommends instead of `latest`, but a fixed length of time does not cover every delay.
+
+</Reveal>
+
+<Reveal question="4. A topic has 30 partitions. A consumer group has 40 members, all subscribed to only this topic. How many can be given work? What if order did not matter?">
+
+At most 30, so at least 10 are idle. If order did not matter and your cluster supports it, a share group could put all 40 to work, giving up record ordering.
+
+</Reveal>
+
+</section>

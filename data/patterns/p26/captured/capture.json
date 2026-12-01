@@ -1,0 +1,2303 @@
+{
+ "pyiceberg": "0.12.0",
+ "pyarrow": "26.0.1",
+ "fixture": {
+  "rides": 300,
+  "days": 3,
+  "riders": 50,
+  "files": 6
+ },
+ "layouts": {
+  "arrival": {
+   "files": [
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x000",
+       "x049"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-01"
+      ],
+      "rider_id": [
+       "r001",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x050",
+       "x099"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-01"
+      ],
+      "rider_id": [
+       "r001",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x100",
+       "x149"
+      ],
+      "ride_day": [
+       "2026-03-02",
+       "2026-03-02"
+      ],
+      "rider_id": [
+       "r001",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x150",
+       "x199"
+      ],
+      "ride_day": [
+       "2026-03-02",
+       "2026-03-02"
+      ],
+      "rider_id": [
+       "r001",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x200",
+       "x249"
+      ],
+      "ride_day": [
+       "2026-03-03",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r001",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x250",
+       "x299"
+      ],
+      "ride_day": [
+       "2026-03-03",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r001",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    }
+   ],
+   "filters": {
+    "day": {
+     "opened": [
+      0,
+      1
+     ],
+     "opened_rows": 100,
+     "returned": 100,
+     "ids": [
+      "x000",
+      "x001",
+      "x002",
+      "x003",
+      "x004",
+      "x005",
+      "x006",
+      "x007",
+      "x008",
+      "x009",
+      "x010",
+      "x011",
+      "x012",
+      "x013",
+      "x014",
+      "x015",
+      "x016",
+      "x017",
+      "x018",
+      "x019",
+      "x020",
+      "x021",
+      "x022",
+      "x023",
+      "x024",
+      "x025",
+      "x026",
+      "x027",
+      "x028",
+      "x029",
+      "x030",
+      "x031",
+      "x032",
+      "x033",
+      "x034",
+      "x035",
+      "x036",
+      "x037",
+      "x038",
+      "x039",
+      "x040",
+      "x041",
+      "x042",
+      "x043",
+      "x044",
+      "x045",
+      "x046",
+      "x047",
+      "x048",
+      "x049",
+      "x050",
+      "x051",
+      "x052",
+      "x053",
+      "x054",
+      "x055",
+      "x056",
+      "x057",
+      "x058",
+      "x059",
+      "x060",
+      "x061",
+      "x062",
+      "x063",
+      "x064",
+      "x065",
+      "x066",
+      "x067",
+      "x068",
+      "x069",
+      "x070",
+      "x071",
+      "x072",
+      "x073",
+      "x074",
+      "x075",
+      "x076",
+      "x077",
+      "x078",
+      "x079",
+      "x080",
+      "x081",
+      "x082",
+      "x083",
+      "x084",
+      "x085",
+      "x086",
+      "x087",
+      "x088",
+      "x089",
+      "x090",
+      "x091",
+      "x092",
+      "x093",
+      "x094",
+      "x095",
+      "x096",
+      "x097",
+      "x098",
+      "x099"
+     ]
+    },
+    "r007": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 6,
+     "ids": [
+      "x006",
+      "x056",
+      "x106",
+      "x156",
+      "x206",
+      "x256"
+     ]
+    },
+    "r009": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 6,
+     "ids": [
+      "x008",
+      "x058",
+      "x108",
+      "x158",
+      "x208",
+      "x258"
+     ]
+    },
+    "both": {
+     "opened": [
+      0,
+      1
+     ],
+     "opened_rows": 100,
+     "returned": 2,
+     "ids": [
+      "x006",
+      "x056"
+     ]
+    },
+    "fare": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 15,
+     "ids": [
+      "x007",
+      "x027",
+      "x047",
+      "x067",
+      "x087",
+      "x107",
+      "x127",
+      "x147",
+      "x167",
+      "x187",
+      "x207",
+      "x227",
+      "x247",
+      "x267",
+      "x287"
+     ]
+    },
+    "r007m": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 0,
+     "ids": []
+    },
+    "day4": {
+     "opened": [],
+     "opened_rows": 0,
+     "returned": 0,
+     "ids": []
+    }
+   }
+  },
+  "rider": {
+   "files": [
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x000",
+       "x257"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r001",
+       "r009"
+      ],
+      "fare": [
+       5.0,
+       23.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x009",
+       "x265"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r009",
+       "r017"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x017",
+       "x274"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r017",
+       "r025"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x025",
+       "x282"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r026",
+       "r034"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x034",
+       "x290"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r034",
+       "r042"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x042",
+       "x299"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r042",
+       "r050"
+      ],
+      "fare": [
+       6.0,
+       24.0
+      ]
+     }
+    }
+   ],
+   "filters": {
+    "day": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 100,
+     "ids": [
+      "x000",
+      "x001",
+      "x002",
+      "x003",
+      "x004",
+      "x005",
+      "x006",
+      "x007",
+      "x008",
+      "x009",
+      "x010",
+      "x011",
+      "x012",
+      "x013",
+      "x014",
+      "x015",
+      "x016",
+      "x017",
+      "x018",
+      "x019",
+      "x020",
+      "x021",
+      "x022",
+      "x023",
+      "x024",
+      "x025",
+      "x026",
+      "x027",
+      "x028",
+      "x029",
+      "x030",
+      "x031",
+      "x032",
+      "x033",
+      "x034",
+      "x035",
+      "x036",
+      "x037",
+      "x038",
+      "x039",
+      "x040",
+      "x041",
+      "x042",
+      "x043",
+      "x044",
+      "x045",
+      "x046",
+      "x047",
+      "x048",
+      "x049",
+      "x050",
+      "x051",
+      "x052",
+      "x053",
+      "x054",
+      "x055",
+      "x056",
+      "x057",
+      "x058",
+      "x059",
+      "x060",
+      "x061",
+      "x062",
+      "x063",
+      "x064",
+      "x065",
+      "x066",
+      "x067",
+      "x068",
+      "x069",
+      "x070",
+      "x071",
+      "x072",
+      "x073",
+      "x074",
+      "x075",
+      "x076",
+      "x077",
+      "x078",
+      "x079",
+      "x080",
+      "x081",
+      "x082",
+      "x083",
+      "x084",
+      "x085",
+      "x086",
+      "x087",
+      "x088",
+      "x089",
+      "x090",
+      "x091",
+      "x092",
+      "x093",
+      "x094",
+      "x095",
+      "x096",
+      "x097",
+      "x098",
+      "x099"
+     ]
+    },
+    "r007": {
+     "opened": [
+      0
+     ],
+     "opened_rows": 50,
+     "returned": 6,
+     "ids": [
+      "x006",
+      "x056",
+      "x106",
+      "x156",
+      "x206",
+      "x256"
+     ]
+    },
+    "r009": {
+     "opened": [
+      0,
+      1
+     ],
+     "opened_rows": 100,
+     "returned": 6,
+     "ids": [
+      "x008",
+      "x058",
+      "x108",
+      "x158",
+      "x208",
+      "x258"
+     ]
+    },
+    "both": {
+     "opened": [
+      0
+     ],
+     "opened_rows": 50,
+     "returned": 2,
+     "ids": [
+      "x006",
+      "x056"
+     ]
+    },
+    "fare": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 15,
+     "ids": [
+      "x007",
+      "x027",
+      "x047",
+      "x067",
+      "x087",
+      "x107",
+      "x127",
+      "x147",
+      "x167",
+      "x187",
+      "x207",
+      "x227",
+      "x247",
+      "x267",
+      "x287"
+     ]
+    },
+    "r007m": {
+     "opened": [
+      0
+     ],
+     "opened_rows": 50,
+     "returned": 0,
+     "ids": []
+    },
+    "day4": {
+     "opened": [],
+     "opened_rows": 0,
+     "returned": 0,
+     "ids": []
+    }
+   }
+  },
+  "day_rider": {
+   "files": [
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x000",
+       "x074"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-01"
+      ],
+      "rider_id": [
+       "r001",
+       "r025"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x025",
+       "x099"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-01"
+      ],
+      "rider_id": [
+       "r026",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x100",
+       "x174"
+      ],
+      "ride_day": [
+       "2026-03-02",
+       "2026-03-02"
+      ],
+      "rider_id": [
+       "r001",
+       "r025"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x125",
+       "x199"
+      ],
+      "ride_day": [
+       "2026-03-02",
+       "2026-03-02"
+      ],
+      "rider_id": [
+       "r026",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x200",
+       "x274"
+      ],
+      "ride_day": [
+       "2026-03-03",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r001",
+       "r025"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x225",
+       "x299"
+      ],
+      "ride_day": [
+       "2026-03-03",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r026",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    }
+   ],
+   "filters": {
+    "day": {
+     "opened": [
+      0,
+      1
+     ],
+     "opened_rows": 100,
+     "returned": 100,
+     "ids": [
+      "x000",
+      "x001",
+      "x002",
+      "x003",
+      "x004",
+      "x005",
+      "x006",
+      "x007",
+      "x008",
+      "x009",
+      "x010",
+      "x011",
+      "x012",
+      "x013",
+      "x014",
+      "x015",
+      "x016",
+      "x017",
+      "x018",
+      "x019",
+      "x020",
+      "x021",
+      "x022",
+      "x023",
+      "x024",
+      "x025",
+      "x026",
+      "x027",
+      "x028",
+      "x029",
+      "x030",
+      "x031",
+      "x032",
+      "x033",
+      "x034",
+      "x035",
+      "x036",
+      "x037",
+      "x038",
+      "x039",
+      "x040",
+      "x041",
+      "x042",
+      "x043",
+      "x044",
+      "x045",
+      "x046",
+      "x047",
+      "x048",
+      "x049",
+      "x050",
+      "x051",
+      "x052",
+      "x053",
+      "x054",
+      "x055",
+      "x056",
+      "x057",
+      "x058",
+      "x059",
+      "x060",
+      "x061",
+      "x062",
+      "x063",
+      "x064",
+      "x065",
+      "x066",
+      "x067",
+      "x068",
+      "x069",
+      "x070",
+      "x071",
+      "x072",
+      "x073",
+      "x074",
+      "x075",
+      "x076",
+      "x077",
+      "x078",
+      "x079",
+      "x080",
+      "x081",
+      "x082",
+      "x083",
+      "x084",
+      "x085",
+      "x086",
+      "x087",
+      "x088",
+      "x089",
+      "x090",
+      "x091",
+      "x092",
+      "x093",
+      "x094",
+      "x095",
+      "x096",
+      "x097",
+      "x098",
+      "x099"
+     ]
+    },
+    "r007": {
+     "opened": [
+      0,
+      2,
+      4
+     ],
+     "opened_rows": 150,
+     "returned": 6,
+     "ids": [
+      "x006",
+      "x056",
+      "x106",
+      "x156",
+      "x206",
+      "x256"
+     ]
+    },
+    "r009": {
+     "opened": [
+      0,
+      2,
+      4
+     ],
+     "opened_rows": 150,
+     "returned": 6,
+     "ids": [
+      "x008",
+      "x058",
+      "x108",
+      "x158",
+      "x208",
+      "x258"
+     ]
+    },
+    "both": {
+     "opened": [
+      0
+     ],
+     "opened_rows": 50,
+     "returned": 2,
+     "ids": [
+      "x006",
+      "x056"
+     ]
+    },
+    "fare": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 15,
+     "ids": [
+      "x007",
+      "x027",
+      "x047",
+      "x067",
+      "x087",
+      "x107",
+      "x127",
+      "x147",
+      "x167",
+      "x187",
+      "x207",
+      "x227",
+      "x247",
+      "x267",
+      "x287"
+     ]
+    },
+    "r007m": {
+     "opened": [
+      0,
+      2,
+      4
+     ],
+     "opened_rows": 150,
+     "returned": 0,
+     "ids": []
+    },
+    "day4": {
+     "opened": [],
+     "opened_rows": 0,
+     "returned": 0,
+     "ids": []
+    }
+   }
+  }
+ },
+ "metrics_none": {
+  "written": {
+   "files": [
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    }
+   ],
+   "filters": {
+    "day": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 100,
+     "ids": [
+      "x000",
+      "x001",
+      "x002",
+      "x003",
+      "x004",
+      "x005",
+      "x006",
+      "x007",
+      "x008",
+      "x009",
+      "x010",
+      "x011",
+      "x012",
+      "x013",
+      "x014",
+      "x015",
+      "x016",
+      "x017",
+      "x018",
+      "x019",
+      "x020",
+      "x021",
+      "x022",
+      "x023",
+      "x024",
+      "x025",
+      "x026",
+      "x027",
+      "x028",
+      "x029",
+      "x030",
+      "x031",
+      "x032",
+      "x033",
+      "x034",
+      "x035",
+      "x036",
+      "x037",
+      "x038",
+      "x039",
+      "x040",
+      "x041",
+      "x042",
+      "x043",
+      "x044",
+      "x045",
+      "x046",
+      "x047",
+      "x048",
+      "x049",
+      "x050",
+      "x051",
+      "x052",
+      "x053",
+      "x054",
+      "x055",
+      "x056",
+      "x057",
+      "x058",
+      "x059",
+      "x060",
+      "x061",
+      "x062",
+      "x063",
+      "x064",
+      "x065",
+      "x066",
+      "x067",
+      "x068",
+      "x069",
+      "x070",
+      "x071",
+      "x072",
+      "x073",
+      "x074",
+      "x075",
+      "x076",
+      "x077",
+      "x078",
+      "x079",
+      "x080",
+      "x081",
+      "x082",
+      "x083",
+      "x084",
+      "x085",
+      "x086",
+      "x087",
+      "x088",
+      "x089",
+      "x090",
+      "x091",
+      "x092",
+      "x093",
+      "x094",
+      "x095",
+      "x096",
+      "x097",
+      "x098",
+      "x099"
+     ]
+    },
+    "r007": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 6,
+     "ids": [
+      "x006",
+      "x056",
+      "x106",
+      "x156",
+      "x206",
+      "x256"
+     ]
+    },
+    "r009": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 6,
+     "ids": [
+      "x008",
+      "x058",
+      "x108",
+      "x158",
+      "x208",
+      "x258"
+     ]
+    },
+    "both": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 2,
+     "ids": [
+      "x006",
+      "x056"
+     ]
+    },
+    "fare": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 15,
+     "ids": [
+      "x007",
+      "x027",
+      "x047",
+      "x067",
+      "x087",
+      "x107",
+      "x127",
+      "x147",
+      "x167",
+      "x187",
+      "x207",
+      "x227",
+      "x247",
+      "x267",
+      "x287"
+     ]
+    },
+    "r007m": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 0,
+     "ids": []
+    },
+    "day4": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 0,
+     "ids": []
+    }
+   }
+  },
+  "set_to_full": {
+   "files": [
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    },
+    {
+     "rows": 50,
+     "bounds": {}
+    }
+   ],
+   "filters": {
+    "day": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 100,
+     "ids": [
+      "x000",
+      "x001",
+      "x002",
+      "x003",
+      "x004",
+      "x005",
+      "x006",
+      "x007",
+      "x008",
+      "x009",
+      "x010",
+      "x011",
+      "x012",
+      "x013",
+      "x014",
+      "x015",
+      "x016",
+      "x017",
+      "x018",
+      "x019",
+      "x020",
+      "x021",
+      "x022",
+      "x023",
+      "x024",
+      "x025",
+      "x026",
+      "x027",
+      "x028",
+      "x029",
+      "x030",
+      "x031",
+      "x032",
+      "x033",
+      "x034",
+      "x035",
+      "x036",
+      "x037",
+      "x038",
+      "x039",
+      "x040",
+      "x041",
+      "x042",
+      "x043",
+      "x044",
+      "x045",
+      "x046",
+      "x047",
+      "x048",
+      "x049",
+      "x050",
+      "x051",
+      "x052",
+      "x053",
+      "x054",
+      "x055",
+      "x056",
+      "x057",
+      "x058",
+      "x059",
+      "x060",
+      "x061",
+      "x062",
+      "x063",
+      "x064",
+      "x065",
+      "x066",
+      "x067",
+      "x068",
+      "x069",
+      "x070",
+      "x071",
+      "x072",
+      "x073",
+      "x074",
+      "x075",
+      "x076",
+      "x077",
+      "x078",
+      "x079",
+      "x080",
+      "x081",
+      "x082",
+      "x083",
+      "x084",
+      "x085",
+      "x086",
+      "x087",
+      "x088",
+      "x089",
+      "x090",
+      "x091",
+      "x092",
+      "x093",
+      "x094",
+      "x095",
+      "x096",
+      "x097",
+      "x098",
+      "x099"
+     ]
+    },
+    "r007": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 6,
+     "ids": [
+      "x006",
+      "x056",
+      "x106",
+      "x156",
+      "x206",
+      "x256"
+     ]
+    },
+    "r009": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 6,
+     "ids": [
+      "x008",
+      "x058",
+      "x108",
+      "x158",
+      "x208",
+      "x258"
+     ]
+    },
+    "both": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 2,
+     "ids": [
+      "x006",
+      "x056"
+     ]
+    },
+    "fare": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 15,
+     "ids": [
+      "x007",
+      "x027",
+      "x047",
+      "x067",
+      "x087",
+      "x107",
+      "x127",
+      "x147",
+      "x167",
+      "x187",
+      "x207",
+      "x227",
+      "x247",
+      "x267",
+      "x287"
+     ]
+    },
+    "r007m": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 0,
+     "ids": []
+    },
+    "day4": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 0,
+     "ids": []
+    }
+   }
+  },
+  "rewritten": {
+   "files": [
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x000",
+       "x074"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-01"
+      ],
+      "rider_id": [
+       "r001",
+       "r025"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x025",
+       "x099"
+      ],
+      "ride_day": [
+       "2026-03-01",
+       "2026-03-01"
+      ],
+      "rider_id": [
+       "r026",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x100",
+       "x174"
+      ],
+      "ride_day": [
+       "2026-03-02",
+       "2026-03-02"
+      ],
+      "rider_id": [
+       "r001",
+       "r025"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x125",
+       "x199"
+      ],
+      "ride_day": [
+       "2026-03-02",
+       "2026-03-02"
+      ],
+      "rider_id": [
+       "r026",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x200",
+       "x274"
+      ],
+      "ride_day": [
+       "2026-03-03",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r001",
+       "r025"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    },
+    {
+     "rows": 50,
+     "bounds": {
+      "ride_id": [
+       "x225",
+       "x299"
+      ],
+      "ride_day": [
+       "2026-03-03",
+       "2026-03-03"
+      ],
+      "rider_id": [
+       "r026",
+       "r050"
+      ],
+      "fare": [
+       5.0,
+       24.0
+      ]
+     }
+    }
+   ],
+   "filters": {
+    "day": {
+     "opened": [
+      0,
+      1
+     ],
+     "opened_rows": 100,
+     "returned": 100,
+     "ids": [
+      "x000",
+      "x001",
+      "x002",
+      "x003",
+      "x004",
+      "x005",
+      "x006",
+      "x007",
+      "x008",
+      "x009",
+      "x010",
+      "x011",
+      "x012",
+      "x013",
+      "x014",
+      "x015",
+      "x016",
+      "x017",
+      "x018",
+      "x019",
+      "x020",
+      "x021",
+      "x022",
+      "x023",
+      "x024",
+      "x025",
+      "x026",
+      "x027",
+      "x028",
+      "x029",
+      "x030",
+      "x031",
+      "x032",
+      "x033",
+      "x034",
+      "x035",
+      "x036",
+      "x037",
+      "x038",
+      "x039",
+      "x040",
+      "x041",
+      "x042",
+      "x043",
+      "x044",
+      "x045",
+      "x046",
+      "x047",
+      "x048",
+      "x049",
+      "x050",
+      "x051",
+      "x052",
+      "x053",
+      "x054",
+      "x055",
+      "x056",
+      "x057",
+      "x058",
+      "x059",
+      "x060",
+      "x061",
+      "x062",
+      "x063",
+      "x064",
+      "x065",
+      "x066",
+      "x067",
+      "x068",
+      "x069",
+      "x070",
+      "x071",
+      "x072",
+      "x073",
+      "x074",
+      "x075",
+      "x076",
+      "x077",
+      "x078",
+      "x079",
+      "x080",
+      "x081",
+      "x082",
+      "x083",
+      "x084",
+      "x085",
+      "x086",
+      "x087",
+      "x088",
+      "x089",
+      "x090",
+      "x091",
+      "x092",
+      "x093",
+      "x094",
+      "x095",
+      "x096",
+      "x097",
+      "x098",
+      "x099"
+     ]
+    },
+    "r007": {
+     "opened": [
+      0,
+      2,
+      4
+     ],
+     "opened_rows": 150,
+     "returned": 6,
+     "ids": [
+      "x006",
+      "x056",
+      "x106",
+      "x156",
+      "x206",
+      "x256"
+     ]
+    },
+    "r009": {
+     "opened": [
+      0,
+      2,
+      4
+     ],
+     "opened_rows": 150,
+     "returned": 6,
+     "ids": [
+      "x008",
+      "x058",
+      "x108",
+      "x158",
+      "x208",
+      "x258"
+     ]
+    },
+    "both": {
+     "opened": [
+      0
+     ],
+     "opened_rows": 50,
+     "returned": 2,
+     "ids": [
+      "x006",
+      "x056"
+     ]
+    },
+    "fare": {
+     "opened": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "opened_rows": 300,
+     "returned": 15,
+     "ids": [
+      "x007",
+      "x027",
+      "x047",
+      "x067",
+      "x087",
+      "x107",
+      "x127",
+      "x147",
+      "x167",
+      "x187",
+      "x207",
+      "x227",
+      "x247",
+      "x267",
+      "x287"
+     ]
+    },
+    "r007m": {
+     "opened": [
+      0,
+      2,
+      4
+     ],
+     "opened_rows": 150,
+     "returned": 0,
+     "ids": []
+    },
+    "day4": {
+     "opened": [],
+     "opened_rows": 0,
+     "returned": 0,
+     "ids": []
+    }
+   }
+  }
+ },
+ "long_prefix": {
+  "default": {
+   "lower": [
+    "bike-share-ride-",
+    "bike-share-ride-",
+    "bike-share-ride-",
+    "bike-share-ride-",
+    "bike-share-ride-",
+    "bike-share-ride-"
+   ],
+   "upper": [
+    "bike-share-ride.",
+    "bike-share-ride.",
+    "bike-share-ride.",
+    "bike-share-ride.",
+    "bike-share-ride.",
+    "bike-share-ride."
+   ],
+   "opened": 6,
+   "returned": 1
+  },
+  "full": {
+   "lower": [
+    "bike-share-ride-2026-000000",
+    "bike-share-ride-2026-000050",
+    "bike-share-ride-2026-000100",
+    "bike-share-ride-2026-000150",
+    "bike-share-ride-2026-000200",
+    "bike-share-ride-2026-000250"
+   ],
+   "upper": [
+    "bike-share-ride-2026-000049",
+    "bike-share-ride-2026-000099",
+    "bike-share-ride-2026-000149",
+    "bike-share-ride-2026-000199",
+    "bike-share-ride-2026-000249",
+    "bike-share-ride-2026-000299"
+   ],
+   "opened": 1,
+   "returned": 1
+  }
+ },
+ "declared_order": {
+  "declared": [
+   "rider_id"
+  ],
+  "files": 1,
+  "stored_first": [
+   "r050",
+   "r049",
+   "r048"
+  ],
+  "stored_as_given": true,
+  "sorted_by_rider": false
+ },
+ "appends": {
+  "before": [
+   1,
+   6
+  ],
+  "after": [
+   3,
+   8
+  ]
+ },
+ "one_file": {
+  "files": [
+   {
+    "rows": 300,
+    "bounds": {
+     "ride_id": [
+      "x000",
+      "x299"
+     ],
+     "ride_day": [
+      "2026-03-01",
+      "2026-03-03"
+     ],
+     "rider_id": [
+      "r001",
+      "r050"
+     ],
+     "fare": [
+      5.0,
+      24.0
+     ]
+    }
+   }
+  ],
+  "filters": {
+   "day": {
+    "opened": [
+     0
+    ],
+    "opened_rows": 300,
+    "returned": 100,
+    "ids": [
+     "x000",
+     "x001",
+     "x002",
+     "x003",
+     "x004",
+     "x005",
+     "x006",
+     "x007",
+     "x008",
+     "x009",
+     "x010",
+     "x011",
+     "x012",
+     "x013",
+     "x014",
+     "x015",
+     "x016",
+     "x017",
+     "x018",
+     "x019",
+     "x020",
+     "x021",
+     "x022",
+     "x023",
+     "x024",
+     "x025",
+     "x026",
+     "x027",
+     "x028",
+     "x029",
+     "x030",
+     "x031",
+     "x032",
+     "x033",
+     "x034",
+     "x035",
+     "x036",
+     "x037",
+     "x038",
+     "x039",
+     "x040",
+     "x041",
+     "x042",
+     "x043",
+     "x044",
+     "x045",
+     "x046",
+     "x047",
+     "x048",
+     "x049",
+     "x050",
+     "x051",
+     "x052",
+     "x053",
+     "x054",
+     "x055",
+     "x056",
+     "x057",
+     "x058",
+     "x059",
+     "x060",
+     "x061",
+     "x062",
+     "x063",
+     "x064",
+     "x065",
+     "x066",
+     "x067",
+     "x068",
+     "x069",
+     "x070",
+     "x071",
+     "x072",
+     "x073",
+     "x074",
+     "x075",
+     "x076",
+     "x077",
+     "x078",
+     "x079",
+     "x080",
+     "x081",
+     "x082",
+     "x083",
+     "x084",
+     "x085",
+     "x086",
+     "x087",
+     "x088",
+     "x089",
+     "x090",
+     "x091",
+     "x092",
+     "x093",
+     "x094",
+     "x095",
+     "x096",
+     "x097",
+     "x098",
+     "x099"
+    ]
+   },
+   "r007": {
+    "opened": [
+     0
+    ],
+    "opened_rows": 300,
+    "returned": 6,
+    "ids": [
+     "x006",
+     "x056",
+     "x106",
+     "x156",
+     "x206",
+     "x256"
+    ]
+   },
+   "r009": {
+    "opened": [
+     0
+    ],
+    "opened_rows": 300,
+    "returned": 6,
+    "ids": [
+     "x008",
+     "x058",
+     "x108",
+     "x158",
+     "x208",
+     "x258"
+    ]
+   },
+   "both": {
+    "opened": [
+     0
+    ],
+    "opened_rows": 300,
+    "returned": 2,
+    "ids": [
+     "x006",
+     "x056"
+    ]
+   },
+   "fare": {
+    "opened": [
+     0
+    ],
+    "opened_rows": 300,
+    "returned": 15,
+    "ids": [
+     "x007",
+     "x027",
+     "x047",
+     "x067",
+     "x087",
+     "x107",
+     "x127",
+     "x147",
+     "x167",
+     "x187",
+     "x207",
+     "x227",
+     "x247",
+     "x267",
+     "x287"
+    ]
+   },
+   "r007m": {
+    "opened": [
+     0
+    ],
+    "opened_rows": 300,
+    "returned": 0,
+    "ids": []
+   },
+   "day4": {
+    "opened": [],
+    "opened_rows": 0,
+    "returned": 0,
+    "ids": []
+   }
+  }
+ },
+ "row_groups": {
+  "arrival": {
+   "total": 6,
+   "r007": 6,
+   "day": 2
+  },
+  "rider": {
+   "total": 6,
+   "r007": 1,
+   "day": 6
+  },
+  "day_rider": {
+   "total": 6,
+   "r007": 3,
+   "day": 2
+  },
+  "no_statistics": {
+   "total": 6,
+   "r007": 6,
+   "day": 6
+  }
+ },
+ "rewrite": {
+  "append": {
+   "job": "ValidationException",
+   "after_other": {
+    "files": 7,
+    "rows": 301,
+    "late": true,
+    "ids_sha256": "7fdbc8b002285932a09f58e99c35e83f353704830f3f179bd4fb21c18d459daa"
+   },
+   "after_job": {
+    "files": 7,
+    "rows": 301,
+    "late": true,
+    "ids_sha256": "7fdbc8b002285932a09f58e99c35e83f353704830f3f179bd4fb21c18d459daa"
+   }
+  },
+  "delete_one": {
+   "job": "ValidationException",
+   "after_other": {
+    "files": 6,
+    "rows": 299,
+    "late": false,
+    "ids_sha256": "db756e7e734053ece06954a23a697a77f69ae5b72fd2ecfcb3686dcf831bb550"
+   },
+   "after_job": {
+    "files": 6,
+    "rows": 299,
+    "late": false,
+    "ids_sha256": "db756e7e734053ece06954a23a697a77f69ae5b72fd2ecfcb3686dcf831bb550"
+   }
+  },
+  "delete_file": {
+   "job": "ValidationException",
+   "after_other": {
+    "files": 5,
+    "rows": 250,
+    "late": false,
+    "ids_sha256": "f91ec49ac9eab0220c4606fcdc190a9451cb0b5ee66b0080072453a715e206cd"
+   },
+   "after_job": {
+    "files": 5,
+    "rows": 250,
+    "late": false,
+    "ids_sha256": "f91ec49ac9eab0220c4606fcdc190a9451cb0b5ee66b0080072453a715e206cd"
+   }
+  },
+  "quiet": {
+   "job": "committed",
+   "before": {
+    "files": 6,
+    "rows": 300,
+    "late": false,
+    "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+   },
+   "reader_during": {
+    "files": 6,
+    "rows": 300,
+    "late": false,
+    "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+   },
+   "reader_loaded_before": {
+    "files": 6,
+    "rows": 300,
+    "late": false,
+    "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+   },
+   "after": {
+    "files": 6,
+    "rows": 300,
+    "late": false,
+    "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+   },
+   "r007_files": 1
+  },
+  "two_jobs": {
+   "first": "committed",
+   "second": "ValidationException",
+   "after": {
+    "files": 6,
+    "rows": 300,
+    "late": false,
+    "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+   },
+   "r007_files": 1
+  },
+  "crash": {
+   "job": "crashed",
+   "before": {
+    "files": 6,
+    "rows": 300,
+    "late": false,
+    "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+   },
+   "after": {
+    "files": 6,
+    "rows": 300,
+    "late": false,
+    "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+   }
+  },
+  "rerun": {
+   "first": "ValidationException",
+   "second": "committed",
+   "after": {
+    "files": 7,
+    "rows": 301,
+    "late": true,
+    "ids_sha256": "7fdbc8b002285932a09f58e99c35e83f353704830f3f179bd4fb21c18d459daa"
+   }
+  },
+  "empty": {
+   "job": "committed",
+   "after": {
+    "files": 0,
+    "rows": 0,
+    "late": false,
+    "ids_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  }
+ },
+ "reload_before_commit": {
+  "job": "committed",
+  "after_other": {
+   "files": 7,
+   "rows": 301,
+   "late": true,
+   "ids_sha256": "7fdbc8b002285932a09f58e99c35e83f353704830f3f179bd4fb21c18d459daa"
+  },
+  "after_job": {
+   "files": 6,
+   "rows": 300,
+   "late": false,
+   "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+  }
+ },
+ "cards": {
+  "write_sorted": "import pyarrow as pa\nfrom pyiceberg.table import Table\n\ndef write_sorted(table: Table, rides: pa.Table, order: list[str]) -> None:\n    \"\"\"Sort first, then write 50 rides to a file, all in one commit.\"\"\"\n    rides = rides.sort_by([(column, \"ascending\") for column in [*order, \"ride_id\"]])\n    with table.transaction() as tx:\n        for start in range(0, rides.num_rows, 50):\n            tx.append(rides.slice(start, 50))\n",
+  "files_opened": "from typing import Any\nfrom pyiceberg.conversions import from_bytes\nfrom pyiceberg.table import Table\n\ndef files_opened(table: Table, row_filter: Any = \"true\") -> list[dict[str, Any]]:\n    \"\"\"The files a scan with this filter would open, with the bounds the table keeps for each.\"\"\"\n    files = []\n    for task in table.scan(row_filter=row_filter).plan_files():\n        low, high = task.file.lower_bounds or {}, task.file.upper_bounds or {}\n        bounds = {\n            f.name: (\n                from_bytes(f.field_type, low[f.field_id]),\n                from_bytes(f.field_type, high[f.field_id]),\n            )\n            for f in table.schema().fields\n            if f.field_id in low and f.field_id in high\n        }\n        files.append(\n            {\"path\": task.file.file_path, \"rows\": task.file.record_count, \"bounds\": bounds}\n        )\n    return files\n",
+  "resort": "from pyiceberg.expressions import AlwaysTrue\nfrom pyiceberg.table import Table\n\ndef resort(table: Table, order: list[str]) -> None:\n    \"\"\"Pass a freshly loaded table: if it changes after that load, the commit is refused.\"\"\"\n    rides = table.scan().to_arrow()\n    rides = rides.sort_by([(column, \"ascending\") for column in [*order, \"ride_id\"]])\n    with table.transaction() as tx:\n        tx.delete(AlwaysTrue())\n        for start in range(0, rides.num_rows, 50):\n            tx.append(rides.slice(start, 50))\n"
+ }
+}

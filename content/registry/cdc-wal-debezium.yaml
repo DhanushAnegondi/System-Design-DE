@@ -1,0 +1,76 @@
+title: Change data capture
+summary: Follow new, changed and removed rows with Snowflake streams and tasks, and two other ways.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--sysdate-utc
+- snowflake--time-travel-statement-14-days
+- snowflake--stream-range-to-transaction-start
+- postgres--read-committed-is-default
+- azure--adf-watermark-incremental-load
+- snowflake--stream-records-dml-changes
+- snowflake--stream-offset-no-data
+- snowflake--stream-metadata-action
+- snowflake--stream-update-is-delete-insert-pair
+- snowflake--stream-minimal-set
+- snowflake--stream-standard-type
+- snowflake--stream-insert-then-update-is-insert
+- snowflake--stream-append-only-type
+- snowflake--stream-insert-only-type
+- snowflake--stream-select-does-not-advance
+- snowflake--stream-dml-consumes-all
+- snowflake--stream-one-per-consumer
+- snowflake--stream-show-initial-rows
+- snowflake--task-created-suspended
+- snowflake--has-data-skips-task
+- snowflake--has-data-false-positive
+- snowflake--has-data-must-consume
+- snowflake--task-one-instance-skips
+- snowflake--constraints-not-enforced
+- snowflake--qualify-filters-window
+- snowflake--stream-isupdate-meaning
+- snowflake--merge-multiple-source-error
+- snowflake--merge-insert-source-duplicates
+- snowflake--task-explicit-transaction
+- snowflake--stream-explicit-transaction-same-records
+- snowflake--stream-advance-on-commit
+- snowflake--read-committed-own-changes
+- snowflake--transaction-failed-statement-stays-open
+- snowflake--procedure-unhandled-error-rollback
+- snowflake--transaction-ddl-commits
+- postgres--select-never-sees-uncommitted
+- postgres--logical-decoding-wal
+- postgres--logical-exported-snapshot-handoff
+- aws--dms-full-load-and-cdc-phases
+- postgres--logical-get-changes-consumes
+- postgres--logical-slot-once-and-resend
+- postgres--logical-client-handles-repeats
+- postgres--replica-identity-wal
+- snowflake--stream-stale
+- snowflake--stream-stale-unconsumed-lost
+- snowflake--stream-retention-extension
+- snowflake--stream-recreated-table-stale
+- snowflake--task-suspend-after-failures
+- snowflake--task-auto-retry-off
+- postgres--replication-slot-retains-wal
+- postgres--max-slot-wal-keep-size
+- snowflake--stream-time-travel-past
+- snowflake--changes-without-stream
+- snowflake--changes-needs-tracking
+- snowflake--changes-beyond-retention
+- snowflake--stream-recreate-at-offset
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+- aws--dms-s3-target-change-files
+- snowflake--snowpipe-continuous-file-drops
+- snowflake--stream-offset-initial-point
+components: [C1, C3]
+versions: {postgres: '19'}
+evidence: docs
+related: [merge-and-stateful-merge, dimension-history, idempotency-keys]
+listing:
+  media:
+    src: /stills/cdc-wal-debezium.png
+    alt: The source table, the records its stream returns and the current orders table

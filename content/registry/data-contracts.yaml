@@ -1,0 +1,47 @@
+title: 'Contracts and schema evolution'
+summary: Which changes to a data feed its consumers can accept, which need an order, and which to refuse.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- avro--schema-stored-with-file
+- avro--resolution-writer-field-ignored
+- avro--resolution-no-default-error
+- avro--enum-unknown-symbol
+- avro--type-promotion
+- avro--resolution-reader-default
+- avro--aliases-optional
+- avro--union-default-first-match
+- dbt--contract-enforced-true
+- dbt--contract-lists-every-column
+- dbt--contract-preflight-names-types
+- dbt--contract-matches-or-fails-build
+- dbt--contract-excludes-tests
+- postgres--sum-of-no-rows-is-null
+- postgres--sum-adds-non-null-values
+- postgres--count-skips-null-input
+- iceberg--columns-tracked-by-id
+- iceberg--schema-evolution-no-side-effects
+- iceberg--update-widens-type
+- delta--write-extra-column-raises
+- delta--write-type-mismatch-raises
+- delta--write-missing-column-null
+- delta--constraint-violation-throws
+- delta--schema-evolution-per-operation
+- dbt--versions-breaking-needs-new-version
+- dbt--versions-migration-window
+- dbt--contract-breaking-changes
+- dbt--contract-compares-previous-state
+- dbt--on-schema-change-ignore-default
+- dbt--on-schema-change-fail
+- dbt--on-schema-change-no-backfill
+- dbt--incremental-unique-key-updates
+components: [C2, C3]
+versions: {avro: '1.12.0', iceberg: '1.12.0', delta: 'latest', dbt: 'docs', postgres: '19'}
+evidence: docs
+related: [errors-and-replay, constraint-enforcement, events-and-semi-structured-data]
+listing:
+  media:
+    src: /stills/data-contracts.png
+    alt: Five changes to a ride record, with what an old reader and a new reader get from each

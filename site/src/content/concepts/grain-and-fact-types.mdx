@@ -1,0 +1,180 @@
+<section data-section="need">
+
+## The problem
+
+You are asked how many bikes stood at each station every midnight and how long repairs take, and a table of rides can answer neither.
+
+A fact table records things that happen or that you observe, and many also store numbers about them. <Cite id="azure--fact-table-measurements" /> <Cite id="azure--factless-no-measures" />
+
+Start every fact table with one sentence that says what one row stands for, such as "one row records one completed ride". That sentence is its grain, and this order of work is our own habit. <Cite id="dbt--grain-one-row-per-order" />
+
+Several rides can share a date, a rider and two stations, so `ride_id` is what tells them apart. A station snapshot is different: one station at one nightly reading. <Cite id="azure--fact-attributes-set-grain" /> <Cite id="azure--fact-granularity-keys" />
+
+Load one table at one grain. Rows saved already summed up are hard to split back into detail later. <Cite id="azure--star-schema-consistent-grain" /> <Cite id="azure--fact-coarse-grain-hard-to-split" />
+
+</section>
+
+<section data-section="flow">
+
+## Two separate choices
+
+First decide how rows follow what happens, and only then whether a row stores a number.
+
+Fabric's guidance names three kinds of fact table by how their rows follow a process: transaction, periodic snapshot and accumulating snapshot. <Cite id="azure--fact-types-three" />
+
+### How rows arrive
+
+- **Transaction: it happened once.** A completed ride is a row in `fct_ride`. This data holds completed rides only. We propose that a ride arrives after it ends and that a correction changes it by its ID; no loader was run for that. <Cite id="azure--fact-transaction" />
+- **Periodic snapshot: the state at set times.** `fct_station_day` holds one row per station per night, read at midnight on this data's clock. <Cite id="azure--fact-periodic-snapshot" />
+- **Accumulating snapshot: one thing moving through steps.** A repair row in `fct_bike_repair` goes in after the first event and is updated at each milestone. <Cite id="azure--fact-accumulating-snapshot" />
+
+A snapshot can stand in for an event table when events are expensive to record. You then give up questions about single events, and rebuilding a reading from them. <Cite id="azure--fact-snapshot-instead-of-events" />
+
+### Is there a number to store?
+
+A fact table with no measure columns is called factless. A rider turned away from a full station is one: the attempt happened, and the row holds keys, an event ID and a time. <Cite id="azure--factless-no-measures" />
+
+Count rows to count attempts. To count people, count distinct member IDs. <Cite id="azure--fact-factless-count-rows" />
+
+<Turnaways />
+
+### What you may add up
+
+A fare in one currency, at one grain, can be summed across any dimension. <Cite id="azure--measure-additive" />
+
+Available bikes at one midnight can be summed across stations, once every station has exactly one row. Across nights, average each station over the nights it was observed, and show observed against expected nights. A recorded zero counts; no observation means no average, not zero. A sum over nights counts bike observations, which is neither a fleet size nor a number of bikes. <Cite id="azure--measure-semi-additive-periods" />
+
+<Averages />
+
+Stations with different observed nights are not a like-for-like comparison. Keep both parts of a ratio, not just the ratio. <Cite id="azure--measure-non-additive-ratios" />
+
+Two more words you will meet. `ride_id` stays on the ride fact so a ride can be found by ID, and with no other attributes it gets no table of its own: a degenerate dimension. A rollup summarizes the base rows at a coarser grain, with fewer dimensions, or both; here it sits beside the base rows and does not replace them. <Cite id="azure--dimension-degenerate" /> <Cite id="azure--fact-aggregate" />
+
+### Which one to pick
+
+- It happened once: transaction.
+- You need the state at set times: periodic snapshot.
+- One thing moves through steps: accumulating snapshot.
+
+Then ask on its own: is there a number to store?
+
+</section>
+
+<section data-section="checks">
+
+## What fails, and how you notice
+
+This part is for the person who gets the call when the numbers look wrong.
+
+### Two grains in one join
+
+Joining rides to repairs on the bike alone repeats every ride of a bike with two repairs, and an inner join drops the rides of bikes with none. Compare counts and fares per bike before and after:
+
+<FanOut />
+
+### Two rows for one night
+
+The primary key `(date_key, station_key)` rejects a second row for the same date and station version. It lets the same station in twice under two versions, which a check by `station_id` finds. <Cite id="postgres--primary-key-identifier" />
+
+A missing night leaves no row at all. Build the expected station and night pairs from the date window and the station list, not from the fact, and compare:
+
+<Missing />
+
+### Loading a night again
+
+`ON CONFLICT DO UPDATE` inserts or updates the row for a key. With no condition, an older reading that arrives late also overwrites a newer one: in the run, a count of 4 replaced a 9. <Cite id="postgres--on-conflict-update-atomic" />
+
+So our load keys on `(date_key, station_id)` and updates only when the incoming source revision is greater. <Cite id="postgres--on-conflict-update-where" />
+
+<LoadSql />
+
+<Reload />
+
+One upsert statement cannot change the same row twice, so drop exact duplicates first. Where one revision carries two counts, we set them aside. <Cite id="postgres--on-conflict-row-once" />
+
+### One milestone, replayed
+
+The pickup time is accepted only while it is empty, is not before the report and is not after a stored repair time. The same time again is a duplicate; a different one is recorded as a conflict. A missing repair or a missing time is refused.
+
+If one `UPDATE` joins several staged events to a repair, which one wins is unspecified, so require one staged row per repair. <Cite id="postgres--update-from-multiple-rows" />
+
+A check such as `repaired_at >= picked_up_at` passes while pickup is empty. The guard that closes the gap is `repaired_at IS NULL OR (picked_up_at IS NOT NULL AND repaired_at >= picked_up_at)`. <Cite id="postgres--check-passes-on-null" />
+
+### What the loads answered
+
+All three assume one loader at a time and no writer that goes around them.
+
+<Walk />
+
+Closing the session before commit left nothing behind. Withdrawing a reading, an attempt or a time is not handled.
+
+</section>
+
+<section data-section="prod">
+
+## Trade-offs and scale
+
+The real choice is whether to keep every event and derive snapshots, or keep only the readings that answer your questions and accept the lost detail.
+
+A late ride does not change a snapshot already stored. Rebuilding a night needs the observations you kept, or a known baseline plus every movement up to that midnight; a source with only current balances cannot recreate a missed reading.
+
+Skip the snapshot if nobody asks about state over time. If steps repeat, such as a bike sent back to the workshop, keep one accumulating row per attempt, or an event row per milestone beside it.
+
+These row counts say nothing about bytes or run time:
+
+<Size />
+
+### Questions an interviewer asks next
+
+- **Which kind holds an account balance?** A periodic snapshot: it is a state read at set times.
+- **How do you average a balance?** Per account over the observed readings, with the number observed beside it.
+- **A ride is paid with two methods. What is the grain now?** Say it again: one row per payment of a ride, kept apart from the ride rows. Repeating the whole fare on both would count it twice.
+- **How do you reload yesterday?** Send it with a higher source revision, so an older copy cannot overwrite it.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes on these four before you open an answer.
+
+For (a) fares, (b) bikes at stations overnight, (c) repair turnaround and (d) members turned away at a full station: write the grain sentence, choose the kind and say whether a row stores a number. Then give the average bikes available per station over the nights shown.
+
+<Reveal question="(a) Fares">
+
+Transaction: one row per completed ride. It stores the fare.
+
+</Reveal>
+
+<Reveal question="(b) Bikes at stations overnight">
+
+Periodic snapshot: one row per station per night, storing the bikes available. Average with `AVG(bikes_available)` grouped by `station_id`, and show observed nights out of 14. A resized station has two version keys, so group by `station_id` after checking one row per night.
+
+The averages for the first five stations are in the table under "What you may add up".
+
+<RestAverages />
+
+</Reveal>
+
+<Reveal question="(c) Repair turnaround">
+
+Accumulating snapshot: one row per repair. Turnaround is `returned_at - reported_at`, which is report to return, not hands-on work. Count open repairs separately, and average over returned ones only; with none returned the average is empty.
+
+<Repairs />
+
+</Reveal>
+
+<Reveal question="(d) Members turned away">
+
+Event rows, one per turned-away attempt, with no number: factless. The same member twice in a minute is two attempts and one person.
+
+</Reveal>
+
+<Reveal question="A ride starts at 23:50 and ends after midnight. Which date is it?">
+
+The day it started, as the table's own description says. And compare results station by station: two errors can cancel in a grand total.
+
+</Reveal>
+
+</section>

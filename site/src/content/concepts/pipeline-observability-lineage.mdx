@@ -1,0 +1,232 @@
+<section data-section="need">
+
+## Finance cannot find yesterday's revenue
+
+Our bike-share's finance team says at 07:00 that yesterday's revenue is missing, and the person on call cannot tell which job failed, what else it broke or who has been told.
+
+Four jobs build the numbers: `build_rides_clean` makes `rides_clean` from `rides_raw`, `build_revenue` and `build_station_usage` make `revenue_daily` and `station_usage` from it, and `publish_dashboard` makes `revenue_dashboard` from `revenue_daily`. The first job's run for 28 November failed at 02:10 the next morning.
+
+At 07:00 the person on call needs three answers:
+
+- which run failed, and why
+- what else is affected
+- who has been told
+
+A few words, used the same way all the way down:
+
+- A **job** is a named step. A **run** is one attempt of a job for one data day, with its own `run_id`.
+- A **heartbeat** is a time the running worker keeps updating.
+- An **input** and an **output** are datasets a run says it reads and writes. **Lineage** is which datasets are built from which.
+- An **alert** is one open problem, keyed by job, data day and kind. A **page** is the message sent to a person about it.
+
+One idea carries the whole page: **one row per attempt, written before the work starts.**
+
+</section>
+
+<section data-section="flow">
+
+## One row per attempt, three queries, one alert
+
+Write a row for every attempt before the work starts, and the three answers become three queries over those rows.
+
+The queries run on DuckDB 2.0.1 (an in-process SQL database), and `$as_of`, `$dataset` and the other `$` names stand for values the caller passes in.
+
+These rules are ours:
+
+- **Written first.** A run row is inserted as `running` before any work, in one transaction with its datasets, and finished once by an update that matches its own `run_id` and `status = 'running'`.
+- **Missing is not zero.** `rows_out` and `finished_at` stay empty until the run finishes. A job that never started has no row, and a freshness check finds it.
+- **Running is not success.** A `running` row says nothing about success. With no heartbeat for more than 10 minutes the run is silent: we do not know whether it died, and a person or the orchestrator decides.
+- **A retry is a new row.** A retry is a new row with a higher attempt. An alert is keyed by job, data day and kind, so retries open no new alert. An older attempt that reports success late changes only its own row.
+
+<h3 className="mt-8 text-name">1. A row for every attempt</h3>
+
+A run row holds the job, data day, attempt, status, start, last heartbeat, finish, rows in and out, code version and error. The worker also lists the datasets it reads and writes, and keeps its heartbeat up to date while the row says `running`.
+
+<RunRows />
+
+An empty `rows_out` is empty, not 0: attempt 1 failed, so it has no count. A worker that dies leaves a `running` row whose heartbeat stops moving, and that row is the evidence.
+
+<Reveal label="Show the tables">
+
+<Sql of="schema" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">2. Silent runs</h3>
+
+A run that is still `running` with no heartbeat for more than 10 minutes is listed, with its minutes of silence. The alert statements further down open alerts only for failed runs, so have the alert job run this query each pass and page on its rows too.
+
+<Sql of="silent" />
+
+Three workers are `running` at 02:40, last heard 25, 10 and 5 minutes earlier. The query lists one, with `silent_minutes` of 25. The run last heard exactly 10 minutes ago is not listed, because the test is "older than 10 minutes".
+
+A silent run is not a failed run. Confirm the worker is gone, finish its row as failed with the update that follows, and rerun as a new attempt. The publish step must tolerate the old worker, as in [tests and publish gates](/concepts/pipeline-tests-write-audit-publish/).
+
+<Reveal label="Show the finishing update">
+
+<Sql of="finish" />
+
+The update changes only its own row, and only while it is `running`. Finishing the same run a second time changes 0 rows, so a late report cannot overwrite a finished row.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. A success mark is not the whole story</h3>
+
+An orchestrator's own status can say success while a run is wrong, or say nothing about a run that never began.
+
+<Reveal label="Show three ways a status misleads, and one outside check">
+
+- In Airflow (an orchestrator that runs jobs as a graph of tasks), a leaf task set to run whatever happened before it, with trigger rule `all_done`, can succeed, and then the whole Dag run is marked successful even if a task in the middle failed. <Cite id="airflow--success-leaf-can-hide-failure" />
+- Airflow callbacks fire only when the state changes through execution by a worker. <Cite id="airflow--callbacks-worker-only" /> By our reading, work that never reached a worker needs another check.
+- dbt (a tool that builds tables from SQL) writes `run_results.json`, which lists only executed nodes. <Cite id="dbt--run-results-only-executed" /> A model that is absent did not report 0 rows. It did not report.
+- The outside check: an Airflow Deadline Alert sets a time threshold on a Dag run, with a callback that runs if it is missed. <Cite id="airflow--deadline-alert-dag-run-threshold" />
+
+</Reveal>
+
+That is why we keep our own row: it answers the same three questions for every job, whichever tool ran it.
+
+<h3 className="mt-8 text-name">4. What is downstream</h3>
+
+The edges come from what each run declared, and a recursive query follows them from one dataset to everything built from it.
+
+<Sql of="downstream" />
+
+A dataset a run read points to each dataset it wrote, and `WITH RECURSIVE` follows those edges. For `rides_clean` it returns three datasets: `revenue_daily`, `revenue_dashboard` and `station_usage`.
+
+The list holds only what was recorded. A dataset with no recorded run returns no rows. That is "unknown lineage", not "nothing downstream". A notebook or an export that reads `rides_clean` is not in it, so treat the list as a floor, not a ceiling.
+
+<Reveal label="Show cycles, time windows and what the tools' lineage leaves out">
+
+A graph can contain a cycle, and a recursive query over such a graph must perform cycle detection to prevent infinite loops. <Cite id="duckdb--recursive-cte-cycles" /> In our data a job that reads a dataset built from its own output makes one. Ours uses `UNION`, and with that cycle added the query ended and listed each dataset once, now including `rides_clean`.
+
+The printed query reads every run ever recorded, failed ones too, so the edges of a retired job stay in it. To use a recent window, join the `runs` table and filter by `started_at`, and say which window.
+
+- In dbt, a `+` after a model name selects the model and all its descendants, for example `dbt run --select "my_model+"`. <Cite id="dbt--graph-plus-selects-descendants" />
+- Column-level lineage in the dbt platform's Catalog needs an Enterprise or Enterprise+ plan. <Cite id="dbt--column-lineage-catalog-plan" />
+- OpenLineage is a specification that systems use to exchange lineage metadata, and Airflow has a provider for it. <Cite id="airflow--openlineage-extensible-specification" />
+- Snowflake's lineage leaves out a table used only to filter or join when no data moved from it, and does not show deleted tables. <Cite id="snowflake--lineage-omits-filter-only-tables snowflake--lineage-hides-deleted-tables" /> A downstream list from it can be incomplete for impact.
+- Snowflake's `OBJECT_DEPENDENCIES` view does not record data movement such as a copy into a table. <Cite id="snowflake--object-dependencies-exclude-data-movement" /> It is not a data lineage list.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">5. One alert for one problem</h3>
+
+The open statement inserts one alert for each job and day whose highest attempt failed.
+
+<Sql of="open_alert" />
+
+The key is the job, data day and kind, so the same failure meets the same row. `ON CONFLICT ... DO UPDATE` turns an insert into an update of the conflicting row. <Cite id="duckdb--on-conflict-do-update" /> Ours has a `WHERE`, so an open alert keeps its `opened_at` and `notified_at`, and only a closed one is reopened, with `notified_at` empty. A second pass changed nothing, and a failed attempt 3 after the close reopened the same alert.
+
+Sending is a second step: send the open alerts whose `notified_at` is empty, then set it. A crash between the two sends again, so delivery is at least once, never promised exactly once. Put the key in the message so people see it is the same problem.
+
+Only one alert job runs the open and close statements, one pass at a time. That is our design: the statements read every job, so a second copy, or a pass that overlaps the last one, would write the same alerts.
+
+<Reveal label="Show why the key alone is not enough">
+
+The table also declares its key as a primary key, but Snowflake standard tables do not enforce a primary key, <Cite id="snowflake--constraints-not-enforced" /> so there the single alert job is what keeps one row. A store that enforces the key would remove that need.
+
+</Reveal>
+
+<Reveal label="Show the close query">
+
+<Sql of="close_alert" />
+
+It closes an alert only when the status of the latest attempt is `success`, so a late success from an older attempt closes nothing. Closing the alert says that `rides_clean` was rebuilt. It does not say the three datasets built from it were.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What it costs at 200 jobs
+
+The tables stay small, and the first limit you meet is the person reading the pages.
+
+<Sizes />
+
+Grouping by the upstream cause is our rule. A CloudWatch composite alarm can reduce noise in the same way, by alerting on the combination and not on each part. <Cite id="aws--composite-alarm-reduces-noise" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test copy, break one thing at a time and expect the answer to change.
+
+- Kill a worker: expect it in the silent list once its heartbeat is more than 10 minutes old.
+- Fail a job twice: expect one alert.
+- Succeed the job: expect the alert closed.
+- Stop the alert job: expect the outside alarm to fire.
+- Add a reader of `rides_clean` to the recorded datasets: expect it in the downstream list.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: workers write the run rows, one alert job reads them, and an outside alarm watches that alert job.
+
+<h3 className="mt-8 text-name">Where to look first</h3>
+
+The choice is our judgement, from what each source can and cannot give:
+
+<Choices />
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<Reveal label="Show who watches the alert job">
+
+A stopped alert job sends nothing, and silence looks healthy. A CloudWatch alarm treats missing data points as `missing` by default, <Cite id="aws--alarm-missing-data-default" /> and when all points in the range are missing it moves to `INSUFFICIENT_DATA`, not to alarm. <Cite id="aws--alarm-missing-all-insufficient-data" /> By our reading, an alarm action set only for the alarm state then does not fire. For a metric that reports all the time, treating missing data as breaching can be right. <Cite id="aws--alarm-missing-data-breaching" /> The alert job's heartbeat metric is such a metric.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">When not to build it</h3>
+
+If a handful of jobs run in one orchestrator and its run list already answers the three questions, these tables only add a second place to look. That is our judgement. Add them when an answer needs data the orchestrator does not hold: rows, versions or datasets. [Quality dimensions](/concepts/quality-dimension-checks/) covers the row checks, and [contracts](/concepts/data-contracts/) cover which changes to the data shape consumers accept.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+Our rules: an attempt is a row written before the work, an alert is keyed by job, data day and kind, and the open statement looks only at the highest attempt.
+
+<Reveal question="1. For one job and day, attempt 1 is failed and its alert was opened and sent. Attempt 2 is running, and its last heartbeat was 25 minutes ago. What is open and what is silent?">
+
+The silent list shows attempt 2. The failed alert stays open, because neither the open statement nor the close statement changes it while the highest attempt is `running`.
+
+</Reveal>
+
+<Reveal question="2. The recorded edges are a to b, a to c, b to d and c to d. What is downstream of a, and how often does d appear?">
+
+b, c and d, with d once. The query keeps one copy of each dataset it finds.
+
+</Reveal>
+
+<Reveal question="3. Attempt 1's row still says running and its worker is thought dead. Attempt 2 succeeded. Then attempt 1's worker reports success. Does anything change?">
+
+Only attempt 1's row, which becomes `success`, because the update matches its own `run_id` while it is `running`. No alert opens: no attempt failed, and the open statement looks only at the highest attempt, which is attempt 2. Whether attempt 1 also overwrote data is the publish step's problem.
+
+</Reveal>
+
+<Reveal question="4. The alert job crashed after sending an alert but before saving notified_at. What happens, and what do you put in the message?">
+
+The next pass finds the alert open with an empty `notified_at` and sends again. Make the message carry the key, so people see it is the same problem.
+
+</Reveal>
+
+</section>

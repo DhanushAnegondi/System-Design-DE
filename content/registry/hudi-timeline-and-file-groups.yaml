@@ -1,0 +1,68 @@
+title: 'Hudi timeline and file groups'
+summary: See how copy-on-write and merge-on-read handle a changed record, what readers get, and how to choose.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- hudi--timeline-records-actions
+- hudi--action-states
+- hudi--upsert-action-by-type
+- hudi--action-commit
+- hudi--action-commit-delta-commit
+- hudi--failed-writes-ignored
+- hudi--readers-only-committed
+- hudi--rollback-automatic
+- hudi--atomicity-from-storage
+- hudi--file-groups-slices
+- hudi--slice-base-and-logs
+- hudi--cow-new-base-files
+- hudi--mor-log-files-merged
+- hudi--mor-merge-at-query
+- hudi--inserts-base-updates-logs
+- hudi--tradeoff-write-latency
+- hudi--snapshot-latest-completed
+- hudi--read-optimized-older
+- hudi--compaction-mor-only
+- hudi--compaction-schedule-then-execute
+- hudi--compaction-completes-as-commit
+- hudi--compact-max-delta-commits-5
+- hudi--cow-read-heavy
+- hudi--cow-batch-etl-fit
+- hudi--mor-cdc-fit
+- hudi--table-type-default-cow
+- hudi--upsert-uses-index
+- hudi--insert-skips-index-lookup
+- hudi--insert-tolerates-duplicates
+- hudi--default-index-simple-partition
+- hudi--global-record-index-uniqueness
+- hudi--default-merge-mode-inferred
+- hudi--commit-time-latest-wins
+- hudi--event-time-ordering-default-with-field
+- hudi--event-time-highest-value
+- hudi--merge-mode-config-default
+- hudi--merge-mode-not-altered
+- hudi--clean-automatic-default
+- hudi--cleaner-retains-10
+- hudi--cleaned-slices-break-long-queries
+- hudi--retention-limits-incremental
+- hudi--cleaner-sizing-example
+- hudi--separate-service-job-is-multiwriting
+- hudi--concurrency-default-single-writer
+- hudi--occ-one-writer-per-file-group
+- hudi--occ-experimental
+- hudi--multi-writer-needs-lock
+- hudi--multi-writer-lazy-failed-writes
+- hudi--multi-writer-insert-duplicates
+- hudi--filesystem-lock-not-production
+- hudi--storage-based-lock
+- hudi--nbcc-mor-bucket-only
+- hudi--metadata-in-hoodie-dir
+components: [C2, C3]
+versions: {hudi: '1.2.1'}
+evidence: docs
+related: [iceberg-one-commit, delta-log-same-commit, small-files-and-compaction]
+listing:
+  media:
+    src: /stills/hudi-timeline-and-file-groups.png
+    alt: One file group with its timeline, and what each query type returns

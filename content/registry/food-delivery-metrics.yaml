@@ -1,0 +1,44 @@
+title: 'A food-delivery app wants orders, delivery time and courier utilisation, live for operations and daily for finance. The two views will disagree. Design both paths, the definitions they share, and how you reconcile them: what may differ, by how much, which one wins, and when a figure is final.'
+summary: 'Compute one set of definitions on a live path and a daily path, explain every difference between them by a counted cause, and say which figure wins and when a day is final.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--dynamodb-putitem-replaces
+- aws--outbox-duplicates-idempotent
+- aws--outbox-order
+- aws--outbox-same-transaction
+- azure--measure-non-additive-ratios
+- flink--allowed-lateness-default-zero
+- flink--event-time-trigger-fires-at-end
+- flink--exactly-once-means-state-effect
+- flink--kafka-source-idle-needs-timeout
+- flink--kafka-source-record-timestamp-default
+- flink--late-data-side-output
+- flink--late-elements-dropped-default
+- flink--late-firing-updates-result
+- flink--late-records-dropped-metric
+- flink--window-late-until-end-plus-lateness
+- kafka--message-timestamp-create-or-append
+- kafka--producer-app-resends-not-deduplicated
+- snowflake--approx-percentile-combine-states
+- snowflake--dynamic-lag-exceeded-min-60s
+- snowflake--dynamic-target-lag-relative-to-base
+- snowflake--dynamic-target-lag-staleness-target
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/food-delivery-metrics.png
+    alt: The 18:00 hour shown live as 23,031 delivered orders and daily as 23,040, with the causes of the difference of 9
+architecture:
+  id: food-delivery-metrics
+prompt_type: Design from scratch
+pattern: Live and daily reconciliation
+format: Deep dive
+minutes: 25

@@ -1,0 +1,10 @@
+[
+  {
+    "path": "warehouse/naive/catalog.db",
+    "bytes": 20480
+  },
+  {
+    "path": "warehouse/naive/db/orders_naive/metadata/00000-86648cef-aca9-4422-85ab-03b54ba1f437.metadata.json",
+    "bytes": 1460
+  }
+]

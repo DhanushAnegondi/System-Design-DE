@@ -1,0 +1,324 @@
+<section data-section="need">
+
+## The problem
+
+An operations manager asks for one day's total, and the database walks through two years of rides to find it.
+
+Our bike-share keeps every ride in `rides(ride_id, ride_day, rider_id, fare)`, and each ride's long `route` text in `ride_route(ride_id, ride_day, route)`. Our example is 300 rides, `x000` to `x299`: 100 a day from 2026-03-01 to 2026-03-03, by 50 riders. Rider `r007` has 6 of them.
+
+**Requirements**
+
+- One day's totals and one rider's history read little.
+- Old days are cheap to delete.
+- A nightly job joins rides to riders.
+- No ride is stored twice.
+
+</section>
+
+<section data-section="flow">
+
+## Rows, columns or hash
+
+A split speeds one read and taxes another, so write down the reads first.
+
+**Partitioning** cuts one logical table into smaller physical parts. <Cite id="postgres--pg16-partitioning-definition" /> The **partition key** is the column that chooses the part, and each new row is routed by it. <Cite id="postgres--pg16-insert-routed" /> PostgreSQL splits by range, list or hash. <Cite id="postgres--pg16-partition-methods" /> A **bucket** is a part chosen by a hash into a fixed number; PostgreSQL calls it a hash partition. <Cite id="postgres--pg16-hash-partition-modulus" />
+
+**Pruning** means leaving parts unread. A filter on the partition key can let PostgreSQL discard partitions while planning or while running the query. <Cite id="postgres--pg16-partition-pruning" /> <Cite id="postgres--pg16-pruning-during-execution" /> So split on what most queries filter by. <Cite id="postgres--pg16-partition-key-from-where" /> Wrapping the column in a function, such as `to_char(ride_day, ...)`, made our day query open all 3 partitions.
+
+<PartsRead />
+
+With both splits, `r007` on one day opens 1 of 12 parts and gets 2 rides. A primary key or unique constraint across that whole table must include both `ride_day` and `rider_id`. <Cite id="postgres--pg16-multilevel-unique-all-levels" />
+
+<WhichSplit />
+
+PostgreSQL's rule of thumb is that splitting pays once a table would be larger than the server's memory. <Cite id="postgres--pg16-partition-worth-when-large" /> Below that, start with an index, unless you want to drop old days as whole parts.
+
+<Reveal label="Show the three layouts in SQL and two reads of them">
+
+<Card step="layouts" />
+
+<Card step="read_day_and_rider" />
+
+<Card step="rows_per_bucket" />
+
+A day written as a literal, as here, is pruned while planning. In a prepared statement with a generic plan, the day arrives as a parameter and is pruned when it runs.
+
+</Reveal>
+
+### Buckets in files
+
+A lake table buckets the same way: a hash of the value decides the file group, and rows with one value share it. <Cite id="aws--athena-bucket-hash-decides" /> <Cite id="aws--athena-bucket-same-value-same-bucket" /> An engine that knows the layout can plan only that bucket's files. <Cite id="aws--athena-bucket-point-lookup" />
+
+Iceberg writes it as `bucket(4, rider_id)`, a hash modulo 4. <Cite id="iceberg--transform-bucket" /> In an Iceberg table of 12 files, split by day and that bucket, PyIceberg 0.12.0 planned 3 files for `r007` (all bucket 1), 4 for one day and 1 for both, with file statistics on or off.
+
+Engines need not hash alike. `r007` lands in remainder 3 in PostgreSQL and bucket 1 in Iceberg, and Spark's bucketing is not compatible with Hive's. <Cite id="spark--bucket-hash-not-hive" /> Spark's `bucketBy` works only when saving a persistent table, <Cite id="spark--bucketing-persistent-tables-only" /> and `partitionBy` suits few distinct values, not many. <Cite id="spark--partitionby-high-cardinality-limit" />
+
+### Splitting by columns
+
+A **vertical split** moves columns to a second table, often the rarely read ones. <Cite id="azure--vertical-partitioning-by-columns" /> <Cite id="azure--vertical-partitioning-frequent-fields" /> Ours keeps the same key in both.
+
+PostgreSQL can compress very large values or move them out of the row once a row passes about 2 kB, <Cite id="postgres--pg16-toast-threshold" /> and a query that never needs them can skip fetching them. <Cite id="postgres--pg16-toast-pulled-if-selected" /> In our judgement a split helps most for medium values that stay inside the row. A buffer is one page the query touches:
+
+- With a 1.5 kB `route`, `sum(fare)` touched 60 buffers on one table and 2 on the table without it.
+- With an 8,000-character `route`, stored out of line, it was 3 against 2; reading `route` then touched 1,205.
+
+A column store such as Snowflake already scans only the columns a query names. <Cite id="snowflake--columnar-scans-referenced-columns" />
+
+<Reveal label="Show the narrow read and its buffer count">
+
+<Card step="split_read" />
+
+</Reveal>
+
+### Keeping ride_id unique
+
+A unique key on a partitioned table must include the partition key. <Cite id="postgres--pg16-unique-includes-partition-key" /> With the key `(ride_id, ride_day)`, ride `x1` sent again with a corrected day is accepted as a second row.
+
+<WhichKey />
+
+We use the key table: `ride_keys`, not partitioned, with `ride_id` as primary key plus the ride's day and a hash of its row. Input waits in `ride_in` under a batch id and is not changed. Each ride and its route are written in one transaction with the key, <Cite id="postgres--pg16-transaction-bundles-steps" /> so a crash before commit leaves none of the three.
+
+<Reveal label="Show how the load and a correction stay safe, with SQL">
+
+Our load runs at Read Committed:
+
+- Take a shared lock for each day in the batch, in day order.
+- Collapse identical rows, and hold an id that has two different rows.
+- Insert keys in `ride_id` order with `ON CONFLICT DO NOTHING RETURNING`, none for a day already replaced or behind the retention cutoff. Only inserted keys come back. <Cite id="postgres--pg16-on-conflict-do-nothing" /> <Cite id="postgres--pg16-returning-only-inserted-rows" />
+- Write both halves only for those ids.
+- In a new statement, report as held every batch id with no identical stored key. <Cite id="postgres--pg16-two-selects-differ" />
+
+A retry returns no key and adds nothing. A new ride for a retired day is held and not written. A second loader of the same id waits for the first, <Cite id="postgres--pg16-unique-insert-waits" /> then reads what won. A changed day or value is held and reported.
+
+<Card step="load" />
+
+A correction takes both days' exclusive locks, refuses a retired day, locks the key row, checks it still holds the old day (if not, start again), then moves both halves and the key. A delete removes both halves in one transaction and keeps the key.
+
+<Card step="correct" />
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Read the plan and count the parts, because a split that is not pruning looks fine until it is slow.
+
+- In `EXPLAIN`, a day filter names one partition, not all of them.
+- The default partition, if you have one, holds 0 rows.
+- Tomorrow's partition exists and is attached.
+- Rows per bucket are of the same order; one far above the rest points at one busy value.
+- Files per lake partition are not creeping up.
+
+<Reveal label="Show the duplicate ride and partition state queries">
+
+<Card step="duplicates" />
+
+<Card step="partition_state" />
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The split you pick also decides how you load, replace and delete.
+
+### Keep partitions ahead and retire old ones
+
+A row that fits no partition is refused. <Cite id="postgres--pg16-insert-needs-matching-partition" /> Our job creates today and 7 days ahead from the calendar, not from arriving rides, so an empty day has its partition too. It takes one advisory lock first <Cite id="postgres--pg16-advisory-xact-lock-waits" /> and sets `lock_timeout`, <Cite id="postgres--pg16-lock-timeout" /> because `CREATE TABLE ... PARTITION OF` takes an `ACCESS EXCLUSIVE` lock on the parent; attaching a ready-made table needs a weaker one. <Cite id="postgres--pg16-attach-weaker-lock" /> A table with the right name counts only if it is attached with the right bounds, otherwise the job fails.
+
+Dropping or detaching a partition is far faster than a bulk delete and avoids its vacuum work. <Cite id="postgres--pg16-drop-partition-faster" />
+
+Retiring a day takes more than a drop. The keys stop only ids you have accepted: a late file can bring a new one, and a default partition would take it. So our job first moves a **retention cutoff**, the oldest day still accepted, past the expired day, holding that day's exclusive lock. Loads, corrections and replaces check the cutoff under the same day locks. Then it detaches and drops the partition.
+
+`ride_route` is not partitioned, so dropping a day of `rides` leaves its route rows. Once the day's partition is detached or gone, delete that day's rows from `ride_route` by `ride_day`; while the partition is attached or its detach is pending, delete nothing. Run all the steps for every expired day on every run, so a crash between two of them is finished next time and a second run changes nothing. The other way is to partition `ride_route` by the same days and retire both. Keep the keys either way, so a replayed old file writes nothing.
+
+This is our design, and it assumes two things: one retention job runs at a time, and every write goes through the load, the correction or the replace. A hand-typed insert checks no cutoff.
+
+<Reveal label="Show the detach steps, their locks and restarts">
+
+A plain detach takes an `ACCESS EXCLUSIVE` lock on the parent. <Cite id="postgres--pg16-detach-exclusive-lock" /> `CONCURRENTLY` takes a weaker one, <Cite id="postgres--pg16-detach-concurrently-weaker-lock" /> cannot run in a transaction block and is not allowed when there is a default partition. <Cite id="postgres--pg16-detach-concurrently-limits" />
+
+<Card step="close_day" />
+
+Our job knows the expired partition by name and looks first. Attached: detach it, with a plain `DETACH` if there is a default partition. Detach pending: `FINALIZE`. <Cite id="postgres--pg16-detach-finalize" /> <Cite id="postgres--pg16-inherits-detach-pending" /> Detached: drop it. Gone: nothing more for the partition.
+
+<Card step="detach_in_transaction" />
+
+<Card step="detach_concurrently" />
+
+<Card step="detach_finalize" />
+
+<Card step="drop_routes" />
+
+<Card step="attach" />
+
+</Reveal>
+
+### Replace a day, even an empty one
+
+An overwrite that replaces only the partitions present in its result leaves the old day when the result is empty.
+
+Spark, Iceberg and Delta Lake call this dynamic overwrite; it replaces the partitions the new rows fall in. <Cite id="iceberg--spark-dynamic-overwrite" /> <Cite id="delta--dynamic-partition-overwrite" /> Spark's `spark.sql.sources.partitionOverwriteMode` defaults to `STATIC`, which differs. <Cite id="spark--partition-overwrite-mode-default-static" /> The same rule written in PostgreSQL, with an empty batch, left all 100 old rides.
+
+Our replace names the day. A readiness record says which unchanging batch, at which version, is the whole day.
+
+<Reveal label="Show the replace rules and SQL">
+
+In one transaction at Read Committed it takes the day's exclusive advisory lock. A retired day: do nothing. Then it reads the record. No record: do nothing. A lower version or an identical retry: leave the day. The same version with other data: hold. A batch id stored under another day: abort. Otherwise delete the day's rides and routes, insert the batch and record the version. A ride the batch leaves out is removed; no key is deleted.
+
+A replaced day is closed to ordinary loads, which wait on the day lock and then check. A crash leaves the old day, and a second runner waits and finds nothing to do. A replayed file, or a removed ride sent again with another day, writes nothing.
+
+<Card step="overwrite_present_days" />
+
+<Card step="replace" />
+
+</Reveal>
+
+### What breaks, and how you repair it
+
+Each failure has a signal you can check for before a reader does.
+
+- **No partition for the new day.** The first load after midnight fails and writes nothing. Create the day, then rerun the load.
+- **Rides collect in a default partition.** Creating that day's partition fails. Move them out under a lock.
+- **One ride in two days.** A count by `ride_id` shows 2. Add the key table.
+- **An old file replayed after a drop.** The load errors, or rides reappear. Keys stop the ids you had accepted; the retention cutoff stops the rest.
+- **An empty rerun keeps wrong rows.** The day's count does not change. Replace the day by name.
+- **Many small files.** Queries open thousands. Use coarser days or fewer buckets, and compact.
+- **One bucket dwarfs the rest.** One task runs long. More buckets alone do not split one busy value, so handle it apart.
+- **A bucketed join still shuffles.** The plan shows `Exchange`. Check the layout and settings.
+- **A detach was interrupted.** `inhdetachpending` is true. Run `FINALIZE`, then drop.
+
+<Reveal label="Show the default partition and duplicate repairs">
+
+A default partition takes rows that fit nowhere. <Cite id="postgres--pg16-default-partition-catches" /> Adding a partition checks the default for rows that belong in the new one, <Cite id="postgres--pg16-default-partition-scanned" /> and the create is refused when it has some.
+
+Our repair, in one transaction: lock `rides` in `ACCESS EXCLUSIVE` mode, which covers its partitions <Cite id="postgres--pg16-lock-includes-partitions" /> and makes a competing insert wait; move that day's rows aside; create the partition, or confirm the attached one has those bounds; insert the rows back. A crash rolls back, a second run moves nothing, and the waiting insert lands in the new partition.
+
+<Card step="repair" />
+
+For a duplicated ride, stop the loaders. Someone must say which row is right, by hand or by a source version, since nothing in the table can. Delete the other (both halves) and fill `ride_keys` in one transaction, then restart the loaders on the key-table load.
+
+Skewed buckets show up in the counts: 50 even riders spread 96, 42, 60 and 102 over 4 buckets, then 200 rides by one `depot` rider all landed in one of them. A big bucket is a row skew; a **hot partition** is one that takes far more than its share of the traffic. <Cite id="azure--hot-partition-definition" />
+
+</Reveal>
+
+### What it costs at scale
+
+More parts are not free: planning, memory and file count grow with them.
+
+<ScaleCounts />
+
+Delta Lake advises against high-cardinality partition columns and suggests partitioning when each partition holds at least 1 GB. <Cite id="delta--partitioning-cardinality-and-size" /> That is the first limit met here: a single day already falls short, before any split by hour or bucket. In PostgreSQL, also watch how many partitions survive each read: one day is 1 by range, 4 with our four buckets; one rider is every day.
+
+- Too few splits scan more than needed; too many lengthen planning and use more memory in PostgreSQL. <Cite id="postgres--pg16-too-many-partitions" /> <Cite id="postgres--pg16-partition-planning-after-pruning" />
+- In a lake, many partitions mean small files. <Cite id="aws--athena-too-many-partition-keys" /> <Cite id="aws--athena-too-few-partition-keys" /> Compaction combines them. <Cite id="iceberg--compaction-reduces-file-overhead" />
+- If queries span days, Athena's guide says sort by timestamp instead of partitioning by hour. <Cite id="aws--athena-sort-instead-of-hour" /> One `CREATE TABLE AS` query there writes at most 100 partitions. <Cite id="aws--athena-ctas-100-partitions" />
+- The number of buckets and the partition key are hard to change later, and the key shapes uniqueness, upserts and retention. That is our judgement.
+
+<Reveal label="Show systems that split for you, and bucketed joins">
+
+Snowflake splits every table into micro-partitions of 50 to 500 MB of uncompressed data. <Cite id="snowflake--micro-partitioning-automatic" /> <Cite id="snowflake--micro-partition-size" /> Databricks recommends liquid clustering over hand partitioning. <Cite id="databricks--liquid-recommended-over-partitioning" /> Iceberg's hidden partitioning lets a query filter on the column, not on a layout column, <Cite id="iceberg--hidden-partitioning-automatic-pruning" /> <Cite id="iceberg--queries-not-tied-to-layout" /> and changing the partition spec leaves old data as it was. <Cite id="iceberg--partition-evolution" />
+
+In Spark, a storage partition join uses both layouts to join without a shuffle, so the plan has no `Exchange` before the join. <Cite id="spark--storage-partition-join-no-shuffle" /> <Cite id="spark--storage-partition-join-no-exchange" /> It needs compatible V2 data sources. <Cite id="spark--storage-partition-join-v2-only" /> For Iceberg, `spark.sql.iceberg.planning.preserve-data-grouping` is off by default. <Cite id="iceberg--preserve-data-grouping-off" />
+
+Transforms that are compatible but not identical need `spark.sql.sources.v2.bucketing.allowCompatibleTransforms.enabled`, off by default, <Cite id="spark--compatible-transforms-off-by-default" /> together with `spark.sql.sources.v2.bucketing.enabled` and `spark.sql.sources.v2.bucketing.pushPartValues.enabled`. <Cite id="spark--compatible-transforms-needs-two-settings" /> An 8 and 16 bucket pair qualifies only if your source supports it.
+
+</Reveal>
+
+<Reveal label="Show how Athena finds new partitions">
+
+With partition projection, Athena computes partitions from table settings and ignores the catalog's partition metadata; <Cite id="aws--athena-projection-ignores-catalog-partitions" /> a projected location with no data returns zero rows and no error. <Cite id="aws--athena-projection-missing-no-error" /> Without it, new Hive-style partitions on storage must be registered in the catalog before a query sees them. <Cite id="aws--athena-new-partitions-need-metadata" />
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Answer aloud first, then compare.
+
+<Reveal question="Would you partition by rider_id?">
+
+**Strong:** not one partition per value. A fixed number of hash buckets, if rider lookups or joins matter, and I say what date reads then cost.
+
+**Weak:** "Yes, queries filter by rider."
+
+</Reveal>
+
+<Reveal question="Would hourly partitions make queries faster?">
+
+**Strong:** I count the parts and their size first. Reads over days gain little, so I sort inside the day.
+
+**Weak:** "More partitions, faster."
+
+</Reveal>
+
+<Reveal question="How do you keep ride_id unique on a table partitioned by date?">
+
+**Strong:** that key alone cannot. A key table, or a split by id, with its retry and two-writer behaviour spelled out.
+
+**Weak:** "Add a primary key."
+
+</Reveal>
+
+<Reveal question="When is a vertical split worth it?">
+
+**Strong:** a row store with wide, medium, rarely read columns. Very large values are already moved aside, and a column store reads only what is named.
+
+**Weak:** "Always split wide tables."
+
+</Reveal>
+
+<Reveal question="Both sides are bucketed. Why is there still a shuffle?">
+
+**Strong:** source support, join columns against partition columns, bucket transforms and counts, or settings. I read the plan.
+
+**Weak:** "Spark is ignoring the buckets."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes and write each answer before you open it.
+
+In every question, a PostgreSQL 16 table `rides` is range partitioned by `ride_day`, with one partition each for 2026-03-01, 03-02 and 03-03 (each from its day up to the next), 100 rides each, 50 riders with 6 rides each. There is no default partition unless a question adds one.
+
+<Reveal question="1. Support wants all rides of rider r007, filtering rider_id = 'r007' with no date. How many partitions are read, and what would you change if this query is as common as the daily totals?">
+
+All three, because the filter has no day. An index on `rider_id` in each partition still visits all of them. Hash buckets by rider inside each day, with 4 buckets, read 3 of 12 parts for the history and 4 of 12 for a day, which is worth it only on a large table. Unique keys must then include `rider_id`.
+
+</Reveal>
+
+<Reveal question="2. At 00:05 on 03-04 the load fails: there is no partition. A colleague adds a default partition and reruns, and it works. The next day, creating the 03-04 partition fails. Loaders keep running. Explain and repair.">
+
+The 03-04 rides went into the default partition, and the new partition cannot be created while the default holds them. In one transaction lock `rides` so loaders wait, move those rows aside, create the partition and insert them back. A crash rolls everything back. Then create days ahead from the calendar.
+
+</Reveal>
+
+<Reveal question="3. The primary key is (ride_id, ride_day). Ride x1 loads with day 03-01, the source delivers the same file again, then sends x1 with day 03-02. What is stored? Design the load, at Read Committed, so a retry, a crash and two loaders at once are safe.">
+
+Two rows: the key includes the day, and the identical redelivery added none. Add an unpartitioned `ride_keys` with `ride_id` as primary key. In one transaction insert keys in id order with `ON CONFLICT DO NOTHING RETURNING`, and write a ride only for a returned key. A retry returns nothing. A crash rolls back key and ride together. A second loader waits, gets nothing, and reads the stored key in a new statement. A different day or value for a stored id is held and reported; a correction is a separate, locked transaction.
+
+</Reveal>
+
+<Reveal question="4. Day 03-02, version 1, was loaded from test data. The corrected input, version 2, is recorded complete and holds no rides. The job overwrites only the partitions present in its result. What is left? What does your fix do if version 2 had not arrived, and if version 1 runs again afterwards?">
+
+All the old rides: no partition appears in an empty result, so none is replaced. Replace the day by name from the input recorded complete, and version 2 leaves the day empty. With no record for version 2, nothing changes and an alert fires. A later run of version 1 is older and does nothing. The keys stay, so a replayed file writes nothing.
+
+</Reveal>
+
+<Reveal question="5. Spark joins two Iceberg V2 tables on rider_id, one partitioned by bucket(8, rider_id), the other by bucket(16, rider_id). preserve-data-grouping is at its default. The plan shows an Exchange. What do you check, and what are your options?">
+
+Note the Spark and Iceberg versions and settings first. Enable `preserve-data-grouping`, which is off by default. The counts differ: rewrite one side to the same count, or, if the source supports the pair, enable the compatible-transform option together with v2 bucketing and pushing partition values. Check the plan again for the `Exchange`. If it stays, this layout is still unusable for this join. Then compare run times.
+
+</Reveal>
+
+</section>

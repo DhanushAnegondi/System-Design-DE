@@ -1,0 +1,74 @@
+title: 'The warehouse bill doubled: find which of rate and hours moved, and for which query, then repair it without suspending the pipeline.'
+summary: 'Hold with Notify monitors, read credits by service, warehouse and query tag, then set two guards and prove each model back to its baseline.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--resource-monitor-notify-only
+- snowflake--resource-monitor-notifications-off-default
+- snowflake--resource-monitor-notify-non-admin
+- snowflake--resource-monitor-suspend-immediately
+- snowflake--resource-monitor-suspend-after-statements
+- snowflake--resource-monitor-suspended-no-resume
+- snowflake--resource-monitor-warehouses-only
+- snowflake--resource-monitor-use-budget
+- snowflake--resource-monitor-accountadmin-creates
+- snowflake--resource-monitor-one-per-warehouse
+- snowflake--query-attribution-latency
+- snowflake--account-usage-retention-1-year
+- snowflake--resource-monitor-frequency-values
+- snowflake--resource-monitor-threshold-percent
+- snowflake--resource-monitor-no-cloud-adjustment
+- snowflake--metering-daily-credits-not-currency
+- snowflake--metering-daily-currency-view
+- snowflake--warehouse-xsmall-one-credit
+- snowflake--warehouse-credits-per-size
+- snowflake--warehouse-credits-gen1
+- snowflake--warehouse-gen2-not-default
+- snowflake--warehouse-gen2-consumption-table
+- snowflake--warehouse-per-second-60-minimum
+- snowflake--warehouse-auto-suspend-default
+- snowflake--multicluster-credits-by-clusters
+- snowflake--multicluster-enterprise
+- snowflake--metering-utc-reconcile
+- snowflake--metering-daily-service-type
+- snowflake--warehouse-metering-service-type
+- snowflake--metering-daily-credits-billed
+- snowflake--metering-daily-latency
+- snowflake--warehouse-metering-credits-used-sum
+- snowflake--warehouse-metering-attributed-excludes-idle
+- snowflake--warehouse-metering-idle-example
+- snowflake--warehouse-metering-latency
+- snowflake--query-history-warehouse-size
+- snowflake--query-history-elapsed-bytes
+- snowflake--query-history-query-tag
+- snowflake--query-history-cluster-number
+- snowflake--query-history-latency
+- snowflake--query-attribution-excludes-idle
+- snowflake--query-attribution-query-tag
+- snowflake--query-attribution-usage-viewer
+- snowflake--query-attribution-short-queries-excluded
+- dbt--snowflake-query-tag
+- dbt--snowflake-query-tag-model-name
+- snowflake--query-attribution-concurrent-weighted
+- dbt--incremental-full-refresh-rebuilds
+- dbt--full-refresh-config-overrides-flag
+- dbt--snowflake-incremental-merge-default
+- dbt--full-refresh-config-use-variables
+- dbt--full-refresh-config-not-overridable
+- dbt--snowflake-transient-default
+- snowflake--transient-no-fail-safe
+components:
+- C3
+- C6
+versions: {}
+evidence: docs
+related: [batch-elt-warehouse, full-and-incremental-loads, warehouse-storage-pruning, sql-execution-performance, concurrency-limits, slow-pipeline-incident]
+listing:
+  media:
+    src: /stills/warehouse-bill-doubled.png
+    alt: Daily credits of three warehouses, with the transform warehouse running 3.5 hours longer
+architecture:
+  id: warehouse-bill-doubled
+minutes: 20

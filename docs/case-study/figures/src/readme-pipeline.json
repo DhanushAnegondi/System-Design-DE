@@ -1,0 +1,203 @@
+{
+ "title": "Content pipeline, one batch",
+ "width": 760,
+ "height": 810,
+ "nodes": [
+  {
+   "id": "cur",
+   "label": "Curriculum row\ncontent/curriculum.yaml",
+   "x": 60,
+   "y": 20,
+   "w": 320,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "claim",
+   "label": "1. Claim sheet\nevery claim tied to an official doc",
+   "x": 60,
+   "y": 134,
+   "w": 320,
+   "h": 46
+  },
+  {
+   "id": "check",
+   "label": "2. Sheet check\nreviewer reads the live docs",
+   "x": 60,
+   "y": 202,
+   "w": 320,
+   "h": 46
+  },
+  {
+   "id": "cap",
+   "label": "3. Capture\nreal engine run, only where needed",
+   "x": 60,
+   "y": 270,
+   "w": 320,
+   "h": 46
+  },
+  {
+   "id": "page",
+   "label": "4. Page build\nMDX page, stage, boards",
+   "x": 60,
+   "y": 338,
+   "w": 320,
+   "h": 46
+  },
+  {
+   "id": "review",
+   "label": "5. One review round\nfacts, code and tests, design",
+   "x": 60,
+   "y": 406,
+   "w": 320,
+   "h": 46,
+   "kind": "accent",
+   "stack": 3
+  },
+  {
+   "id": "fix",
+   "label": "6. One fix pass\na fresh fixer per page",
+   "x": 60,
+   "y": 474,
+   "w": 320,
+   "h": 46
+  },
+  {
+   "id": "gate",
+   "label": "7. Gate\nbuild, tests, check_site, e2e",
+   "x": 60,
+   "y": 542,
+   "w": 320,
+   "h": 46
+  },
+  {
+   "id": "commit",
+   "label": "Commit\nwhen the owner says so",
+   "x": 60,
+   "y": 660,
+   "w": 320,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "pub",
+   "label": "Export\nscripts/publish/export.py",
+   "x": 60,
+   "y": 726,
+   "w": 320,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "o_claim",
+   "label": "content/claims/<id>.md\ncontent/sources/<tool>/*.md",
+   "x": 470,
+   "y": 134,
+   "w": 270,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "o_cap",
+   "label": "data/<case>/captured/\nscripts/, sql/, src/sdde/",
+   "x": 470,
+   "y": 270,
+   "w": 270,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "o_page",
+   "label": "site/src/content/\nsite/src/components/stages/",
+   "x": 470,
+   "y": 338,
+   "w": 270,
+   "h": 46,
+   "kind": "soft"
+  },
+  {
+   "id": "o_pub",
+   "label": "public repo\nafter a privacy scan",
+   "x": 470,
+   "y": 726,
+   "w": 270,
+   "h": 46,
+   "kind": "soft"
+  }
+ ],
+ "arrows": [
+  {
+   "from": "cur",
+   "to": "claim"
+  },
+  {
+   "from": "claim",
+   "to": "check"
+  },
+  {
+   "from": "check",
+   "to": "cap"
+  },
+  {
+   "from": "cap",
+   "to": "page"
+  },
+  {
+   "from": "page",
+   "to": "review"
+  },
+  {
+   "from": "review",
+   "to": "fix"
+  },
+  {
+   "from": "fix",
+   "to": "gate"
+  },
+  {
+   "from": "gate",
+   "to": "commit",
+   "label": "exit 0",
+   "label_side": "right"
+  },
+  {
+   "from": "commit",
+   "to": "pub"
+  },
+  {
+   "from": "claim",
+   "to": "o_claim",
+   "dashed": true
+  },
+  {
+   "from": "cap",
+   "to": "o_cap",
+   "dashed": true
+  },
+  {
+   "from": "page",
+   "to": "o_page",
+   "dashed": true
+  },
+  {
+   "from": "pub",
+   "to": "o_pub"
+  }
+ ],
+ "groups": [
+  {
+   "id": "batch",
+   "label": "One batch: 3 topics",
+   "nodes": [
+    "claim",
+    "check",
+    "cap",
+    "page",
+    "review",
+    "fix",
+    "gate"
+   ],
+   "label_align": "left"
+  }
+ ]
+}

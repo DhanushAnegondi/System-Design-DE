@@ -1,0 +1,17 @@
+# Defect: load variant names trace question-missing, which is not under data/orders/captured/traces/.
+schema: sdde.architecture/1
+id: broken-trace
+nodes:
+  - id: postgres
+    label: Postgres
+    logo: postgresql
+    role: "Holds the orders table."
+    cards: [postgres--copy-query-result]
+    concept: null
+    tables: [public.orders]
+    stage: 0
+    lane: 0
+    evidence: captured
+edges: []
+variants:
+  - { axis: load, id: idempotent, label: idempotent load, trace: question-missing, active: [postgres], dimmed: [], hidden: [] }

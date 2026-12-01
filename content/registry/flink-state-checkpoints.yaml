@@ -1,0 +1,74 @@
+title: 'Flink state and checkpoints'
+summary: What a streaming job saves, how it comes back after a crash, and what the readers of its output see.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- flink--key-groups-max-parallelism
+- flink--checkpoint-marks-inputs-and-state
+- flink--checkpointing-disabled-by-default
+- flink--barriers-flow-with-records
+- flink--checkpoint-complete-when-sinks-ack
+- flink--recovery-latest-completed-checkpoint
+- flink--recovery-restores-and-replays
+- flink--source-must-rewind
+- flink--kafka-source-offsets-not-for-recovery
+- flink--exactly-once-means-state-effect
+- flink--exactly-once-end-to-end-conditions
+- flink--processing-time-not-deterministic
+- flink--kafka-sink-default-none
+- flink--kafka-sink-none-no-guarantee
+- flink--kafka-sink-at-least-once
+- flink--kafka-sink-guarantees-need-checkpointing
+- flink--kafka-sink-exactly-once-transaction
+- kafka--consumer-isolation-level
+- flink--kafka-sink-visibility-delay
+- flink--kafka-sink-unique-prefix
+- flink--kafka-sink-transaction-timeout-data-loss
+- kafka--transaction-timeout
+- kafka--transaction-max-timeout-default
+- flink--jdbc-datastream-at-least-once
+- flink--jdbc-flushes-at-checkpoint
+- flink--jdbc-upsert-with-primary-key
+- flink--jdbc-no-connector-for-2-3
+- flink--barrier-alignment-holds-input
+- flink--unaligned-overtakes-in-flight
+- flink--unaligned-needs-exactly-once-one-concurrent
+- flink--no-alignment-gives-duplicates
+- flink--checkpoint-interval-tradeoff
+- flink--checkpoint-storage-default-jobmanager
+- flink--checkpointing-dir-option
+- flink--min-pause-between-checkpoints
+- flink--slow-checkpoints-run-back-to-back
+- flink--tolerable-checkpoint-failures-zero
+- flink--default-restart-exponential-delay
+- flink--generated-operator-ids-fragile
+- flink--max-parallelism-cannot-change
+- flink--default-state-backend-hashmap
+- flink--hashmap-state-on-heap
+- flink--rocksdb-state-local-disk
+- flink--rocksdb-serialized-and-disk-bound
+- flink--rocksdb-lower-throughput
+- flink--rocksdb-incremental-checkpoints
+- flink--state-ttl-processing-time-only
+- flink--checkpoint-owned-by-flink
+- flink--checkpoints-not-retained-by-default
+- flink--savepoint-owned-by-user
+- flink--savepoint-user-triggered
+- flink--savepoint-deleted-operator-fails
+- flink--metric-failed-checkpoints
+- flink--metric-last-checkpoint-duration
+- flink--checkpoint-alignment-duration
+- flink--metric-num-restarts
+- flink--unaligned-for-backpressure
+- flink--unaligned-adds-state-io
+- kafka--read-committed-stops-at-open
+components: [C2, C3]
+versions: {flink: '2.3', kafka: '4.4'}
+evidence: docs
+related: [event-time-watermarks, windows-and-stream-joins, spark-structured-streaming]
+listing:
+  media:
+    src: /stills/flink-state-checkpoints.png
+    alt: A count and its checkpoint, with three kinds of sink after the same crash

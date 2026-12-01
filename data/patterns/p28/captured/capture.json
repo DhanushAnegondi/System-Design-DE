@@ -1,0 +1,573 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T15:51:22+00:00",
+ "sql": {
+  "001_schema.sql": "-- Every P28 case starts from an empty schema; the tables come from the `schema` card.\nDROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n",
+  "cards.sql": "-- step: schema\nCREATE TABLE riders (rider_id text PRIMARY KEY);\nCREATE TABLE rides (\n    ride_id text PRIMARY KEY,\n    rider_id text NOT NULL REFERENCES riders,\n    ride_day date NOT NULL,\n    fare numeric(8, 2) NOT NULL CHECK (fare >= 0 AND fare <= 500)\n);\nCREATE TABLE ride_in (\n    batch_id text NOT NULL,\n    row_num int NOT NULL,\n    ride_id text,\n    rider_id text,\n    ride_day text,\n    fare text,\n    PRIMARY KEY (batch_id, row_num)\n);\nCREATE TABLE rejects (\n    batch_id text NOT NULL,\n    row_num int NOT NULL,\n    code text NOT NULL,\n    reason text NOT NULL,\n    rejected_at timestamptz NOT NULL DEFAULT now(),\n    PRIMARY KEY (batch_id, row_num)\n);\n\n-- step: load_function\nCREATE FUNCTION load_batch(p_batch text, p_max_reject_share numeric DEFAULT 1)\nRETURNS TABLE (inserted int, repeats int, rejected int)\nLANGUAGE plpgsql AS $$\nDECLARE\n    r ride_in%ROWTYPE;\n    kept rides%ROWTYPE;\n    new_rows int;\n    staged int := 0;\n    bad_code text;\n    bad_reason text;\nBEGIN\n    inserted := 0;\n    repeats := 0;\n    rejected := 0;\n    FOR r IN SELECT * FROM ride_in WHERE batch_id = p_batch ORDER BY ride_id, row_num LOOP\n        staged := staged + 1;\n        bad_code := NULL;\n        BEGIN\n            INSERT INTO rides (ride_id, rider_id, ride_day, fare)\n            VALUES (r.ride_id, r.rider_id, r.ride_day::date, r.fare::numeric(8, 2))\n            ON CONFLICT (ride_id) DO NOTHING;\n            GET DIAGNOSTICS new_rows = ROW_COUNT;\n            IF new_rows = 1 THEN\n                inserted := inserted + 1;\n            ELSE\n                SELECT * INTO STRICT kept FROM rides WHERE ride_id = r.ride_id;\n                IF (kept.rider_id, kept.ride_day, kept.fare)\n                    IS NOT DISTINCT FROM (r.rider_id, r.ride_day::date, r.fare::numeric(8, 2))\n                THEN\n                    repeats := repeats + 1;\n                ELSE\n                    bad_code := 'conflict';\n                    bad_reason := 'a stored ride with this id differs';\n                END IF;\n            END IF;\n        EXCEPTION WHEN OTHERS THEN\n            IF left(SQLSTATE, 2) NOT IN ('22', '23') THEN\n                RAISE;\n            END IF;\n            bad_code := SQLSTATE;\n            bad_reason := SQLERRM;\n        END;\n        IF bad_code IS NULL THEN\n            DELETE FROM rejects WHERE batch_id = r.batch_id AND row_num = r.row_num;\n        ELSE\n            rejected := rejected + 1;\n            INSERT INTO rejects (batch_id, row_num, code, reason)\n            VALUES (r.batch_id, r.row_num, bad_code, bad_reason)\n            ON CONFLICT (batch_id, row_num) DO UPDATE\n                SET code = excluded.code, reason = excluded.reason;\n        END IF;\n    END LOOP;\n    IF staged > 0 AND rejected > p_max_reject_share * staged THEN\n        RAISE EXCEPTION 'batch %: % of % rows rejected', p_batch, rejected, staged;\n    END IF;\n    RETURN NEXT;\nEND\n$$;\n\n-- step: call_load\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT * FROM load_batch('b1');\nCOMMIT;\n\n-- step: call_load_limit\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT * FROM load_batch('b1', 0.20);\nCOMMIT;\n\n-- step: rejects\nSELECT r.row_num, i.ride_id, r.code, r.reason\nFROM rejects AS r\nJOIN ride_in AS i USING (batch_id, row_num)\nWHERE r.batch_id = 'b1'\nORDER BY r.row_num;\n\n-- step: add_rule_not_valid\nBEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides ADD CONSTRAINT ride_fare_cap CHECK (fare <= 100) NOT VALID;\nCOMMIT;\n\n-- step: validate\nBEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides VALIDATE CONSTRAINT ride_fare_cap;\nCOMMIT;\n\n-- step: not_null_in_steps\nBEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides ADD COLUMN zone text;\nALTER TABLE rides ADD CONSTRAINT ride_zone_present CHECK (zone IS NOT NULL) NOT VALID;\nCOMMIT;\nBEGIN ISOLATION LEVEL READ COMMITTED;\nUPDATE rides SET zone = 'z1' WHERE zone IS NULL;\nCOMMIT;\nBEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides VALIDATE CONSTRAINT ride_zone_present;\nCOMMIT;\nBEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides ALTER COLUMN zone SET NOT NULL;\nCOMMIT;\n\n-- step: duplicates\nSELECT ride_id, count(*) FROM rides GROUP BY ride_id HAVING count(*) > 1;\n\n-- step: checks\nSELECT i.batch_id, count(*) AS staged, count(r.row_num) AS rejected,\n    min(r.rejected_at) AS oldest_reject\nFROM ride_in AS i\nLEFT JOIN rejects AS r USING (batch_id, row_num)\nGROUP BY i.batch_id\nORDER BY i.batch_id;\nSELECT count(*) AS nan_fares FROM rides WHERE fare = 'NaN';\n"
+ },
+ "plain_insert": {
+  "two_rows": "23514",
+  "after_two_rows": [
+   [
+    "x001",
+    "12.00"
+   ]
+  ],
+  "whole_batch": "22008",
+  "after_whole_batch": [
+   [
+    "x001",
+    "12.00"
+   ]
+  ]
+ },
+ "load": {
+  "reader_while_open": [
+   [
+    "x001",
+    "12.00"
+   ]
+  ],
+  "first": {
+   "counts": [
+    2,
+    1,
+    7
+   ],
+   "rides": [
+    [
+     "x001",
+     "12.00"
+    ],
+    [
+     "x100",
+     "8.50"
+    ],
+    [
+     "x107",
+     "4.00"
+    ]
+   ],
+   "rejects": [
+    [
+     2,
+     "23514"
+    ],
+    [
+     3,
+     "23503"
+    ],
+    [
+     4,
+     "23502"
+    ],
+    [
+     5,
+     "22008"
+    ],
+    [
+     6,
+     "22P02"
+    ],
+    [
+     7,
+     "23514"
+    ],
+    [
+     9,
+     "conflict"
+    ]
+   ]
+  },
+  "replay": {
+   "counts": [
+    0,
+    3,
+    7
+   ],
+   "rides": [
+    [
+     "x001",
+     "12.00"
+    ],
+    [
+     "x100",
+     "8.50"
+    ],
+    [
+     "x107",
+     "4.00"
+    ]
+   ],
+   "rejects": [
+    [
+     2,
+     "23514"
+    ],
+    [
+     3,
+     "23503"
+    ],
+    [
+     4,
+     "23502"
+    ],
+    [
+     5,
+     "22008"
+    ],
+    [
+     6,
+     "22P02"
+    ],
+    [
+     7,
+     "23514"
+    ],
+    [
+     9,
+     "conflict"
+    ]
+   ]
+  },
+  "rider_added": {
+   "counts": [
+    1,
+    3,
+    6
+   ],
+   "rides": [
+    [
+     "x001",
+     "12.00"
+    ],
+    [
+     "x100",
+     "8.50"
+    ],
+    [
+     "x102",
+     "7.00"
+    ],
+    [
+     "x107",
+     "4.00"
+    ]
+   ],
+   "rejects": [
+    [
+     2,
+     "23514"
+    ],
+    [
+     4,
+     "23502"
+    ],
+    [
+     5,
+     "22008"
+    ],
+    [
+     6,
+     "22P02"
+    ],
+    [
+     7,
+     "23514"
+    ],
+    [
+     9,
+     "conflict"
+    ]
+   ]
+  },
+  "printed_rejects": [
+   2,
+   4,
+   5,
+   6,
+   7,
+   9
+  ]
+ },
+ "reason_changes": {
+  "before": "23503",
+  "after": "conflict",
+  "reject_rows": 7
+ },
+ "abort": {
+  "rides": [
+   [
+    "x001",
+    "12.00"
+   ]
+  ],
+  "rejects": [],
+  "rerun": [
+   2,
+   1,
+   7
+  ]
+ },
+ "two_loaders": {
+  "waiting": "transactionid",
+  "second": [
+   0,
+   3,
+   7
+  ],
+  "rides": [
+   [
+    "x001",
+    "12.00"
+   ],
+   [
+    "x100",
+    "8.50"
+   ],
+   [
+    "x107",
+    "4.00"
+   ]
+  ],
+  "reject_rows": 7
+ },
+ "opposite_order": {
+  "a": [
+   2,
+   0,
+   0
+  ],
+  "b": [
+   0,
+   2,
+   0
+  ]
+ },
+ "same_id": {
+  "both_valid": {
+   "counts": [
+    1,
+    0,
+    1
+   ],
+   "fare": "5.00",
+   "rejects": [
+    [
+     2,
+     "conflict"
+    ]
+   ]
+  },
+  "first_invalid": {
+   "counts": [
+    1,
+    0,
+    1
+   ],
+   "fare": "6.00",
+   "rejects": [
+    [
+     1,
+     "23514"
+    ]
+   ]
+  }
+ },
+ "older_version": {
+  "counts": [
+   0,
+   0,
+   1
+  ],
+  "fare": "13.00",
+  "rejects": [
+   [
+    1,
+    "conflict"
+   ]
+  ]
+ },
+ "injected_error": {
+  "sqlstate": "53100",
+  "message": "disk full (test)",
+  "returned": null,
+  "rides": [
+   [
+    "x001",
+    "12.00"
+   ]
+  ],
+  "rejects": []
+ },
+ "swallowed_insert": {
+  "sqlstate": "P0002",
+  "message": "query returned no rows",
+  "returned": null,
+  "rides": [
+   [
+    "x001",
+    "12.00"
+   ]
+  ],
+  "rejects": []
+ },
+ "threshold": {
+  "sqlstate": "P0001",
+  "message": "batch b1: 7 of 10 rows rejected",
+  "returned": null,
+  "rides": [
+   [
+    "x001",
+    "12.00"
+   ]
+  ],
+  "rejects": []
+ },
+ "empty_batch": [
+  0,
+  0,
+  0
+ ],
+ "deferred_fk": {
+  "counts": [
+   3,
+   1,
+   6
+  ],
+  "commit_sqlstate": "23503",
+  "rides": [
+   [
+    "x001",
+    "12.00"
+   ]
+  ],
+  "rejects": []
+ },
+ "cross_row_check": {
+  "single_session": "23514",
+  "two_sessions": [
+   null,
+   null
+  ],
+  "total": "120.00"
+ },
+ "passes": {
+  "null_under_check": null,
+  "null_with_not_null": "23502",
+  "two_null_unique": null,
+  "nulls_not_distinct": "23505",
+  "null_foreign_key": null,
+  "nan_one_sided": null,
+  "nan_two_sided": "23514",
+  "stored_3_999": "4.00"
+ },
+ "race": {
+  "no_key_rows": 2,
+  "with_key_waiting": "transactionid",
+  "with_key_second": "23505",
+  "with_key_rows": 1
+ },
+ "rollout": {
+  "plain_add": "23514",
+  "new_bad_insert": "23514",
+  "unrelated_update_of_old_row": "23514",
+  "validate_before_fix": "23514",
+  "validate_after_fix": null,
+  "unique_not_valid": "0A000",
+  "not_null_notices": [
+   "existing constraints on column \"rides.zone\" are sufficient to prove that it does not contain nulls"
+  ],
+  "set_not_null_skipped_scan": true,
+  "not_null_column": "NO",
+  "locks": {
+   "plain_add_check": "AccessExclusiveLock",
+   "not_valid_check": "AccessExclusiveLock",
+   "validate": "ShareUpdateExclusiveLock",
+   "add_foreign_key": "ShareRowExclusiveLock",
+   "set_not_null": "AccessExclusiveLock"
+  }
+ },
+ "practice": {
+  "alone": [
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "stored": [
+   [
+    "a",
+    null
+   ],
+   [
+    "b",
+    "NaN"
+   ],
+   [
+    "c",
+    "2.00"
+   ],
+   [
+    "d",
+    "1.00"
+   ],
+   [
+    "e",
+    "1.00"
+   ]
+  ],
+  "bulk": [
+   "23514",
+   "23514",
+   0
+  ],
+  "upsert_older_fare": "10.00",
+  "not_valid": [
+   "23514",
+   "23514",
+   "23514"
+  ]
+ },
+ "delta": {
+  "engine": "1.7.0",
+  "add_over_bad_row": "DeltaError",
+  "add_on_clean_rows": null,
+  "mixed_batch": {
+   "error": true,
+   "version_moved": 0,
+   "rows": 2
+  },
+  "null_fare": {
+   "error": true,
+   "version_moved": 0,
+   "rows": 2
+  },
+  "clean_batch": {
+   "error": false,
+   "version_moved": 1,
+   "rows": 4
+  },
+  "duplicate_id": {
+   "error": false,
+   "version_moved": 1,
+   "rows": 5
+  }
+ },
+ "iceberg": {
+  "engine": "0.12.0",
+  "same_id_twice": 2,
+  "message": "Mismatch in fields:",
+  "nullable_into_required": {
+   "refused": true,
+   "rows": 2
+  }
+ },
+ "ran": {
+  "add_rule_not_valid": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides ADD CONSTRAINT ride_fare_cap CHECK (fare <= 100) NOT VALID;\nCOMMIT;",
+   "results": []
+  },
+  "call_load": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT * FROM load_batch('b1');\nCOMMIT;",
+   "results": [
+    [
+     [
+      2,
+      1,
+      7
+     ]
+    ]
+   ]
+  },
+  "call_load_limit": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT * FROM load_batch('b1', 0.20);\nCOMMIT;",
+   "sqlstate": "P0001",
+   "message": "batch b1: 7 of 10 rows rejected"
+  },
+  "checks": {
+   "sql": "SELECT i.batch_id, count(*) AS staged, count(r.row_num) AS rejected,\n    min(r.rejected_at) AS oldest_reject\nFROM ride_in AS i\nLEFT JOIN rejects AS r USING (batch_id, row_num)\nGROUP BY i.batch_id\nORDER BY i.batch_id;\nSELECT count(*) AS nan_fares FROM rides WHERE fare = 'NaN';",
+   "results": [
+    [
+     [
+      "b1",
+      10,
+      6,
+      "2026-11-28 15:50:47.097799+00:00"
+     ]
+    ],
+    [
+     [
+      0
+     ]
+    ]
+   ]
+  },
+  "duplicates": {
+   "sql": "SELECT ride_id, count(*) FROM rides GROUP BY ride_id HAVING count(*) > 1;",
+   "results": [
+    []
+   ]
+  },
+  "load_function": {
+   "sql": "CREATE FUNCTION load_batch(p_batch text, p_max_reject_share numeric DEFAULT 1)\nRETURNS TABLE (inserted int, repeats int, rejected int)\nLANGUAGE plpgsql AS $$\nDECLARE\n    r ride_in%ROWTYPE;\n    kept rides%ROWTYPE;\n    new_rows int;\n    staged int := 0;\n    bad_code text;\n    bad_reason text;\nBEGIN\n    inserted := 0;\n    repeats := 0;\n    rejected := 0;\n    FOR r IN SELECT * FROM ride_in WHERE batch_id = p_batch ORDER BY ride_id, row_num LOOP\n        staged := staged + 1;\n        bad_code := NULL;\n        BEGIN\n            INSERT INTO rides (ride_id, rider_id, ride_day, fare)\n            VALUES (r.ride_id, r.rider_id, r.ride_day::date, r.fare::numeric(8, 2))\n            ON CONFLICT (ride_id) DO NOTHING;\n            GET DIAGNOSTICS new_rows = ROW_COUNT;\n            IF new_rows = 1 THEN\n                inserted := inserted + 1;\n            ELSE\n                SELECT * INTO STRICT kept FROM rides WHERE ride_id = r.ride_id;\n                IF (kept.rider_id, kept.ride_day, kept.fare)\n                    IS NOT DISTINCT FROM (r.rider_id, r.ride_day::date, r.fare::numeric(8, 2))\n                THEN\n                    repeats := repeats + 1;\n                ELSE\n                    bad_code := 'conflict';\n                    bad_reason := 'a stored ride with this id differs';\n                END IF;\n            END IF;\n        EXCEPTION WHEN OTHERS THEN\n            IF left(SQLSTATE, 2) NOT IN ('22', '23') THEN\n                RAISE;\n            END IF;\n            bad_code := SQLSTATE;\n            bad_reason := SQLERRM;\n        END;\n        IF bad_code IS NULL THEN\n            DELETE FROM rejects WHERE batch_id = r.batch_id AND row_num = r.row_num;\n        ELSE\n            rejected := rejected + 1;\n            INSERT INTO rejects (batch_id, row_num, code, reason)\n            VALUES (r.batch_id, r.row_num, bad_code, bad_reason)\n            ON CONFLICT (batch_id, row_num) DO UPDATE\n                SET code = excluded.code, reason = excluded.reason;\n        END IF;\n    END LOOP;\n    IF staged > 0 AND rejected > p_max_reject_share * staged THEN\n        RAISE EXCEPTION 'batch %: % of % rows rejected', p_batch, rejected, staged;\n    END IF;\n    RETURN NEXT;\nEND\n$$;",
+   "results": []
+  },
+  "not_null_in_steps": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides ADD COLUMN zone text;\nALTER TABLE rides ADD CONSTRAINT ride_zone_present CHECK (zone IS NOT NULL) NOT VALID;\nCOMMIT;\nBEGIN ISOLATION LEVEL READ COMMITTED;\nUPDATE rides SET zone = 'z1' WHERE zone IS NULL;\nCOMMIT;\nBEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides VALIDATE CONSTRAINT ride_zone_present;\nCOMMIT;\nBEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides ALTER COLUMN zone SET NOT NULL;\nCOMMIT;",
+   "results": []
+  },
+  "rejects": {
+   "sql": "SELECT r.row_num, i.ride_id, r.code, r.reason\nFROM rejects AS r\nJOIN ride_in AS i USING (batch_id, row_num)\nWHERE r.batch_id = 'b1'\nORDER BY r.row_num;",
+   "results": [
+    [
+     [
+      2,
+      "x101",
+      "23514",
+      "new row for relation \"rides\" violates check constraint \"rides_fare_check\""
+     ],
+     [
+      4,
+      "x103",
+      "23502",
+      "null value in column \"rider_id\" of relation \"rides\" violates not-null constraint"
+     ],
+     [
+      5,
+      "x104",
+      "22008",
+      "date/time field value out of range: \"2026-02-30\""
+     ],
+     [
+      6,
+      "x105",
+      "22P02",
+      "invalid input syntax for type numeric: \"abc\""
+     ],
+     [
+      7,
+      "x106",
+      "23514",
+      "new row for relation \"rides\" violates check constraint \"rides_fare_check\""
+     ],
+     [
+      9,
+      "x001",
+      "conflict",
+      "a stored ride with this id differs"
+     ]
+    ]
+   ]
+  },
+  "schema": {
+   "sql": "CREATE TABLE riders (rider_id text PRIMARY KEY);\nCREATE TABLE rides (\n    ride_id text PRIMARY KEY,\n    rider_id text NOT NULL REFERENCES riders,\n    ride_day date NOT NULL,\n    fare numeric(8, 2) NOT NULL CHECK (fare >= 0 AND fare <= 500)\n);\nCREATE TABLE ride_in (\n    batch_id text NOT NULL,\n    row_num int NOT NULL,\n    ride_id text,\n    rider_id text,\n    ride_day text,\n    fare text,\n    PRIMARY KEY (batch_id, row_num)\n);\nCREATE TABLE rejects (\n    batch_id text NOT NULL,\n    row_num int NOT NULL,\n    code text NOT NULL,\n    reason text NOT NULL,\n    rejected_at timestamptz NOT NULL DEFAULT now(),\n    PRIMARY KEY (batch_id, row_num)\n);",
+   "results": []
+  },
+  "validate": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides VALIDATE CONSTRAINT ride_fare_cap;\nCOMMIT;",
+   "results": []
+  }
+ }
+}

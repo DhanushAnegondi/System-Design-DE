@@ -1,0 +1,163 @@
+<section data-section="need">
+
+## Monday morning, the dashboard hangs
+
+On Monday morning our bike-share dashboard hangs while a data scientist runs one long scan over two years of rides.
+
+One table, `rides`, is an Iceberg table named in the AWS Glue catalog, with three users. A nightly Spark job writes it, the dashboard asks many short questions, and the data scientist runs the long scan. Before the fix, the dashboard and the scan share one single-cluster Snowflake warehouse at a concurrency level of 8 with no queue timeout, which are the defaults. After it, the dashboard keeps that warehouse and the scan moves to an Athena workgroup. We want:
+
+- short questions never to wait behind the long scan
+- a question that gets no answer to show the last answer with the time it was read, never 0
+- reports that must agree to read the same state of the table
+
+One idea carries the page: **share the table, split the compute; then check what is still shared.**
+
+<Reveal label="Show the words used on this page">
+
+- An **engine** is software that plans and runs a query. **Concurrency** is how many queries run at the same moment.
+- A **queue** holds queries waiting for capacity. A **pool** is a named share of compute.
+- **Isolation** means one workload&apos;s load does not take another&apos;s compute.
+- A **snapshot** is the table as of one commit.
+
+</Reveal>
+
+</section>
+
+<section data-section="flow">
+
+## Pick engines, then split the load
+
+Choose an engine by how much compute you want to run yourself and by how it keeps one workload off another.
+
+<h3 className="mt-8 text-name">1. Which engine</h3>
+
+Several kinds of engine can read one table through a shared Iceberg catalog, so engine support is part of choosing a format. Iceberg lists Spark, Trino, PrestoDB, Flink, Hive and Impala. <Cite id="iceberg--catalog-shared-by-engines iceberg--engines-listed" /> The layers are on [platform layers](/concepts/data-platform-layers/), and the formats are compared in [table formats compared](/concepts/table-formats-compared/).
+
+Athena reads and writes Iceberg tables, and its engine version 3 includes functionality from open source Trino. <Cite id="aws--athena-reads-writes-iceberg aws--athena-engine-from-trino" /> Snowflake can connect to an external Iceberg catalog through a catalog integration. <Cite id="snowflake--glue-catalog-integration" />
+
+<Engines />
+
+In process, DuckDB lets one process read and write a database file, or several processes read it while none writes. Writes from several processes go through its Quack remote protocol, which makes it a client-server database. <Cite id="duckdb--one-writer-process duckdb--read-only-many-processes duckdb--quack-multi-process-writes" /> So in process fits one user or one job. Writing from a second engine is a catalog and lock question: see [catalogs](/concepts/catalogs/).
+
+<h3 className="mt-8 text-name">2. Which state of the table each one reads</h3>
+
+Readers keep the snapshot they loaded (see [platform layers](/concepts/data-platform-layers/)), so two engines asked at different moments can answer from different snapshots. <Cite id="iceberg--reader-uses-loaded-snapshot" /> Spark and Athena can read a named snapshot ID. <Cite id="iceberg--time-travel-by-id-branch-tag aws--athena-version-travel-snapshot-id" />
+
+Snowflake reads an externally cataloged table as of its last refresh. With automated refresh turned on for the table, it polls the catalog every 30 seconds unless the catalog integration sets another interval. It supports time travel to any snapshot made after the table was created in Snowflake, as long as the table is refreshed before that snapshot expires. <Cite id="snowflake--auto-refresh-per-table snowflake--auto-refresh-default-30s snowflake--external-time-travel-needs-refresh" />
+
+Our rules for every reader:
+
+- One writer: only the Spark job writes `rides`.
+- A report that must agree across engines names one snapshot ID. Spark and Athena read that one. A Snowflake number is compared only after a refresh that follows the last commit, while the one writer is idle.
+- A query queued past its timeout, cancelled or refused has no answer. We set a queue timeout on the dashboard warehouse, because at the default of 0 a queued query is never cancelled.
+- The dashboard app keeps each answer with the time it was read. When a query has no answer it shows that one with its time, and with none stored it shows "no answer".
+- A day whose load has not committed is not loaded, not 0 (see [platform layers](/concepts/data-platform-layers/)). A later commit makes a new snapshot, and the report is rerun against it.
+
+<h3 className="mt-8 text-name">3. What happens when compute is full</h3>
+
+A full engine queues new queries or refuses them. Athena may queue a query before it runs, and its quota for active DML (data manipulation language) queries counts running and queued queries. <Cite id="aws--athena-queries-may-queue aws--athena-quota-counts-queued" /> A Snowflake warehouse without enough remaining resources queues the query. <Cite id="snowflake--warehouse-queues-when-full" />
+
+Quotas are shared by all workgroups of an account, so a second workgroup alone does not give a second quota. <Cite id="aws--athena-quota-shared-workgroups" /> Setting limits from what a job shares is on [one runner or many](/concepts/concurrency-limits/).
+
+<h3 className="mt-8 text-name">4. Isolation, and what stays shared</h3>
+
+- A Snowflake virtual warehouse does not share compute resources with other warehouses. <Cite id="snowflake--warehouse-independent-compute" />
+- Athena workgroups separate workloads and control access and cost. <Cite id="aws--athena-workgroups-separate aws--athena-data-usage-cancel aws--athena-data-usage-workgroup-alarm" />
+- A capacity reservation is used only by its assigned workgroups, and those queries do not count towards the query quota. <Cite id="aws--athena-reservation-exclusive aws--athena-reservation-outside-quota" /> When it is busy, new queries queue for at most 10 hours. <Cite id="aws--athena-reservation-queue" />
+- Each Spark application gets its own executor processes. <Cite id="spark--app-own-executors" /> On a standalone cluster, applications by default run first in, first out and each tries to use all available nodes. `spark.cores.max` limits what one application takes. <Cite id="spark--standalone-apps-fifo-all-nodes spark--cores-max-limits-app" />
+- Spark&apos;s fair scheduler works inside one application. It does not cap what another application takes; that needs a resource limit per application. <Cite id="spark--scheduler-fair-share spark--fair-mode-setting spark--scheduler-fifo-default spark--scheduler-fifo-delays-later" />
+
+Separate compute still shares the storage, the catalog and the table&apos;s commit point. S3 supports at least 11,000 GET or HEAD requests a second per partitioned prefix. <Cite id="aws--s3-request-rate-per-prefix" /> Bounding what one failure reruns is a different split: see [job sequencing and isolation](/concepts/job-sequencing-and-isolation/).
+
+Making one query cheaper is not this page: see [SQL execution performance](/concepts/sql-execution-performance/), [storage pruning](/concepts/warehouse-storage-pruning/) and [sorting and metadata pruning](/concepts/sorting-and-metadata-pruning/). How Spark runs a job is in [the batch shuffle](/concepts/spark-batch-shuffle/) and [joins and adaptive execution](/concepts/spark-joins-and-aqe/).
+
+</section>
+
+<section data-section="size">
+
+## How many queries run at once
+
+Multiply the arrival rate by the run time to get the queries in flight, then compare that with the quota, the clusters or the reservation.
+
+<Sizes />
+
+<Cite id="databricks--warehouse-cluster-per-ten databricks--peak-queued-queries databricks--max-clusters-for-peak databricks--warehouse-queue-max aws--athena-quota-counts-queued aws--athena-reservation-dpu-scale aws--athena-reservation-min-dpus" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these on a test copy before you trust the split.
+
+- Run the long scan and the dashboard together, and expect the dashboard&apos;s queued time to stay the same when the compute is separate.
+- Set a short queue timeout on a test warehouse and overfill it, and expect cancelled queries rather than endless waiting.
+- Ask Spark and Athena for the same snapshot ID, and expect equal totals.
+- Submit past the quota in a test account, and expect refusals that the client handles.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design, where the two readers share storage and a catalog and split the compute.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Breaks />
+
+<Cite id="aws--athena-quota-refusal-error aws--athena-dml-timeout-240" />
+
+<h3 className="mt-8 text-name">Settings that matter</h3>
+
+<EngineSettings />
+
+<Cite id="snowflake--max-concurrency-limit snowflake--max-concurrency-default-8 snowflake--queued-timeout-zero-none snowflake--queued-timeout-default-zero snowflake--multicluster-scales-concurrency snowflake--multicluster-enterprise" />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<Cite id="snowflake--bigger-size-clears-queue snowflake--multicluster-best-for-concurrency" />
+
+<h3 className="mt-8 text-name">When not to add an engine</h3>
+
+If one warehouse serves its readers without queueing, a second engine adds permissions, snapshots to line up and a bill to watch without removing a problem you have. That is our judgement.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. Dashboard queries arrive at 300 queries a minute and each runs 6 seconds, steadily. How many are in flight on average?">
+
+300 a minute is 5 a second, and 5 x 6 = 30 queries in flight on average.
+
+</Reveal>
+
+<Reveal question="2. The same 300 arrive each minute, but runs slow to 12 seconds. How many are in flight, and what do you do first?">
+
+5 x 12 = 60 in flight. Find what slowed the queries before you add compute.
+
+</Reveal>
+
+<Reveal question="3. An Athena account has an assumed quota of 25 active DML queries. 20 are running and 5 queued, none on a capacity reservation. One more is submitted from another workgroup. What happens?">
+
+Refused. The quota counts running and queued queries, and every workgroup shares it.
+
+</Reveal>
+
+<Reveal question="4. Spark reports 1,000 rides for a day and Athena 1,012, one minute apart, while the load commits late rides in between. Is one engine wrong?">
+
+Not shown by these numbers. Read the table in both engines at one snapshot ID and compare.
+
+</Reveal>
+
+</section>

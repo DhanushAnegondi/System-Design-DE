@@ -1,0 +1,167 @@
+<section data-section="need">
+
+## What the system needs
+
+A program that handles events one after another will sometimes fail on one.
+
+There are two kinds of trouble. Some failures pass on their own: a service times out, or a network drops. Others never pass: a record whose amount is not a number fails on every attempt. They need different answers.
+
+**Requirements**
+
+- A passing failure is retried after a delay, with a limit on how long.
+- A record (one message) that cannot be processed does not hold up the records behind it, if the business can accept it arriving later.
+- A record set aside keeps enough context to find the cause.
+- A replay is safe to run twice.
+
+The properties this buys, and what each costs:
+
+- **Latency:** setting a bad record aside keeps the others moving; retrying makes work wait. <Cite id="kafka--connect-errors-tolerance" />
+- **Completeness:** the table misses the records set aside until someone replays them.
+- **Cost:** a second place to watch and clear for set-aside records, called a dead letter queue, and a replay job (sending them through again) to write.
+- **Durability:** a skipped record can be read later only if its publish to the dead letter queue succeeded and the topic still retains it. <Cite id="kafka--connect-dead-letter-queue-topic" />
+
+</section>
+
+<section data-section="flow">
+
+## What happens to a bad record
+
+
+
+<h3 className="mt-8 text-name">Fail fast, or set aside</h3>
+
+The flow uses Kafka Connect 4.4, Kafka's tool for moving data in and out.
+
+A connector is the configured job. Here one of its sink tasks reads one partition (an ordered part of a topic, which is a named stream). For each record it converts it (decodes the bytes), transforms it (changes its content) and writes it to a destination. In the example a transform needs a numeric amount and raises a non-retriable validation error for `abc`.
+
+By default a connector fails fast: an error or exception stops it at once. <Cite id="kafka--connect-fail-fast-default" /> The setting behind this is `errors.tolerance`, whose default `none` means any error fails the connector task. <Cite id="kafka--connect-errors-tolerance" /> That is right when a missing record is worse than a late table, but good records behind the bad one wait for a person.
+
+Setting `errors.tolerance` to `all` changes that to skipping the problem record. <Cite id="kafka--connect-errors-tolerance" /> A skipped record needs explicit logging or reporting to a dead letter queue, so name one. `errors.deadletterqueue.topic.name` names a topic that receives records that raised errors in a sink connector, its transforms or its converters. It is blank by default, so no record goes to a dead letter queue until you set one. <Cite id="kafka--connect-dead-letter-queue-topic" />
+
+`errors.deadletterqueue.context.headers.enable` adds headers with the error context to the records written to the queue, and their names start with `__connect.errors`. It is off by default. <Cite id="kafka--connect-dlq-context-headers" />
+
+These settings cover the converter and transform stages. A record that fails while the sink writes it reaches the queue only if the connector reports it through the errant record reporter. <Cite id="kafka--connect-errant-record-reporter" />
+
+You may hear this called quarantine. On this page the dead letter queue is where a bad record waits.
+
+<h3 className="mt-8 text-name">Retry what can pass</h3>
+
+`errors.retry.timeout` is the longest time a failed operation is attempted again.
+
+Its default is 0, which means no retries, and -1 retries without end. <Cite id="kafka--connect-errors-retry-timeout" /> `errors.retry.delay.max.ms` caps the wait between two attempts. Once the wait reaches that cap, jitter is added so that many tasks do not retry at the same instant. <Cite id="kafka--connect-errors-retry-delay-jitter" />
+
+Not every failure is eligible. In Connect 4.4 the converter and transform stages retry only a `RetriableException`, the error type that means "try again"; any other exception is rethrown without a retry. So the error type raised decides whether there is a retry, not the value. This example's transform raises a non-retriable validation error for `abc`, which goes straight to the tolerance decision. A transform of yours that threw `RetriableException` for the same value would be retried within the retry window. <Cite id="kafka--connect-retry-retriable-only" /> A failed sink write is retried when the connector throws that exception, and other exceptions stop the task. <Cite id="kafka--connect-sink-put-retriable" />
+
+Give retries a limit. When it runs out, `errors.tolerance` decides for a converter or transform failure it covers: fail the task, or skip the record. <Cite id="kafka--connect-errors-tolerance" />
+
+An orchestrator, a tool such as Airflow that schedules jobs, has a similar choice for a whole task. An Airflow 3.4.0 task that fails with retries left enters `up_for_retry` and is scheduled again. <Cite id="airflow--task-up-for-retry-state" /> By default the count and delay are fixed whatever the error is, and a retry policy can set behaviour per exception. <Cite id="airflow--task-retry-policies" /> When your code knows that trying again is pointless, raising `AirflowFailException` fails the task without using the remaining attempts. <Cite id="airflow--task-fail-exception-skips-retries" />
+
+<h3 className="mt-8 text-name">Fix and replay</h3>
+
+Someone reads the error context and fixes the cause: the data, the transform or the schema.
+
+The Kafka Connect settings cited here put records into the queue and describe no replay action. Plan the replay as a job of your own that reads the queue, applies the fix and sends the records through again.
+
+The replayed record arrives after records that came later than it did. If the destination depends on order, for example the latest status of an order, compare a version or event time before overwriting. Otherwise an old value can replace a newer one.
+
+For a failed Airflow task the documented route is to fix the errors, then clear the task instances for the scheduled date so they run again. <Cite id="airflow--clear-task-to-rerun" /> To rerun many past dates (a backfill), Airflow 3.4.0 can create the runs from the command line or the REST API. <Cite id="airflow--backfill-definition" />
+
+<h3 className="mt-8 text-name">Make the second write harmless</h3>
+
+A replay job can fail halfway and be started again, or two people can start it.
+
+Airflow's guidance for tasks applies here: because a task can be retried, it should produce the same outcome on every run. <Cite id="airflow--task-idempotent-rerun" />
+
+A write that only appends does not do that: run it twice and the table holds the order twice. A stable key alone is not enough either: a plain keyed overwrite lets an old replay replace a newer value. This is a design this page proposes for your destination, not a Kafka Connect setting.
+
+- This table holds current state, so make `order_id` unique and write with one upsert (insert, or update if the key exists) that happens completely or not at all.
+- Accept only a newer authoritative version, for example a version number from the source. Treat the same version with the same payload as a no-op, and send the same version with a different payload to a person.
+- For a log of events that never change (immutable), key on an immutable event id, not the order id.
+
+In the drawing the keyed run starts from the table as it was after the first replay, and the second delivery lands on the row already there.
+
+</section>
+
+## How big is the problem
+
+This is planning arithmetic from assumed numbers, not a measurement.
+
+Change the assumptions to match your own stream.
+
+<Sizing />
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run each on a test copy of your pipeline.
+
+- Send one malformed record with tolerance `none`. The task should fail, and records behind it should not reach the destination until you act. <Cite id="kafka--connect-errors-tolerance" />
+- Send it again with tolerance `all` and a dead letter queue. Use a finite set of records, and match each source identity (topic, partition, offset) to either a successful sink write or a confirmed dead letter write. Count repeated attempts separately.
+- Read a queued record and confirm the error headers are there. <Cite id="kafka--connect-dlq-context-headers" />
+- Make a transform throw `RetriableException` for less than the retry window, then for longer. Assert recovery in the first case and your chosen exhausted outcome in the second. <Cite id="kafka--connect-errors-retry-timeout" /> <Cite id="kafka--connect-retry-retriable-only" />
+- Run the replay job twice, then interrupt one run halfway and start it again. Compare the exact keys and values with the expected set, and include one stale event that must not win.
+- Look for repeated keys. This query should return no rows, though it cannot show missing keys or stale values:
+
+```sql
+SELECT order_id, COUNT(*)
+FROM orders
+GROUP BY order_id
+HAVING COUNT(*) > 1;
+```
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+- Watch the queue. A skipped record is easy to miss, so alert on arrivals and on the age of the oldest unfixed record.
+- Watch the share as well as the count. If most records are failing, tolerance is hiding an outage or a schema change, and stopping would be safer.
+- Keep the queue longer than the time a fix can take, including a weekend.
+- Protect the queue like the source topic, including any personal data in it.
+- Treat the retry window as added delay in your freshness promise, because work can wait for all of it. <Cite id="kafka--connect-errors-retry-timeout" />
+- For a large Airflow backfill, `max_active_runs` on the backfill limits how many of its runs go at once, separately from the Dag's own limit. <Cite id="airflow--backfill-concurrency-control" />
+- A backfill can reprocess none, failed or completed runs, and it does not create another run for a date whose latest run is still running or queued. <Cite id="airflow--backfill-reprocess-behavior" />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Answer first, then open the answer.
+
+<Reveal question="1. A connector names a dead letter topic but leaves errors.tolerance at its default. What happens on a bad record?">
+
+The default tolerance is `none`, so the error fails the task. To move past bad records, set tolerance to `all` as well as naming the topic. <Cite id="kafka--connect-errors-tolerance" /> <Cite id="kafka--connect-dead-letter-queue-topic" />
+
+</Reveal>
+
+<Reveal question="2. Why not retry the malformed record for ever?">
+
+Here it is not retried at all: this example's transform raises a non-retriable validation error for `abc`, which goes directly to the tolerance decision. Eligibility follows the error type raised, not the value, so a transform that threw `RetriableException` for it would be retried. `-1` makes the retry loop for eligible failures unbounded, so a dependency that never recovers holds the task. `errors.tolerance = all` applies to failures it covers, and a failed sink write needs the connector to report the record. <Cite id="kafka--connect-errors-retry-timeout" /> <Cite id="kafka--connect-retry-retriable-only" /> <Cite id="kafka--connect-errant-record-reporter" />
+
+</Reveal>
+
+<Reveal question="3. The replay job crashed halfway and was run again. How can the table stay correct?">
+
+Make the write give the same outcome each time: a unique key, an atomic upsert and a version check so an older value never wins. <Cite id="airflow--task-idempotent-rerun" />
+
+</Reveal>
+
+<Reveal question="Problem. Each order event changes an account balance and depends on the one before. Should a bad record be set aside?">
+
+Probably not. Later changes would be applied without the earlier one. Failing fast keeps the order and makes a person act. If you must keep going, hold back every later event for the same account as well, which is logic you build yourself. <Cite id="kafka--connect-fail-fast-default" />
+
+A model answer for a wider failure:
+
+- State the allowed disorder per key and the freshness budget first.
+- Retry eligible transient failures inside that budget. Quarantine a deterministic bad record only when ordering permits it.
+- Pause on a systemic failure or when the dead letter publish fails. For dependent changes, pause the partition, or stop writes for that account and hold its later events aside.
+- Keep the original topic, partition, offset and error with each queued record.
+- Authorise a replay for a bounded range: dry run, throttle, checkpoint only after durable writes, then reconcile expected keys and values.
+
+</Reveal>
+
+</section>

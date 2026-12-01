@@ -1,0 +1,32 @@
+title: 'Profiling observers'
+summary: Profile the whole file, then decide whether readers get it.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-percentile-cont-interpolates
+- postgres--pg16-comparison-with-null
+- postgres--pg16-aggregates-null-on-no-rows
+- postgres--pg16-advisory-xact-lock-waits
+- postgres--pg16-advisory-locks-not-enforced
+- postgres--pg16-read-committed-statement-snapshot
+- postgres--pg16-transaction-bundles-steps
+- postgres--pg16-truncate-access-exclusive
+- postgres--pg16-analyze-read-lock
+- postgres--pg16-analyze-random-sample
+- postgres--pg16-analyze-stats-approximate
+- postgres--pg16-pg-stats-null-frac
+- spark--observe-metrics-at-completion
+- spark--observe-batch-and-streaming-support
+- snowflake--dmf-system-metrics
+- databricks--data-profiling-over-time
+- aws--glue-data-quality-dqdl
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [constraint-enforcement, stalled-flow-sla-and-lag, source-target-reconciliation]
+listing:
+  media:
+    src: /stills/data-profiling-observers.png
+    alt: One batch's profile beside the allowed limits, with what readers see

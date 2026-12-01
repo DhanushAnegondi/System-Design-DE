@@ -1,0 +1,62 @@
+title: 'SQL execution and performance'
+summary: Read a query plan, find the bad estimate, and fix stale statistics, skew and spills.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-plan-is-a-tree
+- postgres--pg16-cheapest-estimated-plan
+- postgres--pg16-cost-arbitrary-units
+- postgres--pg16-explain-analyze-executes
+- postgres--pg16-estimate-versus-actual
+- postgres--pg16-rows-is-emitted
+- postgres--pg16-rows-removed-by-filter
+- postgres--pg16-loops-are-averages
+- postgres--pg16-explain-buffers
+- postgres--pg16-explain-temp-blocks
+- postgres--pg16-explain-timing-overhead
+- postgres--pg16-statistics-approximate
+- postgres--pg16-reltuples-scaled
+- postgres--pg16-analyze-random-sample
+- postgres--pg16-bitmap-sorts-locations
+- postgres--pg16-nested-loop-join
+- postgres--pg16-hash-join
+- postgres--pg16-merge-join
+- postgres--pg16-enable-settings-crude
+- postgres--pg16-statistics-target-default
+- postgres--pg16-conditions-assumed-independent
+- postgres--pg16-create-statistics-needs-analyze
+- postgres--pg16-dependencies-equality-only
+- postgres--pg16-generic-plan-first-five
+- postgres--pg16-force-custom-plan
+- postgres--pg16-sort-shows-method
+- postgres--pg16-hash-batches-disk
+- postgres--pg16-log-min-duration
+- postgres--pg16-auto-explain-min-duration
+- postgres--pg16-log-temp-files
+- postgres--pg16-stat-statements-groups
+- postgres--pg16-stat-statements-preload
+- postgres--pg16-nextval-not-rolled-back
+- postgres--pg16-analyze-threshold-default
+- postgres--pg16-analyze-scale-factor-default
+- postgres--pg16-autovacuum-skips-partitioned
+- postgres--pg16-work-mem-default
+- postgres--pg16-work-mem-multiplies
+- postgres--pg16-hash-mem-multiplier
+- postgres--pg16-small-table-results
+- postgres--pg16-lock-held-to-end
+- postgres--pg16-explain-buffers-hit
+- postgres--pg16-plan-cache-auto
+- postgres--pg16-auto-explain-load
+- postgres--pg16-log-temp-files-size
+- postgres--pg16-implicit-commit
+- postgres--pg16-set-persists-for-session
+components: [C2, C3]
+versions: {postgres: '16.10'}
+evidence: docs
+related: [physical-layout-for-models, materialized-datasets]
+listing:
+  media:
+    src: /stills/sql-execution-performance.png
+    alt: A query plan whose bottom scan expected 1 row and got 5,000

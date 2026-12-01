@@ -1,0 +1,220 @@
+{
+ "schema": "sdde.trace/1",
+ "id": "kafka-group",
+ "case": "orders",
+ "title": "Kafka partition logs",
+ "engine": [
+  {
+   "name": "apache/kafka",
+   "version": "4.4.0"
+  },
+  {
+   "name": "confluent-kafka",
+   "version": "2.16.2"
+  },
+  {
+   "name": "librdkafka",
+   "version": "2.16.0"
+  }
+ ],
+ "captured": {
+  "at": "2026-11-26T19:06:47Z",
+  "script": "scripts/capture_kafka.py",
+  "command": "make capture-kafka",
+  "inputs": [
+   "data/orders/generated/orders.csv"
+  ],
+  "sha256": {
+   "data/orders/generated/orders.csv": "80ba07989418d43b677daa57cb3c0ab9e024460d767b0fc9deb1db0ce8a1bcb5"
+  }
+ },
+ "phases": [
+  {
+   "id": "layout",
+   "label": "Group"
+  }
+ ],
+ "initial": {
+  "files": {},
+  "pointers": {},
+  "rows": {}
+ },
+ "steps": [
+  {
+   "id": "append",
+   "index": 0,
+   "phase": "layout",
+   "title": "Orders are appended to partitions",
+   "caption": "The producer sends 9 orders keyed by customer id. All 2 orders of cus_014 went to partition 0. The partitions hold 2, 4, 3 orders, and each counts its offsets from 0.",
+   "cards": [
+    "kafka--producer-default-partitioner",
+    "kafka--partition-read-order"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "assign",
+   "index": 1,
+   "phase": "layout",
+   "title": "Two consumers share the group",
+   "caption": "The broker reports partitions 0 and 1 on consumer A and partition 2 on consumer B. The group has no saved offset, so it starts at the earliest record.",
+   "cards": [
+    "kafka--consumer-group-one-consumer-per-partition",
+    "kafka--consumer-auto-offset-reset"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "read",
+   "index": 2,
+   "phase": "layout",
+   "title": "Read and process",
+   "caption": "A processes ord_4801 and ord_4803; B processes ord_4807. Each position moves to 1. Nothing is committed, so the broker reports no offset for the group.",
+   "cards": [
+    "kafka--consumer-offset-position"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "commit",
+   "index": 3,
+   "phase": "layout",
+   "title": "Commit, then keep working",
+   "caption": "Both commit offset 1 by hand. Then A processes ord_4804 (partition 1, offset 1) and does not commit it: the broker still reports 1, lag 3.",
+   "cards": [
+    "kafka--consumer-offset-position",
+    "kafka--consumer-commit-order-semantics"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "rebalance",
+   "index": 4,
+   "phase": "layout",
+   "title": "A consumer dies",
+   "caption": "Consumer A is killed and sends no more heartbeats. After the session timeout, configured as 6 seconds for this run, the group moves partitions 0 and 1 to B, which starts from the committed offsets.",
+   "cards": [
+    "kafka--consumer-session-timeout",
+    "kafka--consumer-commit-order-semantics"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "replay",
+   "index": 5,
+   "phase": "layout",
+   "title": "The uncommitted order is delivered again",
+   "caption": "B reads ord_4804 at offset 1 and processes it a second time. Processing before committing repeats work after a crash.",
+   "cards": [
+    "kafka--consumer-commit-order-semantics",
+    "kafka--delivery-semantics-definitions"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "drain",
+   "index": 6,
+   "phase": "layout",
+   "title": "B drains the topic",
+   "caption": "B reads the other 5 records, committing after each one. The broker then reports lag 0, 0, 0 on partitions 0, 1 and 2.",
+   "cards": [
+    "kafka--consumer-offset-position"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "loss",
+   "index": 7,
+   "phase": "layout",
+   "title": "A separate group commits first",
+   "caption": "This is a separate run with a second consumer group, not a recovery of the first. A reads ord_4804 and commits offset 2 before processing it.",
+   "cards": [
+    "kafka--consumer-commit-before-process"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "takeover",
+   "index": 8,
+   "phase": "layout",
+   "title": "B takes over at the saved offset",
+   "caption": "A is killed before processing ord_4804. The group moves partitions 0 and 1 to B, which starts partition 1 at offset 2.",
+   "cards": [
+    "kafka--consumer-session-timeout",
+    "kafka--consumer-offset-position"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "skip",
+   "index": 9,
+   "phase": "layout",
+   "title": "The order is skipped by this group",
+   "caption": "B processes ord_4805 at offset 2, then commits 3. ord_4804 stays in the log, skipped by this group.",
+   "cards": [
+    "kafka--consumer-commit-before-process"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  },
+  {
+   "id": "drain-first",
+   "index": 10,
+   "phase": "layout",
+   "title": "Lag reaches zero, one order short",
+   "caption": "B reads the other 4 records. The broker reports lag 0, 0, 0, yet this group never processed ord_4804.",
+   "cards": [
+    "kafka--consumer-commit-before-process"
+   ],
+   "diff": {
+    "files": [],
+    "pointers": [],
+    "rows": []
+   }
+  }
+ ],
+ "final": {
+  "files": {},
+  "pointers": {},
+  "rows": {}
+ }
+}

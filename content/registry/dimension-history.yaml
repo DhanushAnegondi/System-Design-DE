@@ -1,0 +1,53 @@
+title: Dimension history
+summary: Choose how each attribute keeps history, and rerun a type 2 load safely.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--hash-never-null
+- snowflake--snowpipe-load-order-not-guaranteed
+- aws--dms-kafka-target
+- azure--scd-types-common
+- azure--scd1-changes-rollups
+- azure--scd2-new-rows
+- azure--scd2-version-reference
+- azure--star-schema-time-based-key-lookup
+- postgres--pg16-range-default-bounds
+- azure--scd3-previous-column
+- azure--ssis-fixed-attribute
+- azure--scd-mixed-types
+- azure--scd-rapidly-changing-to-fact
+- postgres--pg16-transaction-atomic
+- postgres--pg16-merge-one-when-clause
+- dbt--snapshots-scd2
+- dbt--snapshot-hard-deletes-options
+- delta--scd2-merge
+- azure--scd-process-regularly
+- azure--scd-source-delete-soft
+- postgres--pg16-partial-unique-index
+- postgres--pg16-exclusion-non-overlap
+- postgres--pg16-btree-gist-exclusion
+- snowflake--stream-records-dml-changes
+- snowflake--stream-update-is-delete-insert-pair
+- snowflake--task-explicit-transaction
+- snowflake--stream-explicit-transaction-same-records
+- snowflake--stream-advance-on-commit
+- snowflake--stream-dml-consumes-all
+- snowflake--read-committed-own-changes
+- snowflake--stream-minimal-set
+- snowflake--stream-append-only-type
+- snowflake--stream-metadata-action
+- snowflake--procedure-unhandled-error-rollback
+- snowflake--snowpipe-continuous-file-drops
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+- aws--dms-s3-target-change-files
+components: [C1, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [grain-and-fact-types, keys-and-conformed-dimensions]
+listing:
+  media:
+    src: /stills/dimension-history.png
+    alt: A change batch moves one station to another zone; its one version is still open

@@ -1,0 +1,20 @@
+{
+  "variant": "idempotent",
+  "index": 3,
+  "id": "load_0002",
+  "load_id": "load_0002",
+  "run_no": 1,
+  "extract_rows": 7,
+  "rows_updated": 4,
+  "rows_inserted": 3,
+  "new_snapshot_ids": [
+    7950645744031753034,
+    8042897600183973047,
+    5414115120369836327
+  ],
+  "operations": [
+    "overwrite",
+    "append",
+    "append"
+  ]
+}

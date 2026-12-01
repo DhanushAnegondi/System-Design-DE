@@ -1,0 +1,64 @@
+title: 'The Delta transaction log: what one commit writes'
+summary: See how a log of small files says which data files make up a table.
+tool: delta
+register: explainer
+dataset: orders
+traces:
+- delta-transaction-log
+cards:
+- delta--acid-transactions-over-data-lakes
+- delta--self-describing-table
+- delta--delta-log-json-entries
+- delta--snapshot-serial-history
+- delta--time-travel-version-and-timestamp
+- delta--mvcc-keeps-multiple-copies
+- delta--vacuum-default-retention
+- delta--delta-log-newline-delimited-actions
+- delta--action-add-remove
+- delta--action-metadata
+- delta--action-protocol
+- delta--action-commit-info
+- delta--checkpoint-complete-replay
+- delta--last-checkpoint-pointer
+- delta--action-remove-tombstone
+- delta--vacuum-data-vs-log-retention
+- delta--optimistic-concurrency-three-stages
+- delta--conflict-disjoint-files
+- iceberg--commit-atomic-replace
+- iceberg--manifest-lists-data-files
+- iceberg--catalog-tracks-current-metadata
+- iceberg--concurrent-commits-one-wins
+- iceberg--expiry-file-deletion-rule
+- delta--partition-data-predicates
+- delta--partitioning-cardinality-and-size
+- delta--data-files-layout
+- delta--liquid-clustering-replaces-partitioning
+- delta--liquid-clustering-recommended-scenarios
+- delta--clustering-not-with-partitioning
+- delta--clustering-incremental-optimize
+- delta--time-travel-as-of
+- delta--writer-two-phases
+- delta--time-travel-needs-log-and-files
+- delta--log-retention-default
+- delta--clustering-change-columns
+- delta--z-ordering-colocates
+components:
+- C1
+- C2
+- C3
+- C7
+- C11
+- C12
+- C15
+- C16
+- C17
+- C20
+versions:
+  deltalake: 1.7.0
+evidence: captured
+related:
+- iceberg-one-commit
+listing:
+  media:
+    src: /stills/delta-log-same-commit.png
+    alt: The Delta transaction log above its Parquet file after one commit

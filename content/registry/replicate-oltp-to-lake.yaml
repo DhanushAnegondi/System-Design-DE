@@ -1,0 +1,90 @@
+title: 'The app''s database is PostgreSQL. The business wants the lake no more than 5 minutes behind it. Design the replication: how the five minutes are spent, how the first copy joins the live feed, what happens to deletes, and what happens when something is down.'
+summary: 'Give each hop its own line of the five minutes, join the first copy to the feed by position, and size every outage as a backlog you can drain.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--lambda-web-api
+- iceberg--reader-uses-loaded-snapshot
+- postgres--logical-exported-snapshot-handoff
+- postgres--logical-slot-once-and-resend
+- postgres--max-slot-wal-keep-size
+- postgres--pg16-async-failover-data-loss
+- postgres--pg16-no-failover-software
+- postgres--pg16-old-primary-must-be-told
+- postgres--pg16-slot-resend-after-crash
+- postgres--pg17-failover-standby-ahead
+- postgres--pg17-logical-failover-needs-standby
+- postgres--pg17-slot-sync-async-confirm
+- postgres--replication-slot-retains-wal
+- snowflake--auto-suspend-default-600
+- snowflake--iceberg-external-volume-own-storage
+- snowflake--iceberg-metadata-periodic-or-on-demand
+- snowflake--iceberg-snowflake-storage-option
+- snowflake--openflow-pg-16-no-failover
+- snowflake--openflow-pg-cdc-rows-to-journal-first
+- snowflake--openflow-pg-deleted-flag
+- snowflake--openflow-pg-failed-table-no-auto-restart
+- snowflake--openflow-pg-failover-at-least-once
+- snowflake--openflow-pg-failover-config-not-validated
+- snowflake--openflow-pg-failover-needs-primary
+- snowflake--openflow-pg-failover-no-retrofit
+- snowflake--openflow-pg-failover-slot-17
+- snowflake--openflow-pg-failover-standby-settings
+- snowflake--openflow-pg-failover-synchronized-standby-slots
+- snowflake--openflow-pg-incremental-for-reinstall
+- snowflake--openflow-pg-incremental-return-to-full
+- snowflake--openflow-pg-incremental-without-snapshot-missing-values
+- snowflake--openflow-pg-key-drives-merge
+- snowflake--openflow-pg-merge-schedule-continuous
+- snowflake--openflow-pg-near-real-time-or-schedule
+- snowflake--openflow-pg-no-key-insert-only
+- snowflake--openflow-pg-no-merge-no-warehouse
+- snowflake--openflow-pg-resnapshot-clears-destination
+- snowflake--openflow-pg-resnapshot-exclusion-list
+- snowflake--openflow-pg-resnapshot-version-floor
+- snowflake--openflow-pg-resnapshot-wait-queues-duplicates
+- snowflake--openflow-pg-slot-invalidated-reload
+- snowflake--openflow-pg-snapshot-failure-stops
+- snowflake--openflow-pg-snapshot-then-incremental
+- snowflake--openflow-pg-soft-delete-retention
+- snowflake--openflow-pg-synchronous-commit-on
+- snowflake--openflow-pg-table-storage-format-default
+- snowflake--openflow-pg-truncate-ignored
+- snowflake--openflow-pg-unsupported-change-stops
+- snowflake--openflow-pg-wal-72-hours
+- snowflake--openflow-pg-wal-window-no-reload
+- snowflake--read-committed-statement-view
+- snowflake--stream-append-only-type
+- snowflake--stream-range-to-transaction-start
+- snowflake--stream-retention-extension
+- snowflake--stream-stale
+- snowflake--task-one-instance-skips
+- snowflake--task-schedule-10-seconds
+- snowflake--task-suspend-after-failures
+- snowflake--task-suspend-counts-user-errors-only
+- snowflake--task-suspend-default-10
+- snowflake--task-timeout-counts-as-failure
+- snowflake--task-timeout-default-one-hour
+- snowflake--triggered-task-new-data
+- snowflake--warehouse-auto-suspend-default
+- snowflake--warehouse-credits-gen1
+- snowflake--warehouse-per-second-60-minimum
+- snowflake--warehouse-xsmall-one-credit
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/replicate-oltp-to-lake.png
+    alt: One ride moving through four hops against the 300 second budget, then a capture outage building a backlog and draining it
+architecture:
+  id: replicate-oltp-to-lake
+prompt_type: Design from scratch
+pattern: Replication
+format: Deep dive
+minutes: 25

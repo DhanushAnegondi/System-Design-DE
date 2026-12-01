@@ -1,0 +1,14 @@
+[
+  "tests/component/inspect-card.test.tsx: card().querySelectorAll(\"th\") #1",
+  "tests/component/patterns.test.tsx: patterns.filter((p) => !built.has(p.slug)) #1",
+  "tests/component/patterns.test.tsx: patterns.filter((p) => built.has(p.slug)) #1",
+  "tests/component/topic-preview.test.tsx: all(\"[tabindex]\") #1",
+  "tests/e2e/ux-laws.spec.ts: routes #1",
+  "tests/e2e/ux-laws.spec.ts: routes #2",
+  "tests/e2e/ux-laws.spec.ts: routes #3",
+  "tests/e2e/ux-laws.spec.ts: topics #1",
+  "tests/e2e/ux-laws.spec.ts: topics #2",
+  "tests/e2e/ux-laws.spec.ts: topics #3",
+  "tests/e2e/ux-laws.spec.ts: topics #4",
+  "tests/e2e/ux-laws.spec.ts: topics #5"
+]

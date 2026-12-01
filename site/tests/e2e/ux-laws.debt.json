@@ -1,0 +1,17 @@
+{
+  "MI-1": {
+    "/concepts/delta-log-same-commit/": 1,
+    "/concepts/kafka-partitions-offsets-groups/": 1,
+    "/concepts/source-target-reconciliation/": 2,
+    "/questions/idempotent-hourly-orders-load/": 2
+  },
+  "MI-3 390": {
+    "/concepts/errors-and-replay/": 4,
+    "/concepts/iceberg-one-commit/": 4,
+    "/concepts/iceberg-partition-evolution/": 5,
+    "/concepts/kafka-partitions-offsets-groups/": 5,
+    "/questions/idempotent-hourly-orders-load/": 4
+  },
+  "FI-1 drawn 1440": { "/concepts/iceberg-one-commit/": 33 },
+  "FI-1 drawn 390": { "/concepts/iceberg-one-commit/": 35 }
+}

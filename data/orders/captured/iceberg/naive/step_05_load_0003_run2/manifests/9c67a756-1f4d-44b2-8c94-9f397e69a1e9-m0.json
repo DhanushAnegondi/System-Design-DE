@@ -1,0 +1,29 @@
+{
+  "manifest_path": "warehouse/naive/db/orders_naive/metadata/9c67a756-1f4d-44b2-8c94-9f397e69a1e9-m0.avro",
+  "entries": [
+    {
+      "status": "ADDED",
+      "snapshot_id": 5187845680770147620,
+      "sequence_number": 3,
+      "file_path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-9c67a756-1f4d-44b2-8c94-9f397e69a1e9.parquet",
+      "file_format": "PARQUET",
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      },
+      "record_count": 5,
+      "file_size_in_bytes": 4925
+    },
+    {
+      "status": "ADDED",
+      "snapshot_id": 5187845680770147620,
+      "sequence_number": 3,
+      "file_path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-9c67a756-1f4d-44b2-8c94-9f397e69a1e9.parquet",
+      "file_format": "PARQUET",
+      "partition": {
+        "placed_at_day": "2026-11-24"
+      },
+      "record_count": 4,
+      "file_size_in_bytes": 4838
+    }
+  ]
+}

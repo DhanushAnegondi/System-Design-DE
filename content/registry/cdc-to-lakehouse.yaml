@@ -1,0 +1,72 @@
+title: 'CDC to lakehouse'
+summary: 'Follow one ride from the source database through a change log, a stream and one task to the tables its readers use: order per key, deletes, a schema change, run cadence and what a reader sees.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--openflow-pg-cdc-rows-to-journal-first
+- snowflake--openflow-pg-journal-every-state
+- snowflake--openflow-pg-key-drives-merge
+- snowflake--stream-append-only-type
+- snowflake--stream-minimal-set
+- snowflake--stream-standard-type
+- snowflake--merge-multiple-source-error
+- snowflake--merge-insert-source-duplicates
+- snowflake--qualify-filters-window
+- postgres--logical-slot-once-and-resend
+- postgres--logical-client-handles-repeats
+- snowflake--openflow-pg-deleted-flag
+- snowflake--openflow-pg-soft-delete-retention
+- snowflake--openflow-pg-journal-retained
+- snowflake--append-only-deleted-before-offset
+- snowflake--openflow-pg-no-key-insert-only
+- snowflake--openflow-pg-truncate-ignored
+- postgres--replica-identity-wal
+- postgres--logical-exported-snapshot-handoff
+- snowflake--task-explicit-transaction
+- snowflake--stream-range-to-transaction-start
+- snowflake--stream-advance-on-commit
+- snowflake--task-one-instance-skips
+- snowflake--procedure-unhandled-error-rollback
+- snowflake--transaction-failed-statement-stays-open
+- snowflake--procedure-handled-exception-commits
+- snowflake--openflow-pg-snapshot-then-incremental
+- snowflake--openflow-pg-add-column-null
+- snowflake--openflow-pg-schema-generation-journals
+- snowflake--openflow-pg-drop-column-renamed
+- snowflake--openflow-pg-key-change-two-rows
+- snowflake--openflow-pg-unsupported-change-stops
+- snowflake--openflow-pg-incompatible-type
+- snowflake--stream-uses-current-schema
+- snowflake--stream-not-null-column-fails
+- snowflake--has-data-skips-task
+- snowflake--read-committed-statement-view
+- snowflake--iceberg-external-storage
+- snowflake--stream-iceberg-external-engine-delete-insert
+- iceberg--reader-uses-loaded-snapshot
+- snowflake--dynamic-table-refresh-atomic
+- snowflake--task-schedule-10-seconds
+- snowflake--triggered-task-new-data
+- kafka--same-key-same-partition
+- kafka--adding-partitions-remaps-keys
+- spark--ss-foreachbatch-at-least-once
+- spark--ss-foreachbatch-batch-id
+- iceberg--spark-merge-one-source-row
+- delta--merge-multiple-source-rows
+- iceberg--spark-merge-rewrites-files
+- snowflake--openflow-pg-fail-table-default
+- snowflake--openflow-pg-error-table
+- snowflake--stream-stale
+- snowflake--stream-retention-extension
+- snowflake--task-suspend-after-failures
+- aws--lambda-web-api
+- postgres--logical-decoding-wal
+components: [C2, C3]
+versions: {postgres: '19', snowflake: 'current', iceberg: 'latest', spark: 'latest', kafka: '4.4'}
+evidence: docs
+related: [cdc-wal-debezium, merge-and-stateful-merge, dimension-history, replication-with-transformation, streaming-into-iceberg, ordered-delivery, idempotency-keys]
+listing:
+  media:
+    src: /stills/cdc-to-lakehouse.png
+    alt: A ride's change rows in the log, the stream, and the current and history tables the task writes

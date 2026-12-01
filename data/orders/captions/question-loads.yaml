@@ -1,0 +1,108 @@
+trace: question-loads
+phases:
+- id: initial
+  label: Initial loads
+- id: rerun
+  label: Rerun
+- id: backfill
+  label: Backfill
+steps:
+  create:
+    title: Create db.orders
+    caption: PyIceberg creates db.orders, partitioned by day of placed_at, and a local SQL catalog records where its first metadata file is.
+    cards:
+    - iceberg--catalog-tracks-current-metadata
+    - iceberg--transform-day
+    - pyiceberg--sql-catalog-sqlite-local
+  extract-load-0001:
+    title: Extract load_0001
+    caption: Postgres exports the 155 orders with updated_at on 2026-11-23 to a CSV file, and the read cutoff moves to the window's end; it is not a production checkpoint.
+    cards:
+    - postgres--copy-query-result
+    - postgres--copy-formats
+  load-0001:
+    title: Load load_0001
+    caption: The first load appends 155 rows to the empty table in one snapshot, and moving the catalog pointer makes them visible.
+    cards:
+    - pyiceberg--append
+    - iceberg--operation-append
+    - iceberg--commit-swaps-metadata-pointer
+    - iceberg--reader-uses-loaded-snapshot
+  extract-load-0002:
+    title: Extract load_0002
+    caption: Postgres exports the 7 rows with updated_at from 00:00 up to 01:00 on 2026-11-24, and the read cutoff moves to 01:00.
+    cards:
+    - postgres--copy-query-result
+    - postgres--copy-formats
+  load-0002:
+    title: Merge load_0002
+    caption: An upsert on order_id updates 4 rows and inserts 3 by rewriting and adding files; this run made 3 snapshots and moved the catalog pointer once.
+    cards:
+    - pyiceberg--upsert
+    - pyiceberg--upsert-join-columns
+    - pyiceberg--overwrite-rewrites-files
+    - iceberg--commit-swaps-metadata-pointer
+  extract-load-0003:
+    title: Extract load_0003 with an overlap
+    caption: The extract starts 10 minutes before the previous cutoff and picks up a refund applied after the prior extract. The replay copies the row for ord_5012 into the CSV a second time, bringing it to 9 rows.
+    cards:
+    - postgres--copy-query-result
+    - postgres--select-never-sees-uncommitted
+    - postgres--watermark-late-commit-not-stated
+  load-0003-run1-write:
+    title: Write the files for load_0003
+    caption: The upsert writes new data files, manifests and manifest lists and marks replaced files as deleted, before the catalog pointer moves.
+    cards:
+    - pyiceberg--overwrite-rewrites-files
+    - iceberg--deleted-file-marked-in-manifest
+    - iceberg--files-immutable
+    - iceberg--commit-swaps-metadata-pointer
+  load-0003-run1-commit:
+    title: Commit load_0003
+    caption: One pointer move publishes 5 updates and 2 inserts; before the upsert, the pipeline dropped one repeated row and one row that was not newer.
+    cards:
+    - iceberg--commit-atomic-replace
+    - pyiceberg--upsert-join-columns
+    - pyiceberg--upsert-condition
+  load-0003-run2:
+    title: Run load_0003 again
+    caption: The same file arrives again and no row is newer than the table's copy, so the pipeline skips the upsert and writes no snapshot or file.
+    cards:
+    - pyiceberg--upsert-condition
+    - pyiceberg--upsert
+  read:
+    title: Read one day
+    caption: A scan of the current snapshot for orders placed on 2026-11-24 plans 2 data files and returns 5 rows.
+    cards:
+    - pyiceberg--scan-plan-files
+    - iceberg--scan-starts-at-snapshot-root
+    - iceberg--scan-skips-manifests-by-partition-range
+  time-travel:
+    title: Time travel to load_0001
+    caption: A scan that names the load_0001 snapshot id reads that older state, 155 rows from one data file, despite the later commits.
+    cards:
+    - pyiceberg--time-travel-snapshot-id
+    - iceberg--snapshot-definition
+    - iceberg--files-immutable
+  backfill-write:
+    title: Write the backfill files
+    caption: The overwrite writes the 149 corrected rows and marks the old 2026-11-23 files as deleted without rewriting them, before the pointer moves.
+    cards:
+    - pyiceberg--overwrite-filter
+    - pyiceberg--delete-drops-whole-file
+    - iceberg--deleted-file-marked-in-manifest
+    - iceberg--commit-swaps-metadata-pointer
+  backfill-commit:
+    title: Commit the backfill
+    caption: One pointer move replaces the 2026-11-23 rows, so the table goes from 160 rows to 154 with the six planted cancellations gone.
+    cards:
+    - iceberg--commit-atomic-replace
+    - iceberg--readers-consistent-snapshot
+  expire:
+    title: Expire old snapshots
+    caption: Expiry removes 4 old snapshots, so they can no longer be time travelled to; 11 files lost their last reference and this run deleted none.
+    cards:
+    - pyiceberg--snapshot-expiry-unprotected
+    - iceberg--expiry-removes-snapshots-from-metadata
+    - iceberg--expired-snapshots-no-time-travel
+    - pyiceberg--snapshot-expiry-files

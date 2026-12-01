@@ -1,0 +1,227 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "as_of": "2026-11-29T04:00:00",
+ "expected": [
+  {
+   "feed": "rides",
+   "data_day": "2026-11-23",
+   "due_at": "2026-11-24T03:00:00"
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-24",
+   "due_at": "2026-11-25T03:00:00"
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-26",
+   "due_at": "2026-11-27T03:00:00"
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-27",
+   "due_at": "2026-11-28T03:00:00"
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-28",
+   "due_at": "2026-11-29T03:00:00"
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-25",
+   "due_at": "2026-11-26T03:00:00"
+  }
+ ],
+ "runs": [
+  {
+   "feed": "rides",
+   "data_day": "2026-11-23",
+   "attempt": 1,
+   "status": "failed",
+   "finished_at": "2026-11-24T02:10:00",
+   "row_count": null,
+   "newest_event_at": null
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-23",
+   "attempt": 2,
+   "status": "success",
+   "finished_at": "2026-11-24T02:40:00",
+   "row_count": 1000,
+   "newest_event_at": "2026-11-23T23:50:00"
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-24",
+   "attempt": 1,
+   "status": "success",
+   "finished_at": "2026-11-25T02:00:00",
+   "row_count": 610,
+   "newest_event_at": "2026-11-24T23:50:00"
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-26",
+   "attempt": 1,
+   "status": "success",
+   "finished_at": "2026-11-27T05:40:00",
+   "row_count": 1000,
+   "newest_event_at": "2026-11-26T23:50:00"
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-27",
+   "attempt": 1,
+   "status": "success",
+   "finished_at": "2026-11-28T02:00:00",
+   "row_count": 0,
+   "newest_event_at": null
+  },
+  {
+   "feed": "rides",
+   "data_day": "2026-11-28",
+   "attempt": 1,
+   "status": "success",
+   "finished_at": "2026-11-29T02:00:00",
+   "row_count": 400,
+   "newest_event_at": "2026-11-28T23:50:00"
+  }
+ ],
+ "days": [
+  {
+   "data_day": "2026-11-23",
+   "arrival": "on_time",
+   "rides": 1000,
+   "usual": 1000.0,
+   "days": 8,
+   "volume": "ok",
+   "minutes_behind": 10,
+   "newest": "ok"
+  },
+  {
+   "data_day": "2026-11-24",
+   "arrival": "on_time",
+   "rides": 610,
+   "usual": 1000.0,
+   "days": 8,
+   "volume": "short",
+   "minutes_behind": 10,
+   "newest": "ok"
+  },
+  {
+   "data_day": "2026-11-25",
+   "arrival": "missing",
+   "rides": null,
+   "usual": 1000.0,
+   "days": 8,
+   "volume": null,
+   "minutes_behind": null,
+   "newest": "not_judged"
+  },
+  {
+   "data_day": "2026-11-26",
+   "arrival": "late",
+   "rides": 1000,
+   "usual": 1000.0,
+   "days": 8,
+   "volume": "ok",
+   "minutes_behind": 10,
+   "newest": "ok"
+  },
+  {
+   "data_day": "2026-11-27",
+   "arrival": "on_time",
+   "rides": 0,
+   "usual": 1000.0,
+   "days": 8,
+   "volume": "short",
+   "minutes_behind": null,
+   "newest": "not_judged"
+  },
+  {
+   "data_day": "2026-11-28",
+   "arrival": "on_time",
+   "rides": 400,
+   "usual": 400.0,
+   "days": 8,
+   "volume": "ok",
+   "minutes_behind": 10,
+   "newest": "ok"
+  }
+ ],
+ "naive_run_query": {
+  "sql": "-- the run table alone: a day that never ran has no row to report\nSELECT data_day, max(finished_at) AS last_finished_at, count(*) AS runs\nFROM load_runs\nWHERE feed = $feed AND data_day BETWEEN $first_day AND $last_day AND finished_at <= $as_of\nGROUP BY data_day\nORDER BY data_day;\n",
+  "rows": [
+   {
+    "data_day": "2026-11-23",
+    "last_finished_at": "2026-11-24T02:40:00",
+    "runs": 2
+   },
+   {
+    "data_day": "2026-11-24",
+    "last_finished_at": "2026-11-25T02:00:00",
+    "runs": 1
+   },
+   {
+    "data_day": "2026-11-26",
+    "last_finished_at": "2026-11-27T05:40:00",
+    "runs": 1
+   },
+   {
+    "data_day": "2026-11-27",
+    "last_finished_at": "2026-11-28T02:00:00",
+    "runs": 1
+   },
+   {
+    "data_day": "2026-11-28",
+    "last_finished_at": "2026-11-29T02:00:00",
+    "runs": 1
+   }
+  ]
+ },
+ "fixed_floor": {
+  "sql": "-- weaker baseline 1: a fixed floor of 500 rows\nSELECT data_day, arg_max(row_count, attempt) AS rides,\n       arg_max(row_count, attempt) < 500 AS flagged\nFROM load_runs\nWHERE feed = $feed AND data_day BETWEEN $first_day AND $last_day\n  AND status = 'success' AND finished_at <= $as_of\nGROUP BY data_day\nORDER BY data_day;\n",
+  "rows": [
+   {
+    "data_day": "2026-11-23",
+    "rides": 1000,
+    "flagged": false
+   },
+   {
+    "data_day": "2026-11-24",
+    "rides": 610,
+    "flagged": false
+   },
+   {
+    "data_day": "2026-11-26",
+    "rides": 1000,
+    "flagged": false
+   },
+   {
+    "data_day": "2026-11-27",
+    "rides": 0,
+    "flagged": true
+   },
+   {
+    "data_day": "2026-11-28",
+    "rides": 400,
+    "flagged": true
+   }
+  ]
+ },
+ "trailing_mean": {
+  "sql": "-- weaker baseline 2: the average of the previous 7 days' successful loads\nWITH latest AS (\n  SELECT data_day, arg_max(row_count, attempt) AS rides\n  FROM load_runs\n  WHERE feed = $feed AND status = 'success' AND finished_at <= $as_of\n  GROUP BY data_day\n)\nSELECT round(avg(p.rides), 2) AS mean, round(0.8 * avg(p.rides), 2) AS limit_rides,\n       count(*) AS days, t.rides, t.rides < 0.8 * avg(p.rides) AS flagged\nFROM latest p\nJOIN latest t ON t.data_day = $data_day::DATE\nWHERE p.data_day BETWEEN $data_day::DATE - 7 AND $data_day::DATE - 1\nGROUP BY t.rides;\n",
+  "rows": [
+   {
+    "mean": 561.67,
+    "limit_rides": 449.33,
+    "days": 6,
+    "rides": 400,
+    "flagged": true
+   }
+  ]
+ }
+}

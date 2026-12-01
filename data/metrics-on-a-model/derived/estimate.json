@@ -1,0 +1,19 @@
+{
+  "estimates": [
+    {
+      "id": "snapshot_rows",
+      "value": 3600000,
+      "unit": "rows",
+      "formula": "accounts * month_ends",
+      "inputs": {
+        "accounts": 100000,
+        "month_ends": 36
+      },
+      "label": "rows in the monthly snapshot"
+    }
+  ],
+  "terms": {
+    "accounts": "accounts (assumed)",
+    "month_ends": "month ends kept (assumed)"
+  }
+}

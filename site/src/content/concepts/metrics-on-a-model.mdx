@@ -1,0 +1,181 @@
+<section data-section="need">
+
+## The problem
+
+Three people ask for monthly recurring revenue and bring three different numbers.
+
+Our company sells software by the seat. **Monthly recurring revenue**, or MRR, is what its subscriptions are worth for one month. Our table holds one row for each account at each month end, and that "what one row is" is called its **grain**. A **metric** is a named number with a rule for computing it.
+
+<ThreeNumbers />
+
+Adding every row counts three month ends as if they were one month. The other two figures answer different questions, yet people call both of them MRR.
+
+</section>
+
+<section data-section="flow">
+
+## Write it down once
+
+A metric definition says which rows count and how to combine them, so nobody has to guess.
+
+We write down the table and its grain, the aggregation, the time column, what to do across time, the filters, the rounding and an owner. That list is our design.
+
+<Definitions />
+
+MRR here is the definition from [keys and conformed dimensions](/concepts/keys-and-conformed-dimensions/): seats times the monthly price of a seat, per account at each month end, with an annual price divided by 12. The amounts are then added across accounts within one month. The second metric is a **ratio**: one metric divided by another.
+
+## Across time
+
+Some numbers can be added across accounts but not across months.
+
+A column you group or filter by is a **dimension**, such as plan or month. A metric you may add across every dimension is **additive**. One you may add across some dimensions but not all is **semi-additive**: here, not across time.
+
+Microsoft Fabric's guidance says that measures in a periodic snapshot table, one row per thing per period, cannot be summed across time periods. <Cite id="azure--measure-semi-additive-periods" />
+
+So a quarter needs a named rule. Closing MRR takes the last month end. Average MRR takes the mean of the month ends. Both are reasonable, and they are two metrics with two names. Pick a rule and an account:
+
+<AcrossTime />
+
+Account 1006 moved to another plan between July and August, so its average sits above its closing figure.
+
+### Ratios and filters
+
+Add up first and divide once at the end.
+
+Fabric's guidance for a ratio is to store the values used to compute it. <Cite id="azure--measure-non-additive-ratios" /> MRR per paying account is total MRR divided by paying accounts, computed after grouping. A **paying account** is one with MRR above 0 at that month end. Pick a month end:
+
+<ByPlan />
+
+### Do not average the ratios
+
+An average of plan figures gives a tiny plan the same weight as a large one.
+
+In September the annual plan has one account and the starter plan has eleven, yet a plain average counts them equally.
+
+### The filter belongs to the definition
+
+Changing who is counted changes the number.
+
+One account has 0 seats. Dividing by every account instead of every paying account gives a smaller figure, shown under the table above as "divided by all". Neither is wrong, but they cannot share a name.
+
+### Say as of when
+
+A grouping by plan must say which date's plan it uses.
+
+We use the plan at each month end, so the starter plan has 10 accounts at the end of July and 11 at the end of August, while team goes from 9 to 8.
+
+</section>
+
+<section data-section="checks">
+
+## Where the definition lives
+
+Keep one definition in one place, and let tools ask that place.
+
+By a **semantic layer** we mean the place where metric definitions are kept and queried. dbt, a tool for building data models, says that central definitions let teams ensure consistent access to metrics in downstream tools. <Cite id="dbt--semantic-layer-central-definitions" /> Defining and querying metrics through its Semantic Layer needs a Starter or Enterprise-tier account. <Cite id="dbt--semantic-layer-needs-paid-account" />
+
+In dbt a simple metric references a single column expression within one semantic model, and a ratio metric is a ratio between two metrics. <Cite id="dbt--simple-metric-one-column" /> <Cite id="dbt--ratio-metric-two-metrics" /> dbt also has a setting for the dimension a metric must not simply be summed across, and its example is an account balance with a snapshot date. <Cite id="dbt--metric-non-additive-dimension" />
+
+A join where one row matches several rows gives more output rows than went in, called a fan-out. <Cite id="dbt--fan-out-join-definition" /> dbt's query engine, MetricFlow, says it avoids such joins based on the entity types you declare. <Cite id="dbt--metricflow-avoids-fan-out" />
+
+Other platforms have their own version. Snowflake can store business concepts in a semantic view, an object in a schema. <Cite id="snowflake--semantic-view-schema-object" /> A Databricks metric view lets you define a metric once and group it by any available field. <Cite id="databricks--metric-view-define-once" />
+
+### One place is not proof
+
+A shared definition does not repair a wrong grain or missing rows.
+
+A query that goes around it can still compute another number. So we test the metric against totals worked out by hand, per month and per plan.
+
+### Trade-offs
+
+A governed definition is slower to change than a query in a notebook.
+
+Results computed ahead of time answer fast, and are stale after a rule changes.
+
+### How you notice trouble
+
+Three signs are worth a look.
+
+- Two reports differ for the same metric name.
+- The total of an additive metric differs from the sum of its groups.
+- A ratio changes when a dimension is added to a report without filtering.
+
+### When not to bother
+
+An exploration that nobody else will quote can stay a query.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top follows a seat change from the web app to a finance screen.
+
+The billing API writes the change, jobs build the monthly fact, and readers ask the metrics API. Definitions travel a separate path, from a repository through a deploy job.
+
+Changing a rule changes history. Either recompute the past and say so, or publish a new metric name. In our example a closed month is not reopened.
+
+### Behaviour at scale
+
+An estimate from stated assumptions:
+
+<Size />
+
+With flat MRR assumed, a sum with no month filter over those rows adds 36 month ends, so it overstates one month about 36 times. A result cache should be keyed by metric version, filters and grain.
+
+### Limits of this page
+
+The figures cover 60 rows, three month ends and one currency.
+
+### Questions an interviewer asks next
+
+Try answering these out loud before you read our answer.
+
+- **Which dimensions may a ratio be grouped by?** Those where both its parts are defined at that level, dividing after the grouping.
+- **How do you add churn?** First name what counts as lost and as of when, then write it down like the two above.
+- **Finance and product mean different things by MRR. What then?** Give each meaning its own name and owner rather than one number for both.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with these rows.
+
+Account B left in September and has no row there.
+
+<PracticeRows />
+
+<Reveal question="1. What is MRR at each month end, and what are the closing and average MRR over the two months?">
+
+August 250, September 330. Closing 330, average 290. The sum, 580, is neither.
+
+</Reveal>
+
+<Reveal question="2. What is MRR per paying account in September for DE, for FR and in total? What does averaging the two regions give?">
+
+DE (100 + 30) / 2 = 65. FR 200 / 1 = 200, because D is not paying. Total 330 / 3 = 110. Averaging the regions gives 132.50.
+
+</Reveal>
+
+<Reveal question="3. What is MRR per seat in September, in total and per region?">
+
+Total 330 / 20 = 16.50. DE 130 / 12 = 10.83. FR 200 / 8 = 25.00.
+
+</Reveal>
+
+<Reveal question="4. Split the change from August to September into new, expansion and lost. What does an inner join of the two months report?">
+
+New +30 (E), expansion +100 (C), lost -50 (B), so +80. An inner join keeps only A, C and D, drops B and E, and reports +100. Use a full outer join with zero for missing months. Writing zero rows only for accounts that left would still drop a new account like E.
+
+</Reveal>
+
+<Reveal question="5. A region has no paying account. What should the ratio show?">
+
+No value (NULL), with the count of paying accounts shown as 0. Not 0 per account.
+
+</Reveal>
+
+</section>

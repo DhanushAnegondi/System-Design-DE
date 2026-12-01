@@ -1,0 +1,49 @@
+title: 'Local and distributed aggregation'
+summary: Say when an aggregation needs a shuffle.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- spark--shuffle-key-values-colocated
+- spark--shuffle-redistributes
+- spark--shuffle-expensive-io
+- spark--reducebykey-better-than-groupbykey
+- spark--bykey-map-side-structures-spill
+- spark--shuffle-spills-to-disk
+- spark--explain-partial-sum-then-exchange
+- spark--reduce-function-commutative-associative
+- flink--local-global-weak-for-distinct
+- flink--split-distinct-bucket-key
+- postgres--parallel-aggregation-limits
+- postgres--partitionwise-aggregate-needs-key
+- postgres--partitionwise-aggregate-off-by-default
+- postgres--parallel-aggregation-two-stages
+- kafka--streams-groupbykey-repartitions-if-marked
+- kafka--streams-groupby-always-repartitions
+- kafka--streams-map-marks-repartition
+- kafka--streams-mapvalues-no-repartition
+- spark--shuffle-partitions-default
+- spark--aqe-coalesce-parallelism-first
+- flink--agg-state-per-record-by-default
+- flink--minibatch-latency-throughput
+- flink--minibatch-disabled-by-default
+- flink--minibatch-settings
+- flink--local-global-two-stages
+- flink--local-global-needs-minibatch
+- flink--two-phase-strategy-setting
+- spark--aqe-skew-join-split
+- postgres--parallel-aggregation-many-groups
+- aws--lambda-web-api
+- postgres--pg16-transaction-atomic
+- aws--s3-single-key-atomic
+- aws--elasticache-lazy-loading
+- aws--msk-managed-kafka
+components: [C2, C3]
+versions: {spark: 'latest', flink: '2.3', kafka: '4.4', postgres: '16'}
+evidence: docs
+related: [enrichment-joins, windowed-deduplication]
+listing:
+  media:
+    src: /stills/local-and-distributed-aggregation.png
+    alt: Three workers send sub-totals, not every ride, to the tasks that add them by station

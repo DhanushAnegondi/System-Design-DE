@@ -1,0 +1,38 @@
+title: 'Anonymize or pseudonymize'
+summary: Choose whether a person can be found again.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--gdpr-identifiable-person
+- azure--gdpr-pseudonymized-can-be-personal
+- snowflake--quasi-identifiers-combined
+- snowflake--dynamic-masking-at-query-time
+- postgres--pg16-sha256-function
+- postgres--pg16-hmac-needs-key
+- postgres--pg16-psql-literal-variable
+- postgres--uuid-v4-random
+- postgres--on-conflict-do-nothing
+- postgres--returning-only-inserted-rows
+- postgres--unique-insert-waits-for-uncommitted
+- postgres--read-committed-is-default
+- postgres--pg16-two-selects-differ
+- snowflake--aggregation-minimum-group-size
+- snowflake--aggregation-remainder-group
+- postgres--pg16-advisory-xact-lock-waits
+- postgres--select-never-sees-uncommitted
+- postgres--pg16-advisory-locks-not-enforced
+- postgres--pg16-repeatable-read-snapshot-first-statement
+- postgres--pg16-delete-keeps-old-version
+- databricks--deletion-preferable-to-obfuscation
+- snowflake--aggregation-not-guaranteed
+- snowflake--differential-privacy-differencing
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [encryption-and-envelope-keys, idempotency-keys]
+listing:
+  media:
+    src: /stills/anonymize-or-pseudonymize.png
+    alt: One rider's email becomes a hash and then a token, beside what an outsider can match

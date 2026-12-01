@@ -1,0 +1,247 @@
+[
+  {
+    "snapshot_id": 3112105780003989953,
+    "parent_snapshot_id": null,
+    "manifest_list": "warehouse/naive/db/orders_naive/metadata/snap-3112105780003989953-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d-m0.avro",
+        "manifest_length": 5390,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 1,
+        "added_snapshot_id": 3112105780003989953,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 155,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      }
+    ]
+  },
+  {
+    "snapshot_id": 2557886386618730972,
+    "parent_snapshot_id": 3112105780003989953,
+    "manifest_list": "warehouse/naive/db/orders_naive/metadata/snap-2557886386618730972-0-8e2c9eb9-989a-4187-bbea-dd5245fa44e8.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/8e2c9eb9-989a-4187-bbea-dd5245fa44e8-m0.avro",
+        "manifest_length": 5804,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 2,
+        "added_snapshot_id": 2557886386618730972,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 7,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d-m0.avro",
+        "manifest_length": 5390,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 1,
+        "added_snapshot_id": 3112105780003989953,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 155,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      }
+    ]
+  },
+  {
+    "snapshot_id": 5187845680770147620,
+    "parent_snapshot_id": 2557886386618730972,
+    "manifest_list": "warehouse/naive/db/orders_naive/metadata/snap-5187845680770147620-0-9c67a756-1f4d-44b2-8c94-9f397e69a1e9.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/9c67a756-1f4d-44b2-8c94-9f397e69a1e9-m0.avro",
+        "manifest_length": 5805,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 3,
+        "added_snapshot_id": 5187845680770147620,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 9,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/8e2c9eb9-989a-4187-bbea-dd5245fa44e8-m0.avro",
+        "manifest_length": 5804,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 2,
+        "added_snapshot_id": 2557886386618730972,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 7,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d-m0.avro",
+        "manifest_length": 5390,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 1,
+        "added_snapshot_id": 3112105780003989953,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 155,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      }
+    ]
+  },
+  {
+    "snapshot_id": 1873173618768591558,
+    "parent_snapshot_id": 5187845680770147620,
+    "manifest_list": "warehouse/naive/db/orders_naive/metadata/snap-1873173618768591558-0-1aeff481-09e2-4538-8fe5-d6132518365a.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/1aeff481-09e2-4538-8fe5-d6132518365a-m0.avro",
+        "manifest_length": 5799,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 4,
+        "added_snapshot_id": 1873173618768591558,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 9,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/9c67a756-1f4d-44b2-8c94-9f397e69a1e9-m0.avro",
+        "manifest_length": 5805,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 3,
+        "added_snapshot_id": 5187845680770147620,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 9,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/8e2c9eb9-989a-4187-bbea-dd5245fa44e8-m0.avro",
+        "manifest_length": 5804,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 2,
+        "added_snapshot_id": 2557886386618730972,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 7,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d-m0.avro",
+        "manifest_length": 5390,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 1,
+        "added_snapshot_id": 3112105780003989953,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 155,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      }
+    ]
+  },
+  {
+    "snapshot_id": 6550588501131738969,
+    "parent_snapshot_id": 1873173618768591558,
+    "manifest_list": "warehouse/naive/db/orders_naive/metadata/snap-6550588501131738969-0-d18ff658-376a-4476-b010-84a1c9b8cd81.avro",
+    "manifests": [
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/d18ff658-376a-4476-b010-84a1c9b8cd81-m0.avro",
+        "manifest_length": 5386,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 5,
+        "added_snapshot_id": 6550588501131738969,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 149,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/1aeff481-09e2-4538-8fe5-d6132518365a-m0.avro",
+        "manifest_length": 5799,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 4,
+        "added_snapshot_id": 1873173618768591558,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 9,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/9c67a756-1f4d-44b2-8c94-9f397e69a1e9-m0.avro",
+        "manifest_length": 5805,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 3,
+        "added_snapshot_id": 5187845680770147620,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 9,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/8e2c9eb9-989a-4187-bbea-dd5245fa44e8-m0.avro",
+        "manifest_length": 5804,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 2,
+        "added_snapshot_id": 2557886386618730972,
+        "added_files_count": 2,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 7,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      },
+      {
+        "manifest_path": "warehouse/naive/db/orders_naive/metadata/1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d-m0.avro",
+        "manifest_length": 5390,
+        "partition_spec_id": 0,
+        "content": "DATA",
+        "sequence_number": 1,
+        "added_snapshot_id": 3112105780003989953,
+        "added_files_count": 1,
+        "existing_files_count": 0,
+        "deleted_files_count": 0,
+        "added_rows_count": 155,
+        "existing_rows_count": 0,
+        "deleted_rows_count": 0
+      }
+    ]
+  }
+]

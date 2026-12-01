@@ -1,0 +1,32 @@
+title: 'Quality dimensions'
+summary: Check completeness, uniqueness, validity, consistency and freshness, and say what a check that saw nothing means.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- duckdb--comparison-with-null
+- duckdb--aggregates-ignore-null
+- dbt--source-freshness-loaded-at
+- dbt--freshness-neither-not-checked
+- snowflake--freshness-dmf-last-dml-or-column
+- duckdb--empty-group-returns-null
+- dbt--data-test-passes-on-zero-rows
+- dbt--test-severity-options
+- dbt--test-severity-error-first
+- dbt--test-error-if-default
+- dbt--data-test-store-failures
+- dbt--data-tests-four-generic
+- snowflake--constraints-not-enforced
+- snowflake--check-null-passes
+- snowflake--not-null-and-check-enforced
+- aws--lambda-web-api
+- aws--s3-strong-read-after-write
+components: [C2, C3]
+versions: {duckdb: '2.0.1'}
+evidence: docs
+related: [source-target-reconciliation, constraint-enforcement, stalled-flow-sla-and-lag]
+listing:
+  media:
+    src: /stills/quality-dimension-checks.png
+    alt: Five checks on one night's batch, each with its count and verdict

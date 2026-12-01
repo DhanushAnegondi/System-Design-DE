@@ -1,0 +1,76 @@
+<section data-section="need">
+
+## Start from the questions
+
+A business keeps data, and people want answers from it.
+
+A data model is the set of tables you design so they can get them. It is finished when named people can get right answers from it. <Cite id="azure--star-schema-dimension-and-fact" />
+
+Work the eight steps in order on a new business and write something down at each one. The minutes on the drawing are a budget for one sitting. The worked example is a city bike-share: members ride between stations, stations are resized, members change plan and bikes get repaired. Its rows are generated and loaded into Postgres by a script.
+
+Two words you will meet: a surrogate key is an id the warehouse makes itself (here one per version of a row), and a bus matrix is a grid of which process uses which dimension.
+
+</section>
+
+<section data-section="flow">
+
+Here is the finished model. It has two kinds of table. A fact table records things that happened, such as a ride. A dimension table describes who or what was involved, such as a station. Open a table to read three things: what one row stands for (its grain), the keys that join tables, and how it keeps history. You can also switch on a module to add a business process, or split two dimensions into smaller tables (normalize them). <Cite id="azure--star-schema-consistent-grain" /> <Cite id="azure--star-schema-surrogate-key" />
+
+<Schema />
+
+</section>
+
+<section data-section="checks">
+
+Run a question, then its trap: the query still succeeds and the answer is wrong. Start with station revenue, where history makes the join easy to get wrong. <Cite id="azure--star-schema-scd-type-2" />
+
+<Queries />
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+The decisions stay the same when the tables grow, but each one needs a job that enforces it.
+
+The list below is a proposal that the bike-share run did not exercise.
+
+- **History.** The source updates rows in place, so a load has to notice the change and keep the old version, for example with a snapshot in dbt (a tool that builds tables with SQL) or a SQL `MERGE`. <Cite id="dbt--snapshots-scd2" /> <Cite id="postgres--merge-conditional-actions" />
+- **Late rows.** Look up the dimension version that was valid when the event happened, not the current one. <Cite id="azure--star-schema-time-based-key-lookup" />
+- **Joins.** A Postgres foreign key requires a non-null value to exist in the referenced table, so this model declares its key columns `NOT NULL`. Where your warehouse does not enforce that, after each load, test for orphan keys: keys that match no dimension row. <Cite id="postgres--foreign-key-must-match" /> <Cite id="postgres--foreign-key-null-not-checked" />
+- **Layout.** A large table can be split into partitions. Postgres skips (prunes) partitions based on the query's `WHERE` clause, so a query with no date filter still reads every month. Read each important query's plan before and after you change the layout. <Cite id="postgres--partition-pruning-where-clause" /> <Cite id="postgres--explain-shows-plan" />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+A cinema chain sells seats for screenings: take 15 minutes on paper for the first six steps before you open an answer.
+
+<Reveal question="1. Name two readers and the decision each one takes.">
+
+A programming manager decides which films get the large screens. A site manager decides how many staff each evening needs.
+
+</Reveal>
+
+<Reveal question="2. What is the grain of the main fact?">
+
+One row per seat sold, with its sale time and the screening it is for. One row per order would hide which seats and prices were in it.
+
+</Reveal>
+
+<Reveal question="3. A screen is refitted from 120 seats to 96. How is that stored?">
+
+As a new version of the screen row with its own surrogate key and validity dates. Give each sale the version valid when its screening starts, not when the ticket was bought: a seat bought before the refit for a showing after it belongs to 96 seats. Occupancy is then one figure per screening, seats sold over sellable seats. <Cite id="azure--star-schema-scd-type-2" /> <Cite id="azure--star-schema-time-based-key-lookup" />
+
+</Reveal>
+
+<Reveal question="Problem. Seats sold per screen doubles after the refit loads. Why, and which test catches it?" label="Show worked answer">
+
+The query joins on the screen's id from the source system, which matches both versions, so each sale is counted twice. Join on the version key the fact stored. The test: left join sales to screen versions, group by sale ID and require exactly one match for each. Count a version column that is never empty, such as `COUNT(screen_version_key)`. A left join keeps an unmatched sale as one row with empty (null) screen columns: `COUNT(*)` counts that row as a match, while counting the column gives zero. <Cite id="postgres--left-join-null-extended-row" /> <Cite id="postgres--count-skips-null-input" /> Comparing totals is only a second check, because a lost sale and a doubled one cancel out.
+
+</Reveal>
+
+</section>

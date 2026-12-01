@@ -1,0 +1,14 @@
+{
+  "load_id": "load_0003",
+  "window": {
+    "from": "2026-11-24T00:50:00Z",
+    "to": "2026-11-24T02:00:00Z"
+  },
+  "overlap_minutes": 10,
+  "row_count": 9,
+  "watermark_before": "2026-11-24T01:00:00Z",
+  "watermark_after": "2026-11-24T02:00:00Z",
+  "planted_retry": "ord_5012",
+  "postgres_version": "PostgreSQL 19.0 (Debian 19.0-2.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "extract_sql": "sql/source/010_extract_window.sql"
+}

@@ -1,0 +1,1432 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-27T14:45:05+00:00",
+ "sql": {
+  "001_schema.sql": "DROP SCHEMA IF EXISTS layout, plain, monthly, monthly_indexed CASCADE;\nCREATE SCHEMA layout;\nCREATE SCHEMA plain;\nCREATE SCHEMA monthly;\nCREATE SCHEMA monthly_indexed;\n\nCREATE TABLE layout.dim_station (\n    station_key int PRIMARY KEY,\n    station_name text NOT NULL\n);\n\nCREATE TABLE layout.dim_member (\n    member_key int PRIMARY KEY,\n    plan text NOT NULL\n);\n\nCREATE TABLE layout.dim_date (\n    date_key date PRIMARY KEY,\n    month text NOT NULL\n);\n\nCREATE TABLE layout.ride (\n    ride_id text NOT NULL,\n    version int NOT NULL,\n    member_key int NOT NULL REFERENCES layout.dim_member,\n    station_key int NOT NULL REFERENCES layout.dim_station,\n    date_key date NOT NULL REFERENCES layout.dim_date,\n    started_at timestamp NOT NULL,\n    fare numeric(8, 2) NOT NULL\n);\n\n-- Layout 1: one table, primary key on the ride ID alone.\nCREATE TABLE plain.fct_ride (LIKE layout.ride, PRIMARY KEY (ride_id));\n\n-- Layout 2: monthly range partitions. The primary key must include the partition key.\nCREATE TABLE monthly.fct_ride (LIKE layout.ride, PRIMARY KEY (ride_id, started_at))\nPARTITION BY RANGE (started_at);\n\n-- Layout 3: the same, plus an index for member history.\nCREATE TABLE monthly_indexed.fct_ride (LIKE layout.ride, PRIMARY KEY (ride_id, started_at))\nPARTITION BY RANGE (started_at);\n\nDO $$\nDECLARE\n    target text;\n    first_day date;\nBEGIN\n    FOREACH target IN ARRAY ARRAY['monthly', 'monthly_indexed'] LOOP\n        FOR month_number IN 1..12 LOOP\n            first_day := make_date(2026, month_number, 1);\n            EXECUTE format(\n                'CREATE TABLE %I.fct_ride_%s PARTITION OF %I.fct_ride FOR VALUES FROM (%L) TO (%L)',\n                target, to_char(first_day, 'YYYY_MM'), target,\n                first_day, (first_day + interval '1 month')::date\n            );\n        END LOOP;\n    END LOOP;\nEND\n$$;\n\nCREATE INDEX ON monthly_indexed.fct_ride (member_key, started_at);\n\n-- The loader's key table: unpartitioned, so one ride ID has one row.\nCREATE TABLE monthly.ride_key (\n    ride_id text PRIMARY KEY,\n    version int NOT NULL,\n    is_deleted boolean NOT NULL\n);\n",
+  "checks.sql": "-- step: add_ride_dated_2027\nINSERT INTO monthly.fct_ride VALUES ('r901', 1, 1, 1, '2026-12-31', '2027-01-01 08:00', 3.00)\n\n-- step: same_id_plain\nINSERT INTO plain.fct_ride VALUES ('r165', 2, 21, 5, '2026-06-15', '2026-07-01 00:05', 4.00)\n\n-- step: same_id_monthly\nINSERT INTO monthly.fct_ride VALUES ('r165', 2, 21, 5, '2026-06-15', '2026-07-01 00:05', 4.00)\nON CONFLICT (ride_id, started_at) DO UPDATE SET version = EXCLUDED.version, fare = EXCLUDED.fare\n\n-- step: count_for_id\nSELECT count(*) FROM monthly.fct_ride WHERE ride_id = 'r165'\n\n-- step: between_the_30th\nSELECT timestamp '2026-06-30 09:00' BETWEEN '2026-06-01' AND '2026-06-30'\n\n-- step: range_the_30th\nSELECT timestamp '2026-06-30 09:00' >= '2026-06-01' AND timestamp '2026-06-30 09:00' < '2026-07-01'\n\n-- step: cutoff\nSELECT (date '2026-11-27' - interval '24 months')::date\n",
+  "load.sql": "-- The same rows into each layout, in start-time order.\nINSERT INTO plain.fct_ride SELECT * FROM layout.ride ORDER BY started_at;\nINSERT INTO monthly.fct_ride SELECT * FROM layout.ride ORDER BY started_at;\nINSERT INTO monthly_indexed.fct_ride SELECT * FROM layout.ride ORDER BY started_at;\nANALYZE;\n",
+  "loader.sql": "-- The loader of claim 13. One transaction per message, search_path = monthly.\n\n-- step: upsert_key\nINSERT INTO ride_key (ride_id, version, is_deleted)\nVALUES (%(ride_id)s, %(version)s, %(is_deleted)s)\nON CONFLICT (ride_id) DO UPDATE\nSET version = EXCLUDED.version, is_deleted = EXCLUDED.is_deleted\nWHERE ride_key.version < EXCLUDED.version\nRETURNING version\n\n-- step: delete_old\nDELETE FROM fct_ride WHERE ride_id = %(ride_id)s\n\n-- step: insert_ride\nINSERT INTO fct_ride (ride_id, version, member_key, station_key, date_key, started_at, fare)\nVALUES (\n    %(ride_id)s, %(version)s, %(member_key)s, %(station_key)s,\n    %(started_at)s::timestamp::date, %(started_at)s, %(fare)s\n)\n\n-- step: read_key\nSELECT version, is_deleted FROM ride_key WHERE ride_id = %(ride_id)s\n\n-- step: read_ride\nSELECT member_key, station_key, started_at, fare FROM fct_ride WHERE ride_id = %(ride_id)s\n\n-- step: rows_for_id\nSELECT ride_id, version, started_at, fare FROM fct_ride\nWHERE ride_id = %(ride_id)s\nORDER BY started_at\n",
+  "q_w1.sql": "SELECT station_key, count(*) AS rides\nFROM fct_ride\nWHERE started_at >= '2026-06-15' AND started_at < '2026-06-16'\nGROUP BY station_key\nORDER BY station_key\n",
+  "q_w2.sql": "SELECT m.plan, count(*) AS rides, sum(f.fare) AS revenue\nFROM fct_ride AS f\nJOIN dim_member AS m ON m.member_key = f.member_key\nWHERE f.started_at >= '2026-06-01' AND f.started_at < '2026-07-01'\nGROUP BY m.plan\nORDER BY m.plan\n",
+  "q_w2d.sql": "SELECT m.plan, count(*) AS rides, sum(f.fare) AS revenue\nFROM fct_ride AS f\nJOIN dim_member AS m ON m.member_key = f.member_key\nJOIN dim_date AS d ON d.date_key = f.date_key\nWHERE d.month = '2026-06'\nGROUP BY m.plan\nORDER BY m.plan\n",
+  "q_w2f.sql": "SELECT m.plan, count(*) AS rides, sum(f.fare) AS revenue\nFROM fct_ride AS f\nJOIN dim_member AS m ON m.member_key = f.member_key\nWHERE to_char(f.started_at, 'YYYY-MM') = '2026-06'\nGROUP BY m.plan\nORDER BY m.plan\n",
+  "q_w3.sql": "SELECT ride_id, started_at, fare\nFROM fct_ride\nWHERE member_key = 7\nORDER BY started_at DESC\nLIMIT 5\n",
+  "q_w4.sql": "SELECT station_key, count(*) AS rides\nFROM fct_ride\nGROUP BY station_key\nORDER BY station_key\n"
+ },
+ "rides": 360,
+ "queries": {
+  "W1": {
+   "sql": "SELECT station_key, count(*) AS rides\nFROM fct_ride\nWHERE started_at >= '2026-06-15' AND started_at < '2026-06-16'\nGROUP BY station_key\nORDER BY station_key",
+   "layouts": {
+    "plain": {
+     "rows": [
+      [
+       5,
+       1
+      ]
+     ],
+     "explain": [
+      "GroupAggregate (actual rows=1 loops=1)",
+      "  Group Key: station_key",
+      "  Buffers: shared hit=3",
+      "  ->  Sort (actual rows=1 loops=1)",
+      "        Sort Key: station_key",
+      "        Sort Method: quicksort  Memory: 25kB",
+      "        Buffers: shared hit=3",
+      "        ->  Seq Scan on fct_ride (actual rows=1 loops=1)",
+      "              Filter: ((started_at >= '2026-06-15 00:00:00'::timestamp without time zone) AND (started_at < '2026-06-16 00:00:00'::timestamp without time zone))",
+      "              Rows Removed by Filter: 359",
+      "              Buffers: shared hit=3"
+     ],
+     "partitions": [],
+     "never_executed": [],
+     "buffers": 3
+    },
+    "monthly": {
+     "rows": [
+      [
+       5,
+       1
+      ]
+     ],
+     "explain": [
+      "GroupAggregate (actual rows=1 loops=1)",
+      "  Group Key: fct_ride.station_key",
+      "  Buffers: shared hit=1",
+      "  ->  Sort (actual rows=1 loops=1)",
+      "        Sort Key: fct_ride.station_key",
+      "        Sort Method: quicksort  Memory: 25kB",
+      "        Buffers: shared hit=1",
+      "        ->  Seq Scan on fct_ride_2026_06 fct_ride (actual rows=1 loops=1)",
+      "              Filter: ((started_at >= '2026-06-15 00:00:00'::timestamp without time zone) AND (started_at < '2026-06-16 00:00:00'::timestamp without time zone))",
+      "              Rows Removed by Filter: 29",
+      "              Buffers: shared hit=1"
+     ],
+     "partitions": [
+      "2026_06"
+     ],
+     "never_executed": [],
+     "buffers": 1
+    },
+    "monthly_indexed": {
+     "rows": [
+      [
+       5,
+       1
+      ]
+     ],
+     "explain": [
+      "GroupAggregate (actual rows=1 loops=1)",
+      "  Group Key: fct_ride.station_key",
+      "  Buffers: shared hit=1",
+      "  ->  Sort (actual rows=1 loops=1)",
+      "        Sort Key: fct_ride.station_key",
+      "        Sort Method: quicksort  Memory: 25kB",
+      "        Buffers: shared hit=1",
+      "        ->  Seq Scan on fct_ride_2026_06 fct_ride (actual rows=1 loops=1)",
+      "              Filter: ((started_at >= '2026-06-15 00:00:00'::timestamp without time zone) AND (started_at < '2026-06-16 00:00:00'::timestamp without time zone))",
+      "              Rows Removed by Filter: 29",
+      "              Buffers: shared hit=1"
+     ],
+     "partitions": [
+      "2026_06"
+     ],
+     "never_executed": [],
+     "buffers": 1
+    }
+   }
+  },
+  "W2": {
+   "sql": "SELECT m.plan, count(*) AS rides, sum(f.fare) AS revenue\nFROM fct_ride AS f\nJOIN dim_member AS m ON m.member_key = f.member_key\nWHERE f.started_at >= '2026-06-01' AND f.started_at < '2026-07-01'\nGROUP BY m.plan\nORDER BY m.plan",
+   "layouts": {
+    "plain": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=3 loops=1)",
+      "  Sort Key: m.plan",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=4",
+      "  ->  HashAggregate (actual rows=3 loops=1)",
+      "        Group Key: m.plan",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=4",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (f.member_key = m.member_key)",
+      "              Buffers: shared hit=4",
+      "              ->  Seq Scan on fct_ride f (actual rows=30 loops=1)",
+      "                    Filter: ((started_at >= '2026-06-01 00:00:00'::timestamp without time zone) AND (started_at < '2026-07-01 00:00:00'::timestamp without time zone))",
+      "                    Rows Removed by Filter: 330",
+      "                    Buffers: shared hit=3",
+      "              ->  Hash (actual rows=36 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=1",
+      "                    ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                          Buffers: shared hit=1",
+      "Planning:",
+      "  Buffers: shared hit=4"
+     ],
+     "partitions": [],
+     "never_executed": [],
+     "buffers": 4
+    },
+    "monthly": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=3 loops=1)",
+      "  Sort Key: m.plan",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=2",
+      "  ->  HashAggregate (actual rows=3 loops=1)",
+      "        Group Key: m.plan",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=2",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (f.member_key = m.member_key)",
+      "              Buffers: shared hit=2",
+      "              ->  Seq Scan on fct_ride_2026_06 f (actual rows=30 loops=1)",
+      "                    Filter: ((started_at >= '2026-06-01 00:00:00'::timestamp without time zone) AND (started_at < '2026-07-01 00:00:00'::timestamp without time zone))",
+      "                    Buffers: shared hit=1",
+      "              ->  Hash (actual rows=36 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=1",
+      "                    ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                          Buffers: shared hit=1",
+      "Planning:",
+      "  Buffers: shared hit=4"
+     ],
+     "partitions": [
+      "2026_06"
+     ],
+     "never_executed": [],
+     "buffers": 2
+    },
+    "monthly_indexed": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=3 loops=1)",
+      "  Sort Key: m.plan",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=2",
+      "  ->  HashAggregate (actual rows=3 loops=1)",
+      "        Group Key: m.plan",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=2",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (f.member_key = m.member_key)",
+      "              Buffers: shared hit=2",
+      "              ->  Seq Scan on fct_ride_2026_06 f (actual rows=30 loops=1)",
+      "                    Filter: ((started_at >= '2026-06-01 00:00:00'::timestamp without time zone) AND (started_at < '2026-07-01 00:00:00'::timestamp without time zone))",
+      "                    Buffers: shared hit=1",
+      "              ->  Hash (actual rows=36 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=1",
+      "                    ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                          Buffers: shared hit=1",
+      "Planning:",
+      "  Buffers: shared hit=4"
+     ],
+     "partitions": [
+      "2026_06"
+     ],
+     "never_executed": [],
+     "buffers": 2
+    }
+   }
+  },
+  "W2f": {
+   "sql": "SELECT m.plan, count(*) AS rides, sum(f.fare) AS revenue\nFROM fct_ride AS f\nJOIN dim_member AS m ON m.member_key = f.member_key\nWHERE to_char(f.started_at, 'YYYY-MM') = '2026-06'\nGROUP BY m.plan\nORDER BY m.plan",
+   "layouts": {
+    "plain": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "GroupAggregate (actual rows=3 loops=1)",
+      "  Group Key: m.plan",
+      "  Buffers: shared hit=4",
+      "  ->  Sort (actual rows=30 loops=1)",
+      "        Sort Key: m.plan",
+      "        Sort Method: quicksort  Memory: 26kB",
+      "        Buffers: shared hit=4",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (m.member_key = f.member_key)",
+      "              Buffers: shared hit=4",
+      "              ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Hash (actual rows=30 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=3",
+      "                    ->  Seq Scan on fct_ride f (actual rows=30 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 330",
+      "                          Buffers: shared hit=3",
+      "Planning:",
+      "  Buffers: shared hit=4"
+     ],
+     "partitions": [],
+     "never_executed": [],
+     "buffers": 4
+    },
+    "monthly": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=3 loops=1)",
+      "  Sort Key: m.plan",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=13",
+      "  ->  HashAggregate (actual rows=3 loops=1)",
+      "        Group Key: m.plan",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=13",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (f.member_key = m.member_key)",
+      "              Buffers: shared hit=13",
+      "              ->  Append (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=12",
+      "                    ->  Seq Scan on fct_ride_2026_01 f_1 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_02 f_2 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_03 f_3 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_04 f_4 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_05 f_5 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_06 f_6 (actual rows=30 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_07 f_7 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_08 f_8 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_09 f_9 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_10 f_10 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_11 f_11 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_12 f_12 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "              ->  Hash (actual rows=36 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=1",
+      "                    ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                          Buffers: shared hit=1",
+      "Planning:",
+      "  Buffers: shared hit=4"
+     ],
+     "partitions": [
+      "2026_01",
+      "2026_02",
+      "2026_03",
+      "2026_04",
+      "2026_05",
+      "2026_06",
+      "2026_07",
+      "2026_08",
+      "2026_09",
+      "2026_10",
+      "2026_11",
+      "2026_12"
+     ],
+     "never_executed": [],
+     "buffers": 13
+    },
+    "monthly_indexed": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=3 loops=1)",
+      "  Sort Key: m.plan",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=13",
+      "  ->  HashAggregate (actual rows=3 loops=1)",
+      "        Group Key: m.plan",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=13",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (f.member_key = m.member_key)",
+      "              Buffers: shared hit=13",
+      "              ->  Append (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=12",
+      "                    ->  Seq Scan on fct_ride_2026_01 f_1 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_02 f_2 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_03 f_3 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_04 f_4 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_05 f_5 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_06 f_6 (actual rows=30 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_07 f_7 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_08 f_8 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_09 f_9 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_10 f_10 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_11 f_11 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "                    ->  Seq Scan on fct_ride_2026_12 f_12 (actual rows=0 loops=1)",
+      "                          Filter: (to_char(started_at, 'YYYY-MM'::text) = '2026-06'::text)",
+      "                          Rows Removed by Filter: 30",
+      "                          Buffers: shared hit=1",
+      "              ->  Hash (actual rows=36 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=1",
+      "                    ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                          Buffers: shared hit=1",
+      "Planning:",
+      "  Buffers: shared hit=4"
+     ],
+     "partitions": [
+      "2026_01",
+      "2026_02",
+      "2026_03",
+      "2026_04",
+      "2026_05",
+      "2026_06",
+      "2026_07",
+      "2026_08",
+      "2026_09",
+      "2026_10",
+      "2026_11",
+      "2026_12"
+     ],
+     "never_executed": [],
+     "buffers": 13
+    }
+   }
+  },
+  "W2d": {
+   "sql": "SELECT m.plan, count(*) AS rides, sum(f.fare) AS revenue\nFROM fct_ride AS f\nJOIN dim_member AS m ON m.member_key = f.member_key\nJOIN dim_date AS d ON d.date_key = f.date_key\nWHERE d.month = '2026-06'\nGROUP BY m.plan\nORDER BY m.plan",
+   "layouts": {
+    "plain": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=3 loops=1)",
+      "  Sort Key: m.plan",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=6",
+      "  ->  HashAggregate (actual rows=3 loops=1)",
+      "        Group Key: m.plan",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=6",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (f.member_key = m.member_key)",
+      "              Buffers: shared hit=6",
+      "              ->  Hash Join (actual rows=30 loops=1)",
+      "                    Hash Cond: (f.date_key = d.date_key)",
+      "                    Buffers: shared hit=5",
+      "                    ->  Seq Scan on fct_ride f (actual rows=360 loops=1)",
+      "                          Buffers: shared hit=3",
+      "                    ->  Hash (actual rows=30 loops=1)",
+      "                          Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                          Buffers: shared hit=2",
+      "                          ->  Seq Scan on dim_date d (actual rows=30 loops=1)",
+      "                                Filter: (month = '2026-06'::text)",
+      "                                Rows Removed by Filter: 335",
+      "                                Buffers: shared hit=2",
+      "              ->  Hash (actual rows=36 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=1",
+      "                    ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                          Buffers: shared hit=1",
+      "Planning:",
+      "  Buffers: shared hit=8"
+     ],
+     "partitions": [],
+     "never_executed": [],
+     "buffers": 6
+    },
+    "monthly": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=3 loops=1)",
+      "  Sort Key: m.plan",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=15",
+      "  ->  HashAggregate (actual rows=3 loops=1)",
+      "        Group Key: m.plan",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=15",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (f.member_key = m.member_key)",
+      "              Buffers: shared hit=15",
+      "              ->  Hash Join (actual rows=30 loops=1)",
+      "                    Hash Cond: (f.date_key = d.date_key)",
+      "                    Buffers: shared hit=14",
+      "                    ->  Append (actual rows=360 loops=1)",
+      "                          Buffers: shared hit=12",
+      "                          ->  Seq Scan on fct_ride_2026_01 f_1 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_02 f_2 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_03 f_3 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_04 f_4 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_05 f_5 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_06 f_6 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_07 f_7 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_08 f_8 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_09 f_9 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_10 f_10 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_11 f_11 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_12 f_12 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                    ->  Hash (actual rows=30 loops=1)",
+      "                          Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                          Buffers: shared hit=2",
+      "                          ->  Seq Scan on dim_date d (actual rows=30 loops=1)",
+      "                                Filter: (month = '2026-06'::text)",
+      "                                Rows Removed by Filter: 335",
+      "                                Buffers: shared hit=2",
+      "              ->  Hash (actual rows=36 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=1",
+      "                    ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                          Buffers: shared hit=1",
+      "Planning:",
+      "  Buffers: shared hit=8"
+     ],
+     "partitions": [
+      "2026_01",
+      "2026_02",
+      "2026_03",
+      "2026_04",
+      "2026_05",
+      "2026_06",
+      "2026_07",
+      "2026_08",
+      "2026_09",
+      "2026_10",
+      "2026_11",
+      "2026_12"
+     ],
+     "never_executed": [],
+     "buffers": 15
+    },
+    "monthly_indexed": {
+     "rows": [
+      [
+       "annual",
+       12,
+       "34.50"
+      ],
+      [
+       "casual",
+       6,
+       "19.00"
+      ],
+      [
+       "monthly",
+       12,
+       "36.50"
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=3 loops=1)",
+      "  Sort Key: m.plan",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=15",
+      "  ->  HashAggregate (actual rows=3 loops=1)",
+      "        Group Key: m.plan",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=15",
+      "        ->  Hash Join (actual rows=30 loops=1)",
+      "              Hash Cond: (f.member_key = m.member_key)",
+      "              Buffers: shared hit=15",
+      "              ->  Hash Join (actual rows=30 loops=1)",
+      "                    Hash Cond: (f.date_key = d.date_key)",
+      "                    Buffers: shared hit=14",
+      "                    ->  Append (actual rows=360 loops=1)",
+      "                          Buffers: shared hit=12",
+      "                          ->  Seq Scan on fct_ride_2026_01 f_1 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_02 f_2 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_03 f_3 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_04 f_4 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_05 f_5 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_06 f_6 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_07 f_7 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_08 f_8 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_09 f_9 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_10 f_10 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_11 f_11 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                          ->  Seq Scan on fct_ride_2026_12 f_12 (actual rows=30 loops=1)",
+      "                                Buffers: shared hit=1",
+      "                    ->  Hash (actual rows=30 loops=1)",
+      "                          Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                          Buffers: shared hit=2",
+      "                          ->  Seq Scan on dim_date d (actual rows=30 loops=1)",
+      "                                Filter: (month = '2026-06'::text)",
+      "                                Rows Removed by Filter: 335",
+      "                                Buffers: shared hit=2",
+      "              ->  Hash (actual rows=36 loops=1)",
+      "                    Buckets: 1024  Batches: 1  Memory Usage: 10kB",
+      "                    Buffers: shared hit=1",
+      "                    ->  Seq Scan on dim_member m (actual rows=36 loops=1)",
+      "                          Buffers: shared hit=1",
+      "Planning:",
+      "  Buffers: shared hit=8"
+     ],
+     "partitions": [
+      "2026_01",
+      "2026_02",
+      "2026_03",
+      "2026_04",
+      "2026_05",
+      "2026_06",
+      "2026_07",
+      "2026_08",
+      "2026_09",
+      "2026_10",
+      "2026_11",
+      "2026_12"
+     ],
+     "never_executed": [],
+     "buffers": 15
+    }
+   }
+  },
+  "W3": {
+   "sql": "SELECT ride_id, started_at, fare\nFROM fct_ride\nWHERE member_key = 7\nORDER BY started_at DESC\nLIMIT 5",
+   "layouts": {
+    "plain": {
+     "rows": [
+      [
+       "r331",
+       "2026-12-01 08:01:00",
+       "2.00"
+      ],
+      [
+       "r295",
+       "2026-10-25 08:25:00",
+       "4.00"
+      ],
+      [
+       "r259",
+       "2026-09-19 08:19:00",
+       "3.50"
+      ],
+      [
+       "r223",
+       "2026-08-13 08:13:00",
+       "3.00"
+      ],
+      [
+       "r187",
+       "2026-07-07 08:07:00",
+       "2.50"
+      ]
+     ],
+     "explain": [
+      "Limit (actual rows=5 loops=1)",
+      "  Buffers: shared hit=3",
+      "  ->  Sort (actual rows=5 loops=1)",
+      "        Sort Key: started_at DESC",
+      "        Sort Method: quicksort  Memory: 25kB",
+      "        Buffers: shared hit=3",
+      "        ->  Seq Scan on fct_ride (actual rows=10 loops=1)",
+      "              Filter: (member_key = 7)",
+      "              Rows Removed by Filter: 350",
+      "              Buffers: shared hit=3"
+     ],
+     "partitions": [],
+     "never_executed": [],
+     "buffers": 3
+    },
+    "monthly": {
+     "rows": [
+      [
+       "r331",
+       "2026-12-01 08:01:00",
+       "2.00"
+      ],
+      [
+       "r295",
+       "2026-10-25 08:25:00",
+       "4.00"
+      ],
+      [
+       "r259",
+       "2026-09-19 08:19:00",
+       "3.50"
+      ],
+      [
+       "r223",
+       "2026-08-13 08:13:00",
+       "3.00"
+      ],
+      [
+       "r187",
+       "2026-07-07 08:07:00",
+       "2.50"
+      ]
+     ],
+     "explain": [
+      "Limit (actual rows=5 loops=1)",
+      "  Buffers: shared hit=12",
+      "  ->  Sort (actual rows=5 loops=1)",
+      "        Sort Key: fct_ride.started_at DESC",
+      "        Sort Method: quicksort  Memory: 25kB",
+      "        Buffers: shared hit=12",
+      "        ->  Append (actual rows=10 loops=1)",
+      "              Buffers: shared hit=12",
+      "              ->  Seq Scan on fct_ride_2026_01 fct_ride_1 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_02 fct_ride_2 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_03 fct_ride_3 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_04 fct_ride_4 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_05 fct_ride_5 (actual rows=0 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 30",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_06 fct_ride_6 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_07 fct_ride_7 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_08 fct_ride_8 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_09 fct_ride_9 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_10 fct_ride_10 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_11 fct_ride_11 (actual rows=0 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 30",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_12 fct_ride_12 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1"
+     ],
+     "partitions": [
+      "2026_01",
+      "2026_02",
+      "2026_03",
+      "2026_04",
+      "2026_05",
+      "2026_06",
+      "2026_07",
+      "2026_08",
+      "2026_09",
+      "2026_10",
+      "2026_11",
+      "2026_12"
+     ],
+     "never_executed": [],
+     "buffers": 12
+    },
+    "monthly_indexed": {
+     "rows": [
+      [
+       "r331",
+       "2026-12-01 08:01:00",
+       "2.00"
+      ],
+      [
+       "r295",
+       "2026-10-25 08:25:00",
+       "4.00"
+      ],
+      [
+       "r259",
+       "2026-09-19 08:19:00",
+       "3.50"
+      ],
+      [
+       "r223",
+       "2026-08-13 08:13:00",
+       "3.00"
+      ],
+      [
+       "r187",
+       "2026-07-07 08:07:00",
+       "2.50"
+      ]
+     ],
+     "explain": [
+      "Limit (actual rows=5 loops=1)",
+      "  Buffers: shared hit=12",
+      "  ->  Sort (actual rows=5 loops=1)",
+      "        Sort Key: fct_ride.started_at DESC",
+      "        Sort Method: quicksort  Memory: 25kB",
+      "        Buffers: shared hit=12",
+      "        ->  Append (actual rows=10 loops=1)",
+      "              Buffers: shared hit=12",
+      "              ->  Seq Scan on fct_ride_2026_01 fct_ride_1 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_02 fct_ride_2 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_03 fct_ride_3 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_04 fct_ride_4 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_05 fct_ride_5 (actual rows=0 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 30",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_06 fct_ride_6 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_07 fct_ride_7 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_08 fct_ride_8 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_09 fct_ride_9 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_10 fct_ride_10 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_11 fct_ride_11 (actual rows=0 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 30",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_12 fct_ride_12 (actual rows=1 loops=1)",
+      "                    Filter: (member_key = 7)",
+      "                    Rows Removed by Filter: 29",
+      "                    Buffers: shared hit=1"
+     ],
+     "partitions": [
+      "2026_01",
+      "2026_02",
+      "2026_03",
+      "2026_04",
+      "2026_05",
+      "2026_06",
+      "2026_07",
+      "2026_08",
+      "2026_09",
+      "2026_10",
+      "2026_11",
+      "2026_12"
+     ],
+     "never_executed": [],
+     "buffers": 12
+    }
+   }
+  },
+  "W4": {
+   "sql": "SELECT station_key, count(*) AS rides\nFROM fct_ride\nGROUP BY station_key\nORDER BY station_key",
+   "layouts": {
+    "plain": {
+     "rows": [
+      [
+       1,
+       45
+      ],
+      [
+       2,
+       45
+      ],
+      [
+       3,
+       45
+      ],
+      [
+       4,
+       45
+      ],
+      [
+       5,
+       45
+      ],
+      [
+       6,
+       45
+      ],
+      [
+       7,
+       45
+      ],
+      [
+       8,
+       45
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=8 loops=1)",
+      "  Sort Key: station_key",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=3",
+      "  ->  HashAggregate (actual rows=8 loops=1)",
+      "        Group Key: station_key",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=3",
+      "        ->  Seq Scan on fct_ride (actual rows=360 loops=1)",
+      "              Buffers: shared hit=3"
+     ],
+     "partitions": [],
+     "never_executed": [],
+     "buffers": 3
+    },
+    "monthly": {
+     "rows": [
+      [
+       1,
+       45
+      ],
+      [
+       2,
+       45
+      ],
+      [
+       3,
+       45
+      ],
+      [
+       4,
+       45
+      ],
+      [
+       5,
+       45
+      ],
+      [
+       6,
+       45
+      ],
+      [
+       7,
+       45
+      ],
+      [
+       8,
+       45
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=8 loops=1)",
+      "  Sort Key: fct_ride.station_key",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=12",
+      "  ->  HashAggregate (actual rows=8 loops=1)",
+      "        Group Key: fct_ride.station_key",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=12",
+      "        ->  Append (actual rows=360 loops=1)",
+      "              Buffers: shared hit=12",
+      "              ->  Seq Scan on fct_ride_2026_01 fct_ride_1 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_02 fct_ride_2 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_03 fct_ride_3 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_04 fct_ride_4 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_05 fct_ride_5 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_06 fct_ride_6 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_07 fct_ride_7 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_08 fct_ride_8 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_09 fct_ride_9 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_10 fct_ride_10 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_11 fct_ride_11 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_12 fct_ride_12 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1"
+     ],
+     "partitions": [
+      "2026_01",
+      "2026_02",
+      "2026_03",
+      "2026_04",
+      "2026_05",
+      "2026_06",
+      "2026_07",
+      "2026_08",
+      "2026_09",
+      "2026_10",
+      "2026_11",
+      "2026_12"
+     ],
+     "never_executed": [],
+     "buffers": 12
+    },
+    "monthly_indexed": {
+     "rows": [
+      [
+       1,
+       45
+      ],
+      [
+       2,
+       45
+      ],
+      [
+       3,
+       45
+      ],
+      [
+       4,
+       45
+      ],
+      [
+       5,
+       45
+      ],
+      [
+       6,
+       45
+      ],
+      [
+       7,
+       45
+      ],
+      [
+       8,
+       45
+      ]
+     ],
+     "explain": [
+      "Sort (actual rows=8 loops=1)",
+      "  Sort Key: fct_ride.station_key",
+      "  Sort Method: quicksort  Memory: 25kB",
+      "  Buffers: shared hit=12",
+      "  ->  HashAggregate (actual rows=8 loops=1)",
+      "        Group Key: fct_ride.station_key",
+      "        Batches: 1  Memory Usage: 24kB",
+      "        Buffers: shared hit=12",
+      "        ->  Append (actual rows=360 loops=1)",
+      "              Buffers: shared hit=12",
+      "              ->  Seq Scan on fct_ride_2026_01 fct_ride_1 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_02 fct_ride_2 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_03 fct_ride_3 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_04 fct_ride_4 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_05 fct_ride_5 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_06 fct_ride_6 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_07 fct_ride_7 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_08 fct_ride_8 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_09 fct_ride_9 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_10 fct_ride_10 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_11 fct_ride_11 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1",
+      "              ->  Seq Scan on fct_ride_2026_12 fct_ride_12 (actual rows=30 loops=1)",
+      "                    Buffers: shared hit=1"
+     ],
+     "partitions": [
+      "2026_01",
+      "2026_02",
+      "2026_03",
+      "2026_04",
+      "2026_05",
+      "2026_06",
+      "2026_07",
+      "2026_08",
+      "2026_09",
+      "2026_10",
+      "2026_11",
+      "2026_12"
+     ],
+     "never_executed": [],
+     "buffers": 12
+    }
+   }
+  }
+ },
+ "no_partition": {
+  "sql": "INSERT INTO monthly.fct_ride VALUES ('r901', 1, 1, 1, '2026-12-31', '2027-01-01 08:00', 3.00)",
+  "sqlstate": "23514",
+  "error": "no partition of relation \"fct_ride\" found for row",
+  "detail": "Partition key of the failing row contains (started_at) = (2027-01-01 08:00:00)."
+ },
+ "duplicate_id": {
+  "plain": {
+   "sql": "INSERT INTO plain.fct_ride VALUES ('r165', 2, 21, 5, '2026-06-15', '2026-07-01 00:05', 4.00)",
+   "sqlstate": "23505",
+   "error": "duplicate key value violates unique constraint \"fct_ride_pkey\"",
+   "detail": "Key (ride_id)=(r165) already exists."
+  },
+  "monthly": {
+   "sql": "INSERT INTO monthly.fct_ride VALUES ('r165', 2, 21, 5, '2026-06-15', '2026-07-01 00:05', 4.00)\nON CONFLICT (ride_id, started_at) DO UPDATE SET version = EXCLUDED.version, fare = EXCLUDED.fare",
+   "row_count": 1,
+   "rows_for_id": 2
+  }
+ },
+ "practice": {
+  "between_keeps_09_00_on_the_30th": false,
+  "range_keeps_09_00_on_the_30th": true,
+  "cutoff_24_months_before_2026_11_27": "2024-11-27"
+ },
+ "loader": [
+  {
+   "step": "v1",
+   "message": {
+    "ride_id": "r900",
+    "version": 1,
+    "member_key": 7,
+    "station_key": 3,
+    "started_at": "2026-06-30 23:55:00",
+    "fare": "3.00"
+   },
+   "outcome": "written",
+   "fct_rows": [
+    [
+     "r900",
+     1,
+     "2026-06-30 23:55:00",
+     "3.00"
+    ]
+   ],
+   "key": [
+    1,
+    false
+   ]
+  },
+  {
+   "step": "v2_moves_to_july",
+   "message": {
+    "ride_id": "r900",
+    "version": 2,
+    "member_key": 7,
+    "station_key": 3,
+    "started_at": "2026-07-01 00:05:00",
+    "fare": "3.00"
+   },
+   "outcome": "written",
+   "fct_rows": [
+    [
+     "r900",
+     2,
+     "2026-07-01 00:05:00",
+     "3.00"
+    ]
+   ],
+   "key": [
+    2,
+    false
+   ]
+  },
+  {
+   "step": "v2_again",
+   "message": {
+    "ride_id": "r900",
+    "version": 2,
+    "member_key": 7,
+    "station_key": 3,
+    "started_at": "2026-07-01 00:05:00",
+    "fare": "3.00"
+   },
+   "outcome": "duplicate",
+   "fct_rows": [
+    [
+     "r900",
+     2,
+     "2026-07-01 00:05:00",
+     "3.00"
+    ]
+   ],
+   "key": [
+    2,
+    false
+   ]
+  },
+  {
+   "step": "v2_other_fare",
+   "message": {
+    "ride_id": "r900",
+    "version": 2,
+    "member_key": 7,
+    "station_key": 3,
+    "started_at": "2026-07-01 00:05:00",
+    "fare": "9.00"
+   },
+   "outcome": "conflict",
+   "fct_rows": [
+    [
+     "r900",
+     2,
+     "2026-07-01 00:05:00",
+     "3.00"
+    ]
+   ],
+   "key": [
+    2,
+    false
+   ]
+  },
+  {
+   "step": "v1_old",
+   "message": {
+    "ride_id": "r900",
+    "version": 1,
+    "member_key": 7,
+    "station_key": 3,
+    "started_at": "2026-06-30 23:55:00",
+    "fare": "3.00"
+   },
+   "outcome": "stale",
+   "fct_rows": [
+    [
+     "r900",
+     2,
+     "2026-07-01 00:05:00",
+     "3.00"
+    ]
+   ],
+   "key": [
+    2,
+    false
+   ]
+  },
+  {
+   "step": "v3_delete",
+   "message": {
+    "ride_id": "r900",
+    "version": 3,
+    "is_deleted": true
+   },
+   "outcome": "written",
+   "fct_rows": [],
+   "key": [
+    3,
+    true
+   ]
+  },
+  {
+   "step": "v2_after_delete",
+   "message": {
+    "ride_id": "r900",
+    "version": 2,
+    "member_key": 7,
+    "station_key": 3,
+    "started_at": "2026-07-01 00:05:00",
+    "fare": "3.00"
+   },
+   "outcome": "stale",
+   "fct_rows": [],
+   "key": [
+    3,
+    true
+   ]
+  },
+  {
+   "step": "v4_rolled_back",
+   "message": {
+    "ride_id": "r900",
+    "version": 4,
+    "member_key": 7,
+    "station_key": 3,
+    "started_at": "2026-07-01 00:05:00",
+    "fare": "3.00"
+   },
+   "outcome": "rolled back",
+   "fct_rows": [],
+   "key": [
+    3,
+    true
+   ]
+  }
+ ],
+ "estimate": {
+  "bytes_a_day": 200000000,
+  "bytes_a_30_day_month": 6000000000,
+  "bytes_a_year": 73000000000,
+  "daily_station_partitions_a_year": 182500,
+  "bytes_a_daily_station_partition": 400000
+ }
+}

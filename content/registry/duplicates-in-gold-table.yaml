@@ -1,0 +1,42 @@
+title: 'Finance says three days of revenue are too high: find where the duplicate rows start and prove the repair.'
+summary: 'Count copies per key at every step, fix the step where one row becomes two, then rebuild those keys from the layer that still has one.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--constraints-not-enforced
+- snowflake--inner-join-row-per-match
+- snowflake--merge-insert-source-duplicates
+- snowflake--merge-target-row-many-sources
+- snowflake--merge-multiple-source-error
+- snowflake--copy-force-duplicates
+- snowflake--copy-load-metadata-64-days
+- snowflake--copy-skips-uncertain-files
+- snowflake--copy-load-uncertain-files
+- snowflake--insert-not-blocked-by-lock
+- snowflake--update-delete-merge-locks
+- snowflake--alter-task-suspend-finishes-current-run
+- snowflake--stream-advance-on-commit
+- snowflake--stream-stale-unconsumed-lost
+- snowflake--stream-retention-extension
+- snowflake--stream-recreated-table-stale
+- snowflake--ddl-commits-active-transaction
+- snowflake--read-committed-statement-view
+- snowflake--stream-records-dml-changes
+- snowflake--stream-append-only-type
+- snowflake--clone-shares-storage
+- dbt--data-tests-four-generic
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/duplicates-in-gold-table.png
+    alt: Copies of one ride and its station in each table, before and after the repair
+architecture:
+  id: duplicates-in-gold-table
+minutes: 20

@@ -1,0 +1,73 @@
+title: 'Ads run in partner apps. Count impressions and clicks per ad per minute; advertisers watch a dashboard within seconds and are billed from the counts. Size the Kafka partitions, windows, state and storage, and handle retried clicks, late clicks and bill corrections.'
+summary: 'Count per ad and minute for the dashboard, recount the closed day from the raw events for the bill, and correct a bill with a new version and an adjustment.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--dynamodb-partition-maximum
+- aws--dynamodb-ttl-deletes-late
+- aws--dynamodb-unit-sizes
+- flink--allowed-lateness-default-zero
+- flink--checkpoint-interval-tradeoff
+- flink--deduplication-row-number
+- flink--default-state-backend-hashmap
+- flink--event-time-trigger-fires-at-end
+- flink--event-time-trigger-fires-late
+- flink--idle-input-holds-watermark
+- flink--kafka-partition-discovery-default
+- flink--kafka-per-partition-watermarks
+- flink--kafka-source-idle-needs-timeout
+- flink--kafka-source-record-timestamp-default
+- flink--late-data-side-output
+- flink--late-firing-updates-result
+- flink--late-records-dropped-metric
+- flink--late-window-dropped-by-default
+- flink--rocksdb-incremental-checkpoints
+- flink--rocksdb-lower-throughput
+- flink--rocksdb-serialized-and-disk-bound
+- flink--slow-checkpoints-run-back-to-back
+- flink--state-ttl-any-keyed-state
+- flink--state-ttl-best-effort-cleanup
+- flink--state-ttl-hint-join-and-group-agg-only
+- flink--state-ttl-idle-minimum
+- flink--state-ttl-processing-time-only
+- flink--tumbling-windows-no-overlap
+- flink--watermark-is-max-minus-bound
+- flink--window-state-kept-until-lateness
+- flink--window-state-size-by-function
+- iceberg--expire-default-five-days
+- kafka--adding-partitions-remaps-keys
+- kafka--cannot-reduce-partitions
+- kafka--consumer-group-one-consumer-per-partition
+- kafka--latest-reset-loses-new-partition-records
+- kafka--message-timestamp-create-or-append
+- kafka--partition-count-consumer-parallelism
+- kafka--retention-hours-default
+- kafka--same-key-same-partition
+- snowflake--iceberg-at-version-snapshot-id
+- snowflake--iceberg-automated-refresh
+- snowflake--iceberg-external-catalog-controls-expiry
+- snowflake--iceberg-snapshot-id-not-kept
+- snowflake--qualify-filters-window
+- snowflake--row-number-unique-in-partition
+- snowflake--task-explicit-transaction
+- snowflake--task-graph-one-instance-default
+- snowflake--task-one-instance-skips
+- snowflake--transaction-failed-statement-stays-open
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/ad-click-aggregation.png
+    alt: Ad a17 on 14 March, counted live for the dashboard, then recounted from the raw events for the bill and restated as version 2
+architecture:
+  id: ad-click-aggregation
+prompt_type: Design from scratch
+pattern: Streaming aggregation
+format: Deep dive
+minutes: 25

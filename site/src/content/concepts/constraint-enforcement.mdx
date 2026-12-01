@@ -1,0 +1,275 @@
+<section data-section="need">
+
+## The problem
+
+Welcome, and picture a colleague in finance opening the morning revenue report to find a ride with a fare of -3.
+
+By the time anyone notices, the number has already been read, copied and perhaps sent on. The kind way to fix this is to stop the bad row at the door, and still let the good rides through. Let's build that together, one small step at a time. No earlier database theory needed.
+
+Our example is a bike-share load. The database holds riders `r001` to `r006` and one ride, `x001`, with a fare of 12.00. A batch called `b1` arrives with ten rows: some are fine, one is a copy, and several are wrong in different ways.
+
+**Requirements**
+
+- No bad row is visible to a reader.
+- One bad row does not hold the good ones hostage.
+- Every refusal can be explained and tried again.
+
+</section>
+
+<section data-section="flow">
+
+## Rules the table keeps
+
+Put the rule in the table first, then decide what happens to a row that breaks it.
+
+### Put the rule where every writer meets it
+
+A **constraint** is a rule the database checks when a row is written. A **violation** is a row that breaks it: the statement raises an error and that row is not stored. Because the rule lives in the table, a script nobody reviewed meets it too, unless the rule is switched off or deferred.
+
+At the Read Committed isolation level, a reader sees only committed rows. <Cite id="postgres--pg16-read-committed-statement-snapshot" /> And one insert of many rows is one statement: send our ten rows that way and the statement fails on the impossible date (error `22008`), so none of them land, good ones included.
+
+You will meet five kinds. <Cite id="postgres--primary-key-unique-not-null" /> <Cite id="postgres--foreign-key-must-match" /> <Cite id="postgres--pg16-exclusion-non-overlap" />
+
+<RuleKinds />
+
+A check looks at its own row only. <Cite id="postgres--pg16-check-no-other-rows" /> PostgreSQL also assumes it gives the same answer for the same row every time. <Cite id="postgres--pg16-check-assumes-immutable" /> So "the day's total stays under a limit" or "not in the future" does not belong in a check. A check that calls a function to add up other rows refused one writer going over a limit of 100, yet two sessions at once both passed and the total reached 120.00.
+
+For rules across rows, use a unique or exclusion constraint where one fits. Otherwise check the whole batch before you publish it: in staging, then publish in one transaction. Iceberg's docs use an audit branch for this. <Cite id="iceberg--audit-branch-validate" />
+
+<Reveal label="Show the tables and their rules">
+
+<Card step="schema" />
+
+</Reveal>
+
+### What gets past a rule that looks strict
+
+Some rows slip through, and it is better to meet them now than in a report.
+
+Empty values (nulls) are the usual way in: a check passes when its expression is null, <Cite id="postgres--check-passes-on-null" /> and so, normally, does an empty foreign key. <Cite id="postgres--foreign-key-null-not-checked" /> <Cite id="postgres--pg16-unique-nulls-not-equal" /> The others: `NaN` ("not a number") counts as greater than every number, <Cite id="postgres--pg16-numeric-nan-greater" /> and extra decimals are rounded away. <Cite id="postgres--pg16-numeric-scale-rounds" />
+
+<SlipsPast />
+
+So we write the fare rule with both ends, `fare >= 0 AND fare <= 500`, and add `NOT NULL`.
+
+One more surprise: checking first in your application is not a constraint. Two sessions can each look, find nothing and both insert, leaving two rows. With a unique constraint the second one waits for the first, <Cite id="postgres--pg16-unique-insert-waits" /> then fails.
+
+### Set a bad row aside and keep the rest
+
+**Quarantine** means a table of rejected rows, each kept with its reason, while the good rows land.
+
+Our load keeps the batch as text in `ride_in`, untouched. In one transaction at Read Committed it works through the rows in ride id order. Every insert sits in its own error-catching block, with `ON CONFLICT (ride_id) DO NOTHING`, which skips an insert instead of failing. <Cite id="postgres--pg16-on-conflict-do-nothing" />
+
+- A data error or a rule error (error classes 22 and 23) writes a reject with its code and message.
+- Any other error ends the whole batch, so a full disk or a deadlock is not mistaken for bad data.
+- When nothing was inserted, a new statement reads the stored ride, <Cite id="postgres--pg16-two-selects-differ" /> and no row found stops the load.
+- The same content is a **repeat** and counts as done. Values are compared after casting, so `3.999` matches the stored 4.00.
+- Different content is a **conflict**: it is rejected and the stored ride stays.
+
+<LoadRuns />
+
+<Reveal label="Show why a replay, a crash or a second loader is safe">
+
+Rejects are keyed by batch and row number, so a replay adds none. A crash rolls back rides and rejects together. A second loader of `b1` waits on a key the first has written and not committed, then sees repeats. An older version of a ride that arrives again is a conflict, not an overwrite, though no constraint would have stopped an update.
+
+Keep your unique, exclusion and foreign key constraints immediate. Those declared deferrable can wait until commit, while not null and check are always immediate. <Cite id="postgres--pg16-check-not-null-immediate" /> With a deferred foreign key this load returned 3 stored, 1 repeat and 6 rejected, then `COMMIT` failed with `23503` and nothing landed.
+
+</Reveal>
+
+Rows within one batch that share an id and differ: the first valid one by row number lands, which is our choice. If neither can be trusted, hold both instead.
+
+What happens to a reject depends on where the fault was. If it was outside the row, such as a rider not yet registered, add the rider and replay: the row lands and its reject is removed. If the row itself is wrong, the source sends it again in a new batch. Close the old reject only after that batch has landed. Closing needs a column our table does not have, such as `closed_at`: add it and let your alerts skip closed rejects. Our load's upsert changes only the code and reason, so a later replay of `b1` leaves the reject closed. Do not delete it, because that replay would write it again. This assumes loads do not delete rides.
+
+To protect against a broken source, set a **rejection limit**. Above it, the load raises, nothing lands, not even the rejects, and the error carries the counts: with a 20% limit, our batch stops at 7 of 10. The default allows any share, so pass your own. An empty batch returns zeros, so treat it as its own alarm.
+
+<Reveal label="Show the load function, its call and the rejects">
+
+<Card step="load_function" />
+
+<Card step="call_load" />
+
+<Card step="call_load_limit" />
+
+<Card step="rejects" />
+
+</Reveal>
+
+### Which one fits
+
+Choose by what your readers can bear.
+
+<WhichOne />
+
+Databricks pipeline expectations offer three of these shapes: keeping invalid rows is the default, <Cite id="databricks--expectation-warn-default" /> drop removes them and logs the count, <Cite id="databricks--expectation-drop" /> and fail stops the update until a person acts. <Cite id="databricks--expectation-fail" />
+
+A friendly message for someone typing is a good reason to check in the application too, with the constraint still behind it. A test that runs after the write finds bad rows that readers may already have seen, and the constraints a dbt model contract can enforce vary by data platform. <Cite id="dbt--contract-constraints-vary-by-platform" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+A load that looks green can still be losing rows, so look at the counts.
+
+- Per load: staged rows equal the inserted, repeats and rejected it returns.
+- A load that failed, since it leaves no reject rows behind.
+- The share of rejects, and the age of the oldest one. Name an owner and alert on both.
+- Ride ids stored more than once: expect no rows.
+- `NaN` fares: expect 0.
+- A batch you expect that has not arrived, or arrived with no rows.
+
+<Reveal label="Show the duplicate and reject queries">
+
+<Card step="duplicates" />
+
+<Card step="checks" />
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The rule is easy to write and worth planning for, because failures and changes are where it matters.
+
+### What breaks, and how you repair it
+
+Each failure leaves a sign you can look for.
+
+- **A rule passes null or `NaN`.** Count nulls and `NaN`s. Add a two-sided range as a `NOT VALID` check, fix the old rows, then validate; add not null by the steps below.
+- **A rule is declared but not enforced.** `group by` the key with `having count(*) > 1` finds rows. Remove the existing duplicates by a stated rule, deduplicate in the load and check after publishing.
+- **Two copies from check-then-insert.** The same query shows them. Remove the extra by a stated rule, then add the unique constraint.
+- **One bad row stops the load.** The same batch fails on every retry, and a plain retry cannot help. Quarantine it or send the batch back.
+- **A source change rejects everything.** The reject share jumps and row counts fall while the job stays green. Set a rejection limit and alert on the failed load. If the broken mapping runs inside the loader, fix it and replay the batch. If it ran in the receive step, the staged copy is wrong and its key refuses a second one: fix the step and stage the file under a new batch id. Once that lands, close any rejects the old batch left.
+- **Nobody works the rejects.** The oldest reject keeps ageing. Give it an owner and an age alert.
+- **Updates fail after a new rule.** Errors name the new constraint on old rows. Fix those rows, then validate.
+- **Values are changed, not refused.** Source and stored totals differ by small amounts. Check the decimals in the staged text before casting, and reject extra ones.
+
+### Add a rule to a table that has data
+
+Adding a constraint normally scans every row, <Cite id="postgres--pg16-add-constraint-scans" /> and most forms hold the strongest table lock, `ACCESS EXCLUSIVE`, while they do it. <Cite id="postgres--pg16-add-constraint-exclusive-lock" />
+
+`NOT VALID` skips the scan but checks new and changed rows from then on. <Cite id="postgres--pg16-not-valid-still-enforced" /> That includes an update of some other column of an old bad row, which fails. So fix the old rows, then run `VALIDATE CONSTRAINT`, which takes a weaker lock. <Cite id="postgres--pg16-validate-lock" /> A plain add over a bad row simply fails.
+
+In PostgreSQL 16 only checks and foreign keys can be `NOT VALID`; <Cite id="postgres--pg16-not-valid-fk-check-only" /> a unique constraint marked that way is refused with `0A000`. For not null, first validate `CHECK (col IS NOT NULL)`: then `SET NOT NULL` skips its scan, <Cite id="postgres--pg16-set-not-null-skips-scan" /> though it still takes a brief `ACCESS EXCLUSIVE` lock.
+
+<Reveal label="Show the lock each change takes, and the steps">
+
+<LockModes />
+
+<Card step="add_rule_not_valid" />
+
+<Card step="validate" />
+
+<Card step="not_null_in_steps" />
+
+</Reveal>
+
+### Other stores, and what it costs
+
+Test what your store enforces; do not assume it from the table definition.
+
+<Reveal label="Show Delta Lake, Snowflake and Iceberg">
+
+Delta Lake refuses new data that breaks a constraint, <Cite id="delta--constraint-violation-throws" /> checks existing rows before `ADD CONSTRAINT`, <Cite id="delta--add-constraint-checks-existing" /> and a check must be true for each input row. <Cite id="delta--check-true-for-each-row" /> With delta-rs 1.7.0, a batch with one bad row of two left the table version unchanged, and a null under `fare >= 0` was refused, unlike PostgreSQL.
+
+Snowflake standard tables enforce `NOT NULL` and `CHECK` and not the other constraints. <Cite id="snowflake--not-null-and-check-enforced" /> A check that evaluates to null lets the row in, <Cite id="snowflake--check-null-passes" /> and a primary key is optional and not enforced. <Cite id="snowflake--constraints-not-enforced" />
+
+Iceberg does not make identifier fields unique; the engine or the data provider has to. <Cite id="iceberg--identifier-fields-not-unique" /> A PyIceberg 0.12.0 append stored one id twice, and it refused a nullable column written into a required field.
+
+</Reveal>
+
+Cost matters too. A block that catches errors is significantly more expensive to enter and leave, <Cite id="postgres--pg16-exception-block-cost" /> and our load enters one per row, so measure before you use it on very large batches.
+
+<ScaleCost />
+
+With a plain `ADD CONSTRAINT` of a check, those scan seconds are spent under `ACCESS EXCLUSIVE`. With `NOT VALID` and `VALIDATE` they are spent under the weaker one. In our judgement that lock is the first limit you meet, before the scan time itself.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+<Reveal question="Where do you validate?">
+
+**Strong:** at the write, where the store enforces it. Earlier checks make friendlier messages, and later checks find what slipped.
+
+**Weak:** "In the application."
+
+</Reveal>
+
+<Reveal question="One bad row in a million: fail the batch or skip the row?">
+
+**Strong:** it depends on whether a partial batch is wrong for readers. If I skip, I keep the row and its reason, bound the share and make replay safe.
+
+**Weak:** "Always skip and log."
+
+</Reveal>
+
+<Reveal question="Your warehouse table has a primary key and still holds duplicates. How?">
+
+**Strong:** several stores do not enforce it. I deduplicate in the load and check after publishing.
+
+**Weak:** "The database is broken."
+
+</Reveal>
+
+<Reveal question="Add a rule to a 100 million row table without an outage.">
+
+**Strong:** add it `NOT VALID`, clean the old rows, then `VALIDATE`. For a check, the add still takes `ACCESS EXCLUSIVE`, without the scan, and updates of bad rows fail in between.
+
+**Weak:** "Run the ALTER TABLE at night."
+
+</Reveal>
+
+<Reveal question="Do constraints stop stale data?">
+
+**Strong:** no. An old valid row is still valid. It needs a version rule or a conflict hold.
+
+**Weak:** "Yes, the primary key does."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, write each answer before you open it, and be kind to yourself on the tricky ones.
+
+In every question a PostgreSQL 16 table is `rides(ride_id text primary key, fare numeric(8,2) check (fare >= 0), promo text unique)`.
+
+<Reveal question="1. Which of these are stored, each inserted alone with a new ride_id: (a) a null fare, (b) fare NaN, (c) fare 2.004, (d) and (e) two rows with a null promo?">
+
+All five. A null passes the check, `NaN` counts as greater than 0, `2.004` is stored as 2.00, and two null promos do not count as equal. To tighten it, add `NOT NULL` and an upper limit, and use `NULLS NOT DISTINCT` if only one null promo is allowed.
+
+</Reveal>
+
+<Reveal question="2. A single insert of 10,000 rows contains one negative fare. What lands, and what does a retry do?">
+
+Nothing lands, because it is one statement. The same retry fails the same way. Fix the row or set it aside.
+
+</Reveal>
+
+<Reveal question="3. A load catches every error, writes the row to a rejects table and carries on. At row 500 it is chosen as a deadlock victim (error 40P01). What is wrong?">
+
+The failure is not about that row. Good rows can be filed as rejects while the batch is reported done. Catch only data and constraint errors, and let everything else abort so the batch is retried.
+
+</Reveal>
+
+<Reveal question="4. Ride x1 is stored with its corrected fare, 12. Yesterday's file, with fare 10 for x1, is delivered again, and the load uses ON CONFLICT (ride_id) DO UPDATE. What happens, and what do you do instead?">
+
+The older fare overwrites the newer one, and no constraint objects. Hold a differing row as a conflict, or update only when it carries a higher version than the stored one. The table as given has no version, so you would have to add it.
+
+</Reveal>
+
+<Reveal question="5. The table holds a ride with fare 900. You add CHECK (fare <= 500) NOT VALID. What happens to (a) a new ride with fare 900, (b) an update of the old ride's promo, and (c) VALIDATE CONSTRAINT?">
+
+(a) It is refused. (b) It is refused too, although the fare is not touched. (c) It fails until the 900 row is fixed.
+
+</Reveal>
+
+</section>

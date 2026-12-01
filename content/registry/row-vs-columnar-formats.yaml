@@ -1,0 +1,66 @@
+title: 'Row and columnar formats'
+summary: Pick a file format by how the data is written and how it is read.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- spark--json-one-object-per-line
+- spark--json-schema-sampling-ratio
+- spark--json-permissive-default
+- spark--json-corrupt-string-field
+- iceberg--spec-avro-row-oriented
+- avro--schema-stored-with-file
+- avro--block-contents
+- avro--blocks-compressed-sync-markers
+- avro--required-codecs
+- avro--binary-omits-names-types
+- avro--resolution-writer-field-ignored
+- avro--resolution-reader-default
+- avro--resolution-no-default-error
+- spark--avro-reader-evolved-schema
+- spark--avro-added-column-default
+- avro--aliases-optional
+- aws--glue-registry-backward-recommended
+- aws--glue-registry-backward-changes
+- parquet--row-group-column-chunk
+- parquet--metadata-after-data
+- parquet--readers-read-metadata-first
+- parquet--page-compression
+- parquet--column-chunk-statistics
+- parquet--page-index-optional
+- parquet--unit-of-parallelization
+- spark--parquet-columnar-keeps-schema
+- spark--parquet-read-nullable
+- spark--parquet-schema-add-columns
+- orc--self-describing-columnar
+- orc--stripes-64mb
+- orc--stripe-whole-rows
+- orc--index-levels
+- orc--row-index-stride-default
+- orc--generic-compression
+- spark--orc-columnar-features
+- aws--athena-only-needed-columns
+- aws--athena-column-compression
+- aws--athena-pushdown-skips-blocks
+- spark--parquet-merge-schema-off
+- spark--orc-merge-schema-default
+- spark--json-compression-codecs
+- aws--athena-compressed-text-not-parallel
+- aws--athena-orc-smaller-files
+- iceberg--spec-immutable-formats
+- aws--athena-row-group-stripe-default
+- aws--athena-small-columnar-files
+- parquet--large-row-groups-recommended
+- aws--firehose-parquet-vs-json
+- aws--firehose-conversion-drops-unlisted
+- iceberg--commit-atomic-replace
+- iceberg--readers-consistent-snapshot
+components: [C2, C3]
+versions: {spark: '4'}
+evidence: docs
+related: [iceberg-one-commit, events-and-semi-structured-data, sorting-and-metadata-pruning]
+listing:
+  media:
+    src: /stills/row-vs-columnar-formats.png
+    alt: Three rides stored line by line, with the values one question needs lit

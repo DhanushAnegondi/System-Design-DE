@@ -1,0 +1,298 @@
+<h2 id="symptom">Symptom</h2>
+
+At 08:00 a release of the ride app changed one field, and the loader that copies rides into the warehouse has not moved since.
+
+Our bike-share's ride app writes JSON events to the topic `rides`, keyed by `ride_id`. A loader in the consumer group `warehouse-loader` writes the latest state of each ride to a PostgreSQL table. The release replaced `fare_cents: 420` with `fare: "4.20"`. The loader requires `fare_cents`, stops at the first event without it, and restarts into the same event. The on-call person is paged because the lag of the group has risen since 08:00.
+
+Each event carries the whole ride state and a `version` that rises per ride, and none deletes a ride, because a cancellation is a status. The partition count has not changed, the topic is not compacted, and the producer does not use transactions.
+
+<section data-section="req">
+
+<h3 id="hold" className="mt-8 text-name">Hold first</h3>
+
+Keep every record where it is and stop the restart loop before you look for the cause.
+
+1. Leave the loader stopped at the stuck offset. Its committed offset stays where it is, so nothing is skipped, and nobody resets the group to the end.
+2. Raise `retention.ms` on `rides` now, with the `kafka-configs` tool and its `--alter` and `--add-config` flags. <Cite id="kafka--topic-config-add" /> Retention is how long consumers have to read, and the broker default is 168 hours. <Cite id="kafka--retention-is-a-read-deadline kafka--retention-hours-default" /> A raise cannot bring back what has already been removed, so do it early.
+3. Mark the hours from 08:00 **provisional** (shown, and they may change).
+
+The table's consumers and the ride app team are told at the hold. Correct data is back when lag is back to normal and no parked record is unresolved.
+
+**Must stay true while we fix it**
+
+- No event is discarded.
+- One ride's newer state is never replaced by an older one.
+- Consumers of the table keep reading.
+- The offset moves only after the record is durable.
+
+These needs and the assumptions above are given for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- An **offset** is a record's number in its partition. The **committed offset** is where the group will resume, and **lag** is the records written and not yet committed.
+- To **park** a record is to store its bytes with its topic, partition and offset, to handle later.
+- A record is **applied** when its ride is written, **parked** when it is stored for later, and **superseded** when it is older than the stored ride and is not written.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h3 id="estimate" className="mt-8 text-name">How much is waiting</h3>
+
+Then estimate the backlog and the deadline, because they set how fast the repair must start.
+
+<Blast />
+
+With 24 hours of retention, assumed, a stall from 08:00 must be reading again well before 08:00 the next day, or the oldest waiting events can be removed. Once it reads, it gains on that deadline, because it reads faster than events arrive.
+
+The offsets on the rest of this page are a hand-typed sample of partition 3: nine records, from offset 1204335 to 1204343.
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Where it breaks</h2>
+
+The loader cannot read one record, so its committed offset stops while the end of the log keeps growing.
+
+<Reveal label="Show who reads and writes each part">
+
+- The ride app writes the topic `rides`.
+- The loader reads the topic and, in one transaction, writes the ride, one seen row for the record and any parked record. Only after that commit does it commit its offset to Kafka.
+- The replay job reads parked records and, in one transaction, writes the ride, the seen outcome and the parked status.
+- The monitor reads the group's lag and the parked count, and pages the on-call person.
+
+</Reveal>
+
+The failing part is the loader, marked red on the In production board above.
+
+The committed offset is the next record to consume, so a loader that will not commit stays at the bad record. <Cite id="kafka--committed-offset-next-message" /> Events with the same key go to the same partition, and a consumer reads a partition in the order written. <Cite id="kafka--same-key-same-partition kafka--partition-read-order" /> Adding partitions can move a key, so the repair does not lean on order alone: every write also checks the version. <Cite id="kafka--adding-partitions-remaps-keys" />
+
+</section>
+
+<h2 id="flow">First look</h2>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">What the on-call person sees</h3>
+
+Three signs point to one record: the alert, the group tool and the loader log.
+
+<FirstLook />
+
+The group tool shows each partition's position and how far behind the end it is. <Cite id="kafka--consumer-groups-tool-shows-lag" />
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">Compare the two records</h3>
+
+Read the record the log names and the one before it, because the difference is the cause: `fare` as text where `fare_cents` was a whole number.
+
+<Records />
+
+</section>
+
+<h2 id="cause">Find the cause</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Ranked causes</h3>
+
+Try four causes in this order, each with the one check that separates it from the others.
+
+<Hypotheses />
+
+In our case the offset is frozen at 1204337 with a missing field in the log, the log shows no database error, the offset does not move at all, and the lag rises. The first check matches and the other three do not, so one record stops the reader.
+
+<Reveal label="Show the silent case, a reader that does not stop">
+
+A lenient reader turns a missing `fare_cents` into an empty fare and writes it with no error. There is then no lag at all, and the first sign is the share of empty fares. That case is repaired in the last failure under Repair and prove.
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Where to look</h3>
+
+Read the group, the partition's earliest offset and the loader log before you change anything.
+
+- The group tool gives the committed offset, the end offset and the lag per partition.
+- The stuck offset must be above the partition's earliest offset. If it is below, retention has already removed records, the offset is out of range, and the `auto.offset.reset` default described below applies here too.
+- A group's committed offsets are discarded after the retention period once it has no consumers, and the default is 10080 minutes (7 days). <Cite id="kafka--committed-offsets-expire kafka--offsets-retention-default-10080" />
+- `auto.offset.reset` applies when the offset is missing or out of range and defaults to `latest`, so a loader restarted after expiry would jump past the waiting records. <Cite id="kafka--auto-offset-reset-default-latest" />
+
+</section>
+
+<section data-section="resilience">
+
+<h2 id="repair">Repair and prove</h2>
+
+Move past a record only after it is applied or safely parked, never by skipping it.
+
+<h3 id="choose" className="mt-8 text-name">Choose the way out</h3>
+
+<Reveal label="Show the three ways out">
+
+<RepairChoice />
+
+</Reveal>
+
+Our path is a reader that accepts both shapes and parks anything else, tested first against saved bad records, then resumed from the committed offset. A rollback by the producer stops new bad events, but the ones already written are still in the log until retention removes them, so the reader must still handle them. <Cite id="kafka--retention-is-a-read-deadline" />
+
+Convert `"4.20"` to 420 with decimal arithmetic. A value that is not a whole number of cents is parked. Confirm the unit and meaning of the new field with the producer before mapping it.
+
+<Reveal label="Show the same choice in Kafka Connect">
+
+Kafka Connect stops on the first error by default, and `errors.tolerance=all` skips problem records. <Cite id="kafka--connect-errors-tolerance" /> For a sink connector, set a dead-letter topic, or the skipped records are not kept for you. <Cite id="kafka--connect-dead-letter-queue-topic" /> It can carry headers with the error context, and it is a topic, so give it retention long enough to be worked through. <Cite id="kafka--connect-dlq-context-headers" />
+
+</Reveal>
+
+<h3 id="commit" className="mt-8 text-name">Commit in this order</h3>
+
+One database transaction writes the ride, or the parked record, and one seen row for the record's topic, partition and offset. Only after it commits does the loader commit the offset. With auto commit on, offsets are committed in the background, not when your write succeeds, so this loader turns it off. <Cite id="kafka--consumer-enable-auto-commit" /> Processing and then committing means that after a crash between the two the loader reads the records again. <Cite id="kafka--consumer-commit-order-semantics" />
+
+<Reveal label="Show the two statements and what each result means">
+
+The seen insert does nothing on conflict, and no row back means the record was seen before. <Cite id="postgres--pg16-on-conflict-do-nothing postgres--pg16-returning-only-inserted-rows" />
+
+<Sql of="seen_insert" />
+
+A seen row found means a repeat: the loader writes nothing and commits the offset. The write of a ride goes through one statement that updates only for a higher version, so a second loader instance or the replay job cannot put an older state over a newer one. <Cite id="postgres--on-conflict-update-where postgres--on-conflict-update-atomic" />
+
+<Sql of="upsert" />
+
+The statements here were run on DuckDB 2.0.1, an in-process SQL database, not on PostgreSQL.
+
+When the statement writes nothing, the loader reads the stored row. A higher stored version means superseded. The same version and the same content means a repeat. The same version with other content is parked as a conflict for the producer. Parked records keep the raw bytes, so a reader that cannot parse them loses nothing.
+
+</Reveal>
+
+<h3 id="run" className="mt-8 text-name">Run the repair</h3>
+
+Resume from the committed offset with the new reader, and replay parked records once their reader is fixed.
+
+1. Deploy the reader, then start the loader. It continues from the stuck offset and parks what it cannot read.
+2. Replaying a parked record changes its seen outcome to applied, superseded or conflict in the same transaction.
+3. Hours from the record time of the first record not applied stay provisional until lag is back to normal and no parked record is unresolved. A new parked record, or a producer correction with a higher version, marks its hour provisional again.
+
+<Reveal label="Show repair mode, for a stored empty fare">
+
+Normal loading never overwrites an equal version. For a named range, run by hand, repair mode lets an equal version fill a fare that is stored empty, and any other equal-version difference is still a conflict. It does not stop at a seen row, because the offsets in that range are already seen.
+
+<Sql of="repair_fill" />
+
+</Reveal>
+
+<h3 id="prove" className="mt-8 text-name">Prove it</h3>
+
+Prove the repair per offset and per ride, never by one total.
+
+<Outcomes />
+
+A new ride or a higher version is applied. The fare 4.205 is not a whole number of cents, so it is parked. The same version and content as the stored ride is a repeat, and the same version with other content is parked as a conflict. A lower version is superseded.
+
+<Proof />
+
+<Reveal label="Show each ride after the repair">
+
+<Rides />
+
+</Reveal>
+
+For each partition, from the first stuck offset to the end offset noted when the repair finishes, the seen offsets equal end minus start. The count holds only for a topic with no compaction and no transaction markers. <Cite id="kafka--markers-take-offsets" /> Also check that each parked record ends as applied, superseded or conflict with an owner, that no empty fare is left, and that the hourly totals are recomputed from the table for the provisional hours.
+
+<h3 id="breaks" className="mt-8 text-name">What breaks</h3>
+
+Each failure has a sign and a repair.
+
+<Faults />
+
+Reset a group's offsets only while its consumers are stopped, because a consumer can rewind and read again. <Cite id="kafka--reset-offsets-inactive kafka--consumer-rewind-offset" />
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">Stop it recurring</h2>
+
+Stop the next change from reaching the reader unannounced.
+
+- A rename is a new field beside the old one for a window, agreed in a contract with the producer.
+- A test feeds saved old and new records to the reader before a release.
+- Three alerts watch the loader.
+
+<Reveal label="Show what each alert catches">
+
+<Alerts />
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. Events arrive at 20 a second, the loader stalls for 3 hours, and the repaired loader reads 100 a second. How long until it catches up?">
+
+216,000 events wait, which is 20 a second for 10,800 seconds. The backlog falls by 80 a second, so it clears in 2,700 seconds, 45 minutes.
+
+</Reveal>
+
+<Reveal question="2. Version 2 of ride r7 is parked. Version 3 is applied. Then version 2 is replayed. What is the result?">
+
+The result is no change, marked superseded, because the write updates only for a higher version.
+
+</Reveal>
+
+<Reveal question="3. The database commits a record and the loader dies before it commits the offset. Does the restart write a duplicate?">
+
+None: the same seen row is found, so the loader writes nothing and commits the offset, and the version is not higher either.
+
+</Reveal>
+
+<Reveal question="4. A topic keeps the default 7 days of retention. Its loader, with default offset settings, has been off for 9 days. Is it safe to start it?">
+
+No: events older than 7 days may be gone, and the group's offsets may have expired, so `auto.offset.reset` would default to `latest` and the loader would jump past the waiting records. Check both, set the start position by hand, and reload what retention removed from the producer's database, saying which range.
+
+</Reveal>
+
+<Reveal question="5. A lenient reader wrote ride r9 version 1 with an empty fare. After the fix you replay those offsets and nothing changes. Why, and what now?">
+
+Those offsets are already seen, and the version is not higher. Fix it by hand: run repair mode over that range. It reads past seen rows and fills a fare only where the versions are equal, the stored fare is empty and nothing else differs. Then confirm that no empty fare is left.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not just skip the bad message?">
+
+Strong: that discards it, so park it durably first, then move on. Weak: "Reset to latest."
+
+</Reveal>
+
+<Reveal question="Follow-up: does parking keep order?">
+
+Strong: no, and the version guard keeps an old state from winning. Weak: "Kafka keeps order."
+
+</Reveal>
+
+<Reveal question="Follow-up: how long do you have?">
+
+Strong: retention, and the group's offset expiry. Weak: "Kafka stores it."
+
+</Reveal>
+
+<Reveal question="Follow-up: is errors.tolerance=all safe?">
+
+Strong: only with the dead-letter topic and an alert on it. Weak: "Yes, no more crashes."
+
+</Reveal>
+
+</section>

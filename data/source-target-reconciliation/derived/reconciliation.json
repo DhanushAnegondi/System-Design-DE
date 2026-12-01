@@ -1,0 +1,336 @@
+{
+  "script": "scripts/reconcile_orders.py",
+  "command": "uv run python scripts/reconcile_orders.py",
+  "spark": "4.1.4",
+  "moments": [
+    {
+      "load": "idempotent",
+      "step": "load-0001",
+      "source_snapshot": "data/orders/captured/source/after_load_0001.csv",
+      "source": {
+        "rows": 155,
+        "orders": 155,
+        "amount": "27476.56"
+      },
+      "target": {
+        "rows": 155,
+        "orders": 155,
+        "amount": "27476.56"
+      },
+      "missing": [],
+      "unexpected": [],
+      "row_diff": 0,
+      "row_diff_rows": []
+    },
+    {
+      "load": "idempotent",
+      "step": "load-0002",
+      "source_snapshot": "data/orders/captured/source/after_load_0002.csv",
+      "source": {
+        "rows": 158,
+        "orders": 158,
+        "amount": "28055.68"
+      },
+      "target": {
+        "rows": 158,
+        "orders": 158,
+        "amount": "28055.68"
+      },
+      "missing": [],
+      "unexpected": [],
+      "row_diff": 0,
+      "row_diff_rows": []
+    },
+    {
+      "load": "idempotent",
+      "step": "load-0003-run1-commit",
+      "source_snapshot": "data/orders/captured/source/after_load_0003.csv",
+      "source": {
+        "rows": 160,
+        "orders": 160,
+        "amount": "28230.95"
+      },
+      "target": {
+        "rows": 160,
+        "orders": 160,
+        "amount": "28230.95"
+      },
+      "missing": [],
+      "unexpected": [],
+      "row_diff": 0,
+      "row_diff_rows": []
+    },
+    {
+      "load": "idempotent",
+      "step": "load-0003-run2",
+      "source_snapshot": "data/orders/captured/source/after_load_0003.csv",
+      "source": {
+        "rows": 160,
+        "orders": 160,
+        "amount": "28230.95"
+      },
+      "target": {
+        "rows": 160,
+        "orders": 160,
+        "amount": "28230.95"
+      },
+      "missing": [],
+      "unexpected": [],
+      "row_diff": 0,
+      "row_diff_rows": []
+    },
+    {
+      "load": "idempotent",
+      "step": "backfill-commit",
+      "source_snapshot": "data/orders/captured/source/after_load_0003.csv",
+      "source": {
+        "rows": 160,
+        "orders": 160,
+        "amount": "28230.95"
+      },
+      "target": {
+        "rows": 154,
+        "orders": 154,
+        "amount": "27330.18"
+      },
+      "missing": [
+        {
+          "order_id": "ord_4830",
+          "status": "cancelled",
+          "amount": "69.26"
+        },
+        {
+          "order_id": "ord_4851",
+          "status": "cancelled",
+          "amount": "212.02"
+        },
+        {
+          "order_id": "ord_4872",
+          "status": "cancelled",
+          "amount": "399.66"
+        },
+        {
+          "order_id": "ord_4893",
+          "status": "cancelled",
+          "amount": "53.49"
+        },
+        {
+          "order_id": "ord_4914",
+          "status": "cancelled",
+          "amount": "57.66"
+        },
+        {
+          "order_id": "ord_4935",
+          "status": "cancelled",
+          "amount": "108.68"
+        }
+      ],
+      "unexpected": [],
+      "row_diff": 6,
+      "row_diff_rows": [
+        {
+          "side": "missing_in_target",
+          "order_id": "ord_4830",
+          "status": "cancelled",
+          "amount": "69.26",
+          "updated_at": "2026-11-23T09:30:00Z"
+        },
+        {
+          "side": "missing_in_target",
+          "order_id": "ord_4851",
+          "status": "cancelled",
+          "amount": "212.02",
+          "updated_at": "2026-11-23T10:30:00Z"
+        },
+        {
+          "side": "missing_in_target",
+          "order_id": "ord_4872",
+          "status": "cancelled",
+          "amount": "399.66",
+          "updated_at": "2026-11-23T11:30:00Z"
+        },
+        {
+          "side": "missing_in_target",
+          "order_id": "ord_4893",
+          "status": "cancelled",
+          "amount": "53.49",
+          "updated_at": "2026-11-23T12:30:00Z"
+        },
+        {
+          "side": "missing_in_target",
+          "order_id": "ord_4914",
+          "status": "cancelled",
+          "amount": "57.66",
+          "updated_at": "2026-11-23T13:30:00Z"
+        },
+        {
+          "side": "missing_in_target",
+          "order_id": "ord_4935",
+          "status": "cancelled",
+          "amount": "108.68",
+          "updated_at": "2026-11-23T14:30:00Z"
+        }
+      ]
+    },
+    {
+      "load": "naive",
+      "step": "load-0003-run2",
+      "source_snapshot": "data/orders/captured/source/after_load_0003.csv",
+      "source": {
+        "rows": 160,
+        "orders": 160,
+        "amount": "28230.95"
+      },
+      "target": {
+        "rows": 180,
+        "orders": 160,
+        "amount": "31087.78"
+      },
+      "missing": [],
+      "unexpected": [],
+      "row_diff": 20,
+      "row_diff_rows": [
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_4821",
+          "status": "paid",
+          "amount": "237.51",
+          "updated_at": "2026-11-23T20:10:00Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_4821",
+          "status": "refunded",
+          "amount": "237.51",
+          "updated_at": "2026-11-24T00:53:00Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_4841",
+          "status": "placed",
+          "amount": "106.01",
+          "updated_at": "2026-11-24T01:56:50Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_4910",
+          "status": "paid",
+          "amount": "112.80",
+          "updated_at": "2026-11-23T17:19:35Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_4977",
+          "status": "paid",
+          "amount": "381.90",
+          "updated_at": "2026-11-24T00:56:00Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_4977",
+          "status": "paid",
+          "amount": "381.90",
+          "updated_at": "2026-11-24T00:56:00Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5012",
+          "status": "paid",
+          "amount": "69.26",
+          "updated_at": "2026-11-24T01:20:00Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5012",
+          "status": "paid",
+          "amount": "69.26",
+          "updated_at": "2026-11-24T01:20:00Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5012",
+          "status": "paid",
+          "amount": "69.26",
+          "updated_at": "2026-11-24T01:20:00Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5018",
+          "status": "paid",
+          "amount": "58.20",
+          "updated_at": "2026-11-23T18:00:32Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5018",
+          "status": "shipped",
+          "amount": "58.20",
+          "updated_at": "2026-11-24T01:57:54Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5019",
+          "status": "placed",
+          "amount": "35.66",
+          "updated_at": "2026-11-23T23:39:11Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5019",
+          "status": "paid",
+          "amount": "35.66",
+          "updated_at": "2026-11-24T00:00:36Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5019",
+          "status": "shipped",
+          "amount": "35.66",
+          "updated_at": "2026-11-24T01:52:31Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5047",
+          "status": "paid",
+          "amount": "266.44",
+          "updated_at": "2026-11-23T17:54:33Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5047",
+          "status": "shipped",
+          "amount": "266.44",
+          "updated_at": "2026-11-24T01:09:21Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5078",
+          "status": "paid",
+          "amount": "90.02",
+          "updated_at": "2026-11-23T22:54:10Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5078",
+          "status": "shipped",
+          "amount": "90.02",
+          "updated_at": "2026-11-24T01:02:22Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5090",
+          "status": "paid",
+          "amount": "50.16",
+          "updated_at": "2026-11-23T19:22:18Z"
+        },
+        {
+          "side": "extra_in_target",
+          "order_id": "ord_5092",
+          "status": "paid",
+          "amount": "204.96",
+          "updated_at": "2026-11-23T19:48:19Z"
+        }
+      ]
+    }
+  ]
+}

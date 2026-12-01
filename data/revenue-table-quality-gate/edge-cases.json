@@ -1,0 +1,856 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "sql": {
+  "schema": "-- DuckDB form of the tables in content/claims/g12.md. Money is whole pence in BIGINT.\nCREATE TABLE manifest_lines (\n  day DATE, revision INTEGER, line_id VARCHAR, currency VARCHAR, amount_minor BIGINT,\n  PRIMARY KEY (day, revision, line_id)\n);\nCREATE TABLE control_totals (\n  day DATE, revision INTEGER, currency VARCHAR, line_count BIGINT, total_minor BIGINT,\n  PRIMARY KEY (day, revision, currency)\n);\nCREATE TABLE staged_lines (\n  attempt_id VARCHAR, day DATE, revision INTEGER, line_id VARCHAR, kind VARCHAR,\n  currency VARCHAR, amount_minor BIGINT\n);\nCREATE TABLE gate_results (\n  attempt_id VARCHAR, day DATE, revision INTEGER, check_name VARCHAR, failing BIGINT,\n  PRIMARY KEY (attempt_id, check_name)\n);\nCREATE TABLE approvals (attempt_id VARCHAR, replaces_revision INTEGER, approver VARCHAR, reason VARCHAR);\nCREATE TABLE publications (day DATE PRIMARY KEY, revision INTEGER, attempt_id VARCHAR, publish_id VARCHAR);\nCREATE TABLE revenue_daily (\n  day DATE, currency VARCHAR, line_count BIGINT, total_minor BIGINT,\n  PRIMARY KEY (day, currency)\n);\nCREATE TABLE outbox (publish_id VARCHAR, day DATE, revision INTEGER, sent_at TIMESTAMP);\nCREATE TABLE reviews (day DATE, revision INTEGER, reason VARCHAR, opened_at TIMESTAMP);\n",
+  "gate": "INSERT INTO gate_results (attempt_id, day, revision, check_name, failing)\nWITH s AS (SELECT * FROM staged_lines WHERE attempt_id = $attempt),\nm AS (SELECT * FROM manifest_lines WHERE day = $day AND revision = $revision),\nc AS (SELECT * FROM control_totals WHERE day = $day AND revision = $revision),\nt AS (SELECT currency, count(*) AS line_count, sum(amount_minor) AS total_minor FROM s GROUP BY currency),\nresults AS (\n  SELECT 'missing_lines' AS check_name,\n         count(*) AS failing FROM m WHERE NOT EXISTS (SELECT 1 FROM s WHERE s.line_id = m.line_id)\n  UNION ALL\n  SELECT 'extra_lines', count(*) FROM s WHERE NOT EXISTS (SELECT 1 FROM m WHERE m.line_id = s.line_id)\n  UNION ALL\n  SELECT 'repeated_lines', count(*) FROM (SELECT line_id FROM s GROUP BY line_id HAVING count(*) > 1) d\n  UNION ALL\n  SELECT 'changed_lines', count(*) FROM s JOIN m USING (line_id)\n  WHERE s.amount_minor IS DISTINCT FROM m.amount_minor OR s.currency IS DISTINCT FROM m.currency\n  UNION ALL\n  SELECT 'sign_rule', count(*) FROM s\n  WHERE ((kind = 'charge' AND amount_minor > 0) OR (kind = 'refund' AND amount_minor < 0)) IS NOT TRUE\n  UNION ALL\n  SELECT 'control_totals',\n         count(*) + CASE WHEN (SELECT count(*) FROM c) = 0 THEN 1 ELSE 0 END\n  FROM c FULL OUTER JOIN t ON t.currency = c.currency\n  WHERE c.currency IS NULL\n     OR c.line_count IS DISTINCT FROM coalesce(t.line_count, 0)\n     OR c.total_minor IS DISTINCT FROM coalesce(t.total_minor, 0)\n)\nSELECT $attempt, $day, $revision, check_name, failing FROM results\nON CONFLICT (attempt_id, check_name) DO NOTHING;\n",
+  "publish": "BEGIN;\nINSERT INTO publications (day, revision) VALUES ($day, 0) ON CONFLICT (day) DO NOTHING;\nUPDATE publications\nSET revision = $revision, attempt_id = $attempt, publish_id = $publish_id\nWHERE day = $day AND revision < $revision\n  AND (SELECT count(*) FROM gate_results g\n       WHERE g.attempt_id = $attempt AND g.day = $day AND g.revision = $revision AND g.failing = 0) = 6\n  AND (revision = 0 OR EXISTS (SELECT 1 FROM approvals a\n       WHERE a.attempt_id = $attempt AND a.replaces_revision = publications.revision));\nDELETE FROM revenue_daily\nWHERE day = $day AND EXISTS (SELECT 1 FROM publications p WHERE p.day = $day AND p.publish_id = $publish_id);\nINSERT INTO revenue_daily (day, currency, line_count, total_minor)\nSELECT c.day, c.currency, c.line_count, c.total_minor\nFROM control_totals c\nWHERE c.day = $day\n  AND EXISTS (SELECT 1 FROM publications p WHERE p.day = $day AND p.publish_id = $publish_id AND p.revision = c.revision);\nINSERT INTO outbox (publish_id, day, revision)\nSELECT publish_id, day, revision FROM publications WHERE day = $day AND publish_id = $publish_id;\nCOMMIT;\n",
+  "deadline": "SELECT $day AS day WHERE NOT EXISTS (SELECT 1 FROM publications WHERE day = $day AND revision > 0);\n",
+  "difference": "SELECT (SELECT revision FROM publications WHERE day = $day) AS published_revision,\n       currency, r.total_minor AS published, s.total_minor AS candidate\nFROM (SELECT currency, total_minor FROM revenue_daily WHERE day = $day) r\nFULL OUTER JOIN (SELECT currency, sum(amount_minor) AS total_minor FROM staged_lines\n                 WHERE attempt_id = $attempt GROUP BY currency) s USING (currency)\nORDER BY currency;\n"
+ },
+ "cases": {
+  "attempt_1_drops_refunds": {
+   "gate": {
+    "missing_lines": 5,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 1
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "attempt_2_correct": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "state": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   },
+   "deadline": []
+  },
+  "cancelling_errors": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 2,
+    "sign_rule": 1,
+    "control_totals": 0
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "short_manifest": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 1
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "repeated_line": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 1,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 1
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "extra_line": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 1,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 1
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "wrong_currency": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 1,
+    "sign_rule": 0,
+    "control_totals": 2
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "no_control_total": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 2
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "no_control_total_empty_staging": {
+   "gate": {
+    "missing_lines": 305,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 1
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "null_amount": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 1,
+    "sign_rule": 1,
+    "control_totals": 1
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "no_results": {
+   "gate": {},
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "five_results": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "control_totals": 0
+   },
+   "state": {
+    "publication": [
+     0,
+     null,
+     null
+    ],
+    "revenue": [],
+    "outbox": []
+   },
+   "deadline": [
+    "2026-11-28"
+   ]
+  },
+  "zero_day": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "state": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      0,
+      0
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   },
+   "deadline": []
+  },
+  "gate_rerun": {
+   "first": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "after_rerun": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "rows": 6,
+   "state": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   }
+  },
+  "staging_changed_after_gate": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "state": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   }
+  },
+  "rerun_after_commit": {
+   "first": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   },
+   "after_rerun": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   }
+  },
+  "rollback_before_commit": {
+   "after_rollback": {
+    "publication": null,
+    "revenue": [],
+    "outbox": []
+   },
+   "after_retry": {
+    "publication": [
+     1,
+     "a1",
+     "p2"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p2",
+      1,
+      null
+     ]
+    ]
+   }
+  },
+  "older_revision": {
+   "after_revision_2": {
+    "publication": [
+     2,
+     "a2",
+     "p2"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      306,
+      123480
+     ]
+    ],
+    "outbox": [
+     [
+      "p2",
+      2,
+      null
+     ]
+    ]
+   },
+   "after_revision_1": {
+    "publication": [
+     2,
+     "a2",
+     "p2"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      306,
+      123480
+     ]
+    ],
+    "outbox": [
+     [
+      "p2",
+      2,
+      null
+     ]
+    ]
+   }
+  },
+  "same_revision_fixed_attempt": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "state": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   }
+  },
+  "restatement_without_approval": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "difference": [
+    [
+     1,
+     "GBP",
+     123900,
+     123480
+    ]
+   ],
+   "state": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   }
+  },
+  "restatement_approved": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "difference": [
+    [
+     1,
+     "GBP",
+     123900,
+     123480
+    ]
+   ],
+   "state": {
+    "publication": [
+     2,
+     "a2",
+     "p2"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      306,
+      123480
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ],
+     [
+      "p2",
+      2,
+      null
+     ]
+    ]
+   }
+  },
+  "approval_for_another_attempt": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "difference": [
+    [
+     1,
+     "GBP",
+     123900,
+     123480
+    ]
+   ],
+   "state": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      305,
+      123900
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   }
+  },
+  "stale_approval": {
+   "after_a2": {
+    "publication": [
+     2,
+     "a2",
+     "p2"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      306,
+      123480
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ],
+     [
+      "p2",
+      2,
+      null
+     ]
+    ]
+   },
+   "after_a3": {
+    "publication": [
+     2,
+     "a2",
+     "p2"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      306,
+      123480
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ],
+     [
+      "p2",
+      2,
+      null
+     ]
+    ]
+   },
+   "after_new_approval": {
+    "publication": [
+     3,
+     "a3",
+     "p4"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      307,
+      123060
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ],
+     [
+      "p2",
+      2,
+      null
+     ],
+     [
+      "p4",
+      3,
+      null
+     ]
+    ]
+   }
+  },
+  "difference_first_day": [
+   [
+    null,
+    "GBP",
+    null,
+    123900
+   ]
+  ],
+  "ten_times": {
+   "gate": {
+    "missing_lines": 0,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 0
+   },
+   "state": {
+    "publication": [
+     1,
+     "a1",
+     "p1"
+    ],
+    "revenue": [
+     [
+      "GBP",
+      20,
+      8400000000
+     ]
+    ],
+    "outbox": [
+     [
+      "p1",
+      1,
+      null
+     ]
+    ]
+   },
+   "types": {
+    "amount_minor": "BIGINT",
+    "total_minor": "BIGINT"
+   },
+   "integer_rejects_total": true
+  },
+  "regions": {
+   "north": {
+    "gate": {
+     "missing_lines": 0,
+     "extra_lines": 0,
+     "repeated_lines": 0,
+     "changed_lines": 0,
+     "sign_rule": 0,
+     "control_totals": 0
+    },
+    "state": {
+     "publication": [
+      1,
+      "a1",
+      "p1"
+     ],
+     "revenue": [
+      [
+       "GBP",
+       153,
+       61740
+      ]
+     ],
+     "outbox": [
+      [
+       "p1",
+       1,
+       null
+      ]
+     ]
+    }
+   },
+   "south": {
+    "gate": {
+     "missing_lines": 0,
+     "extra_lines": 0,
+     "repeated_lines": 0,
+     "changed_lines": 0,
+     "sign_rule": 0,
+     "control_totals": 0
+    },
+    "state": {
+     "publication": [
+      1,
+      "a1",
+      "p1"
+     ],
+     "revenue": [
+      [
+       "GBP",
+       152,
+       62160
+      ]
+     ],
+     "outbox": [
+      [
+       "p1",
+       1,
+       null
+      ]
+     ]
+    }
+   },
+   "world": {
+    "lines": 305,
+    "total_minor": 123900
+   },
+   "half_against_day_total": {
+    "missing_lines": 152,
+    "extra_lines": 0,
+    "repeated_lines": 0,
+    "changed_lines": 0,
+    "sign_rule": 0,
+    "control_totals": 1
+   }
+  }
+ }
+}

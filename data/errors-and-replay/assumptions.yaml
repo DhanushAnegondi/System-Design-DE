@@ -1,0 +1,36 @@
+estimation:
+  orders_per_day: 5000000
+  bad_fraction: 0.001
+  record_bytes: 2000
+  retention_days: 7
+  peak_orders_per_second: 200
+  retry_window_seconds: 60
+terms:
+  orders_per_day: orders per day (assumed)
+  bad_fraction: share of orders that are malformed (assumed)
+  record_bytes: per dead letter record with its headers (assumed)
+  retention_days: days the dead letter topic is kept (assumed)
+  peak_orders_per_second: peak orders per second (assumed)
+  retry_window_seconds: seconds of retrying (assumed)
+estimates:
+  dead_per_day:
+    expr: ceil(orders_per_day * bad_fraction)
+    unit: messages/day
+    label: dead letter records per day
+    decides:
+      headline: dead letters a day to read and fix
+      text: This is too many to fix one at a time. Group them by error and replay a group with one job.
+  dlq_bytes:
+    expr: orders_per_day * bad_fraction * record_bytes * retention_days
+    unit: bytes
+    label: dead letter storage held
+    decides:
+      headline: of dead letter storage
+      text: Storage is small here, so retention can follow how long a fix takes. This counts one copy and ignores replication.
+  waiting_orders:
+    expr: peak_orders_per_second * retry_window_seconds
+    unit: events
+    label: orders arriving during one full retry window
+    decides:
+      headline: orders can pile up behind one retrying task
+      text: This assumes everything behind it waits for the whole window. Check that lag against the freshness you promise.

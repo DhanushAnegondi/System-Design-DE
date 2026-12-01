@@ -1,0 +1,44 @@
+{
+  "estimates": [
+    {
+      "id": "wal_kept",
+      "value": 10800,
+      "unit": "MiB",
+      "formula": "wal_mib_per_second * stopped_seconds",
+      "inputs": {
+        "wal_mib_per_second": 12,
+        "stopped_seconds": 900
+      },
+      "label": "new WAL kept while a log reader is stopped"
+    },
+    {
+      "id": "suspended_after",
+      "value": 50,
+      "unit": "minutes",
+      "formula": "failed_runs * interval_minutes",
+      "inputs": {
+        "failed_runs": 10,
+        "interval_minutes": 5
+      },
+      "label": "time until a task that fails every run is suspended, about"
+    },
+    {
+      "id": "runs_a_day",
+      "value": 288,
+      "unit": "runs",
+      "formula": "day_minutes / interval_minutes",
+      "inputs": {
+        "day_minutes": 1440,
+        "interval_minutes": 5
+      },
+      "label": "scheduled run times in a day"
+    }
+  ],
+  "terms": {
+    "wal_mib_per_second": "MiB of WAL each second (assumed)",
+    "stopped_seconds": "seconds with the reader stopped (assumed)",
+    "failed_runs": "failed runs in a row before suspension (the default)",
+    "interval_minutes": "minutes between runs (assumed)",
+    "day_minutes": "minutes in a day"
+  }
+}

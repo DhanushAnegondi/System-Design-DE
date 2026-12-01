@@ -1,0 +1,9 @@
+{"run_id":"r1","agent":"builder","status":"success","verification":"pytest 3 passed","steps_used":10,"budget":"10/40","tokens":1000,"duration_s":60,"errors":[]}
+{"run_id":"r2","agent":"builder","status":"success","steps_used":50,"budget":"50/45 exceeded","errors":["step budget exceeded by 5"],"commit":"abc1234"}
+{"run_id":"r3","agent":"reviewer","status":"success","verification":"not verified","steps_used":5,"tokens":200,"duration_s":30}
+{"run_id":"r4","agent":"reviewer","status":"partial","verdict":"FAIL: 1 gap","steps_used":7,"budget":{"steps":"7/15"},"errors":[{"step":3,"tool":"Bash","message":"grep -P failed | Windows locale\nsecond line"}]}
+
+{"run_id":"r5","agent":"planner","status":"stopped_loop","steps_used":15,"budget":{"steps":"15"},"errors":["same call three times","gave up"]}
+{"run_id":"r6","agent":"planner","status":"failed","errors":[]}
+{"run_id":"r7","agent":"builder",
+["not","an","object"]

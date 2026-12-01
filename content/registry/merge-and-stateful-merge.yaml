@@ -1,0 +1,32 @@
+title: 'Merge and stateful merge'
+summary: Apply changes by version, and keep what each run overwrote so you can undo it.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-merge-conditional
+- postgres--pg16-merge-one-when-clause
+- postgres--pg16-merge-one-source-row
+- postgres--pg16-merge-no-returning
+- postgres--pg16-merge-concurrent-insert
+- postgres--pg16-transaction-atomic
+- postgres--pg16-partial-unique-index
+- delta--merge-multiple-source-rows
+- iceberg--spark-merge-one-source-row
+- delta--restore-earlier-state
+- iceberg--spark-rollback-to-snapshot
+- delta--restore-downstream-duplicates
+- delta--restore-after-vacuum-fails
+- iceberg--spark-rollback-needs-ancestor
+- iceberg--expiry-removes-snapshots-from-metadata
+- iceberg--commit-atomic-replace
+- aws--msk-managed-kafka
+components: [C2, C3, C16]
+versions: {postgres: '16'}
+evidence: docs
+related: [overwrite-partition-or-table, idempotency-keys]
+listing:
+  media:
+    src: /stills/merge-and-stateful-merge.png
+    alt: A bad stock run, undone and applied again

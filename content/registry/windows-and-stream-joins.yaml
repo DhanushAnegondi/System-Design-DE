@@ -1,0 +1,58 @@
+title: 'Windows and stream joins'
+summary: Choose a window shape and a join, and see how long the job must remember.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- flink--tumbling-windows-no-overlap
+- flink--sliding-windows-overlap
+- flink--session-window-no-fixed-bounds
+- flink--sql-four-window-tvfs
+- flink--sql-cumulate-windows
+- flink--sql-window-agg-final-only
+- flink--window-join-needs-start-and-end
+- flink--window-join-types
+- flink--window-join-final-only
+- flink--datastream-window-join-inner
+- flink--datastream-sliding-join-per-window
+- flink--window-copy-per-window
+- flink--window-state-size-by-function
+- flink--interval-join-bounded
+- flink--interval-join-append-only-state
+- flink--datastream-interval-join-inner-only
+- flink--datastream-interval-join-event-time-only
+- flink--datastream-interval-join-inclusive
+- flink--two-input-watermark-min
+- flink--regular-join-state-forever
+- flink--regular-join-ttl-correctness
+- flink--state-ttl-idle-minimum
+- flink--table-state-ttl-default-never
+- flink--idle-input-holds-watermark
+- flink--with-idleness
+- flink--source-idle-timeout
+- spark--ss-sliding-windows-overlap
+- spark--session-window-expands-within-gap
+- spark--ss-stream-join-state-unbounded
+- spark--ss-stream-join-needs-constraint
+- spark--ss-join-watermark-guarantee
+- spark--ss-outer-join-must-bound
+- spark--ss-outer-delayed-without-data
+- spark--ss-watermark-advances-after-micro-batch
+- spark--ss-joins-append-mode-only
+- spark--ss-multiple-watermarks-min-default
+- spark--stream-static-not-stateful
+- spark--ss-state-store-default-hdfs
+- spark--rocksdb-state-for-many-keys
+- postgres--pg16-on-conflict-do-nothing
+- postgres--pg16-on-conflict-do-nothing-unseen
+- postgres--pg16-read-committed-statement-snapshot
+- postgres--pg16-repeatable-read-one-snapshot
+components: [C2, C3]
+versions: {flink: '2.3'}
+evidence: docs
+related: [enrichment-joins, sessionization, kafka-delivery-guarantees]
+listing:
+  media:
+    src: /stills/windows-and-stream-joins.png
+    alt: Four rides on a time line, matched to their payments by a window, interval or regular join
