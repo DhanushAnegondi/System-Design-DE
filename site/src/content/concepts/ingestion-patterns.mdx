@@ -60,7 +60,11 @@ Each answer in this list holds only under its own condition:
 
 <TenOClock />
 
-Two details change the answers. If the app only flags a ride as deleted and moves `updated_at` forward, polling sees `r7` as deleted. If an app never publishes the delete event, the event reader keeps `r7` at 3.00.
+<Reveal label="Show two details that change the answers">
+
+If the app only flags a ride as deleted and moves `updated_at` forward, polling sees `r7` as deleted. If an app never publishes the delete event, the event reader keeps `r7` at 3.00.
+
+</Reveal>
 
 ## Choose a method
 
@@ -78,7 +82,11 @@ For a database table, this is our order of choice:
 
 <ChooseHanded />
 
+<Reveal label="Show what a restart point is, and when to save it">
+
 The restart points are typical ones, not rules. A cursor or page token is a marker you hand back to get the next part, and an offset is the position a reader of events has reached. Save progress only after the target has durably committed the write, and make a replay safe. The pages on [idempotency keys](/concepts/idempotency-keys/) and [merge](/concepts/merge-and-stateful-merge/) show how.
+
+</Reveal>
 
 <h3 className="mt-8 text-name">Full extract: read it all</h3>
 
@@ -106,7 +114,11 @@ Change data capture follows what happened to the rows instead of asking for the 
 
 For a table already in Snowflake, a stream can be applied by a task, which is a scheduled statement. <Cite id="snowflake--stream-records-dml-changes snowflake--task-created-suspended" /> A standard stream gives the net change between two points, not every step. <Cite id="snowflake--stream-minimal-set" /> The [change data capture](/concepts/cdc-wal-debezium/) page shows both.
 
+<Reveal label="Show how a source database and a managed service do CDC">
+
 For a source database, you read its change log. In PostgreSQL, logical decoding extracts the persistent changes to the tables from the **write-ahead log**, the database's log of changes. <Cite id="postgres--pg16-logical-decoding-all-changes postgres--logical-decoding-wal" /> A managed service such as AWS Database Migration Service can do a full load first, then the changes. <Cite id="aws--dms-full-load-and-cdc-phases" />
+
+</Reveal>
 
 <Reveal label="Show what a stopped PostgreSQL reader costs">
 
@@ -143,7 +155,11 @@ A `COPY` bulk load keeps its own record on the target table for 64 days. <Cite i
 
 Our rule: never let a pipe and a bulk load take the same path.
 
+<Reveal label="Show how errors differ">
+
 Errors differ too. By default a pipe does not load a file with an error and carries on with the others, while a bulk load stops. <Cite id="snowflake--pipe-skip-file-default snowflake--bulk-abort-default" /> A pipe that carries on can still be missing files, so check the copy history. Knowing that a set of files is complete is its own topic: [readiness markers](/concepts/readiness-markers-and-triggers/).
+
+</Reveal>
 
 <Reveal label="Show how big each file should be">
 
@@ -208,12 +224,16 @@ An event stream shows only what the application published. A delete that was nev
 
 A method that looks healthy can still be missing rows, so compare with the source on a schedule.
 
+<Reveal label="Show the six checks">
+
 - Compare keys, and the values for each key, with the source up to a stated point. [Reconciliation](/concepts/source-target-reconciliation/) shows how.
 - Watch the age of each restart point, so a stuck watermark or offset stands out.
 - For PostgreSQL CDC, watch how much log each slot is holding.
 - For files, compare the copy history with the files that were delivered.
 - For an API, compare your record count with the partner's total, if it offers one.
 - For events, compare each consumer's lag with the topic's retention.
+
+</Reveal>
 
 </section>
 

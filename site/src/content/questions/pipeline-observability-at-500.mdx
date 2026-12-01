@@ -67,7 +67,13 @@ An orchestrator reports what it executed, so work that never ran leaves no repor
 
 We use central tables, in five parts that are our design.
 
-- **Registry.** Kept in version control: each pipeline's team, tier, period, due offset and active flag, and each dependency as an upstream and a downstream. An edge means the downstream reads the upstream's same span. This design supports same-span edges only, and a pipeline that reads yesterday's data would need an offset on the edge. Before a change merges, a check runs the cycle query and the deadline rule on the proposed registry and rejects the change on any row. On merge, a deploy job loads both tables and writes each page tier, in one transaction.
+- **Registry.** Kept in version control: each pipeline's team, tier, period, due offset and active flag, and each dependency as an upstream and a downstream. An edge means the downstream reads the upstream's same span. This design supports same-span edges only, and a pipeline that reads yesterday's data would need an offset on the edge.
+
+  <Reveal label="Show what runs before a registry change merges, and on merge">
+
+  Before a change merges, a check runs the cycle query and the deadline rule on the proposed registry and rejects the change on any row. On merge, a deploy job loads both tables and writes each page tier, in one transaction.
+
+  </Reveal>
 - **Generator.** Reads each pipeline's period and due offset and writes an expectation for every period, always reaching at least 48 hours ahead. It inserts with `ON CONFLICT DO NOTHING`, which avoids inserting a row that would conflict, <Cite id="postgres--pg16-on-conflict-do-nothing duckdb--on-conflict-do-nothing" /> so a rerun adds only missing rows and never touches a delivered one. A pipeline added or set active during a day owes that day's earlier periods from the next run.
 - **Delivery mark.** A run publishes its data in its own store, then finishes its run row and marks the expectation delivered in one transaction in the run database. All these tables are in one PostgreSQL database (our choice).
 - **Evaluator.** One evaluator, one pass at a time, writes the alerts and its own heartbeat. An outside alarm reads the heartbeat and treats missing data as breaching, set as in observability and lineage.

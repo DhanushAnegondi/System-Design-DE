@@ -101,7 +101,7 @@ export function TopicPage({ entry, Text, parts }: Props) {
 
   return (
     <main data-tool={entry.tool} className="min-w-0">
-      <article className="px-4 py-4 pb-16 max-sm:pt-2 wrap-anywhere sm:px-6 [&>:not([data-wide])]:mx-auto [&>:not([data-wide])]:max-w-2xl [&_code]:text-[0.9em] [&_h2]:text-h2 [&>h2]:mt-12 [&>section>h2]:mt-12 [&>p]:mt-4 [&>section>p]:mt-4 [&>ul]:mt-4 [&>ul]:list-disc [&>ul]:pl-6 [&>section>ul]:mt-4 [&>section>ul]:list-disc [&>section>ul]:pl-6">
+      <article className="px-4 py-4 pb-16 max-sm:pt-2 wrap-anywhere sm:px-6 [&>:not([data-wide])]:mx-auto [&>:not([data-wide])]:max-w-2xl [&_code]:text-[0.9em] [&_h2]:text-h2 [&>h2]:mt-12 [&>section>h2]:mt-12 [&>p]:mt-4 [&>section>p]:mt-4 [&>ul]:mt-4 [&>ul]:list-disc [&>ul]:pl-6 [&>section>ul]:mt-4 [&>section>ul]:list-disc [&>section>ul]:pl-6 [&_details_ul]:list-disc [&_details_ul]:pl-6">
         {/* mb-2: the same 8 px crumb gap the concept header gets from its gap-1 plus the crumb's mb-1. */}
         <header data-section="prompt" className="[&>nav]:mb-2">
           <TopicCrumbs slug={entry.slug} title={entry.title} />

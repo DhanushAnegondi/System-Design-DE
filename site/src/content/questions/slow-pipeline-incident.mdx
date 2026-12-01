@@ -198,11 +198,15 @@ Splitting works for counts and sums because the parts can be added. It does not 
 
 Start the new job with its own state and its own table, and leave the old job and its table alone.
 
+<Reveal label="Show the five steps of the run beside the old job">
+
 1. The new job has its own state and consumer group id, and starts from the first record whose Kafka timestamp is at or after 16:50, 10 minutes of margin before the switch minute. <Cite id="flink--kafka-source-start-from-timestamp" />
 2. It writes only to `station_minute_counts_v2`, with the same key, and keeps rows only for minutes from 17:00.
 3. When the new job is current, compare it with the raw copy per station and minute, for the minutes both have finished.
 4. Switch in one statement: the view takes minutes before 17:00 from the old table and minutes from 17:00 from the new. A replacing view keeps the same column names, order and types, so the map's query is unchanged. <Cite id="postgres--pg16-create-or-replace-view postgres--pg16-view-same-columns" />
 5. Keep the old job until one more compare passes after the switch, because the old view definition is the way back. Then stop only the job: the old table stays, because the view reads minutes before 17:00 from it. Do not prune the raw copy before the day's compare passes.
+
+</Reveal>
 
 Each table has one job. Never point the new job at the old table, because its replay would rewrite rows readers are using.
 

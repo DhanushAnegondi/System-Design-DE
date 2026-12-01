@@ -32,9 +32,13 @@ Put `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)` in front of the query:
 
 Three words in a plan line are worth a pause:
 
+<Reveal label="Show rows, loops and Buffers">
+
 - `rows` is what a node hands up, not what it scanned. <Cite id="postgres--pg16-rows-is-emitted" /> A `Rows Removed` line shows what a filter threw away, and appears when it threw away at least one. <Cite id="postgres--pg16-rows-removed-by-filter" />
 - `loops` is how many times a node ran. Above 1, the actual rows shown are an average per run, so multiply by the loops for an approximate total. <Cite id="postgres--pg16-loops-are-averages" />
 - `Buffers` reports block activity (a block, or page, is the unit of data): blocks found in cache (a hit), read, dirtied or written. <Cite id="postgres--pg16-explain-buffers-hit" /> Temp blocks are working space for sorts and hashes. <Cite id="postgres--pg16-explain-temp-blocks" /> `TIMING OFF` leaves out per-node timing, which can itself slow a query. <Cite id="postgres--pg16-explain-timing-overhead" />
+
+</Reveal>
 
 ### The report, before and after ANALYZE
 
@@ -169,13 +173,13 @@ Each one says what to do and what to expect.
 
 `EXPLAIN ANALYZE` on an `UPDATE` or `DELETE` changes the rows. <Cite id="postgres--pg16-explain-analyze-executes" /> With no `BEGIN` before it, a statement that succeeds commits at once; one that fails commits none of its table changes. <Cite id="postgres--pg16-implicit-commit" /> Only matching rows change, so a condition that matches nothing deletes zero rows.
 
+<Reveal label="Show the plain EXPLAIN and rollback routes, with the statements">
+
 For the plan without running anything, use plain `EXPLAIN`. For actual rows, wrap the statement in a transaction and roll back, on a disposable test copy or only after checking the locks and side effects of that write:
 
-That rolls back transactional table changes. It does not reverse everything: a sequence value taken inside is not given back, <Cite id="postgres--pg16-nextval-not-rolled-back" /> and a function may have done something outside the database.
-
-<Reveal label="Show the statements and what rollback kept">
-
 <RollbackSql />
+
+That rolls back transactional table changes. It does not reverse everything: a sequence value taken inside is not given back, <Cite id="postgres--pg16-nextval-not-rolled-back" /> and a function may have done something outside the database.
 
 <Rollback />
 
