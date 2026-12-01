@@ -14,7 +14,8 @@ test("highlights the SQL, replays the capture and shows the trap's rows", async 
   const second = lab.getByRole("table", { name: /output of/i }).getByRole("row").nth(2).getByRole("cell");
   await expect(second).toHaveText(correct.rows[1].map(String));
   await lab.getByRole("button", { name: "Replay result" }).click();
-  await expect(lab.getByTestId("qw-strip")).toContainText("replayed");
+  // The strip carries no provenance words since 95f4dd89 (TX-1); a replay keeps the captured result.
+  await expect(lab.getByTestId("qw-strip")).toContainText(`${correct.rows.length} rows`);
   await lab.getByRole("button", { name: "Trap" }).click();
   // a value the trap changed carries the correct one beside it
   await expect(second).toHaveText(broken.rows[1].map((v, j) => (v === correct.rows[1][j] ? String(v) : `${v}correct ${correct.rows[1][j]}`)));

@@ -294,4 +294,31 @@ describe("ArchitectureDiagram", () => {
       }
     }
   });
+
+  it("scrolls the board frame, and only it, so the step's destination node is visible", () => {
+    // The frame is 959 wide; the Iceberg node sits at 1201..1241, the rest inside the frame.
+    const rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const [left, right] = this.getAttribute("data-id") === "iceberg" ? [1201, 1241] : this.getAttribute("role") === "group" && this.getAttribute("aria-label") === "Architecture diagram" ? [0, 959] : [100, 200];
+      return { left, right, x: left, width: right - left, top: 0, bottom: 0, y: 0, height: 0, toJSON() {} } as DOMRect;
+    });
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
+    const page = vi.fn();
+    window.scrollTo = page;
+    try {
+      mount();
+      const board = screen.getByRole("group", { name: "Architecture diagram" });
+      scrollTo.mockClear();
+      act(() => scope.player.seek(1)); // extract: data ends in staging, which is inside the frame
+      expect(scrollTo).not.toHaveBeenCalled();
+      act(() => scope.player.seek(7)); // naive rerun: the write ends in the Iceberg node
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo.mock.contexts[0]).toBe(board);
+      expect(scrollTo.mock.calls[0][0]).toEqual({ left: 1241 - 959 + 8, behavior: "auto" }); // jsdom has no matchMedia: no motion
+      expect(page).not.toHaveBeenCalled();
+    } finally {
+      rects.mockRestore();
+      delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
+    }
+  });
 });

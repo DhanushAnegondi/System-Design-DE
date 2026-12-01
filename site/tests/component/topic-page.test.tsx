@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEEP_DIVE } from "@/components/page/sources-deep-dive";
-import { TopicPage } from "@/components/page/topic-page";
+import { TopicPage, topicRoute } from "@/components/page/topic-page";
 import { pages } from "@/content/registry";
 import { pagePath, routeOf } from "@/lib/register";
 import { loadTraces } from "@/lib/trace/load";
@@ -152,5 +152,14 @@ describe("the topic routes", () => {
     render(<TopicPage entry={entry} Text={Sections} parts={{ trace: loadTraces()[0], walk: { label: "walk", empty: "empty" }, top: <p>top</p> }} />);
     const list = within(screen.getByRole("navigation", { name: "Contents" })).getAllByRole("button");
     expect(list.map((b) => b.textContent)).toEqual(["Hold first", "Repair and prove", "Stop it recurring", "Deep dive"]);
+  });
+});
+
+describe("tab title", () => {
+  it("names a question by its menu title, not its whole prompt", () => {
+    const ad = pages.find((p) => p.slug === "ad-click-aggregation")!;
+    expect(ad.title.length).toBeGreaterThan(100); // the prompt, the h1
+    expect(topicRoute("ad-click-aggregation", () => null, () => ({})).metadata.title).toBe("Ad click aggregation");
+    expect(topicRoute("iceberg-one-commit", () => null, () => ({})).metadata.title).toBe("One Iceberg commit");
   });
 });

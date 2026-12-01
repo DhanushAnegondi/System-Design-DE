@@ -11,11 +11,14 @@ import { layout } from "@/diagrams/architecture/layout";
 import { ArchitectureView } from "@/diagrams/architecture/render";
 import type { ArchitectureData } from "@/diagrams/architecture/types";
 import type { Step } from "@/player/types";
+import { reducedMotion } from "@/lib/motion";
 import { inspectContent, tableWrite } from "./inspect";
 
 const OPEN_DELAY = 125;
 /** A neighbour entered this soon after a hover card closed (--d-card-out) is a swap, not a first open. */
 const SWAP_WINDOW = 200;
+/** Room kept between the destination node and the frame's edge when the frame scrolls to it. */
+const SCROLL_GAP = 8;
 const FOCUSABLE = "a[href], button, summary, [tabindex='0']";
 
 // setLoad remounts everything inside VariantScope, so which diagram's toggle had focus is kept out here.
@@ -140,6 +143,22 @@ export function ArchitectureInteractive({
   useEffect(() => {
     if (phone && pinned) document.getElementById(cardId)?.scrollIntoView?.({ block: "nearest" });
   }, [phone, pinned, cardId]);
+
+  // The frame is narrower than the drawing on some screens: bring the node the step's data ends in into view.
+  // Only the frame scrolls (never the page), and only sideways.
+  useEffect(() => {
+    const frame = drawing.current?.firstElementChild;
+    const end = movingEdges(trace.steps[player.index]).at(-1);
+    const to = data.edges.find((e) => e.id === end)?.to;
+    const node = to && element(to);
+    if (!frame || !node) return;
+    const f = frame.getBoundingClientRect();
+    const n = node.getBoundingClientRect();
+    const by = n.right > f.right ? n.right - f.right + SCROLL_GAP : n.left < f.left ? n.left - f.left - SCROLL_GAP : 0;
+    if (by) frame.scrollTo({ left: frame.scrollLeft + by, behavior: reducedMotion() ? "auto" : "smooth" });
+    // The step and the load are the triggers; the rest is read from them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.index, load]);
 
   const order = [...data.nodes, ...data.edges].map((item) => item.id);
   const variant = loads.find((v) => v.id === load)!;

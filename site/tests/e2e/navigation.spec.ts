@@ -1,13 +1,13 @@
 ﻿import { expect, test } from "@playwright/test";
 
-test("desktop curriculum marks the current page and keeps planned pages quiet", async ({ page }) => {
+test("desktop curriculum marks the current page and links every built page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/concepts/iceberg-one-commit/");
   const nav = page.getByRole("navigation", { name: "Curriculum" }).first();
   await expect(nav.getByText("Table formats", { exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "One Iceberg commit" })).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByText("Hudi timeline and file groups")).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Hudi timeline and file groups" })).toHaveCount(0);
+  // Every curriculum row is built since batch 37, so a sibling in the group is a link, not quiet text.
+  await expect(nav.getByRole("link", { name: "Hudi timeline and file groups" })).toHaveAttribute("href", "/concepts/hudi-timeline-and-file-groups/");
   await expect(page.getByRole("navigation", { name: "Page navigation" }).getByRole("link").last()).toBeVisible();
   await page.screenshot({ path: "../results/sprint-2/shots/nav-desktop.png" });
 });

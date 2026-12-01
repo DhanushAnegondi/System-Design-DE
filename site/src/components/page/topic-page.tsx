@@ -13,6 +13,7 @@ import { HowMade, type Derived } from "@/components/page/how-made";
 import { Lesson, type Walk } from "@/components/page/lesson";
 import { DeepDive } from "@/components/page/sources-list";
 import { TrackNav } from "@/components/page/track-nav";
+import curriculum from "@/generated/curriculum.json";
 import { pages, type PageEntry } from "@/content/registry";
 import type { Trace } from "@/player/types";
 
@@ -127,7 +128,9 @@ export function TopicPage({ entry, Text, parts }: Props) {
 export function topicRoute(slug: string, Text: Props["Text"], parts: (entry: PageEntry) => PageParts) {
   const entry = pages.find((p) => p.slug === slug);
   if (!entry) throw new Error(`no registry entry ${slug}`);
-  const metadata: Metadata = { title: entry.title, description: entry.summary };
+  // The tab names the topic as the menu does: a question's h1 is its whole prompt, too long for a tab or a search result.
+  const name = curriculum.topics.find((t) => t.slug === slug)?.title.replaceAll("`", "") ?? entry.title;
+  const metadata: Metadata = { title: name, description: entry.summary };
   const Page = () => <TopicPage entry={entry} Text={Text} parts={parts(entry)} />;
   return { metadata, Page };
 }
