@@ -1,0 +1,39 @@
+title: 'Clarifying questions and pushback'
+summary: Ask what changes the design and answer a challenge.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--dynamic-table-query-and-target-lag
+- snowflake--dynamic-lag-exceeded-min-60s
+- snowflake--dynamic-target-lag-staleness-target
+- snowflake--stream-records-dml-changes
+- flink--allowed-lateness-default-zero
+- flink--late-elements-dropped-default
+- flink--late-data-side-output
+- flink--window-late-until-end-plus-lateness
+- snowflake--stream-append-only-type
+- snowflake--row-number-unique-in-partition
+- snowflake--stream-dml-consumes-all
+- snowflake--stream-advance-on-commit
+- snowflake--merge-multiple-source-error
+- snowflake--merge-insert-source-duplicates
+- snowflake--task-one-instance-skips
+- snowflake--alter-task-suspend-finishes-current-run
+- snowflake--task-suspend-after-failures
+- snowflake--stream-stale
+- snowflake--task-triggered-consume
+- snowflake--stream-retention-extension
+- kafka--retention-hours-default
+- snowflake--task-explicit-transaction
+- snowflake--transaction-failed-statement-stays-open
+- snowflake--read-committed-statement-view
+components: [C2, C3]
+versions: {flink: '2.3', kafka: '4.4'}
+evidence: docs
+related: [interview-method, back-of-envelope-sizing, dimension-history]
+listing:
+  media:
+    src: /stills/clarifying-questions-and-pushback.png
+    alt: Six boxes of a drawing, each decided by one question to the interviewer

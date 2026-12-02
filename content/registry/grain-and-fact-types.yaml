@@ -1,0 +1,39 @@
+title: Grain and fact types
+summary: Say what one row stands for. Choose when rows arrive, then decide whether they need a measure.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--fact-table-measurements
+- azure--factless-no-measures
+- dbt--grain-one-row-per-order
+- azure--fact-attributes-set-grain
+- azure--fact-granularity-keys
+- azure--star-schema-consistent-grain
+- azure--fact-coarse-grain-hard-to-split
+- azure--fact-types-three
+- azure--fact-transaction
+- azure--fact-periodic-snapshot
+- azure--fact-accumulating-snapshot
+- azure--fact-snapshot-instead-of-events
+- azure--fact-factless-count-rows
+- azure--measure-additive
+- azure--measure-semi-additive-periods
+- azure--measure-non-additive-ratios
+- azure--dimension-degenerate
+- azure--fact-aggregate
+- postgres--primary-key-identifier
+- postgres--on-conflict-update-atomic
+- postgres--on-conflict-update-where
+- postgres--on-conflict-row-once
+- postgres--update-from-multiple-rows
+- postgres--check-passes-on-null
+components: [C1, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [modeling-method, source-models-and-normalization]
+listing:
+  media:
+    src: /stills/grain-and-fact-types.png
+    alt: Three kinds of fact row and a row with no number

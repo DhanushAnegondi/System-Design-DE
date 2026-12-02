@@ -1,0 +1,79 @@
+title: 'Our team is moving its reporting from a PostgreSQL job to Snowflake and dbt, with the dashboards live the whole time. How do we run both sides, prove them equal, switch once, and go back if a number is wrong?'
+summary: 'Run both sides every night on one closed batch, compare them row by row on one snapshot each, move one guarded pointer after the gate, and keep a warm then cold way back with a named owner for each reset.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--catchup-off-by-default
+- airflow--catchup-on-reenable
+- airflow--catchup-true-creates-missed
+- airflow--dag-run-leaf-state
+- airflow--depends-on-past
+- airflow--max-active-runs-per-dag
+- airflow--paused-dag-no-schedule
+- airflow--paused-running-tasks-complete
+- airflow--task-idempotent-rerun
+- dbt--incremental-full-refresh-rebuilds
+- dbt--incremental-unique-key-updates
+- dbt--snowflake-incremental-merge-default
+- postgres--copy-formats
+- postgres--copy-query-result
+- postgres--float-use-numeric-for-money
+- postgres--numeric-for-money
+- postgres--pg16-date-trunc-current-timezone
+- postgres--pg16-integer-division-truncates
+- postgres--pg16-repeatable-read-one-snapshot
+- postgres--pg16-timestamptz-input-no-zone
+- postgres--pg16-timestamptz-output-current-timezone
+- postgres--pg16-transaction-atomic
+- postgres--pg16-unique-constraint
+- postgres--pg16-where-reevaluated
+- postgres--pg19-open-transaction-blocks-vacuum
+- postgres--pg19-read-committed-updater-waits
+- postgres--pg-dump-consistent-export
+- postgres--read-committed-is-default
+- postgres--sum-of-no-rows-is-null
+- snowflake--alter-schema-swap-with
+- snowflake--autocommit-statement-atomic
+- snowflake--auto-suspend-30-second-poll
+- snowflake--auto-suspend-default-600
+- snowflake--bulk-copy-from-files
+- snowflake--clone-independent-of-source
+- snowflake--copy-abort-missing-file
+- snowflake--copy-files-max-1000
+- snowflake--dbt-projects-schedule-tasks
+- snowflake--division-rounds-not-truncates
+- snowflake--division-scale-adds-six
+- snowflake--file-size-100-250mb
+- snowflake--float-aggregate-cast-fixed-point
+- snowflake--float-compare-approximate
+- snowflake--float-rounding-errors-vary
+- snowflake--ltz-operations-session-zone
+- snowflake--merge-multiple-source-error
+- snowflake--ntz-no-time-zone
+- snowflake--read-committed-statement-view
+- snowflake--storage-flat-rate-per-tb
+- snowflake--timestamp-ntz-default
+- snowflake--timezone-session-parameter
+- snowflake--warehouse-auto-suspend-default
+- snowflake--warehouse-cache-dropped-on-suspend
+- snowflake--warehouse-credits-per-size
+- snowflake--warehouse-per-second-60-minimum
+- snowflake--warehouse-xsmall-one-credit
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/warehouse-migration-cutover.png
+    alt: 'The first step of the migration walkthrough: batch b-0308 closed at 00:30 on 9 March, both sides read it, and the pointer says postgres'
+architecture:
+  id: warehouse-migration-cutover
+prompt_type: Design from scratch
+pattern: Migration cutover
+format: Deep dive
+minutes: 30

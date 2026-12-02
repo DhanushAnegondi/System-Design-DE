@@ -1,0 +1,235 @@
+<section data-section="need">
+
+## The problem
+
+Your bike-share station map shows numbers from a while ago, and nothing has logged an error.
+
+Docks report each unlock and lock. The events go through Kafka, a consumer writes them into a table, and the map reads that table. "The numbers are old" can mean different things:
+
+- The source stopped sending.
+- The consumer stopped.
+- The consumer is too slow for what arrives.
+- A scheduled result, such as yesterday's totals, is not ready.
+
+One check does not tell them apart. We run three: is the consumer keeping up, is anything arriving, and is the result there on time. Our run shows the first, second and fourth cause. The slow consumer is worked out with arithmetic further down.
+
+**Requirements**
+
+- A stalled flow raises a notice without anyone looking at the map.
+- The notice says which part to look at.
+- The watcher keeps working when the pipeline does not.
+
+
+
+</section>
+
+<section data-section="flow">
+
+## Lag: is the consumer keeping up
+
+Lag, here, is a partition's log end offset minus the offset the consumer group has committed for it.
+
+Three words make that precise. A partition is one ordered log inside a topic, and an offset is a record's position in it. A consumer group is the set of consumers that share the work. The committed position is the offset the group has stored safely, and it points to where reading resumes: the next record to handle. <Cite id="kafka--committed-position-stored" /> <Cite id="kafka--committed-offset-next-message" /> Offsets can have gaps, for example in topics written with transactions, so the difference is not always a count of records. <Cite id="kafka--markers-take-offsets" /> In our run it equals the number of records waiting.
+
+Kafka ships a tool, `kafka-consumer-groups.sh --describe`, that shows each consumer's position in a group and how far behind the end of the log it is, per partition. <Cite id="kafka--consumer-groups-tool-shows-lag" /> This is part of what it said after we stopped our consumer, with some columns cut. The state comes from the same tool with `--state`.
+
+<Command />
+
+The lag grew in both partitions that kept receiving records, and the group showed no members. Here are five of the seven checks; the group column gives its state and number of members. You can step through all seven at the top of the page.
+
+<LagByCheck />
+
+### Written is not the same as committed
+
+In our run, lag did not fall when rows had reached the table but the offset was not yet committed.
+
+Our consumer saves rows, commits the database, and only then commits the offset. We stopped it between those two steps by closing it cleanly, not by crashing it. Three new rows were in the table, and lag still said 3 and 1. After the restart it read those records again. Each row is keyed by its topic, partition and offset, and an insert that finds the key does nothing, so there was no duplicate.
+
+### A count is not a waiting time
+
+Five waiting records can be less worrying than one.
+
+At 09:12 one partition had five records waiting, the first of them for a minute, and the other had one that had waited half an hour.
+
+<Waiting />
+
+So we also record the age of the first uncommitted record. A second consumer, with its own group name and no commits, seeks to the committed offset and takes the timestamp of the first record it gets, which can have a higher offset where there are gaps. A topic setting decides whether that timestamp is when the producer created the record or when the broker appended it. <Cite id="kafka--message-timestamp-create-or-append" /> Ours uses create time, and our script sets it to the event's own time, so time a dock spends holding an event counts too.
+
+Our limit says a partition is behind when its first unread record has waited more than 5 minutes.
+
+## Freshness: is anything arriving
+
+A stopped source adds nothing to a backlog, and lag is zero once the consumer catches up, so we also look at how old the newest data is.
+
+Freshness is our name for now minus the newest event time in the table. In our run we stopped sending while the consumer kept running. Both partitions showed no lag, and the newest event kept getting older, reaching 19 minutes at 08:40. Lag alone cannot see a stopped source.
+
+### Ask about each station, not the table
+
+One busy station can keep the whole table looking fresh while another has gone quiet.
+
+So we check each station, and we start from the list of stations we expect.
+
+<StationSql />
+
+Starting from the list matters. A station that never sent has no row in the events table, so a check built from that table has nothing to fail. S4 shows up here only because it is on the list.
+
+<Stations />
+
+Our limit says a station is silent when its newest event is more than 10 minutes old.
+
+### Read lag before you blame a station
+
+A station can look silent because its events are still waiting to be read.
+
+Look at lag for the partition that station writes to. If there is lag, fix the consumer first. No lag rules out waiting records. It does not rule out a consumer that committed an offset without writing the rows.
+
+## Deadlines: is the result there on time
+
+A daily result has a clock time by which it must be ready, so you check it from the list of days you expect.
+
+That promised limit, a freshness or a deadline, is often written down as an SLA (service level agreement). In our example each day's result is due at 07:00 the next morning, and it counts as met if it is published at 07:00 or earlier. The check starts from a table of expected days and joins it to what was published.
+
+<Deadlines />
+
+A check that starts from run records cannot see a run that was never created.
+
+Airflow's Deadline Alerts set time thresholds on Dag runs (one run of a workflow) and call your function when a threshold is passed. <Cite id="airflow--deadline-alert-dag-run-threshold" /> They are new in Airflow 3.1 and marked experimental. <Cite id="airflow--deadline-alerts-experimental" /> They hang on a run, so we do not rely on them to notice a run that does not exist.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Try each of these on a test copy of your own pipeline.
+
+- Stop the consumer and expect lag to grow and the group to show no members.
+- Stop the source, let the consumer catch up, and expect lag zero while the table gets older.
+- Add a station to the list that never sends, and expect the check to name it.
+- Hold back one day's result past its time, and expect it to read as missed.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A separate monitor job asks all these questions on its own schedule and tells a person.
+
+The monitor must not depend on the pipeline it checks, and its own silence must raise an alarm.
+
+### Missing numbers are news
+
+A consumer that is not running publishes no metrics, so an alarm that waits for a bad value may never fire.
+
+The Java consumer's `records-lag-max` metric is published by the consumer, not the broker, and is based on its current position, not the committed one. <Cite id="kafka--lag-metric-published-by-consumer" /> <Cite id="kafka--records-lag-max-current-offset" /> CloudWatch treats missing data points as missing by default, and an alarm can be set to treat them as breaching. <Cite id="aws--cloudwatch-missing-data-default" /> Use breaching for a metric you expect every period. Leave it alone for a sparse one, such as the age of a queue that is often empty.
+
+Amazon MSK (managed Kafka) emits consumer lag metrics only for a group that is `STABLE` or `EMPTY`, so they are absent while it is unstable. <Cite id="aws--msk-lag-metrics-absent" />
+
+### Retention is also a deadline
+
+With delete retention, Kafka discards old log after the retention time, so a reader who stays away too long can lose data.
+
+The setting is described as a promise about how soon consumers must read. <Cite id="kafka--retention-is-a-read-deadline" /> Our reading is that it applies whether or not your group has read the records. Separately, a group that stays empty longer than the offsets retention period loses its committed offsets. <Cite id="kafka--committed-offsets-expire" />
+
+### The same idea elsewhere
+
+Other services offer their own version of these checks.
+
+- For an SQS queue, AWS reports the age of the oldest unprocessed message while the queue holds an active message. <Cite id="aws--sqs-age-of-oldest-message" />
+- dbt can check a source with a query on a loaded-at column, against warn and error ages. <Cite id="dbt--source-freshness-loaded-at" />
+- Snowflake's `FRESHNESS` function measures from the newest value of a timestamp column if you give one, otherwise from the last change to the table. <Cite id="snowflake--freshness-dmf-last-dml-or-column" />
+
+Choose the column that matches your promise. A load time stays recent while old events are being loaded late.
+
+### Choosing the limits
+
+A tight limit catches a stall sooner and also pages someone during a normal quiet hour.
+
+Set limits per source, and where traffic changes a lot, per hour of the day.
+
+### Behaviour at scale
+
+A backlog clears only if the consumer is faster than the producer.
+
+<Estimate />
+
+Adding lag across partitions can hide one stuck partition behind many healthy ones, so alert per partition.
+
+### How you notice the monitor failing
+
+The monitor records one value for every check on every run, so a table that stops growing is the sign.
+
+A second, independent alarm watches that table.
+
+### What lag cannot tell you
+
+Records that were committed and then dropped or written wrongly show a lag of zero.
+
+You find those by comparing the source with the target: see [source and target reconciliation](/concepts/source-target-reconciliation/).
+
+### When not to use it
+
+A one-off load that a person is watching does not need any of this.
+
+### Follow-up questions an interviewer asks
+
+Try answering these out loud before you move on.
+
+- Lag is zero and the dashboard is stale. What next?
+- How do you alert for a source that is quiet at night?
+- What happens if the consumer is down for eight days?
+
+More on offsets and groups is in [partitions, offsets and groups](/concepts/kafka-partitions-offsets-groups/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes to judge the state of this flow at 08:00:00.
+
+A partition is behind when its oldest unread record has waited more than 5 minutes. A station is silent when its newest event in the table is more than 10 minutes old. Each station writes to one partition, and the station list holds S1 to S4.
+
+In the table below, the committed and log end columns are offsets, and oldest unread is the time on the oldest unread record.
+
+<PracticeRows />
+
+<Reveal question="1. What is the lag of each partition, and which are behind?">
+
+<PracticeAnswer only="lag" />
+
+p1 has far more records, but its oldest has waited only half a minute.
+
+</Reveal>
+
+<Reveal question="2. Which stations are silent by the table check?">
+
+<PracticeAnswer only="stations" />
+
+S2 is exactly at the limit, which is not over it. S4 is found only because the check starts from the station list.
+
+</Reveal>
+
+<Reveal question="3. For each silent station, is the station or the consumer at fault?">
+
+S4 writes to p0, which has no lag, so nothing from S4 is waiting. The consumer is not behind: look at the station, at the API that accepts its messages, and for records committed without being written.
+
+S3 cannot be judged from the table, because p2 has unread records. Read or fix p2 first.
+
+</Reveal>
+
+<Reveal question="4. p1 gets 50 records a second and processes 70. How long to clear the lag? What if it processes 40?">
+
+<PracticeAnswer only="clear" />
+
+</Reveal>
+
+<Reveal question="5. The consumer of p2 has crashed, and your only alarm is on a metric the consumer publishes, with missing data treated as missing. What do you change?">
+
+Treat missing data as breaching. Then add a check that does not need the consumer: a separate job that reads lag and the oldest unread age from the broker.
+
+</Reveal>
+
+</section>

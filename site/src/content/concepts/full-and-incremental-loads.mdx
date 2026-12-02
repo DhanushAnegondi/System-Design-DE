@@ -1,0 +1,251 @@
+<section data-section="need">
+
+## The problem
+
+Your finance team wants its own copy of the bike-share `rides` table, and copying all of it gets slower every month.
+
+The easy answer is to copy only what changed. It is quick, and it can miss rides without any error. This page builds both ways, shows where each one fails, and adds the check that catches what slips through.
+
+Five words are used the same way all the way down:
+
+- A **full load** reads every source row and replaces the copy.
+- An **incremental load** reads the rows changed since a saved point and merges them into the copy.
+- The **watermark** is that saved point: here, the highest `updated_at` the load has read.
+- An **upsert** inserts a row, or updates the row that has the same key.
+- To **reconcile** is to compare source and copy key by key.
+
+**Requirements**
+
+- The copy matches the source, including rides that were deleted.
+- A load that stops half way leaves the copy usable.
+- An older row never overwrites a newer one.
+
+Each ride has an ID, a fare, an `updated_at` time and a version number that rises with every change. In our run the times are set by a script, and one PostgreSQL stands for both the source and the warehouse, on separate connections.
+
+</section>
+
+<section data-section="flow">
+
+## Full load: simple and complete
+
+A full load reads everything and makes the copy equal to what it read.
+
+Between our two full loads, `r02` changed price, `r04` was added and `r01` was deleted from the source.
+
+<FullRuns />
+
+The deleted ride left the copy with no special handling. That is the great strength of a full load.
+
+If the read takes several queries, such as pages, run them in one Repeatable Read transaction so that later queries do not see newer commits. <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
+
+### Replace without a gap
+
+Readers should see the old copy or the new one, never half of each.
+
+We delete the old rows and insert the new ones in one transaction, which others see as happening completely or not at all. <Cite id="postgres--pg16-transaction-atomic" /> We also refuse to replace when the extract has fewer rows than a floor we set, here two. A partial extract above the floor would still pass.
+
+<Replace />
+
+`TRUNCATE` is the tempting shortcut. It also rolls back if the transaction does not commit, <Cite id="postgres--pg16-truncate-rolls-back" /> but it blocks all other operations on the table, <Cite id="postgres--pg16-truncate-access-exclusive" /> and a transaction with an older snapshot that had not yet read the table sees it empty afterwards. One that had read it holds a lock that makes the `TRUNCATE` wait. <Cite id="postgres--pg16-truncate-not-mvcc-safe" /> PostgreSQL says to use `DELETE` when others need the table. <Cite id="postgres--pg16-delete-for-concurrent-access" />
+
+The price of `DELETE` is that old row versions are not removed at once. <Cite id="postgres--pg16-update-keeps-old-row-version" /> Replacing a large table on every run therefore leaves cleanup work.
+
+## Incremental load with a watermark
+
+An incremental load remembers how far it read and asks only for what is newer.
+
+A watermark can be a last updated time or a rising key, and the load takes the rows changed between the old watermark and the new one. <Cite id="azure--adf-watermark-incremental-load" />
+
+Our first run reads everything and saves the highest `updated_at` it read, not the loader's own clock. A run that reads nothing keeps the old watermark. Later runs start 10 minutes before the watermark, which we call the **overlap**. Step through the interactive view at the top to watch seven loads.
+
+### One write rule for repeated rows
+
+The overlap reads some rides again, so writing a ride twice must be harmless.
+
+The write is keyed on the ride ID, and its condition lets only a higher version change a stored row. <Cite id="postgres--on-conflict-update-where" />
+
+<UpsertSql />
+
+When nothing is written, the loader compares the stored row with the one it read and names what happened. These rules are our design.
+
+<Outcomes />
+
+A conflict here means one ride ID offers two different contents under the same version. We write it to a conflicts table and leave the copy as it was.
+
+### Rows and watermark move together
+
+A watermark that moves without its rows loses data for good, so both are written in one transaction. <Cite id="postgres--pg16-transaction-atomic" />
+
+When we closed the loader's session before the commit, both stayed as before, and the next run read again.
+
+Two runs at once are the other danger. Each run first locks the watermark row with `SELECT ... FOR UPDATE`. <Cite id="postgres--pg16-for-update-locks-rows" /> In our run the second one waited, then read the new watermark. Our update also only ever moves the watermark forward.
+
+### What the watermark misses
+
+The watermark query can only return rows that are visible now and stamped after the point where it starts.
+
+`CURRENT_TIMESTAMP` gives the time the transaction started, not the time it committed. <Cite id="postgres--pg16-current-time-frozen-in-transaction" /> So a ride can become visible after the watermark has already passed its stamp.
+
+<LateRide />
+
+The overlap found `r05`, whose stamp was inside the window. It could not find `r07`, whose stamp was older than the window. No finite overlap covers an unlimited delay.
+
+### Equal times at a page edge
+
+Reading in pages by time alone can skip rides that share a stamp.
+
+We page by the pair `(updated_at, ride_id)` instead; PostgreSQL compares such pairs from left to right. <Cite id="postgres--pg16-row-comparison-left-to-right" /> For this, `updated_at` must be `NOT NULL`. These pages had no overlap, to keep the example small.
+
+<Paging />
+
+### Deletes and silent edits
+
+A deleted ride returns no row, so the query has nothing to tell you.
+
+The same is true of an edit that leaves an older `updated_at` in place, at or before the point where the read starts. A `BEFORE INSERT OR UPDATE` trigger can set the stamp, so writers cannot forget it. <Cite id="postgres--pg16-trigger-stamps-current-timestamp" /> It does not close the late commit gap above.
+
+### Reading from a replica
+
+A read replica adds its own delay before a ride can be read at all.
+
+Data on a PostgreSQL hot standby is eventually consistent with the primary. <Cite id="postgres--pg16-hot-standby-eventually-consistent" /> The overlap has to cover that delay too.
+
+## Reconcile and choose
+
+On a slower schedule, compare the two sides key by key, because a count can agree while the rides do not.
+
+<Differences />
+
+Our reconcile takes the same watermark lock first and only then reads the whole source, all in one warehouse transaction. A snapshot read before the lock could miss a ride that a load inserts in between, and the reconcile would mark it deleted. In our run the loads and the reconciles ran one after another.
+
+It applies these rules:
+
+- A ride missing from the source is marked deleted, and its row is kept.
+- A ride missing from the copy is inserted.
+- A higher version is applied; other content under an equal version is reported.
+- A read below the row floor marks nothing.
+
+<Reconcile />
+
+A ride marked deleted accepts no later write, because we assume ride IDs are never reused. So a replayed extract cannot bring it back, and a wrong mark waits for a person. A second reconcile also picked up a newer version of `r05` that carried an old stamp.
+
+### Reading the conflicts table
+
+Every run that meets a conflict records it again.
+
+<Conflicts />
+
+### Full, incremental or change data capture
+
+Choose by how fast the table grows and how soon a delete must show.
+
+<Choose />
+
+[Change data capture](/concepts/cdc-wal-debezium/) reads changes instead of asking the table what is new. That page compares the capture methods and what each one can see.
+
+In dbt, `is_incremental()` is true only when the model's table exists, the run does not resolve to a full refresh and the model is incremental. <Cite id="dbt--incremental-is-incremental-conditions" /> Without a `unique_key`, most adapters append what the model returns, duplicates included. <Cite id="dbt--incremental-no-unique-key-appends" /> By default `--full-refresh` drops the table and rebuilds it. <Cite id="dbt--incremental-full-refresh-rebuilds" /> A model's `full_refresh` config overrides the flag, so a model set to `false` stays incremental even with it. <Cite id="dbt--full-refresh-config-overrides-flag" />
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Try each of these on a test copy of your own load.
+
+- Run the same load twice and expect nothing to change.
+- Apply an older extract and expect no newer ride to be overwritten.
+- Delete a source row and expect the reconcile to mark it.
+- Stop the loader before commit and expect the watermark not to move.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A scheduled job loads the changes, a slower job reconciles, and the report says how far it has read.
+
+Label reports "read up to" the watermark, never "complete up to", because a late ride can still arrive.
+
+### What you trade
+
+A longer overlap catches later rides and rereads more rows.
+
+Holding the watermark lock while extracting keeps two runs apart, but one slow read then delays the next run.
+
+### Behaviour at scale
+
+The saving comes from how little of the table changes between runs.
+
+<Estimate />
+
+### How you notice trouble
+
+Watch the reconcile's differences per ride, new conflicts, and a watermark that stops moving.
+
+A still watermark is only a problem if the source is changing, so you need a signal from the source as well.
+
+### When not to go incremental
+
+Stay with a full load while the table is small enough to copy in the time you have.
+
+Also hold back when there is no updated time or version you can trust. When hard deletes must show quickly, use a capture method that records them.
+
+### Limits
+
+The example assumes ride IDs are never reused.
+
+### Follow-up questions an interviewer asks
+
+Try answering these out loud before you move on.
+
+- How do you backfill a new column?
+- What if the source clock jumps back?
+- How do you switch from full to incremental without a gap?
+
+For the other side of a safe load, see [source and target reconciliation](/concepts/source-target-reconciliation/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 25 minutes to work out one incremental run by hand.
+
+The job reads `updated_at > watermark - 5 minutes`. Ride A has since been hard-deleted from the source. D and E are stamped before the watermark but were committed after the last run.
+
+<PracticeRows />
+
+<Reveal question="1. Which rides does the run read, with what outcome, and what is the new watermark?">
+
+<PracticeAnswer only="outcomes" />
+
+</Reveal>
+
+<Reveal question="2. Compare the copy with the source, first by count and then by key.">
+
+<PracticeAnswer only="compare" />
+
+</Reveal>
+
+<Reveal question="3. Would >= instead of > find E? How long must the overlap be to find it in this run?">
+
+<PracticeAnswer only="overlap" />
+
+</Reveal>
+
+<Reveal question="4. The run crashes after writing B and D, before commit. What is in the copy, and what does the rerun do?">
+
+The copy is unchanged: A, B at version 1 and C, with the watermark at 12:00. With the source unchanged, the rerun reads the same rows and gets the same outcomes.
+
+</Reveal>
+
+<Reveal question="5. After the rerun, an older run applies B at version 1. What happens?">
+
+The outcome is `stale`: the copy holds version 2, so nothing is written.
+
+</Reveal>
+
+</section>

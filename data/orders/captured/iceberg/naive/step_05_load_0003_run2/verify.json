@@ -1,0 +1,215 @@
+{
+  "010_totals": [
+    {
+      "row_count": 180,
+      "order_count": 160,
+      "amount": "31087.78"
+    }
+  ],
+  "020_duplicate_keys": [
+    {
+      "order_id": "ord_4821",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_4841",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4910",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4977",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_5012",
+      "copies": 4
+    },
+    {
+      "order_id": "ord_5018",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_5019",
+      "copies": 4
+    },
+    {
+      "order_id": "ord_5047",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_5078",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_5090",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5092",
+      "copies": 2
+    }
+  ],
+  "030_diff_source": [
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4821",
+      "status": "paid",
+      "amount": "237.51",
+      "updated_at": "2026-11-23T20:10:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4821",
+      "status": "refunded",
+      "amount": "237.51",
+      "updated_at": "2026-11-24T00:53:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4841",
+      "status": "placed",
+      "amount": "106.01",
+      "updated_at": "2026-11-24T01:56:50Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4910",
+      "status": "paid",
+      "amount": "112.80",
+      "updated_at": "2026-11-23T17:19:35Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4977",
+      "status": "paid",
+      "amount": "381.90",
+      "updated_at": "2026-11-24T00:56:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4977",
+      "status": "paid",
+      "amount": "381.90",
+      "updated_at": "2026-11-24T00:56:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5012",
+      "status": "paid",
+      "amount": "69.26",
+      "updated_at": "2026-11-24T01:20:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5012",
+      "status": "paid",
+      "amount": "69.26",
+      "updated_at": "2026-11-24T01:20:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5012",
+      "status": "paid",
+      "amount": "69.26",
+      "updated_at": "2026-11-24T01:20:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5018",
+      "status": "paid",
+      "amount": "58.20",
+      "updated_at": "2026-11-23T18:00:32Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5018",
+      "status": "shipped",
+      "amount": "58.20",
+      "updated_at": "2026-11-24T01:57:54Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5019",
+      "status": "placed",
+      "amount": "35.66",
+      "updated_at": "2026-11-23T23:39:11Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5019",
+      "status": "paid",
+      "amount": "35.66",
+      "updated_at": "2026-11-24T00:00:36Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5019",
+      "status": "shipped",
+      "amount": "35.66",
+      "updated_at": "2026-11-24T01:52:31Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5047",
+      "status": "paid",
+      "amount": "266.44",
+      "updated_at": "2026-11-23T17:54:33Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5047",
+      "status": "shipped",
+      "amount": "266.44",
+      "updated_at": "2026-11-24T01:09:21Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5078",
+      "status": "paid",
+      "amount": "90.02",
+      "updated_at": "2026-11-23T22:54:10Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5078",
+      "status": "shipped",
+      "amount": "90.02",
+      "updated_at": "2026-11-24T01:02:22Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5090",
+      "status": "paid",
+      "amount": "50.16",
+      "updated_at": "2026-11-23T19:22:18Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5092",
+      "status": "paid",
+      "amount": "204.96",
+      "updated_at": "2026-11-23T19:48:19Z"
+    }
+  ],
+  "040_by_day": [
+    {
+      "placed_day": "2026-11-23",
+      "row_count": 169,
+      "amount": "29255.80"
+    },
+    {
+      "placed_day": "2026-11-24",
+      "row_count": 11,
+      "amount": "1831.98"
+    }
+  ],
+  "050_extract_duplicates": [
+    {
+      "order_id": "ord_5012",
+      "copies": 2
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+.cdc-stage { width: 100%; max-width: 24rem; margin: 0 auto; }
+.cdc-stage svg { display: block; width: 100%; height: auto; }
+.cdc-stage text { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; }
+.cdc-stage .head { font-weight: 600; }
+.cdc-stage .empty { fill: var(--muted-foreground); }
+.cdc-stage .legend { color: var(--muted-foreground); margin: 8px 0 0; font-size: 0.8125rem; text-align: center; }
+.cdc-stage .box { fill: var(--plate); stroke: var(--edge); transition: fill 700ms var(--ease-hl), stroke 700ms var(--ease-hl); }
+.cdc-stage [data-on] .box { fill: var(--accent-tint); stroke: var(--accent); }
+.cdc-stage path { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-linecap: round; }
+@media (prefers-reduced-motion: reduce) { .cdc-stage .box { transition: none; } }

@@ -1,0 +1,372 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+A bike-share company of 40 people in two cities has no data platform, and its first data engineer must decide what to build before anyone asks for a dashboard.
+
+You are that engineer. Design the platform: how accounts and environments are split, which services you pick and why, who can read what, how fast you recover, and what it costs a month.
+
+Our example is the bike-share of [CDC to the lakehouse](/concepts/cdc-to-lakehouse/), grown up. Three people work on data. The sources are the app's PostgreSQL database with its `rides`, `riders` and `payments` tables, and two sets of files, from a payment provider and a repair vendor, that land in object storage each day. Finance wants daily revenue, operations a dashboard no more than 15 minutes behind, analysts ad hoc answers, and one data scientist reads the same tables. Kafka, a stream processor and a second warehouse account in another region are not on day one.
+
+The idea to repeat: **split things where a failure or a bill needs the split, and give every layer a recovery target that someone has restored once.**
+
+**Functional**
+
+- Land the three sources.
+- Clean and publish daily and 15-minute figures.
+- Give each team its own data and its own spend view.
+- Recover from a bad release, a deleted file and a lost region within stated objectives.
+
+**Non-functional**
+
+- Operations figures no more than 15 minutes behind.
+- Finance figures by 08:00.
+- Three people on data and no 24-hour on-call.
+
+These needs are assumed for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- An **account** is a container with its own bill and its own administrators. We say cloud account for Amazon Web Services (AWS) and warehouse account for Snowflake. An **organization** links the accounts of one company.
+- An **environment** is prod or nonprod, and a **functional role** is a Snowflake role for one job, such as load, transform or read. Both names are ours.
+- A **layer** is a part of the platform with its own job, as on [Data platform layers](/concepts/data-platform-layers/). **Bronze, silver and gold** are the layers of tables, and to **publish** is to swap a built day into view, as on [Medallion lakehouse](/concepts/medallion-lakehouse/) and [Batch ELT](/concepts/batch-elt-warehouse/).
+- The **recovery point objective (RPO)** is the longest acceptable time since the last recovery point, and the **recovery time objective (RTO)** is the longest acceptable delay from an interruption to restored service, as on [Reliability and recovery](/concepts/reliability-and-recovery/).
+- A **release** is one git commit that is deployed, and **drift** is a live setting that differs from the files.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">What it costs</h2>
+
+Estimated, assuming the inputs below and three prices we assume, the platform costs 2,947.80 to 3,163.80 dollars a month, about 35,400 to 38,000 a year.
+
+A credit is Snowflake's unit of compute, and a Gen1 standard warehouse bills 1 credit an hour at X-Small and 2 at Small. <Cite id="snowflake--warehouse-credits-per-size snowflake--warehouse-xsmall-one-credit snowflake--warehouse-credits-gen1" /> Each job has its own warehouse, and a warehouse shares no compute with another, so one team's long query does not use another team's. <Cite id="snowflake--warehouse-independent-compute" />
+
+<Month />
+
+The 3.00 a credit, the 23 a TB and the 400 for Airflow are placeholders, so replace them with your own quotes. The change feed is the one line that moves with a choice of ours.
+
+<Reveal label="Show the inputs and the credits for each job">
+
+<Size />
+
+<Cost />
+
+Each wake bills the 30 s merge and at least 60 idle seconds, and up to 30 s more, because the process that suspends a warehouse runs about every 30 seconds, so a wake bills 90 to 120 s. <Cite id="snowflake--warehouse-per-second-60-minimum snowflake--auto-suspend-30-second-poll" /> That is 288 x 90 s = 25,920 s = 7.2 h to 288 x 120 s = 34,560 s = 9.6 h a day, and 216 to 288 credits in a 30-day month. The 288 wakes are an upper count: they assume changes wait every 5 minutes, night included, and with none waiting no merge runs. <Cite id="snowflake--openflow-pg-no-merge-no-warehouse" />
+
+Storage is a flat rate for each terabyte (TB), billed on the average compressed bytes stored each day of the month, and it includes the history kept for Time Travel. <Cite id="snowflake--storage-flat-rate-per-tb snowflake--storage-average-daily-bytes snowflake--storage-includes-time-travel" /> That history is a percentage of the table that changed, and a full copy only when a table is dropped or truncated. <Cite id="snowflake--storage-history-percent-changed snowflake--storage-full-copy-on-drop" /> Only bronze keeps history, 14 days of Time Travel and 7 of Fail-safe: 1.2 x 0.01 x 14 = 0.168 TB and 1.2 x 0.01 x 7 = 0.084 TB, so 2.0 + 0.252 = 2.252 TB are billed, and 2.252 x 23 = 51.80 dollars.
+
+The 2.0 TB includes the connector's journal tables, which are retained indefinitely and not cleaned up automatically, so it grows with them. <Cite id="snowflake--openflow-pg-journal-retained" /> Not priced here: the connector's own runtime, which in a bring-your-own-cloud deployment bills the vCPUs its connector runtimes use plus the infrastructure in your own cloud, and also cloud services, data transfer and replication fees, the dashboard tool, the app database and our time. <Cite id="snowflake--openflow-cost-areas snowflake--openflow-runtime-vcpu-billed" />
+
+</Reveal>
+
+<Reveal label="Show what a faster change feed costs">
+
+<Feed />
+
+The 5-minute feed is the one that [OLTP replication in five minutes](/questions/replicate-oltp-to-lake/) prices as its slower choice. That page assumes 90 s a wake and gets 216 credits, the low end of the range here, so its extra of 504 credits is the high end of ours.
+
+A 1-minute feed never suspends and uses 720 credits, as worked there. With 2-minute merges the suspend comes 60 to 90 s after a merge and the gap is 90 s, so each wake bills 90 to 120 s: 720 x 90 s = 18 h to 720 x 120 s = 24 h a day, 540 to 720 credits. Freshness is bought in credits, and 2 minutes can cost as much as 1.
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The design</h2>
+
+Our platform has one part for each job and splits only where a failure or a bill needs it.
+
+<Reveal label="Show the parts and where their mechanics are">
+
+Raw files sit in object storage, tables and compute in a warehouse, a connector captures the app database, a transform step builds the layers, an orchestrator starts the work, and consumers read. The mechanics of each boundary are on the layer pages; this page owns the splits, the choices, the access, the recovery targets and the bill.
+
+</Reveal>
+
+**Cloud accounts.** We use three AWS accounts in one organization: prod, nonprod, and one for shared logs and security.
+
+<Reveal label="Show why the cloud accounts are split">
+
+AWS strongly recommends account-level separation of environments and workloads, as it gives a strong isolation boundary for security, billing and access, and controls applied to a group of accounts are inherited by the accounts below it. <Cite id="aws--wa-account-separation-strong aws--wa-ou-controls-inherited" /> Putting unrelated workloads of different sensitivity in one account is a named anti-pattern. <Cite id="aws--wa-anti-pattern-mixed-sensitivity" /> The paper behind those quotes is marked as historical reference, so the split also rests on AWS's current whitepaper on organizing environments: with separate accounts for non-production and production, by default the resources and data of a workload environment are separated from other environments and workloads. <Cite id="aws--accounts-separate-prod-nonprod" />
+
+</Reveal>
+
+**Warehouse account.** We use one Snowflake account with a database for each environment, `PROD` and `DEV`, and not an account for each.
+
+<Reveal label="Show why a database for each environment, and the three ways to split">
+
+dbt keeps production and development apart with targets in a profile, and recommends different schemas within one database as the easiest and most cost-effective setup. <Cite id="dbt--targets-separate-environments dbt--targets-schemas-recommended dbt--targets-schemas-easiest-cheapest" /> We go one step stronger with a database each, so grants can be set for each database. A clone shares storage with its source and is writable and independent, so a dev copy of a database without personal columns costs little. <Cite id="snowflake--clone-shares-storage snowflake--clone-independent-of-source" /> A database with personal columns gets a dev copy built from a sample with those columns replaced ([Anonymize or pseudonymize](/concepts/anonymize-or-pseudonymize/), and [Replication with transformation](/concepts/replication-with-transformation/) for copying across environments and masking on the way).
+
+<EnvChoices />
+
+A Snowflake organization links the accounts of one business, so a second warehouse account can be linked to the first. <Cite id="snowflake--organization-links-accounts" />
+
+</Reveal>
+
+We add a second warehouse account when auditors need separate administrators or a separate bill for prod, or when prod needs a failover group, whose target is a second account in another region and a copy of prod rather than an environment. What an extra account costs is not priced here.
+
+**Teams.** Teams share the account but not compute: each team's workload has its own warehouse and its own roles. Spend is read for each warehouse and each query tag, as on [Warehouse bill doubled](/questions/warehouse-bill-doubled/).
+
+**Services.** Each service has the condition that picks it, and the alternative when the condition does not hold.
+
+<Reveal label="Show the five service choices">
+
+<ServiceChoices />
+
+The other warehouse choice, files with a catalog and engines of your own, is on [Catalogs](/concepts/catalogs/) and [Lake query engines](/concepts/query-engines-over-the-lake/).
+
+</Reveal>
+
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">What the services do</h3>
+
+Three writers fill the warehouse through two service roles, and Airflow writes no table.
+
+<Reveal label="Show the connector and its schedule">
+
+The Openflow connector for PostgreSQL copies each selected table, then tracks its changes. We set its merge schedule to every 5 minutes, and with nothing waiting no merge runs and the warehouse can suspend. <Cite id="snowflake--openflow-pg-snapshot-then-incremental snowflake--openflow-pg-no-merge-no-warehouse" /> The snapshot, keys, deletes and the budget are on [OLTP replication in five minutes](/questions/replicate-oltp-to-lake/), and the order of changes on [CDC to the lakehouse](/concepts/cdc-to-lakehouse/).
+
+</Reveal>
+
+<Reveal label="Show how far behind the dashboard is">
+
+The operations dashboard reads an `OPS` schema of views over the connector's tables, kept outside the two schemas that the nightly swap exchanges, which hold only the tables of [Batch ELT](/concepts/batch-elt-warehouse/). It is behind by at most one merge interval, the merge and its own refresh: a 5-minute interval, a 30 s merge and a 5-minute refresh (assumed) add up to 5 + 0.5 + 5 = 10.5 minutes, plus the connector's delay into its journal, which is not counted here. These figures are provisional until the nightly build, and their queries are the dashboard warehouse's 220 credits.
+
+</Reveal>
+
+<Reveal label="Show the files, the build and Airflow">
+
+Files from the two vendors land in a bucket, and each file is copied to bronze unchanged. Silver and gold are built and published by the swap, with the gates and quarantine on [Medallion lakehouse](/concepts/medallion-lakehouse/) and the tests and the swap on [Batch ELT](/concepts/batch-elt-warehouse/).
+
+Airflow decides when work starts and records how it ended, and Amazon Managed Workflows for Apache Airflow (MWAA) is a managed service that sets up and runs Airflow pipelines in the cloud at scale. <Cite id="airflow--platform-schedules-workflows aws--mwaa-managed-airflow" /> When all the work lives inside the warehouse, its own scheduled tasks are the smaller choice. Ours is Airflow because loads cross object storage, the warehouse and dbt, and need backfills ([Orchestration at platform scale](/concepts/orchestration-at-platform-scale/)). A stream processor waits until a figure is needed in under minutes ([Lambda and Kappa](/concepts/batch-stream-or-replay/)).
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">A release, and the night it runs</h3>
+
+A release is one git commit, and its two parts go out in a fixed order.
+
+<Reveal label="Show the seven rules of a release">
+
+- Writers: files in version control are the only source of the cloud accounts' roles and buckets, of the Airflow environment, and of the warehouse account's roles, warehouses and monitors. One deploy job for each environment applies them. In prod only the orchestrator's service roles write tables, and people read; dev is the one place where a person may write by hand, on data built from a sample.
+- Closed input: the prod deploy applies exactly that commit's files, never the newest of a branch. The nightly run reads the day's input list, as on [Batch ELT](/concepts/batch-elt-warehouse/), never a folder listing.
+- Missing is not zero: a source that did not deliver leaves its day not loaded, and a day with no landed file or a change feed that stopped raises the freshness alert of [CDC to the lakehouse](/concepts/cdc-to-lakehouse/).
+- One writer at a time: a deploy for an environment runs alone, under the job's own lock. A setting changed outside the files is drift, a nightly compare of live settings with the files lists it, and the next deploy removes it.
+- A crash between the parts: additive infrastructure goes first, such as a new schema or role, and the model code second, with removals in a later release. A crash after the first part leaves an unused object, and the rerun applies the same commit and finds it already there. The deploy job writes the release id to one row when both parts have finished, and dashboards show it.
+- Provisional: a day's gold tables are provisional until the reconciliation after the nightly run passes, and a restored copy is provisional until it is compared per key with the raw copy.
+- A late change: a defect found after publish marks the affected days provisional. The fix is a new commit and a new release, and the days are rebuilt from the same input lists, compared and published by the swap. A figure closed for a month keeps its date and number, and the corrected number is a new version beside it.
+
+</Reveal>
+
+Take release r41, deployed in the evening. The build ends with its swap at 02:10 and publishes fares 100 times too high, because the defect passes the tests the build has. It is noticed at 09:00, so 6 h 50 min of an 8-hour objective are gone before the repair starts. A rebuild of the affected models, a compare and a swap take 3 hours (assumed; the whole nightly build is 4) and end at 12:00, which is 9 h 50 min after the write.
+
+So the build gets two more error-severity tests before the swap, a range on fares and a row count against bronze (ours). A build that fails them is never swapped in: readers keep the previous day with its date, nothing needs restoring, and the fix is a new release and a rebuild. The restore path stays for a defect the tests do not catch.
+
+</section>
+
+<h2 id="operate">Access and spend controls</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Who can read what</h3>
+
+Access is by role, and only a few roles may read a personal column.
+
+The warehouse account is Enterprise Edition from day one, for masking policies, row access policies and Time Travel beyond 1 day.
+
+<Reveal label="Show the roles, the masking and the audit">
+
+Snowflake advises a hierarchy of roles aligned with business functions, and a role's privileges are inherited by the roles above it. <Cite id="snowflake--roles-aligned-business-functions snowflake--privileges-inherited-up" /> Ours are two service roles, which only jobs use, and three kinds of role that people use and that see gold only.
+
+<Roles />
+
+Workloads reach cloud storage with a role, not a stored key, and each is granted only what its task needs ([Secrets and keyless connections](/concepts/secrets-and-keyless-connections/)). <Cite id="aws--iam-workloads-use-roles aws--iam-grant-only-required" />
+
+Masking policies, which hide a column at query time, and row access policies need Enterprise Edition or higher, and so does Time Travel beyond 1 day. <Cite id="snowflake--masking-enterprise snowflake--row-access-enterprise snowflake--dynamic-masking-at-query-time snowflake--time-travel-enterprise-90-days" /> The rider email is masked for every role but the few that need it ([Row and column access](/concepts/row-and-column-access/)).
+
+Who read a column is in Access History, which needs Enterprise Edition and keeps 365 days. <Cite id="snowflake--access-history-enterprise snowflake--access-history-365-days" /> Reads of objects in Amazon S3 are AWS CloudTrail data events, which trails do not log by default and which are charged, so we turn them on for the raw bucket only. <Cite id="aws--cloudtrail-data-events-off aws--cloudtrail-data-events-charged" /> Least privilege, audit and retention clocks are on [Governance, access and retention](/concepts/governance-access-retention/).
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">What to watch</h3>
+
+Spend and drift each get a control that tells a person, and a control that tells nobody is a fault.
+
+<Reveal label="Show the spend controls">
+
+Auto-suspend is on by default and the default is 600 seconds, so we set 60 on every warehouse. <Cite id="snowflake--auto-suspend-default-600" /> A resource monitor with a Notify action changes nothing, and notifications are off by default, so each monitor needs its list set. <Cite id="snowflake--resource-monitor-notify-only snowflake--resource-monitor-notifications-off-default" /> Only the account administrator role can create a monitor, so the deploy job applies monitors with that role and no person uses it for daily work, and a warehouse can have only one. <Cite id="snowflake--resource-monitor-accountadmin-creates snowflake--resource-monitor-one-per-warehouse" /> Serverless spend is watched with a budget, not a monitor. <Cite id="snowflake--resource-monitor-use-budget" /> How a bill rises and the controls on it are on [Warehouse bill doubled](/questions/warehouse-bill-doubled/).
+
+</Reveal>
+
+Five signals cover the platform.
+
+- The release id row against the commit last deployed.
+- The drift list from the nightly compare of live settings with the files.
+- A spend alert that arrives when tested with a low threshold on one warehouse.
+- The freshness alert for a missing file or a stopped feed.
+- The drill date of each layer in the recovery table.
+
+</section>
+
+<section data-section="resilience">
+
+<h2 id="resilience">When something is lost</h2>
+
+Each layer has its own recovery target and its own mechanism, and a target counts once someone has restored it and queried the result.
+
+Restoring a backup without querying the data to check it is usable is a listed anti-pattern, so each layer has a drill that restores and queries, with its date. <Cite id="aws--rpo-definition aws--rto-definition aws--restore-not-checked-antipattern" /> Every target below is our design number, and each row says not yet drilled until someone restores it and records the minutes.
+
+<Objectives />
+
+<Reveal label="Show the app database">
+
+The app's PostgreSQL runs on Amazon Relational Database Service (RDS), which we assume, and the app team owns it. It restores to a point in time by creating a new instance, and RDS uploads transaction logs to S3 every five minutes, so our RPO target for it is 5 minutes. <Cite id="aws--rds-pitr-new-instance aws--rds-logs-every-five-minutes" />
+
+A restored instance has its own history after the restore point, so the warehouse may hold changes the restored database never had, and the position order that the reload rule of [CDC to the lakehouse](/concepts/cdc-to-lakehouse/) relies on belongs to the old instance. So the connector is pointed at the new instance and copies each table whole into a new destination, a new first copy and not a merge by position. <Cite id="snowflake--openflow-pg-snapshot-then-incremental" /> The connector keeps writing the new destination. The copy is compared per key with the old one, then the bronze sources of the build and the `OPS` views are pointed at the new destination, and the old copy is kept read only for the list. Keys and values that only the old copy holds are changes lost between the restore point and the failure, or since overwritten by the app, and they go to the app team as a list.
+
+</Reveal>
+
+<Reveal label="Show the raw files">
+
+With versioning on, a simple delete, one without a version ID, adds a delete marker and does not remove the object permanently, so its earlier versions still exist, and recovering from one is a step of our runbook. <Cite id="aws--s3-versioning-delete-marker aws--s3-simple-delete-inserts-marker" /> A delete that names a version removes it for good, so only the deploy job's role may delete versions (ours). <Cite id="aws--s3-delete-version-id-permanent" />
+
+Replication to a second region is asynchronous, and AWS says continuous replication may not protect against corrupted or destroyed data unless versioning or point-in-time recovery is also used. <Cite id="aws--s3-replication-asynchronous aws--replication-not-corruption-protection" /> So the raw bucket has versioning and replication, never replication alone. With Replication Time Control, most objects replicate in seconds and 99.9 percent within 15 minutes, so the second-region copy is up to 15 minutes behind for 99.9 percent of objects, and 15 minutes is our target. <Cite id="aws--s3-rtc-99-9-in-15-minutes" />
+
+</Reveal>
+
+<Reveal label="Show the warehouse tables">
+
+Standard Time Travel is 1 day, and up to 90 days on Enterprise Edition. <Cite id="snowflake--time-travel-default-one-day snowflake--time-travel-enterprise-90-days snowflake--time-travel-retention-per-object" /> We set 14 days on bronze, which is permanent. Silver and gold stay transient, as on Batch ELT: no Fail-safe, and Time Travel of 0 or 1 day, never more. <Cite id="snowflake--time-travel-transient-max-one-day dbt--snowflake-transient-time-travel snowflake--transient-no-fail-safe" /> We set theirs to 0, because they are rebuilt from bronze each night and a dropped table is otherwise kept whole for its day. <Cite id="snowflake--storage-full-copy-on-drop" /> Fail-safe may keep changed data 7 more days, but only Snowflake can recover it, so it is not part of our plan. <Cite id="snowflake--fail-safe-only-snowflake-recovers" />
+
+A bad release is repaired by the restore order of [Reliability and recovery](/concepts/reliability-and-recovery/). For silver and gold that is a rebuild from bronze beside the live tables, compared per key, and then the swap, so the recovery point is zero and the objective is 8 hours.
+
+</Reveal>
+
+<Reveal label="Show the code, Airflow state and keys">
+
+The files are in git, so the code and its settings are recovered by a deploy. Airflow keeps its state in its metadata database, which holds the state of tasks, Dags and variables, so losing it loses run history and any variable not kept in files, and not data, because a task is written to give the same result on every rerun. <Cite id="airflow--metadata-database-state airflow--task-idempotent-rerun" /> A key is disabled, not deleted, to stop its use, because a deleted key makes its data unrecoverable ([Encryption and envelope keys](/concepts/encryption-and-envelope-keys/)). <Cite id="aws--kms-disable-instead-of-delete aws--kms-deleted-key-data-unrecoverable" />
+
+</Reveal>
+
+A lost region is the largest case, and three choices cover it. We choose no second warehouse account on day one, with this rule: take one when the RTO the business needs is shorter than the rebuild time measured in a drill.
+
+<Reveal label="Show the three choices for a lost region">
+
+<RegionChoices />
+
+Database replication is available to all accounts, and replication and failover groups give point-in-time consistency on the target. Replicas in a replication group are read-only, and a secondary failover group becomes read-write when it is promoted, which needs Business Critical Edition. <Cite id="snowflake--database-replication-all-accounts snowflake--replication-point-in-time-consistency snowflake--replication-groups-read-only snowflake--failover-group-promoted-read-write snowflake--failover-group-business-critical snowflake--failover-failback-business-critical" /> A region loss also loses the app tables' change history and soft-deleted rows, which live only in the warehouse, so a new first copy holds current rows only, unless a replica in a second account holds them. <Cite id="snowflake--openflow-pg-soft-delete-retention" />
+
+</Reveal>
+
+Six things break the plan, and each has a sign and a repair.
+
+<Reveal label="Show the six faults">
+
+<Faults />
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">At 10 times</h2>
+
+At 10 times the data the first limit is the night window, and the money comes second.
+
+Estimated, assuming run time grows with the data and the build is one chain, the 4-hour nightly transform takes 40 hours, longer than the night. Each run would cost 40 x 2 = 80 credits, 240 dollars at the assumed 3.00, against 8 today, and 30 such runs would need 1,200 hours in a 720-hour month. The fix is incremental models ([Batch ELT](/concepts/batch-elt-warehouse/)) or a larger warehouse, and the cost lever stays the feed cadence of the table above, as on [Warehouse bill doubled](/questions/warehouse-bill-doubled/).
+
+<Reveal label="Show the arithmetic at 10 times">
+
+<Scale />
+
+Storage at 10 times is 20 TB of warehouse tables, and 22.52 TB billed with bronze history (12 x 0.01 x 21 = 2.52), which is 517.96 dollars at the assumed 23 a TB. Raw files are 30 TB, and 60 TB with the second-region copy, 1,380 dollars.
+
+</Reveal>
+
+A team of one with one source and a daily report needs a single warehouse account, one scheduled load and no second bucket. A company with a security regime, 30 teams or a regional requirement needs more accounts and a platform team.
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. Auditors say prod and dev must have separate administrators, and dev needs prod-sized data. What changes?">
+
+Add a second warehouse account under the same organization. Dev data crosses by replication or by a reload from bronze, not by clone, so the storage is paid twice. Replication copies a whole database and the copy is read-only, so prod keeps a database that holds only the tables without personal columns, and dev builds from it into its own database ([Replication with transformation](/concepts/replication-with-transformation/), beside [Anonymize or pseudonymize](/concepts/anonymize-or-pseudonymize/)).
+
+</Reveal>
+
+<Reveal question="2. The nightly build runs a release deployed the evening before, and at 02:10 its swap publishes fares 100 times too high to gold. Nobody notices until 09:00. The RTO is 8 hours and a rebuild, compare and swap takes 3 hours. Is it met, and what do you change?">
+
+From 02:10 to 12:00 is 9 h 50 min, so it is not met. Add a range test on fares and a row count against bronze as error tests before the swap. The build then fails them and is never published: readers keep the previous day's fares with its date, and nothing needs restoring. The fix is a new commit, and the day is rebuilt and published by the swap. With no 24-hour on-call, finance may see the previous day at 08:00, marked as such.
+
+</Reveal>
+
+<Reveal question="3. Operations asks for the change feed every 2 minutes instead of every 5. A merge takes 30 s, auto-suspend is 60 s, the suspend check runs about every 30 s, and the warehouse is X-Small. How many credits a month, and what is the extra cost at 3.00 a credit?">
+
+Each wake bills the 30 s merge and 60 to 90 idle seconds: 90 to 120 s. There are 720 wakes a day, so 720 x 90 = 64,800 s = 18 h to 720 x 120 = 86,400 s = 24 h a day, which is 540 to 720 credits a month against 216 to 288. That is 324 to 432 more, 972 to 1,296 dollars.
+
+</Reveal>
+
+<Reveal question="4. A contractor must read the gold sales tables and never the rider emails. Which pieces do you use?">
+
+A read role on gold only, and a masking policy on the email column under which the contractor's role sees only a masked value, because it is not among the roles the policy shows the email to. No role on bronze or silver, and read only. Access History shows what it read, on Enterprise Edition, for 365 days.
+
+</Reveal>
+
+<Reveal question="5. The business wants a region loss recovered in 4 hours. You have raw files replicated and no second warehouse account. Can you promise it?">
+
+No. A rebuild needs an empty account, the 3 TB of vendor files loaded from the second-region copy, a new first copy of the app tables from PostgreSQL once it runs in the new region (the app team's plan, current rows only, so the soft-deleted rows and the change history kept in the lost account are gone), and then the build. Nobody knows the minutes until a drill measures them. If the drill exceeds 4 hours, the failover group on Business Critical Edition is the way to meet it.
+
+</Reveal>
+
+<Reveal question="Follow-up: one account or many?">
+
+Strong: the cloud accounts by environment, one warehouse account with a database for each environment, and the condition that adds another. Weak: "one account for everything" or "an account for each team".
+
+</Reveal>
+
+<Reveal question="Follow-up: how fast do you recover?">
+
+Strong: for each layer, with the mechanism and the drill date. Weak: "we have backups".
+
+</Reveal>
+
+<Reveal question="Follow-up: what does it cost?">
+
+Strong: the inputs listed, credits and TB shown, and the one lever, the feed cadence, named. Weak: "about 3k".
+
+</Reveal>
+
+<Reveal question="Follow-up: why not Kafka?">
+
+Strong: no figure is needed in under minutes, and the 5-minute feed costs 216 to 288 credits a month where the 1-minute one costs 720. Weak: "Kafka is standard".
+
+</Reveal>
+
+<Reveal question="Follow-up: who sees the rider email?">
+
+Strong: a masking policy, the roles that are exempt, and Access History to prove who read it. Weak: "analysts are trusted".
+
+</Reveal>
+
+</section>

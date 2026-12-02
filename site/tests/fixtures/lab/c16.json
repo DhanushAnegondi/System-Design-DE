@@ -1,0 +1,448 @@
+{
+  "concept": {
+    "id": "concept-commit",
+    "title": "concept-commit",
+    "phases": [
+      {
+        "id": "write",
+        "label": "Write"
+      },
+      {
+        "id": "commit",
+        "label": "Commit"
+      },
+      {
+        "id": "read",
+        "label": "Read"
+      },
+      {
+        "id": "time-travel",
+        "label": "Time travel"
+      },
+      {
+        "id": "overwrite",
+        "label": "Overwrite"
+      },
+      {
+        "id": "expire",
+        "label": "Expire"
+      }
+    ],
+    "initial": {
+      "files": {},
+      "pointers": {},
+      "rows": {}
+    },
+    "steps": [
+      {
+        "id": "create",
+        "index": 0,
+        "phase": "commit",
+        "title": "Create db.orders",
+        "caption": "PyIceberg creates db.orders, partitioned by day of placed_at, and a local SQL catalog records where its first metadata file is.",
+        "cards": [
+          "iceberg--catalog-tracks-current-metadata",
+          "iceberg--transform-day",
+          "pyiceberg--sql-catalog-sqlite-local"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0001-data",
+        "index": 1,
+        "phase": "write",
+        "title": "Write the data file",
+        "caption": "The 155 rows of load_0001 go into one Parquet data file, which no reader sees yet because the table has not committed it.",
+        "cards": [
+          "iceberg--data-file-definition",
+          "iceberg--data-file-format",
+          "iceberg--reader-uses-loaded-snapshot"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0001-manifests",
+        "index": 2,
+        "phase": "write",
+        "title": "Write the manifest",
+        "caption": "A manifest lists the new data file with its partition value and column metrics, which later let a scan skip files that cannot match.",
+        "cards": [
+          "iceberg--manifest-lists-data-files",
+          "iceberg--scan-skips-files-by-column-stats",
+          "iceberg--manifest-entry-status"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0001-manifest-list",
+        "index": 3,
+        "phase": "write",
+        "title": "Write the manifest list",
+        "caption": "The new snapshot gets its own manifest list, which names the manifests that make up that snapshot.",
+        "cards": [
+          "iceberg--one-manifest-list-per-snapshot",
+          "iceberg--manifest-list-lists-manifests"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0001-metadata",
+        "index": 4,
+        "phase": "commit",
+        "title": "Write the new metadata file",
+        "caption": "A new metadata file records the snapshot, but the catalog still points to the old file, so readers still see an empty table.",
+        "cards": [
+          "iceberg--metadata-new-file-per-change",
+          "iceberg--table-metadata-tracks-snapshots",
+          "iceberg--reader-uses-loaded-snapshot"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0001-commit",
+        "index": 5,
+        "phase": "commit",
+        "title": "Commit load_0001",
+        "caption": "The catalog pointer moves to the new metadata file in one atomic step, and all 155 rows become visible together.",
+        "cards": [
+          "iceberg--commit-atomic-replace",
+          "iceberg--catalog-metadata-pointer",
+          "iceberg--readers-consistent-snapshot"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0002",
+        "index": 6,
+        "phase": "commit",
+        "title": "Merge load_0002",
+        "caption": "An upsert on order_id updates 4 rows and inserts 3 by rewriting and adding files; this run made 3 snapshots and moved the catalog pointer once.",
+        "cards": [
+          "pyiceberg--upsert",
+          "pyiceberg--upsert-join-columns",
+          "pyiceberg--overwrite-rewrites-files",
+          "iceberg--commit-swaps-metadata-pointer"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "time-travel",
+        "index": 7,
+        "phase": "time-travel",
+        "title": "Time travel to load_0001",
+        "caption": "A scan that names the load_0001 snapshot id reads that older state, 155 rows from one data file, despite the later commit.",
+        "cards": [
+          "pyiceberg--time-travel-snapshot-id",
+          "iceberg--snapshot-definition",
+          "iceberg--files-immutable"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      }
+    ],
+    "final": {
+      "files": {},
+      "pointers": {},
+      "rows": {}
+    }
+  },
+  "question": {
+    "id": "question-loads",
+    "title": "question-loads",
+    "phases": [
+      {
+        "id": "initial",
+        "label": "Initial loads"
+      },
+      {
+        "id": "rerun",
+        "label": "Rerun"
+      },
+      {
+        "id": "backfill",
+        "label": "Backfill"
+      }
+    ],
+    "initial": {
+      "files": {},
+      "pointers": {},
+      "rows": {}
+    },
+    "steps": [
+      {
+        "id": "create",
+        "index": 0,
+        "phase": "initial",
+        "title": "Create db.orders",
+        "caption": "PyIceberg creates db.orders, partitioned by day of placed_at, and a local SQL catalog records where its first metadata file is.",
+        "cards": [
+          "iceberg--catalog-tracks-current-metadata",
+          "iceberg--transform-day",
+          "pyiceberg--sql-catalog-sqlite-local"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "extract-load-0001",
+        "index": 1,
+        "phase": "initial",
+        "title": "Extract load_0001",
+        "caption": "Postgres exports the 155 orders with updated_at on 2026-11-23 to a CSV file, and the watermark moves to the end of that window.",
+        "cards": [
+          "postgres--copy-query-result",
+          "postgres--timestamptz-compared-in-utc"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0001",
+        "index": 2,
+        "phase": "initial",
+        "title": "Load load_0001",
+        "caption": "The first load appends 155 rows to the empty table in one snapshot, and moving the catalog pointer makes them visible.",
+        "cards": [
+          "pyiceberg--append",
+          "iceberg--operation-append",
+          "iceberg--commit-swaps-metadata-pointer"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "extract-load-0002",
+        "index": 3,
+        "phase": "initial",
+        "title": "Extract load_0002",
+        "caption": "Postgres exports the 7 rows with updated_at from 00:00 up to 01:00 on 2026-11-24, and the watermark moves to 01:00.",
+        "cards": [
+          "postgres--copy-query-result",
+          "postgres--timestamptz-compared-in-utc"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0002",
+        "index": 4,
+        "phase": "initial",
+        "title": "Merge load_0002",
+        "caption": "An upsert on order_id updates 4 rows and inserts 3 by rewriting and adding files; this run made 3 snapshots and moved the catalog pointer once.",
+        "cards": [
+          "pyiceberg--upsert",
+          "pyiceberg--upsert-join-columns",
+          "pyiceberg--overwrite-rewrites-files",
+          "iceberg--commit-swaps-metadata-pointer"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "extract-load-0003",
+        "index": 5,
+        "phase": "initial",
+        "title": "Extract load_0003 with an overlap",
+        "caption": "The window starts 10 minutes early to catch a refund planted to arrive late; the 9 rows include ord_5012 twice from a planted retry.",
+        "cards": [
+          "postgres--copy-query-result",
+          "postgres--select-never-sees-uncommitted",
+          "postgres--watermark-late-commit-not-stated"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0003-run1-write",
+        "index": 6,
+        "phase": "initial",
+        "title": "Write the files for load_0003",
+        "caption": "The upsert writes new data files, manifests and manifest lists and marks replaced files as deleted, before the catalog pointer moves.",
+        "cards": [
+          "pyiceberg--overwrite-rewrites-files",
+          "iceberg--deleted-file-marked-in-manifest",
+          "iceberg--files-immutable",
+          "iceberg--commit-swaps-metadata-pointer"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0003-run1-commit",
+        "index": 7,
+        "phase": "initial",
+        "title": "Commit load_0003",
+        "caption": "One pointer move publishes 5 updates and 2 inserts; before the upsert, the pipeline dropped one repeated row and one row that was not newer.",
+        "cards": [
+          "iceberg--commit-atomic-replace",
+          "pyiceberg--upsert-join-columns",
+          "pyiceberg--upsert-condition"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "load-0003-run2",
+        "index": 8,
+        "phase": "rerun",
+        "title": "Run load_0003 again",
+        "caption": "The same file arrives again and no row is newer than the table's copy, so the pipeline skips the upsert and writes no snapshot or file.",
+        "cards": [
+          "pyiceberg--upsert-condition",
+          "pyiceberg--upsert"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "read",
+        "index": 9,
+        "phase": "rerun",
+        "title": "Read one day",
+        "caption": "A scan of the current snapshot for orders placed on 2026-11-24 plans 2 data files and returns 5 rows.",
+        "cards": [
+          "pyiceberg--scan-plan-files",
+          "iceberg--scan-starts-at-snapshot-root",
+          "iceberg--scan-skips-manifests-by-partition-range"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "time-travel",
+        "index": 10,
+        "phase": "rerun",
+        "title": "Time travel to load_0001",
+        "caption": "A scan that names the load_0001 snapshot id reads that older state, 155 rows from one data file, despite the later commits.",
+        "cards": [
+          "pyiceberg--time-travel-snapshot-id",
+          "iceberg--snapshot-definition",
+          "iceberg--files-immutable"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "backfill-write",
+        "index": 11,
+        "phase": "backfill",
+        "title": "Write the backfill files",
+        "caption": "The overwrite writes the 149 corrected rows and marks the old 2026-11-23 files as deleted without rewriting them, before the pointer moves.",
+        "cards": [
+          "pyiceberg--overwrite-filter",
+          "pyiceberg--delete-drops-whole-file",
+          "iceberg--deleted-file-marked-in-manifest",
+          "iceberg--commit-swaps-metadata-pointer"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "backfill-commit",
+        "index": 12,
+        "phase": "backfill",
+        "title": "Commit the backfill",
+        "caption": "One pointer move replaces the 2026-11-23 rows, so the table goes from 160 rows to 154 with the six planted cancellations gone.",
+        "cards": [
+          "iceberg--commit-atomic-replace",
+          "iceberg--readers-consistent-snapshot"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      },
+      {
+        "id": "expire",
+        "index": 13,
+        "phase": "backfill",
+        "title": "Expire old snapshots",
+        "caption": "Expiry removes 4 old snapshots, so they can no longer be time travelled to; 11 files lost their last reference and this run deleted none.",
+        "cards": [
+          "pyiceberg--snapshot-expiry-unprotected",
+          "iceberg--expiry-removes-snapshots-from-metadata",
+          "iceberg--expired-snapshots-no-time-travel",
+          "pyiceberg--snapshot-expiry-files"
+        ],
+        "diff": {
+          "files": [],
+          "pointers": [],
+          "rows": []
+        }
+      }
+    ],
+    "final": {
+      "files": {},
+      "pointers": {},
+      "rows": {}
+    }
+  }
+}

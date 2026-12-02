@@ -1,0 +1,297 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "cases": {
+  "empty_batch": {
+   "stored": 0,
+   "raw": {
+    "completeness": 300,
+    "uniqueness": 0,
+    "validity": 0,
+    "consistency": 0,
+    "age_minutes": null
+   },
+   "aggregates": {
+    "count_star": 0,
+    "max_ended_at": null,
+    "sum_fare_cents": null
+   },
+   "results": [
+    {
+     "check": "completeness",
+     "failing": 300,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "uniqueness",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "not_evaluated"
+    },
+    {
+     "check": "validity",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "not_evaluated"
+    },
+    {
+     "check": "consistency",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "not_evaluated"
+    },
+    {
+     "check": "freshness",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "not_evaluated"
+    }
+   ],
+   "day_state": "not publishable"
+  },
+  "no_manifest": {
+   "results": [
+    {
+     "check": "completeness",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "waiting"
+    },
+    {
+     "check": "uniqueness",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "waiting"
+    },
+    {
+     "check": "validity",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "waiting"
+    },
+    {
+     "check": "consistency",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "waiting"
+    },
+    {
+     "check": "freshness",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "waiting"
+    }
+   ],
+   "day_state": "provisional"
+  },
+  "manifest_zero": {
+   "results": [
+    {
+     "check": "completeness",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "uniqueness",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "not_evaluated"
+    },
+    {
+     "check": "validity",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "not_evaluated"
+    },
+    {
+     "check": "consistency",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "not_evaluated"
+    },
+    {
+     "check": "freshness",
+     "failing": null,
+     "age_minutes": null,
+     "verdict": "not_evaluated"
+    }
+   ],
+   "day_state": "needs confirmation"
+  },
+  "retry_same_manifest": {
+   "outcome": "already loaded",
+   "rows_before": 300,
+   "rows_after": 300,
+   "load_records": 1
+  },
+  "retry_different_manifest": {
+   "outcome": "refused",
+   "rows_before": 300,
+   "rows_after": 300,
+   "load_records": 1
+  },
+  "second_insert_without_looking": {
+   "outcome": "ConstraintException",
+   "rows_before": 300,
+   "rows_after": 300,
+   "load_records": 1
+  },
+  "crash_before_commit": {
+   "rows": 0,
+   "load_records": 0
+  },
+  "checker_rerun": {
+   "first": [
+    {
+     "check": "completeness",
+     "failing": 3,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "uniqueness",
+     "failing": 3,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "validity",
+     "failing": 6,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "consistency",
+     "failing": 5,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "freshness",
+     "failing": null,
+     "age_minutes": 130,
+     "verdict": "pass"
+    }
+   ],
+   "second": [
+    {
+     "check": "completeness",
+     "failing": 3,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "uniqueness",
+     "failing": 3,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "validity",
+     "failing": 6,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "consistency",
+     "failing": 5,
+     "age_minutes": null,
+     "verdict": "fail"
+    },
+    {
+     "check": "freshness",
+     "failing": null,
+     "age_minutes": 130,
+     "verdict": "pass"
+    }
+   ],
+   "result_rows_stored": 5
+  },
+  "revision_2_then_1": {
+   "retry_of_revision_1": "already loaded",
+   "revision_2_age_minutes": 3010,
+   "revision_2_results": [
+    {
+     "check": "completeness",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "uniqueness",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "validity",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "consistency",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "freshness",
+     "failing": null,
+     "age_minutes": 3010,
+     "verdict": "pass"
+    }
+   ],
+   "day_revision": 2,
+   "day_state": "publishable",
+   "results_by_revision": {
+    "1": {
+     "superseded": true,
+     "rows": 5
+    },
+    "2": {
+     "superseded": false,
+     "rows": 5
+    }
+   }
+  },
+  "event_after_load": {
+   "age_minutes": -30,
+   "results": [
+    {
+     "check": "completeness",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "uniqueness",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "validity",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "consistency",
+     "failing": 0,
+     "age_minutes": null,
+     "verdict": "pass"
+    },
+    {
+     "check": "freshness",
+     "failing": null,
+     "age_minutes": -30,
+     "verdict": "fail"
+    }
+   ],
+   "day_state": "not publishable"
+  }
+ }
+}

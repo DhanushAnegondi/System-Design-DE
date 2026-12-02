@@ -1,0 +1,41 @@
+title: Keys and conformed dimensions
+summary: Give the warehouse its own keys, and let several processes share one account dimension.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--natural-key
+- azure--fabric-surrogate-key
+- azure--star-schema-surrogate-key
+- azure--surrogate-insulates
+- azure--surrogate-recommended
+- azure--surrogate-consolidates-sources
+- azure--stable-profile-id
+- postgres--primary-key-identifier
+- postgres--identity-implicit-sequence
+- azure--scd2-version-reference
+- azure--star-schema-time-based-key-lookup
+- azure--inferred-member
+- azure--inferred-member-late-details
+- azure--special-dimension-members
+- azure--lookup-failure
+- azure--conformed-dimension
+- azure--bus-matrix-facts-dimensions
+- azure--date-key-meaningful
+- azure--role-playing-dimension
+- postgres--pg16-round-ties-away-from-zero
+- azure--measure-semi-additive-periods
+- postgres--pg16-on-conflict-do-nothing
+- postgres--sequence-gaps-on-conflict
+- postgres--pg16-transaction-atomic
+- postgres--uuid-v4-random
+- azure--surrogate-no-full-reload
+- azure--fabric-load-checks-integrity
+components: [C1, C3]
+versions: {postgres: '16'}
+evidence: docs
+listing:
+  media:
+    src: /stills/keys-and-conformed-dimensions.png
+    alt: Two source keys, one account ID and two version rows

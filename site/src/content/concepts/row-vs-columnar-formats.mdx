@@ -1,0 +1,310 @@
+<section data-section="need">
+
+## The problem
+
+Welcome: we will follow one bike ride from the moment it ends to the day finance adds it up.
+
+The ride service saves one ride at a time, as soon as it ends. Much later, a finance colleague asks for all the fares of a year added together. It is the same data, used in two very different ways. If the file suits only one of them, the other can pay with slow reports or a clumsy writer.
+
+Each saved ride is a **record**. The list of its fields and their types is the **schema**. You can keep each record's values together, which is a **row format**, or keep each column's values together, which is a **columnar format**.
+
+Reading one whole ride suits a row format. Adding one column over many rides suits a columnar one.
+
+**Requirements**
+
+- The ride service can write one ride at a time.
+- Finance can add up one column without carrying all the others.
+- A new field, such as a promo code, does not break older files or their readers.
+- A mistake in converting the data can be repaired later.
+
+</section>
+
+<section data-section="flow">
+
+## Four formats, one ride
+
+You will meet four names, and each one has its own answer to what is kept together.
+
+### JSON: text you can read
+
+JSON is plain text in which the field names travel with every record, so you can open a file and read it.
+
+By default Spark expects one complete object on each line; a document spread over several lines needs the `multiLine` option. <Cite id="spark--json-one-object-per-line" />
+
+Nothing in the file declares a schema here. Spark infers one, by default from all the objects (`samplingRatio` 1.0); a lower ratio looks at only a fraction. <Cite id="spark--json-schema-sampling-ratio" /> For a pipeline we declare the schema ourselves.
+
+Now a surprise worth knowing. In Spark's default `PERMISSIVE` mode a broken record does not stop the read: the fields it cannot parse become null. <Cite id="spark--json-permissive-default" />
+
+With a declared schema, the broken text is kept only if the schema has the string field named by `columnNameOfCorruptRecord`. Without that field the record stays, with its nulls, and the text is not available. <Cite id="spark--json-corrupt-string-field" />
+
+So the job can be green while values are missing. We declare that field, count the records that fill it, and compare the record counts of raw and converted files before we trust a repair.
+
+### Avro: whole records, with a schema
+
+Avro is a row format that is used together with a schema. <Cite id="iceberg--spec-avro-row-oriented" />
+
+An Avro file keeps one schema for the whole file, and the records follow in binary. <Cite id="avro--schema-stored-with-file" /> They are grouped into **blocks**, each a run of whole records. A block states how many records it holds and its size in bytes, and ends with a sync marker, a divider between blocks. <Cite id="avro--block-contents avro--blocks-compressed-sync-markers" />
+
+Binary Avro data carries no field names or types, so a reader needs the schema it was written with. <Cite id="avro--binary-omits-names-types" /> The reader may also bring a newer one:
+
+- A field that only the writer had is ignored. <Cite id="avro--resolution-writer-field-ignored" />
+- A field that only the reader has takes its default. <Cite id="avro--resolution-reader-default" />
+- With no default, the read is an error. <Cite id="avro--resolution-no-default-error" />
+
+In Spark you pass the newer, compatible schema as `avroSchema`, and an added column with a default shows up in the result. <Cite id="spark--avro-reader-evolved-schema spark--avro-added-column-default" /> Our advice: give each newly added field a default.
+
+<Reveal label="Show blocks, renames and the schema registry">
+
+Blocks may be compressed, and every implementation must support the `null` (no compression) and `deflate` codecs (compression methods). The markers let a big file be split between workers. <Cite id="avro--required-codecs avro--blocks-compressed-sync-markers" /> As we read the specification, the standard block details say nothing about the values in each column, so skipping a block by value would need statistics from somewhere else.
+
+A field can list other names as **aliases**, but an implementation is free to ignore them. <Cite id="avro--aliases-optional" /> As we read it, a rename with no supported alias or planned migration looks like one field removed and another added. The old values are ignored, and the new field needs a default or the read fails.
+
+A **schema registry** is a service that keeps schema versions and can check a new version for compatibility. AWS Glue Schema Registry recommends its `BACKWARD` setting, which checks a new version against the previous schema version when you delete fields or add optional ones. <Cite id="aws--glue-registry-backward-recommended aws--glue-registry-backward-changes" />
+
+</Reveal>
+
+### Parquet: columns inside groups of rows
+
+Parquet is columnar: it first cuts the rows into **row groups**, then keeps each column of a group in one unbroken **column chunk**. <Cite id="parquet--row-group-column-chunk" />
+
+The file's own details, called the **footer**, are written after the data, and readers use them to find the chunks they need. <Cite id="parquet--metadata-after-data parquet--readers-read-metadata-first" /> Compression applies inside **pages**, the small pieces a chunk is made of. <Cite id="parquet--page-compression" />
+
+A column chunk may carry statistics, and an optional page index can help readers skip pages. <Cite id="parquet--column-chunk-statistics parquet--page-index-optional" /> The project names the file or the row group as the unit that parallel workers take. <Cite id="parquet--unit-of-parallelization" />
+
+When Spark writes and reads Parquet it keeps the fields' schema, and it reads every column as nullable, even one that was required. Columns can be added over time, so files can end up with different schemas. <Cite id="spark--parquet-columnar-keeps-schema spark--parquet-read-nullable spark--parquet-schema-add-columns" />
+
+### ORC: columns inside stripes
+
+ORC is columnar too, and a file describes its own types. <Cite id="orc--self-describing-columnar" />
+
+A file is cut into **stripes**, roughly 64 MB each by default. A stripe holds whole rows, split by column inside, and is the unit of work for parallel workers. <Cite id="orc--stripes-64mb orc--stripe-whole-rows" />
+
+ORC keeps statistics for the file and for each stripe, plus indexes inside stripes. <Cite id="orc--index-levels" /> We call a run of rows in such an index an **ORC index group**: 10,000 rows by default, and the writer can change it. <Cite id="orc--row-index-stride-default" />
+
+### What columnar storage buys
+
+The gain is that a query can leave parts of a file alone.
+
+In Amazon Athena, with Parquet and ORC, only the columns a query needs are loaded, each column is compressed with an algorithm chosen for its type, and filtering lets the engine fetch only the blocks it needs. <Cite id="aws--athena-only-needed-columns aws--athena-column-compression aws--athena-pushdown-skips-blocks" /> How much is skipped depends on your engine and your data.
+
+One safety note when schemas differ between files: Spark leaves schema merging off by default for both Parquet and ORC. <Cite id="spark--parquet-merge-schema-off spark--orc-merge-schema-default" />
+
+For ORC with merging off, the schema is taken from one file picked at random, <Cite id="spark--orc-merge-schema-default" /> so a newly added column may not show up in a read. Turn on `mergeSchema`, or declare the schema when you read, if the files' types are compatible with it.
+
+<Reveal label="Show the four side by side">
+
+<SideBySide />
+
+An ORC file can use zlib or Snappy compression on top of its own type-aware encoding. <Cite id="orc--generic-compression" /> Spark's guide also lists native zstd compression, bloom filters and column encryption for ORC. <Cite id="spark--orc-columnar-features" /> Do not choose on that list alone.
+
+Spark can save JSON files compressed with `bzip2`, `gzip`, `lz4`, `snappy` or `deflate`, or not at all (`none`). <Cite id="spark--json-compression-codecs" /> AWS notes that most compression formats must be read from the start, so compressed text files cannot, in general, be processed in parallel, while big uncompressed files are often split. <Cite id="aws--athena-compressed-text-not-parallel" />
+
+</Reveal>
+
+## Which one, and when
+
+Start from how the data is written and read, because that decides more than any feature list.
+
+This table is our rule of thumb. Test it with your own data and engines.
+
+<WhichOne />
+
+Between Parquet and ORC, AWS says ORC files are often smaller and ORC indexes can make queries faster. <Cite id="aws--athena-orc-smaller-files" /> Measure both on your data, and pick by what your engines support best.
+
+A table format such as Iceberg sits one level up. An Iceberg table's data files can be Parquet, Avro or ORC. <Cite id="iceberg--spec-immutable-formats" />
+
+</section>
+
+<section data-section="size">
+
+## How much does it matter?
+
+A little arithmetic shows why finance cares about columns and why the writer should not rush.
+
+<ScaleCost />
+
+Columnar files need some size to pay off. Athena's guide gives 128 MB as a typical default size for a Parquet row group and 64 MB for an ORC stripe, and says that for small files the columnar overhead outweighs the benefit. <Cite id="aws--athena-row-group-stripe-default aws--athena-small-columnar-files" /> Parquet's guidance for Hadoop's file system (HDFS) is row groups of 512 MB to 1 GB, with HDFS blocks sized to match. <Cite id="parquet--large-row-groups-recommended" />
+
+So at this ride volume we would batch the output rather than write one file a minute. How many row groups you actually get depends on the writer and its settings.
+
+The first limit differs by choice. With columnar files written too often, we expect it to be the number of tiny files. With a few huge compressed JSON files, it is reading the input: more workers generally do not make that read parallel, though a later Spark step can still spread its own work. Our fix is more, moderately sized files, or converting to Parquet or ORC.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+A conversion can finish without any error and still lose something, so check the result and not only the job.
+
+- **Field names.** Compare the names in a sample of raw records with the table's columns. A new field that is absent or empty is a warning.
+- **Broken JSON.** Count the records that filled the corrupt-record field, and the nulls per column per file.
+- **Record counts.** Compare raw and converted counts for each file. Equal counts can still hide wrong rows or values, so spot-check ride ids and values too.
+- **Waiting files.** Look for raw files that still have no receipt (explained below) after your usual delay.
+- **File sizes.** Watch the file count and the average size.
+- **Repeated ride ids.** Our converter cannot tell an unasked resend under a new name from a new file, so the same `ride_id` twice is your warning.
+
+A file that never arrives trips none of these, so also expect each day's files and alert when one is missing.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A common design lands raw files in the format the producer writes and converts them, so somebody owns a converter.
+
+Amazon Data Firehose, for example, can convert JSON to Parquet or ORC using a schema in the AWS Glue Data Catalog. <Cite id="aws--firehose-parquet-vs-json" /> Attributes that are not in that schema are not in the converted data. <Cite id="aws--firehose-conversion-drops-unlisted" /> With a managed converter like this, keep a raw copy yourself.
+
+### Our converter: three rules
+
+Our design is deliberately small: our converter runs as one instance, over two tables.
+
+A **raw file** is the file exactly as delivered, and it is never changed. A **converted file** is the columnar copy built from raw files. A **receipt** is a stored line saying that a raw file was processed or excluded.
+
+<Receipts />
+
+1. **Keep every raw file.** Write `source_file` on every converted row.
+2. **One commit writes a file's rows and its receipt.** Our converter takes only raw files that have no receipt. A file with zero rows, or with every row erased later, keeps its receipt, so it never looks new again.
+3. **The store must commit rows, receipts and any schema change together.** If yours cannot, give it a transactional equivalent, or do not promise that a rerun is safe.
+
+Check rule 3 against your own store. An Iceberg commit, for example, atomically swaps in one table's new metadata, and readers see one version of that table. <Cite id="iceberg--commit-atomic-replace iceberg--readers-consistent-snapshot" /> That is not by itself a promise about a second table of receipts.
+
+A file format does not make `ride_id` unique. What stops our converter from loading a file twice is its receipt.
+
+### A field was dropped. Repair it
+
+The raw files make this fixable; without them, a dropped field cannot be recovered from the converted copy.
+
+<Reveal label="Show the repair steps">
+
+1. **Pause and drain every writer** of the table: converter, compaction (merging small files), correction and erasure jobs. They stay paused until the operator restarts them. Raw files keep landing.
+2. **Fix the inputs.** List the affected raw files and note the table version you start from. Check that each exact raw file version, and the record of erasures and corrections since conversion, is there and current. If anything is missing or stale, stop and change nothing.
+3. **Rebuild aside** with the new field. Apply today's erasures and corrections, matched by `ride_id` or `rider_id`, or an erased rider comes back.
+4. **Check the expected ride ids and values** for each file, including files that should give zero rows.
+5. **Commit once:** the schema change, the replacement of the affected rows (never an append) and a `repair_id` on their receipts. If the table version has moved, reread and rebuild.
+6. **Not sure the commit happened?** Look for the `repair_id` before doing anything else.
+7. **Restart** only when the converter has the new field in its list. It then picks up the files that landed meanwhile.
+
+A crash before the commit leaves the old rows. A retry after the commit finds the `repair_id` and stops.
+
+</Reveal>
+
+### A bad file was resent
+
+A resent file stands in for an old one, so it must not simply be converted as one more file.
+
+<Reveal label="Show the resend steps">
+
+Pause the converter **before** you ask the sender for the resend, and have the corrected file sent under a new name. Reading the bad file again gives the same nulls.
+
+Check the new file's identity and that it stands in for that exact old file. Follow the pause, input check, rebuild and verify steps of the repair above.
+
+Then one commit does three things: replace the old file's rows with the new file's, write an excluded receipt for the old file, and write a processed receipt for the new one. So no crash leaves the rejected file waiting to be converted again, and a retry reads the receipts first.
+
+Restart the writers only after that commit is in. A converter restarted sooner would take the new file as one more file and load those rides twice.
+
+An empty resend removes old rows only if zero rows are expected and someone approves it.
+
+</Reveal>
+
+### What else breaks
+
+Each of these leaves a sign you can look for.
+
+- **A new field breaks an Avro read.** Sign: a schema error naming a field with no default. Repair: give the new reader field a default; old files need no rewrite.
+- **An added column seems to vanish.** Sign: it is there in one read and missing in another. Repair: `mergeSchema`, or a declared schema at read time for compatible files.
+
+<Reveal label="Show three more breaks">
+
+- **Many small columnar files.** Sign: a rising file count with a small average size. Repair: write bigger batches and merge the small ones.
+- **A few big compressed JSON files.** Sign: the input-reading stage has few tasks and runs long. Repair: more, moderately sized files, or convert.
+- **An incompatible schema change.** Sign: readers fail, or the registry refuses it. Repair: add the field as optional with a default, and do not rename in place.
+
+</Reveal>
+
+For broken JSON turned into nulls, ask the sender for a corrected file and use the resend steps.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+<Reveal question="Why not put Parquet files on the event topic?">
+
+**Strong:** events are written and consumed one record at a time. In files, Avro appends whole records in blocks; Parquet writes its metadata after the data and needs many rows to pay off.
+
+**Weak:** "Parquet is slow."
+
+</Reveal>
+
+<Reveal question="Parquet or ORC?">
+
+**Strong:** both are columnar and can carry statistics for skipping. Decide by the engines in use and a test on your own data.
+
+**Weak:** "Parquet is always better."
+
+</Reveal>
+
+<Reveal question="Why keep raw files after converting?">
+
+**Strong:** they are how you rebuild after a schema or code mistake. Set how long to keep them, with erasure duties in mind.
+
+**Weak:** "To be safe."
+
+</Reveal>
+
+<Reveal question="How do you add a field while consumers are live?">
+
+**Strong:** optional with a default, checked by the registry, and the converter learns it before producers send it.
+
+**Weak:** "Just start sending it."
+
+</Reveal>
+
+<Reveal question="Is a columnar file a database table?">
+
+**Strong:** no. A file brings no keys and no commits of its own; a table format adds commits.
+
+**Weak:** "Yes."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes, jot down each answer before you open it, and have fun with them.
+
+<Reveal question="1. A table has 40 columns of 8 bytes each, before compression, and 10,000,000 rows. A query adds up one column. How many bytes of values are in all columns, and how many in that one?">
+
+All columns: 40 x 8 x 10,000,000 = 3.2 GB. That one column: 80 MB. Both are before compression and file overhead.
+
+</Reveal>
+
+<Reveal question="2. A converter writes Parquet using a fixed list of fields and keeps the raw JSON files. Producers start sending a new field, promo, and the job stays green. What is in the Parquet files, and what do you do first?">
+
+`promo` is not in them. First pause and drain every writer of the table and check that the raw files and the record of erasures and corrections are all there. Then add the field, rebuild, replace the affected rows in one commit, and give the converter the new field before it restarts.
+
+</Reveal>
+
+<Reveal question="3. A repair rebuilds one day's rides and appends them, with no guard, while the old rows are still in the table. What happens to the fare total for that day?">
+
+Every rebuilt ride is now there twice, so its fare is counted twice. Replace the affected rows in one commit instead of appending.
+
+</Reveal>
+
+<Reveal question="4. A nightly job reads one 50 GB gzip JSON file on a cluster of 20 workers and is slow. Why, and what do you change?">
+
+Compressed text cannot in general be read in parallel, so extra workers do not speed up reading the input. Have the sender cut it into moderately sized files, or convert it once to Parquet or ORC and read that.
+
+</Reveal>
+
+<Reveal question="5. Old Avro files lack promo. The new reader schema has promo with no default. What happens when you read them, and what is the fix?">
+
+The read signals an error. Give `promo` a default in the reader schema; the old files then read with that value, with no rewrite.
+
+</Reveal>
+
+</section>

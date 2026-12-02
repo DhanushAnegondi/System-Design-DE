@@ -1,0 +1,17 @@
+# Defect: node `merge` has evidence "guessed"; only "captured" or "docs" are allowed.
+schema: sdde.architecture/1
+id: broken-evidence-bad
+nodes:
+  - id: merge
+    label: Merge step
+    logo: iceberg
+    role: "Applies the upsert."
+    cards: [iceberg--commit-atomic-replace]
+    concept: null
+    tables: [db.orders]
+    stage: 2
+    lane: 0
+    evidence: guessed
+edges: []
+variants:
+  - { axis: load, id: idempotent, label: idempotent load, trace: question-loads, active: [merge], dimmed: [], hidden: [] }

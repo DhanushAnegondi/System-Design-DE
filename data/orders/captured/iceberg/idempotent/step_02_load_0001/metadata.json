@@ -1,0 +1,156 @@
+{
+  "location": "warehouse/idempotent/db/orders",
+  "table-uuid": "579d375c-e826-4dda-bd68-7d3da49e730a",
+  "last-updated-ms": 1795669917838,
+  "last-column-id": 12,
+  "schemas": [
+    {
+      "type": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "order_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "customer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "sku",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "quantity",
+          "type": "int",
+          "required": false
+        },
+        {
+          "id": 5,
+          "name": "unit_price",
+          "type": "decimal(10, 2)",
+          "required": false
+        },
+        {
+          "id": 6,
+          "name": "amount",
+          "type": "decimal(10, 2)",
+          "required": false
+        },
+        {
+          "id": 7,
+          "name": "currency",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 8,
+          "name": "status",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 9,
+          "name": "placed_at",
+          "type": "timestamptz",
+          "required": false
+        },
+        {
+          "id": 10,
+          "name": "updated_at",
+          "type": "timestamptz",
+          "required": false
+        },
+        {
+          "id": 11,
+          "name": "_load_id",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 12,
+          "name": "_extracted_at",
+          "type": "timestamptz",
+          "required": false
+        }
+      ],
+      "schema-id": 0,
+      "identifier-field-ids": []
+    }
+  ],
+  "current-schema-id": 0,
+  "partition-specs": [
+    {
+      "spec-id": 0,
+      "fields": [
+        {
+          "source-id": 9,
+          "field-id": 1000,
+          "transform": "day",
+          "name": "placed_at_day"
+        }
+      ]
+    }
+  ],
+  "default-spec-id": 0,
+  "last-partition-id": 1000,
+  "properties": {},
+  "current-snapshot-id": 1673427146111657993,
+  "snapshots": [
+    {
+      "snapshot-id": 1673427146111657993,
+      "sequence-number": 1,
+      "timestamp-ms": 1795669917838,
+      "manifest-list": "warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro",
+      "summary": {
+        "operation": "append",
+        "added-files-size": "8408",
+        "added-data-files": "1",
+        "added-records": "155",
+        "changed-partition-count": "1",
+        "total-data-files": "1",
+        "total-delete-files": "0",
+        "total-records": "155",
+        "total-files-size": "8408",
+        "total-position-deletes": "0",
+        "total-equality-deletes": "0"
+      },
+      "schema-id": 0
+    }
+  ],
+  "snapshot-log": [
+    {
+      "snapshot-id": 1673427146111657993,
+      "timestamp-ms": 1795669917838
+    }
+  ],
+  "metadata-log": [
+    {
+      "metadata-file": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json",
+      "timestamp-ms": 1795669890785
+    }
+  ],
+  "sort-orders": [
+    {
+      "order-id": 0,
+      "fields": []
+    }
+  ],
+  "default-sort-order-id": 0,
+  "refs": {
+    "main": {
+      "snapshot-id": 1673427146111657993,
+      "type": "branch"
+    }
+  },
+  "statistics": [],
+  "partition-statistics": [],
+  "format-version": 2,
+  "last-sequence-number": 1
+}

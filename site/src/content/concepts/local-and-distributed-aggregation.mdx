@@ -1,0 +1,268 @@
+<section data-section="need">
+
+## The problem
+
+A bike-share team wants to know each night how many rides started at every station, but the rides of one station are scattered across the files that three workers are reading.
+
+Picture three people counting a pile of ride slips, each with their own share. Ask any one of them for station A's total and they can only tell you about their own share.
+
+A group of computers has the same trouble. Before anyone can say "station A had 9 rides", facts about station A have to be brought to one place.
+
+This page is about that moment: when it has to happen, how to keep it small, and when it quietly gives a wrong answer.
+
+<Inputs />
+
+A few words are used the same way all the way down:
+
+- An **aggregation** turns many rows into one answer per group, such as a count, a sum or an average. It is **local** when a machine works on its own rows, and **distributed** when the work of several machines has to be combined.
+- A **worker** is one of the machines doing the job.
+- A **partition** is one slice of the input, read by one **task** (a unit of work on a worker). Here each worker reads one partition.
+- A **shuffle** is moving rows between tasks so that rows with the same key (here, the same station) meet.
+- A **sub-total** is the count one task makes from its own rows. Query plans call it a **partial aggregate**.
+- A **group** is one station in the result.
+- **Skew** is one key having far more rows than the others.
+
+**Requirements**
+
+- Count rides, revenue and different riders for each station, every night.
+- Get the same answers as if every ride had been counted in one place.
+- Move as little between machines as we can.
+
+</section>
+
+<section data-section="flow">
+
+## Count first, then send
+
+Do all the counting you can where the rows already are, and move only the results of that counting.
+
+First, why anything has to move at all. The rows of one station are not necessarily on one partition or machine, and they have to be brought together to compute the result. <Cite id="spark--shuffle-key-values-colocated" /> That move is the shuffle. <Cite id="spark--shuffle-redistributes" />
+
+It is worth shrinking, because a shuffle costs disk, serialization (turning rows into bytes) and network. <Cite id="spark--shuffle-expensive-io" />
+
+So we count in two steps. The **local step** counts inside each partition. The **final step** adds the sub-totals of each station where they meet.
+
+Worker 1 reads A, A, A, B and C, so it sends three short lines: A 3, B 1 and C 1. The other two workers do the same.
+
+### Try the three ways
+
+Choose how the rows move and watch what crosses, while the counts stay the same.
+
+<Ways />
+
+The third choice is a different world: the rides were already stored by station. We come back to it below.
+
+### What it looks like in Spark
+
+For a sum or an average for each key, Spark's guide says two of its methods, `reduceByKey` and `aggregateByKey`, perform much better than `groupByKey`. <Cite id="spark--reducebykey-better-than-groupbykey" />
+
+These two build their tables on the sending side, the map side. <Cite id="spark--bykey-map-side-structures-spill" /> If a table does not fit in memory, Spark spills it to disk. <Cite id="spark--shuffle-spills-to-disk" />
+
+Spark's guide shows an example plan with both steps: a `partial_sum`, then an `Exchange` by key (that is the shuffle), then the final sum. <Cite id="spark--explain-partial-sum-then-exchange" />
+
+So when you read a plan, look for the word `Exchange`. It tells you where rows move.
+
+## When sub-totals lie
+
+A sub-total is only useful if the last step can combine it correctly, and some answers cannot be combined the obvious way.
+
+The test is simple to say: the combining function should be **commutative** (order does not matter) and **associative** (grouping does not matter), so that it can be computed correctly in parallel. <Cite id="spark--reduce-function-commutative-associative" />
+
+Adding counts passes that test. Averaging averages does not.
+
+### The average of averages
+
+Station A's three partition averages are tempting to average, and that gives the wrong number.
+
+<Averages />
+
+Worker 2 has only 2 rides but gets the same weight as worker 3, which has 4. Keep the sum and the count from every partition, and divide once, at the very end.
+
+### Different riders do not add
+
+If each worker counts its own different riders and we add those numbers, some people are counted more than once.
+
+<Riders />
+
+Rider u1 appears on all three workers, so adding counts u1 three times.
+
+The cure is to cut the work by the thing you are counting. If every rider lands in exactly one half, the two halves' counts can be added. Cutting by row position instead lets one rider land in both.
+
+<Split />
+
+Notice the ride count is right either way. Only the rider count is sensitive to where the cut falls.
+
+This cut is our design, and engines have their own versions:
+
+- Flink says its two-step (local and then global) optimisation does not do well for distinct aggregation. <Cite id="flink--local-global-weak-for-distinct" />
+- Its split distinct aggregation first buckets by a hash of the distinct key, into 1,024 buckets by default, and then adds the bucket counts. <Cite id="flink--split-distinct-bucket-key" />
+- PostgreSQL does not use parallel aggregation when an aggregate call has `DISTINCT` or `ORDER BY`. <Cite id="postgres--parallel-aggregation-limits" />
+
+A median is harder still. In our design we send the rows for an exact median, or accept an approximate one.
+
+## When no shuffle is needed
+
+If every row of a group already sits in one place, there is nothing to bring together.
+
+Store our rides with one partition per station and each task can finish its own station. No row has to cross. The catch is that the engine has to know the files are laid out that way.
+
+PostgreSQL can use this on one machine. If a table is partitioned by the grouping key, **partitionwise aggregation** groups each partition on its own. <Cite id="postgres--partitionwise-aggregate-needs-key" />
+
+If the `GROUP BY` leaves out the partition key, each partition gives only a partial result that is finalized later. <Cite id="postgres--partitionwise-aggregate-needs-key" /> The setting is off by default. <Cite id="postgres--partitionwise-aggregate-off-by-default" />
+
+The two-step idea is not only for clusters. PostgreSQL's parallel processes each do a partial step and the leader process does the final one. <Cite id="postgres--parallel-aggregation-two-stages" />
+
+### In a stream
+
+In Kafka Streams, a library that processes events as they arrive, the question is whether your grouping forces a repartition (sending records to new partitions by the new key).
+
+`groupByKey` repartitions only if the stream was marked for it, and `groupBy` always does. <Cite id="kafka--streams-groupbykey-repartitions-if-marked kafka--streams-groupby-always-repartitions" />
+
+A `map` marks the stream, so a later grouping repartitions. <Cite id="kafka--streams-map-marks-repartition" /> If you only change the value, use `mapValues`, which does not cause that. <Cite id="kafka--streams-mapvalues-no-repartition" />
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Four small checks show whether a shuffle is happening and whether the numbers survive it.
+
+- Print the plan of your grouped query and look for an `Exchange` you did not expect.
+- Count one station with a query that reads only that station's rows, and compare it with the job's number.
+- Compare the longest task's time with the middle (median) task's time.
+- Work out an average both ways on a few rows, and see the two answers differ.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Our nightly job reads one day of ride files, counts them by station and replaces that day's rows in the warehouse.
+
+The "In production" board at the top shows who writes each store, from the rider's web app to the alerts. A second, live path counts rides as they happen, and its grouping by station moves records too.
+
+### Which way, and when
+
+Pick the shape from what the answer needs and how the data is laid out.
+
+- **Local step, then shuffle:** counts, sums and anything you can combine from parts. This is our first choice.
+- **Shuffle every row:** the answer needs all the values together, such as an exact median.
+- **No combining across partitions:** the data is already split by the grouping key, and the engine knows it.
+- **In a stream:** handle one record at a time for the lowest delay, or batch records and add a local step when throughput matters more.
+
+Storing data by the grouping key is a trade: you pay when you write, and it helps only queries that group by that key. A shuffle is paid on every read and works for any key.
+
+### The settings that matter
+
+A few defaults decide how a grouped job behaves.
+
+- Spark SQL's `spark.sql.shuffle.partitions` sets how many partitions to use when shuffling data for joins or aggregations, 200 by default. <Cite id="spark--shuffle-partitions-default" />
+- With adaptive execution on, Spark can merge small shuffle partitions. By default `spark.sql.adaptive.coalescePartitions.parallelismFirst` is true, so Spark ignores the 64 MB advisory size while merging and respects only the 1 MB minimum size. <Cite id="spark--aqe-coalesce-parallelism-first" />
+- Flink, an engine for processing streams, handles records one at a time in a group aggregation by default. <Cite id="flink--agg-state-per-record-by-default" />
+- Flink's mini-batch buffers records and trades some delay for throughput; it is off by default for group aggregation. <Cite id="flink--minibatch-latency-throughput flink--minibatch-disabled-by-default" /> Turn it on with `table.exec.mini-batch.enabled`, `table.exec.mini-batch.allow-latency` and `table.exec.mini-batch.size`. <Cite id="flink--minibatch-settings" />
+- Flink's local-global aggregation adds a local step to ease skew, and it needs mini-batch. <Cite id="flink--local-global-two-stages flink--local-global-needs-minibatch" /> Set `table.optimizer.agg-phase-strategy` to `TWO_PHASE`. <Cite id="flink--two-phase-strategy-setting" />
+
+### What breaks, and how you notice
+
+Here are four ways this goes wrong, with the sign to watch and the repair.
+
+- **A hot station.** One task runs far longer than the rest. Notice it by comparing the largest task with the median. Repair with a local step, or split that key into several sub-keys and add twice.
+- **Spill from gathering every value.** Spill metrics rise, because the job holds all values of a key. Repair by combining as you go instead of grouping first.
+- **Wrong numbers from merged averages or distinct counts.** Nothing fails, which is why this one hurts. Notice it by reconciling one station against a query over its rows alone. Repair by carrying sum and count, and cutting distinct work by the counted value.
+- **A repartition you did not plan in Kafka Streams.** A grouping after `map` moves records again. Notice it by reading your topology (the graph of processing steps) after the change, and repair with `mapValues`.
+
+Spark's built-in skew handling is described for sort-merge joins, one kind of join. <Cite id="spark--aqe-skew-join-split" /> Do not expect it to fix a hot grouping key without looking at the tasks.
+
+### How it grows
+
+A local step saves the most when many rows share each group, and the saving fades as groups multiply.
+
+<Estimate />
+
+We expect the first limit to be the number of groups each task has to hold, and the next to be one hot key. PostgreSQL notes the same: with very many groups compared with input rows, two-stage parallel aggregation brings no benefit. <Cite id="postgres--parallel-aggregation-many-groups" />
+
+### When not to bother
+
+We would skip all of this for a few gigabytes on one machine, and skip the local step when nearly every row is its own group.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before opening each one.
+
+<Reveal question="Does GROUP BY always shuffle?">
+
+**Strong:** no. Not when each group's rows are already together under a partitioning the engine knows about. I would check the plan for an `Exchange`.
+
+**Weak:** "Yes."
+
+</Reveal>
+
+<Reveal question="How much does a local step save?">
+
+**Strong:** it depends on how many rows each task has per group. With few stations, almost everything. With mostly unique keys, nothing, and it costs memory.
+
+**Weak:** "It always halves the data."
+
+</Reveal>
+
+<Reveal question="One task has been running for an hour. What now?">
+
+**Strong:** confirm that one key dominates. Add a local step if the function allows it. Otherwise split the key and merge twice, and split a distinct count by the column being counted.
+
+**Weak:** "Add more shuffle partitions." One key still goes to one partition.
+
+</Reveal>
+
+<Reveal question="How do you merge an average, a distinct count and a median?">
+
+**Strong:** an average from sum and count; a distinct count by keeping sets or sketches (small summaries that estimate the count), or by bucketing on the value; an exact median needs the values, or you accept an approximation.
+
+**Weak:** "Average the averages."
+
+</Reveal>
+
+<Reveal question="A streaming aggregate is slow at a high event rate. Why?">
+
+**Strong:** reading and writing state for each record is expensive. Mini-batch and a local-global step help, at the price of some delay.
+
+**Weak:** "Add more parallelism," without looking for the hot key.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with the small table below, and answer before you open each one.
+
+<PracticeRides />
+
+<Reveal question="1. For sum(fare) per station, how many rows cross if you send every row, and how many with sub-totals?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. What are the sum and average per station, and what does averaging the two partition averages give?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. How many different riders does each station have, and what does adding the partition counts give?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. The files are rewritten so q1 holds all of N and q2 all of S. Which merge step is still needed?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+</section>

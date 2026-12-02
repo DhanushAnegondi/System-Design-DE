@@ -1,0 +1,328 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T08:02:37+00:00",
+ "sql": {
+  "001_schema.sql": "-- P22 anonymize or pseudonymize (PostgreSQL 16). Fixed input of content/claims/p22.md; keys are\n-- passed in by the driver, as a loader would read them from a secret store.\nCREATE EXTENSION IF NOT EXISTS pgcrypto;\nCREATE SCHEMA p22;\n\nCREATE TABLE p22.raw_trips (\n    trip_id text PRIMARY KEY,\n    batch text NOT NULL,\n    email text NOT NULL,\n    zone text NOT NULL,\n    birth_year int NOT NULL\n);\n\n-- day1: 23 riders of zone z1, one trip each: 12 aged 20-29, 9 aged 30-39, 2 aged 40-49 (in 2026).\nINSERT INTO p22.raw_trips (trip_id, batch, email, zone, birth_year)\nSELECT\n    't' || lpad(n::text, 2, '0'),\n    'day1',\n    CASE\n        WHEN n = 1 THEN 'asha@example.com'\n        ELSE 'rider' || lpad(n::text, 2, '0') || '@example.com'\n    END,\n    'z1',\n    CASE WHEN n <= 12 THEN 2000 WHEN n <= 21 THEN 1990 ELSE 1981 END\nFROM generate_series(1, 23) AS n;\n\nINSERT INTO p22.raw_trips (trip_id, batch, email, zone, birth_year)\nVALUES\n('a-late', 'late', 'asha@example.com', 'z1', 2000),\n('b-late', 'late', 'rider02@example.com', 'z1', 2000),\n('c-late', 'one_late', 'rider03@example.com', 'z1', 2000);\n\n-- z2: 2 riders with 5 trips each in one cell.\nINSERT INTO p22.raw_trips (trip_id, batch, email, zone, birth_year)\nSELECT\n    'z2-' || n,\n    'z2',\n    'z2rider' || (n % 2) || '@example.com',\n    'z2',\n    2000\nFROM generate_series(1, 10) AS n;\n\n-- z3: 3 riders, one trip before the loaders switch keys and one after.\nINSERT INTO p22.raw_trips (trip_id, batch, email, zone, birth_year)\nSELECT\n    batch || '-' || n,\n    batch,\n    'z3rider' || n || '@example.com',\n    'z3',\n    2000\nFROM generate_series(1, 3) AS n CROSS JOIN unnest(ARRAY['z3_old', 'z3_new']) AS batch;\n\n-- 1,000 candidate emails an outsider might try: the 23 riders and 977 others.\nCREATE TABLE p22.candidates AS\nSELECT email FROM p22.raw_trips WHERE batch = 'day1'\nUNION ALL\nSELECT 'nobody' || n || '@example.com' FROM generate_series(1, 977) AS n;\n\nCREATE FUNCTION p22.token_v1(email text, key text) RETURNS bytea LANGUAGE sql AS $$\n    SELECT hmac(convert_to(lower(btrim(email)), 'UTF8'), convert_to(key, 'UTF8'), 'sha256')\n$$;\n\n-- The key change: the old token is the data, no raw email is needed.\nCREATE FUNCTION p22.rekey(token bytea, key text) RETURNS bytea LANGUAGE sql AS $$\n    SELECT hmac(token, convert_to(key, 'UTF8'), 'sha256')\n$$;\n\nCREATE TABLE p22.trips (\n    trip_id text PRIMARY KEY,\n    token bytea NOT NULL,\n    key_version int NOT NULL,\n    zone text NOT NULL,\n    birth_year int NOT NULL\n);\n\nCREATE TABLE p22.block_list (\n    token bytea PRIMARY KEY,\n    key_version int NOT NULL\n);\n\nCREATE TABLE p22.token_map (\n    email text PRIMARY KEY,\n    token uuid NOT NULL DEFAULT gen_random_uuid()\n);\n\nCREATE VIEW p22.bands AS\nSELECT\n    token,\n    zone,\n    (2026 - birth_year) / 10 * 10 || '-' || ((2026 - birth_year) / 10 * 10 + 9) AS ten_years,\n    CASE WHEN 2026 - birth_year < 30 THEN '20-29' ELSE '30-49' END AS wide\nFROM p22.trips;\n",
+  "steps.sql": "-- step: asha\nSELECT\n    r.email,\n    r.zone,\n    r.birth_year,\n    encode(sha256(convert_to(r.email, 'UTF8')), 'hex') AS plain_sha256,\n    encode(p22.token_v1(r.email, %(k1)s), 'hex') AS token\nFROM p22.raw_trips AS r\nWHERE r.trip_id = 't01';\n\n-- step: hashes\nWITH riders AS (\n    SELECT email FROM p22.raw_trips WHERE batch = 'day1'\n),\n\nplain AS (\n    SELECT sha256(convert_to(email, 'UTF8')) AS h FROM p22.candidates\n)\n\nSELECT\n    (SELECT count(*) FROM riders) AS riders,\n    (SELECT count(*) FROM p22.candidates) AS candidates,\n    (\n        SELECT count(*) FROM riders AS r\n        WHERE sha256(convert_to(r.email, 'UTF8')) IN (SELECT h FROM plain)\n    ) AS plain_matches,\n    (\n        SELECT count(*) FROM riders AS r\n        WHERE p22.token_v1(r.email, %(k1)s) IN (SELECT h FROM plain)\n    ) AS keyed_against_plain,\n    (\n        SELECT count(*) FROM riders AS r\n        WHERE p22.token_v1(r.email, %(k1)s) IN (\n            SELECT p22.token_v1(c.email, %(k1)s) FROM p22.candidates AS c\n        )\n    ) AS keyed_with_key;\n\n-- step: normalize\nSELECT\n    count(DISTINCT hmac(convert_to(e, 'UTF8'), convert_to(%(k1)s, 'UTF8'), 'sha256'))\n        AS raw_tokens,\n    count(DISTINCT p22.token_v1(e, %(k1)s)) AS normalized_tokens\nFROM unnest(ARRAY['Asha@Example.com ', 'asha@example.com']) AS e;\n\n-- step: map_insert\nINSERT INTO p22.token_map (email)\nVALUES (lower(btrim(%(email)s)))\nON CONFLICT (email) DO NOTHING\nRETURNING token;\n\n-- step: map_read\nSELECT token::text FROM p22.token_map WHERE email = lower(btrim(%(email)s));\n\n-- step: map_rows\nSELECT count(*) FROM p22.token_map WHERE email = lower(btrim(%(email)s));\n\n-- step: reset\nTRUNCATE p22.trips, p22.block_list;\n\n-- step: lock\nSELECT pg_advisory_xact_lock(%(lock)s);\n\n-- step: lock_shared\nSELECT pg_advisory_xact_lock_shared(%(lock)s);\n\n-- step: load_v1\nINSERT INTO p22.trips (trip_id, token, key_version, zone, birth_year)\nSELECT\n    r.trip_id,\n    t.token,\n    1,\n    r.zone,\n    r.birth_year\nFROM p22.raw_trips AS r\nCROSS JOIN LATERAL (SELECT p22.token_v1(r.email, %(k1)s) AS token) AS t\nWHERE\n    r.batch = ANY(%(batches)s)\n    AND NOT EXISTS (SELECT 1 FROM p22.block_list AS b WHERE b.token = t.token)\nON CONFLICT (trip_id) DO NOTHING;\n\n-- step: load_v2\nINSERT INTO p22.trips (trip_id, token, key_version, zone, birth_year)\nSELECT\n    r.trip_id,\n    t.token,\n    2,\n    r.zone,\n    r.birth_year\nFROM p22.raw_trips AS r\nCROSS JOIN LATERAL (\n    SELECT p22.rekey(p22.token_v1(r.email, %(k1)s), %(k2)s) AS token\n) AS t\nWHERE\n    r.batch = ANY(%(batches)s)\n    AND NOT EXISTS (SELECT 1 FROM p22.block_list AS b WHERE b.token = t.token)\nON CONFLICT (trip_id) DO NOTHING;\n\n-- step: block_v1\nINSERT INTO p22.block_list (token, key_version)\nVALUES (p22.token_v1(%(email)s, %(k1)s), 1)\nON CONFLICT (token) DO NOTHING;\n\n-- step: block_v2\nINSERT INTO p22.block_list (token, key_version)\nVALUES (p22.rekey(p22.token_v1(%(email)s, %(k1)s), %(k2)s), 2)\nON CONFLICT (token) DO NOTHING;\n\n-- step: delete_v1\nDELETE FROM p22.trips WHERE token = p22.token_v1(%(email)s, %(k1)s);\n\n-- step: delete_v2\nDELETE FROM p22.trips WHERE token = p22.rekey(p22.token_v1(%(email)s, %(k1)s), %(k2)s);\n\n-- step: expand\nINSERT INTO p22.block_list (token, key_version)\nSELECT\n    p22.rekey(token, %(k2)s),\n    2\nFROM p22.block_list\nWHERE key_version = 1\nON CONFLICT (token) DO NOTHING;\n\n-- step: convert\nUPDATE p22.trips\nSET token = p22.rekey(token, %(k2)s), key_version = 2\nWHERE key_version = 1;\n\n-- step: prune\nDELETE FROM p22.block_list WHERE key_version = 1;\n\n-- step: version_1_left\nSELECT count(*) FROM p22.trips WHERE key_version = 1;\n\n-- step: converted_rows\nSELECT trip_id, encode(token, 'hex'), key_version FROM p22.trips ORDER BY trip_id;\n\n-- step: block_list\nSELECT encode(token, 'hex'), key_version FROM p22.block_list ORDER BY key_version;\n\n-- step: rows_of\nSELECT count(*)\nFROM p22.trips\nWHERE trip_id IN (SELECT r.trip_id FROM p22.raw_trips AS r WHERE r.email = %(email)s);\n\n-- step: totals\nSELECT count(DISTINCT token), count(*) FROM p22.trips WHERE zone = %(zone)s;\n\n-- step: z3_riders\nSELECT count(DISTINCT email) FROM p22.raw_trips WHERE zone = 'z3';\n\n-- step: ten_year_cells\nSELECT zone, ten_years, count(DISTINCT token)\nFROM p22.bands\nGROUP BY zone, ten_years\nORDER BY zone, ten_years;\n\n-- step: small_cells\nSELECT zone, ten_years, count(DISTINCT token)\nFROM p22.bands\nGROUP BY zone, ten_years\nHAVING count(DISTINCT token) < 5\nORDER BY zone, ten_years;\n\n-- step: release_wide\nSELECT zone, wide, count(DISTINCT token)\nFROM p22.bands\nGROUP BY zone, wide\nHAVING count(DISTINCT token) >= 5\nORDER BY zone, wide;\n\n-- step: release_ten_years\nSELECT zone, ten_years, count(DISTINCT token)\nFROM p22.bands\nGROUP BY zone, ten_years\nHAVING count(DISTINCT token) >= 5\nORDER BY zone, ten_years;\n\n-- step: waiting\nSELECT wait_event_type, wait_event\nFROM pg_stat_activity\nWHERE pid = %(pid)s AND wait_event_type = 'Lock';\n"
+ },
+ "isolation": "read committed",
+ "asha": {
+  "email": "asha@example.com",
+  "zone": "z1",
+  "birth_year": 2000,
+  "plain_sha256": "ea4e36a829983d27e865b649cd10fcb61f2f1bcd857b47ab709e7adbe941ab68",
+  "token": "126d7fc1fc53c2c205cf3cedc4d5dd9f8ee620ef3b1d326a3a1ac59082a80b10"
+ },
+ "hashes": {
+  "riders": 23,
+  "candidates": 1000,
+  "plain_matches": 23,
+  "keyed_against_plain": 0,
+  "keyed_with_key": 23
+ },
+ "normalize": {
+  "raw_tokens": 2,
+  "normalized_tokens": 1
+ },
+ "mapping": {
+  "waiting": [
+   "Lock",
+   "transactionid"
+  ],
+  "first_returned": 1,
+  "second_returned": 0,
+  "mapping_rows": 1,
+  "same_token": true,
+  "uuid_version": "4"
+ },
+ "release": {
+  "ten_year_cells": [
+   [
+    "z1",
+    "20-29",
+    12
+   ],
+   [
+    "z1",
+    "30-39",
+    9
+   ],
+   [
+    "z1",
+    "40-49",
+    2
+   ]
+  ],
+  "below_5": [
+   [
+    "z1",
+    "40-49",
+    2
+   ]
+  ],
+  "released": [
+   [
+    "z1",
+    "20-29",
+    12
+   ],
+   [
+    "z1",
+    "30-49",
+    11
+   ]
+  ],
+  "released_total": 23
+ },
+ "suppressed": {
+  "published": [
+   [
+    "z1",
+    "20-29",
+    12
+   ],
+   [
+    "z1",
+    "30-39",
+    9
+   ]
+  ],
+  "printed_total": 23,
+  "recovered": 2,
+  "sum_of_published": 21
+ },
+ "many_trips": {
+  "riders": 2,
+  "trips": 10,
+  "below_5": [
+   [
+    "z1",
+    "40-49",
+    2
+   ],
+   [
+    "z2",
+    "20-29",
+    2
+   ]
+  ]
+ },
+ "mixed_versions": {
+  "riders": 3,
+  "tokens": 6,
+  "below_5": [
+   [
+    "z1",
+    "40-49",
+    2
+   ]
+  ],
+  "below_5_converted": [
+   [
+    "z1",
+    "40-49",
+    2
+   ],
+   [
+    "z3",
+    "20-29",
+    3
+   ]
+  ]
+ },
+ "convert": {
+  "first_run": 23,
+  "second_run": 0,
+  "version_1_left": 0,
+  "rows": [
+   [
+    "t01",
+    "f50b13dc4fd82605f0142a3cd566e9140b0c50b386db56d8f31345a6dc3070ff",
+    2
+   ],
+   [
+    "t02",
+    "66fdb7742271e4c2355e532948a5b1bf2719772c28a49c998fd096527885e30a",
+    2
+   ],
+   [
+    "t03",
+    "0af2ce9afcba7affe7f95ebd75a9d6b0b5314a068304570017bf9d4d3ce59e0f",
+    2
+   ],
+   [
+    "t04",
+    "b2d7051690eb912dae8c2ae5f95e01df089bb35485738ccb35c438eee4d02b2e",
+    2
+   ],
+   [
+    "t05",
+    "ccb8a11bea7f6575ab3711dc2dd8c4ca5e046305f735375e30c485419ceb9024",
+    2
+   ],
+   [
+    "t06",
+    "bd2b9d06362c96a90369b025ca99d0084441b92209189000239ed44d29c3e45a",
+    2
+   ],
+   [
+    "t07",
+    "30aaa119f9fcef06d5b49b767afbd641fcf63678c7478e5a5c0a691c92717829",
+    2
+   ],
+   [
+    "t08",
+    "912fe741546bc0bcf34ee69da491984a038cdfcdf82007f1c6843e7a8d3c5309",
+    2
+   ],
+   [
+    "t09",
+    "fbb55fa920b456f0bb268b9bfb1734051c58d071ed1a6748dbd13a86a6f1f7c8",
+    2
+   ],
+   [
+    "t10",
+    "2e95163b40eebeb15742300584807bb086f302e1ae007e40866154cbc8ad648e",
+    2
+   ],
+   [
+    "t11",
+    "f413dcc0415e1ead560e25ce94f9fb0be29d4d352f42e407aa4e5ae52267194e",
+    2
+   ],
+   [
+    "t12",
+    "ed6969f706e9a33c21e1169c3a5f4e450801fb95ee3c0ad256ea37938fb28f96",
+    2
+   ],
+   [
+    "t13",
+    "2e6cc2f8228f527997b1de830725bc7b554fc6ec92883760a96e340aeaa409cf",
+    2
+   ],
+   [
+    "t14",
+    "54c35ef2a0899f6fc39a12a19c7d733e451ed55d4ef982c7cefff28baa6b24a1",
+    2
+   ],
+   [
+    "t15",
+    "5b2681456fa9b168e3cc79b3bfabfed749d1d6f454311dc79ed1192f47ab8524",
+    2
+   ],
+   [
+    "t16",
+    "aecc203b64639f81ff1a0cde63b638e527dc4550ff6e18ac91bcc17d2746dbee",
+    2
+   ],
+   [
+    "t17",
+    "4c131341afacc1c474b7ec62c7ddb269c4215cbddcd130054bbb364126f99ada",
+    2
+   ],
+   [
+    "t18",
+    "1d09f63ca05465ffc7486e27970b7acae40118c1df6c2bb47eee408791b6398e",
+    2
+   ],
+   [
+    "t19",
+    "af060ebbf72ff6d5544b0a8b0d4b0b4b7ac9483c3c4c1bf6a286b03f6ed6e83d",
+    2
+   ],
+   [
+    "t20",
+    "9b64eccefb7f1a52ebeabff6d27f9a9bcb11b92f413b84933255ef6786375580",
+    2
+   ],
+   [
+    "t21",
+    "1560f8e40e7619ab9a67301dcbe6032f15c7d6635ee505dea511bff36ba5bd37",
+    2
+   ],
+   [
+    "t22",
+    "ecf57ce4f38550f83bfad1fd66101ff51492e014fab3648344409376132d2347",
+    2
+   ],
+   [
+    "t23",
+    "bd3eda0f59e8990bb99a9243e1e83cb4c19a250843a2034da7e45fbb9570caa1",
+    2
+   ]
+  ],
+  "late_inserted": 1,
+  "after_late_run": 1,
+  "version_1_left_after": 0
+ },
+ "erased_then_convert": {
+  "block_versions": [
+   1,
+   2
+  ],
+  "converted": 22,
+  "block_versions_after_prune": [
+   2
+  ],
+  "after_replay": {
+   "asha_rows": 0
+  }
+ },
+ "late_v1_loader": {
+  "inserted": 1,
+  "asha_rows": 0
+ },
+ "early_v2_loader": {
+  "inserted": 1,
+  "asha_rows": 0
+ },
+ "dual_erasure": {
+  "block": [
+   [
+    "126d7fc1fc53c2c205cf3cedc4d5dd9f8ee620ef3b1d326a3a1ac59082a80b10",
+    1
+   ],
+   [
+    "f50b13dc4fd82605f0142a3cd566e9140b0c50b386db56d8f31345a6dc3070ff",
+    2
+   ]
+  ],
+  "expansion_added": 0,
+  "after_both_loaders": {
+   "asha_rows": 0
+  }
+ },
+ "order": {
+  "erasure_switched_first": {
+   "asha_rows": 0
+  },
+  "expansion_first": {
+   "asha_rows": 2
+  }
+ },
+ "erase_replay": {
+  "riders": 22,
+  "trips": 23,
+  "asha_rows": 0
+ },
+ "race": {
+  "loader_first": {
+   "erasure": [
+    "Lock",
+    "advisory"
+   ],
+   "asha_rows": 0
+  },
+  "erasure_first": {
+   "loader": [
+    "Lock",
+    "advisory"
+   ],
+   "inserted": 1,
+   "asha_rows": 0
+  }
+ },
+ "two_loaders": {
+  "second_inserted": 2
+ }
+}

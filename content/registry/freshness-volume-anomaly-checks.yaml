@@ -1,0 +1,33 @@
+title: 'Freshness, volume, and anomalies'
+summary: Judge each day's load from an expectation written ahead, so a late, short or missing day is found, and a day that never ran is not read as zero.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- duckdb--empty-group-returns-null
+- duckdb--median-middle-value
+- postgres--pg16-aggregates-null-on-no-rows
+- postgres--pg16-percentile-cont-interpolates
+- duckdb--arg-max-ignores-null
+- duckdb--arg-max-null-keeps-null-arg
+- dbt--source-freshness-loaded-at
+- dbt--freshness-filter-where
+- dbt--freshness-neither-not-checked
+- snowflake--anomaly-detection-predicted-range
+- snowflake--anomaly-needs-enterprise
+- snowflake--anomaly-training-two-weeks
+- snowflake--constraints-not-enforced
+- snowflake--not-null-and-check-enforced
+- aws--anomaly-alarm-expected-band
+- aws--s3-strong-read-after-write
+- airflow--deadline-average-runtime-needs-history
+- airflow--callbacks-worker-only
+components: [C2, C3]
+versions: {duckdb: '2.0.1', dbt: 'docs', snowflake: 'latest', airflow: 'stable', aws: 'latest'}
+evidence: docs
+related: [quality-dimension-checks, pipeline-tests-write-audit-publish, stalled-flow-sla-and-lag]
+listing:
+  media:
+    src: /stills/freshness-volume-anomaly-checks.png
+    alt: One week of loads judged day by day, with Wednesday absent from the run table

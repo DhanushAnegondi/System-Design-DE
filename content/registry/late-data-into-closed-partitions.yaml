@@ -1,0 +1,44 @@
+title: 'Late data in closed partitions'
+summary: Fold late records into days you already published.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- spark--watermark-never-drops-within-delay
+- flink--window-late-until-end-plus-lateness
+- flink--event-time-trigger-fires-late
+- spark--watermark-late-data-dropped
+- spark--watermark-guarantee-one-direction
+- flink--late-elements-dropped-default
+- flink--late-data-side-output
+- flink--late-firing-updates-result
+- pyiceberg--append
+- pyiceberg--dynamic-partition-overwrite
+- pyiceberg--overwrite-filter
+- dbt--microbatch-lookback
+- dbt--microbatch-batch-replaceable
+- pyiceberg--time-travel-snapshot-id
+- iceberg--expired-snapshots-no-time-travel
+- snowflake--stream-append-only-type
+- snowflake--stream-advance-on-commit
+- snowflake--stream-select-does-not-advance
+- snowflake--stream-dml-consumes-all
+- snowflake--stream-explicit-transaction-same-records
+- snowflake--procedure-unhandled-error-rollback
+- airflow--clear-task-to-rerun
+- airflow--data-interval
+- iceberg--commit-atomic-replace
+- iceberg--readers-consistent-snapshot
+- iceberg--orphan-files-causes
+- aws--lambda-web-api
+- aws--lambda-sqs-at-least-once
+- aws--elasticache-lazy-loading
+components: [C2, C3, C16]
+versions: {pyiceberg: '0.12.0'}
+evidence: docs
+related: [overwrite-partition-or-table, merge-and-stateful-merge]
+listing:
+  media:
+    src: /stills/late-data-into-closed-partitions.png
+    alt: Three event days with their raw readings and published rows

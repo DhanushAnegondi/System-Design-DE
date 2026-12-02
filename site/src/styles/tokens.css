@@ -1,0 +1,435 @@
+/*
+ * Design tokens: docs/plan/02-design-system.md section 2. The only file with raw colour literals.
+ * Light (default) under :root, dark under [data-theme="dark"] (set on <html>).
+ * data-tool sits on the page root, a descendant of <html>; the default accent is Iceberg.
+ * "initial" = 02 gives no value; it stops the other mode's value from leaking through.
+ * --ease-in, --ease-out, --ease-inout: 02 says "to be measured in Phase 1", so they are not set here.
+ * Light values marked "provisional" in 02 stay provisional until the user approves them in the lab (U-2a).
+ */
+
+/* 2.2 neutral scaffold, light */
+:root {
+  --s-paper: #ffffff;
+  --s-ink: #101010;
+  --s-head: #6eb1e5;
+  --s-code: #cae8ff;
+  --s-th: #b9ddfd;
+  --s-grey: #e2e2e2;
+  --s-hi: #ffe8a8;
+  --s-wire: #285c92;
+
+  --ground: #ffffff;
+  --plate: #ffffff;
+  /* header glass: the lit top edge */
+  --glass-capsule-lit: rgb(255 255 255 / 0.7);
+  --glass-highlight-lit: #ffffff;
+  --ink: #232327;
+  --edge: #a4a4ac;
+  --mid: #c3c3c9;
+  --lo: #e0e0e4;
+  --divider: #e0e0e4;
+  --row-hover: rgba(224,224,228,0.55);
+  --muted: #6b6b73;
+  --faint: #a4a4ac;
+
+  /* 2.4 status pills, light: [bg, text] */
+  --status-ok-bg: #ECF8F0;
+  --status-ok-text: #166534;
+  --status-ok: var(--status-ok-text);
+  --status-warn-bg: #FFF4EC;
+  --status-warn-text: #9A3412;
+  --status-warn-border: #F5C9A8;
+  --status-warn: var(--status-warn-text);
+  --status-neutral-bg: #F4F5F7;
+  --status-neutral-text: #374151;
+  --status-neutral: var(--status-neutral-text);
+  --status-fail-bg: #FEF1F0;
+  --status-fail-text: #B42318;
+  --status-fail: var(--status-fail-text);
+
+  /* schema modules: muted identity colours, always shown with an icon and a name */
+  --mod-billing: #0f766e;
+  --mod-maintenance: #8f5b12;
+  --mod-docks: #9d3f68;
+
+  /* curated generic architecture role icons (DS-6: all >= 5:1 on #ffffff; taste/decision-log.md DL-IC1) */
+  --role-api: #0F766E;
+  --role-web: #1D4ED8;
+  --role-database: #4338CA;
+  --role-cache: #B45309;
+  --role-function: #C2410C;
+  --role-job: #6D28D9;
+  --role-service: #0369A1;
+  --role-queue: #047857;
+  --role-store: #3F6212;
+  --role-alert: #BE123C;
+  --role-device: #0E7490;
+  --role-person: #9D174D;
+  --role-secret: #854D0E;
+
+  /* 2.4 states that do not follow the accent, light (provisional). 3D triples are Iceberg. */
+  --state-read: var(--ink);
+  --state-idle: var(--faint);
+  --state-dead: #d4c0f4;
+  --state-dead-top: #f1ebfb;
+  --state-dead-side: #eee5fa;
+  --state-dead-stroke: #ae88ea;
+  --state-write-top: #1c0a37;
+  --state-write-side: #6525c9;
+  --state-write-stroke: #000000;
+  --state-current-top: #8348df;
+  --state-current-side: #9968e4;
+  --state-current-stroke: #3e177c;
+  --state-normal-top: #bea0ee;
+  --state-normal-side: #c7adf0;
+  --state-normal-stroke: #a175e7;
+}
+
+/* 2.3 accent per tool, light */
+:root,
+[data-tool="iceberg"] {
+  --accent: #6D28D9;
+  --accent-strong: #8348df;
+  --accent-soft: var(--ground);
+  --accent-fresh: #45198a;
+  --accent-ramp-1: #decff6;
+  --accent-ramp-2: #d3bff4;
+  --accent-ramp-3: #c8aef1;
+  --accent-ramp-4: #bd9eee;
+  --accent-dim: #e5d9f8;
+  --focus: var(--accent);
+  --accent-tint: #F1EEFC;
+}
+
+[data-tool="delta"] {
+  --accent: #0F766E;
+  --accent-strong: #338a83;
+  --accent-soft: #ffffff;
+  --accent-fresh: #0a4f49;
+  --accent-ramp-1: #cae0df;
+  --accent-ramp-2: #b9d7d5;
+  --accent-ramp-3: #a7cdca;
+  --accent-ramp-4: #93c1be;
+  --accent-dim: #d5e7e6;
+  --focus: #0F766E;
+  --accent-tint: #ecf4f4;
+}
+
+/* Kafka takes the same navy (user, 2026-11-26). */
+[data-tool="kafka"],
+[data-tool="postgres"] {
+  --accent: #2448C9;
+  --accent-strong: #4463d1;
+  --accent-soft: #ffffff;
+  --accent-fresh: #0d1a48;
+  --accent-ramp-1: #c8d1f2;
+  --accent-ramp-2: #b9c4ee;
+  --accent-ramp-3: #a8b6ea;
+  --accent-ramp-4: #96a8e5;
+  --accent-dim: initial; /* pending its dark value */
+  --focus: #2448C9;
+  --accent-tint: #EEF2FD;
+}
+
+/* Declared on every tool root so they resolve against that root's accent, in both modes. */
+:root,
+[data-tool] {
+  --state-write: var(--accent);
+  --state-current: var(--accent-strong);
+  --state-normal: var(--accent-ramp-1);
+  --row-current: color-mix(in srgb, var(--accent) 10%, transparent);
+  --row-changed: color-mix(in srgb, var(--state-read) 6%, transparent);
+  --row-selected: color-mix(in srgb, var(--accent) 22%, transparent);
+  --row-newest: color-mix(in srgb, var(--accent) 8%, transparent);
+  --focus-ring: 1px solid var(--focus);
+}
+
+/* 2.5 to 2.9: one value for both modes */
+:root {
+  /* type */
+  --font-sans: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --num: tabular-nums;
+  --t-display: 48px;
+  --t-display-lh: 1;
+  --t-display-weight: 600;
+  --t-display-tracking: -0.03em;
+  --t-h1: 26px;
+  --t-h1-lh: 1.15;
+  --t-h1-weight: 600;
+  --t-h1-tracking: -0.02em;
+  --t-h2: 20px;
+  --t-h2-lh: 1.2;
+  --t-h2-weight: 600;
+  --t-h2-tracking: -0.01em;
+  --t-name: 17px;
+  --t-name-lh: 1.2;
+  --t-name-weight: 600;
+  --t-name-tracking: -0.01em;
+  --t-body: 15px;
+  --t-body-lh: 1.55;
+  --t-body-weight: 400;
+  --t-card-title: 13px;
+  --t-card-title-lh: 1.3;
+  --t-card-title-weight: 600;
+  --t-mono-md: 12px;
+  --t-mono-md-lh: 1.6;
+  --t-mono-md-weight: 400;
+  --t-mono-sm: 11px;
+  --t-mono-sm-lh: 1.55;
+  --t-mono-sm-weight: 400;
+  --t-mono-xs: 10.5px;
+  --t-mono-xs-lh: 1.5;
+  --t-mono-xs-weight: 400;
+  --t-mono-xs-tracking: 0.06em;
+
+  /* spacing, 4-point */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+
+  /* radius */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 20px;
+  --r-lg: 28px;
+  --r-xl: 40px;
+  --r-pill: 999px;
+
+  /* strokes */
+  --border: 1px;
+  --stroke-hair: 0.9;
+  --stroke-fill: 1;
+  --stroke-live: 1.6;
+  --stroke-icon: 1.2;
+  --dash-guide: 2 5;
+  --dash-removed: 3 5;
+  --focus-ring-offset: 3px;
+
+  /* motion: mirrored in src/lib/motion.ts (tests/unit/motion.test.ts keeps them equal) */
+  --ease-hl: cubic-bezier(.32,.72,0,1);
+  --spring-lift: 100 18 1 14px; /* stiffness, damping, mass, max lift */
+  --d-fast: 260ms;
+  --d-card-in: 300ms;
+  --d-card-out: 200ms;
+  --d-paint: 350ms;
+  --d-fade: 500ms;
+  --d-vanish: 550ms;
+  --d-enter: 700ms;
+  --d-camera: 900ms;
+  --d-view: 1000ms;
+  --d-travel: 950ms;
+  --d-travel-batch: 1050ms;
+  --d-travel-ghost: 1150ms;
+  --d-scan-step: 250ms;
+  --d-scan-pitch: 650ms;
+  --d-scan-hold: 1400ms;
+  --stagger-row: 40ms;
+  --stagger-row-max: 50ms;
+  --d-rm: 10ms;
+}
+
+/* 2.2 and 2.4, dark */
+[data-theme="dark"] {
+  --mod-billing: #5fbfb4;
+  --mod-maintenance: #d4a55c;
+  --mod-docks: #d98bad;
+  --role-api: #2DD4BF;
+  --role-web: #60A5FA;
+  --role-database: #818CF8;
+  --role-cache: #FBBF24;
+  --role-function: #FB923C;
+  --role-job: #A78BFA;
+  --role-service: #38BDF8;
+  --role-queue: #34D399;
+  --role-store: #A3E635;
+  --role-alert: #FB7185;
+  --role-device: #22D3EE;
+  --role-person: #F472B6;
+  --role-secret: #FACC15;
+  --ground: #0b0b0d;
+  --plate: #0b0b0d;
+  --glass-capsule-lit: rgb(255 255 255 / 0.14);
+  --glass-capsule-drop: rgb(0 0 0 / 0.4);
+  --glass-highlight-lit: rgb(255 255 255 / 0.22);
+  --glass-highlight-drop: rgb(0 0 0 / 0.5);
+  --ink: #f3f3f5;
+  --edge: #6f6f78;
+  --mid: #46464d;
+  --lo: #2b2b30;
+  --divider: #1d1e24;
+  --row-hover: #16171d;
+  --muted: #8e8e97;
+  --faint: #5e5a74;
+
+  /* status pills, dark: [text, border]. 02 has no dark backgrounds and no dark fail. */
+  --status-ok-bg: initial;
+  --status-ok-text: #9fd8b4;
+  --status-ok-border: #264233;
+  --status-ok: var(--status-ok-text);
+  --status-warn-bg: initial;
+  --status-warn-text: #e8c77d;
+  --status-warn-border: #4a3d22;
+  --status-warn: var(--status-warn-text);
+  --status-neutral-bg: initial;
+  --status-neutral-text: #9a9eaa;
+  --status-neutral-border: #2c2e36;
+  --status-neutral: var(--status-neutral-text);
+  --status-fail-bg: initial;
+  --status-fail-text: initial;
+  --status-fail: initial;
+
+  --state-read: var(--ink);
+  --state-idle: #5e5a74;
+  --state-dead: #3e3a52;
+  --state-dead-top: #16132b;
+  --state-dead-side: #1a1632;
+  --state-dead-stroke: #6a6390;
+  --state-write-top: #ece8ff;
+  --state-write-side: #b8adff;
+  --state-write-stroke: #ffffff;
+  --state-current-top: #8b7ff0;
+  --state-current-side: #6c60d4;
+  --state-current-stroke: #d4ccff;
+  --state-normal-top: #463d8f;
+  --state-normal-side: #3c3480;
+  --state-normal-stroke: #6e66b4;
+}
+
+/* 2.3 accent per tool, dark */
+[data-theme="dark"],
+[data-theme="dark"] [data-tool="iceberg"] {
+  --accent: #b3a6ff;
+  --accent-strong: #8b7ff0;
+  --accent-soft: #140f2e;
+  --accent-fresh: #cfc6ff;
+  --accent-ramp-1: #2a2250;
+  --accent-ramp-2: #332a66;
+  --accent-ramp-3: #3d337d;
+  --accent-ramp-4: #473c93;
+  --accent-dim: #27253a;
+  --focus: #b3a6ff;
+  --accent-tint: initial;
+}
+
+[data-theme="dark"][data-tool="delta"],
+[data-theme="dark"] [data-tool="delta"] {
+  --accent: #3fd9c4;
+  --accent-strong: initial; /* to be measured */
+  --accent-soft: #062320;
+  --accent-fresh: #7fe6d8;
+  --accent-ramp-1: #0e3a37;
+  --accent-ramp-2: #114943;
+  --accent-ramp-3: #155950;
+  --accent-ramp-4: #196a5f;
+  --accent-dim: #262c2b;
+  --focus: #5fd9c9;
+  --accent-tint: initial;
+  --state-dead: #3a4342;
+}
+
+[data-theme="dark"][data-tool="kafka"],
+[data-theme="dark"] [data-tool="kafka"],
+[data-theme="dark"][data-tool="postgres"],
+[data-theme="dark"] [data-tool="postgres"] {
+  --accent: #3d6cf0;
+  --accent-strong: initial; /* to be measured */
+  --accent-soft: initial; /* to be measured */
+  --accent-fresh: #b8ccff;
+  --accent-ramp-1: #0f1d4a;
+  --accent-ramp-2: #13245a;
+  --accent-ramp-3: #172c6b;
+  --accent-ramp-4: #1b357d;
+  --accent-dim: initial; /* to be measured */
+  --focus: #8fb0ff;
+  --accent-tint: initial;
+}
+
+/* Names the installed registry components read directly, as aliases of the tokens above. */
+:root {
+  --background: var(--ground);
+  --foreground: var(--ink);
+  --popover: var(--ground);
+  --popover-foreground: var(--ink);
+  --muted-foreground: var(--muted);
+  --secondary: var(--row-hover);
+}
+
+/* Vendored Bklit chart defaults, moved verbatim from globals.css. Not part of DS section 2. */
+:root {
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --chart-positive: oklch(0.696 0.17 162.48);
+  --chart-negative: oklch(0.637 0.237 25.331);
+  --chart-background: oklch(1 0 0);
+  --chart-foreground: oklch(0.145 0.004 285);
+  --chart-foreground-muted: oklch(0.55 0.014 260);
+  --chart-line-primary: var(--chart-1);
+  --chart-line-secondary: var(--chart-2);
+  --chart-crosshair: oklch(0.4 0.1828 274.34);
+  --chart-grid: oklch(0.9 0 0);
+  --chart-brush-border: var(--chart-grid);
+  --chart-tooltip-background: var(--popover);
+  --chart-tooltip-foreground: var(--popover-foreground);
+  --chart-tooltip-muted: var(--muted-foreground);
+  --chart-marker-background: oklch(0.97 0.005 260);
+  --chart-marker-border: oklch(0.85 0.01 260);
+  --chart-marker-foreground: oklch(0.3 0.01 260);
+  --chart-label: oklch(0.45 0.01 260);
+  --chart-scale-mix: oklch(1 0 0);
+  --chart-scale-01: oklch(0.922 0 0);
+  --chart-scale-02: color-mix(in oklab, var(--chart-1) 35%, var(--chart-scale-mix));
+  --chart-scale-03: color-mix(in oklab, var(--chart-1) 55%, var(--chart-scale-mix));
+  --chart-scale-04: color-mix(in oklab, var(--chart-1) 78%, var(--chart-scale-mix));
+  --chart-scale-05: var(--chart-1);
+  --chart-scale-pattern-color: oklch(1 0 0);
+  --chart-indicator-color: oklch(0.21 0.006 285);
+  --chart-indicator-secondary-color: oklch(0.913 0 0);
+  --chart-marker-badge-background: oklch(0 0 0);
+  --chart-marker-badge-foreground: oklch(0.84 0 0);
+  --chart-segment-background: oklch(0.756 0 0 / 0.06);
+  --chart-segment-line: oklch(0.5 0 0 / 0.25);
+}
+
+[data-theme="dark"] {
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --chart-positive: oklch(0.765 0.177 163.223);
+  --chart-negative: oklch(0.704 0.191 22.216);
+  --chart-background: oklch(0.145 0 0);
+  --chart-foreground: oklch(0.45 0 0);
+  --chart-foreground-muted: oklch(0.65 0.01 260);
+  --chart-crosshair: oklch(0.45 0 0);
+  --chart-grid: oklch(0.25 0 0);
+  --chart-brush-border: var(--chart-grid);
+  --chart-marker-background: oklch(0.25 0.01 260);
+  --chart-marker-border: oklch(0.4 0.01 260);
+  --chart-marker-foreground: oklch(0.9 0 0);
+  --chart-label: oklch(0.75 0.01 260);
+  --chart-scale-mix: oklch(0.25 0 0);
+  --chart-scale-01: oklch(0.3 0 0);
+  --chart-scale-02: color-mix(in oklab, var(--chart-1) 35%, var(--chart-scale-mix));
+  --chart-scale-03: color-mix(in oklab, var(--chart-1) 55%, var(--chart-scale-mix));
+  --chart-scale-04: color-mix(in oklab, var(--chart-1) 78%, var(--chart-scale-mix));
+  --chart-scale-05: var(--chart-1);
+  --chart-scale-pattern-color: oklch(0.145 0 0);
+  --chart-indicator-color: oklch(1 0 0);
+  --chart-indicator-secondary-color: oklch(0.145 0 0);
+  --chart-marker-badge-background: oklch(1 0 0);
+  --chart-marker-badge-foreground: oklch(0.15 0 0);
+  --chart-segment-background: oklch(0.41 0.0127 248.14 / 0.25);
+  --chart-segment-line: oklch(1 0 0 / 0.25);
+}

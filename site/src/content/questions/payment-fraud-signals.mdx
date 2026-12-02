@@ -1,0 +1,395 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+A shopper taps pay, and if our payment service has not answered approve, review or decline within half a second, the shop's checkout gives up.
+
+Our payment service takes card payments for 50,000 online shops. A shopper pays 49.00 at shop `m204` with card `c9a`, as payment `p7001`. The same card has paid four times in the last 10 minutes, and shop `m204` has had 22 of its 30 payments in the last hour declined by us. We must score the payment from what the card and the shop have done recently, answer within 500 milliseconds (ms), and say how we answered when we could not score. The memory it takes, the time budget of each step and the miss path are what this page sizes.
+
+The idea to repeat: **the decision reads a stored answer and never waits for the stream; the stream's job is to keep that answer fresh, and every missing or old answer becomes a recorded fallback decision, never a silent approve.**
+
+**Functional**
+
+- Score each payment and answer approve, review or decline.
+- Record how each decision was reached.
+- Keep the card and shop features fresh from our own payment events.
+
+**Non-functional**
+
+- 500 ms from our application programming interface (API) receiving a payment to its reply, at a peak of 500 payments a second.
+- Never approve a payment with no record of how.
+- Survive a restart of the stream job.
+- Survive the feature store being down.
+
+These needs are assumed for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- A **payment** is one attempt to charge a card, with an id, a card token, a shop id, an amount and the time our API decided it. A **decision** is `approve`, `review` or `decline`.
+- A **feature** is a number about a card or a shop, such as its payments in the last 10 minutes. The **feature store** is the DynamoDB table with one item for each card and each shop, which the API reads. A **bucket** is a count and an amount for one slice of time.
+- The **budget** is the time we allow, in total and for each step. An item is **fresh** when the stream job has updated it recently enough to trust. A **probe** is a made-up outbox row that the job carries to the store every 5 seconds (s), so the age of the oldest one shows how old the slowest path is.
+- A **fallback** is the decision we take when features are missing or old, always recorded. A **second look** is a later scoring of a payment that a fallback approved.
+- The **outbox** is a table of events written in the same transaction as the payment, which a relay publishes to the Kafka topic. An **idempotency key** is the key a shop sends so that a retry of one payment is recognised. The **watermark** is the job's mark of how far event time has reached, and a **checkpoint** is a saved copy of the job's state and its place in the topic, from which a restart resumes.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">How big</h2>
+
+The state fits in one job's memory, and the first limit is a full checkpoint that takes as long as its 30 second interval, at about 3.0 times today's state.
+
+We assume 8,640,000 payments a day, which is 100 a second on average and 500 a second at the peak, 3,000,000 distinct cards and 50,000 shops. A card keeps the payments of its last 25 hours and a shop those of its last hour. The method is that of [back-of-envelope sizing](/concepts/back-of-envelope-sizing/).
+
+<Reveal label="Show the sizes in a table">
+
+<Size />
+
+</Reveal>
+
+A full checkpoint writes the whole state, and we assume it goes out at 100 megabytes (MB) a second. 989 MB takes 989 / 100 = 9.89 s, under the interval. The interval holds 30 s x 100 MB a second = 3,000 MB, which is 3,000 / 989 = 3.0 times today's state.
+
+<Reveal label="Show the arithmetic of the state">
+
+Estimated, assuming the sizes in bytes (B) of a key and a bucket. Cards with state are 3,000,000 keys at 100 B each, for the key, its timers and headers: 300,000,000 B. A card's buckets and ids are dropped only by its next payment or its clean-up timer, so at most every payment of the last 25 hours keeps one bucket in each of three sets. The payments are 8,640,000 x 25 / 24 = 9,000,000, the buckets are 3 x 9,000,000 = 27,000,000 at 16 B = 432,000,000 B, and the ids are 9,000,000 x 24 B = 216,000,000 B (16 B for the id and 8 B for the time). Shops are 50,000 keys at 100 + 60 x 12 = 820 B: 41,000,000 B. The total is 300,000,000 + 432,000,000 + 216,000,000 + 41,000,000 = 989,000,000 B, about 989 MB.
+
+</Reveal>
+
+<Reveal label="Show the heap or RocksDB choice">
+
+The default state backend keeps objects on the Java heap, which is fast and bounded by memory. <Cite id="flink--default-state-backend-hashmap flink--hashmap-state-on-heap" /> RocksDB keeps serialized state on local disk, so more fits at a lower top throughput, and the docs name it for incremental checkpoints. <Cite id="flink--rocksdb-serialized-and-disk-bound flink--rocksdb-lower-throughput flink--rocksdb-incremental-checkpoints" /> At 989 MB and 500 payments a second throughput is not the limit, so we use the default (ours). Measure the heap the state takes, because the docs give no ratio. How often to checkpoint is a trade-off, and [state and checkpoints](/concepts/flink-state-checkpoints/) has it. <Cite id="flink--checkpoint-interval-tradeoff" />
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The parts</h2>
+
+Our design gives every store one writer, and the decision reads what those writers have stored.
+
+The payment API is the only writer of `payments` and `outbox`, in one transaction. The relay is the only writer of the Kafka topic `payments`, the stream job is the only writer of the feature store, and the review service is the only writer of `review_cases` and `second_looks`. A decision reads one card item, one shop item and the oldest probe age that its API instance read in the last second, and it waits for none of them beyond its own deadline.
+
+Pick where the score is worked out by how long the shop waits.
+
+<Reveal label="Show the three places to score">
+
+<Choices />
+
+</Reveal>
+
+<Reveal label="Show why the job does not score">
+
+If the job read the payment from Kafka and wrote the decision to Kafka, an exactly-once sink would commit its Kafka transaction on a checkpoint, so output becomes visible only about when a checkpoint is written, and the reader must read only committed data. <Cite id="flink--kafka-sink-exactly-once-transaction flink--kafka-sink-visibility-delay" /> With a checkpoint every 30 s a decision could not come back inside 500 ms. An at-least-once sink writes with no transaction, so its output needs no checkpoint (our reading), but messages may be duplicated when Flink restarts, which here means a repeated decision. <Cite id="flink--kafka-sink-at-least-once" /> The job's network buffers also flush on an interval, 100 ms by default. <Cite id="flink--buffer-timeout-default-100ms" /> So the job keeps the features and the API reads them.
+
+</Reveal>
+
+<Reveal label="Show why the API does not count by itself">
+
+Counting in the API removes the freshness gap, but a retry of an atomic counter update is not idempotent, so a retry can count twice. <Cite id="aws--dynamodb-atomic-counter-not-idempotent" /> The API also becomes a second writer, and a rebuild or a new feature needs a replay that the API does not have. Choose it when the burst inside the gap matters more than a possible over-count.
+
+The feature values a decision used, with each item's `as_of` time, are stored in the payment row as `features_used`, so a later audit or training run reads what the decision saw and never recomputes it. A lookup join returns the value as it is now, because it uses the row at the time it is processed. <Cite id="flink--lookup-join-at-processing-time" /> A temporal join returns the value at the payment's time and needs versions, as [enrichment joins](/concepts/enrichment-joins/) shows. <Cite id="flink--temporal-join-version-at-time" />
+
+</Reveal>
+
+<Reveal label="Show the store choice and the fallback rules">
+
+<Stores />
+
+The three stores are those of [serving analytics from a stream](/concepts/realtime-analytics-serving/), which has the key-value sink and its progress item. Our probes play the progress item's part here. <Cite id="snowflake--interactive-low-latency-high-concurrency snowflake--interactive-5-second-limit snowflake--auto-refresh-default-30s" />
+
+<Fallbacks />
+
+</Reveal>
+
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">The tables</h3>
+
+Five tables hold what is decided, what is waiting and what the API reads.
+
+<Reveal label="Show the five tables">
+
+<Tables />
+
+</Reveal>
+
+A payment is one row in `payments`, unique on the shop and its idempotency key, and the decision is stored in the same row. What reopens a decision on this page is the second look of a fallback approval, and nothing else.
+
+<Reveal label="Show what a key holds">
+
+A card key holds buckets in our layout: 10 minutes as 1-minute buckets, 1 hour as 5-minute buckets and 24 hours as 1-hour buckets, kept sparse, so a bucket exists only if a payment fell in it. Each bucket is a start offset, a count and an amount sum. A card key also holds the ids of the payments of the last hour. A shop key holds 60 one-minute buckets of payments and declines.
+
+A window then covers its length plus up to one bucket: 10 to 11 minutes, 60 to 65 minutes and 24 to 25 hours. The API sums the buckets whose start is at or after `now - W`, rounded down to the bucket size, which over-counts a little and so errs towards flagging. The API adds the payment being scored to the stored counts, because the store does not hold it yet. Each payment also drops the card's buckets and ids that have left their windows. A shop's declines are our own `decline` decisions, carried on the published event, so each decline raises the shop's decline share for the next payments.
+
+The job keeps one state per card token and one per shop id. Flink splits keyed state into key groups, as many as the maximum parallelism, and we set it to 128 with 12 subtasks (ours). <Cite id="flink--key-groups-max-parallelism" /> It cannot change without discarding state, so it is set before the first run. <Cite id="flink--max-parallelism-cannot-change" /> Every operator gets a fixed id called a `uid`, because generated ids change with the job graph and the state may then not restore. <Cite id="flink--generated-operator-ids-fragile" />
+
+</Reveal>
+
+<Reveal label="Show the rules and the score">
+
+<Rules />
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">One payment</h2>
+
+<section data-section="transform">
+
+One payment takes six steps whose limits add up to 215 ms, and the stream job keeps the answers it reads.
+
+Estimated, assuming these limits, which are ours. The steps' limits add up to 10 + 15 + 100 + 20 + 60 + 10 = 215 ms, which leaves 500 - 215 = 285 ms of reserve for pauses and network. The fallback path replaces the rules with a 5 ms rule and still waits the full 100 ms for the failing read: 10 + 15 + 100 + 5 + 60 + 10 = 200 ms. A step with no limit of its own can take the whole budget.
+
+<Budget />
+
+For `p7001` the card has 4 + 1 = 5 payments in 10 minutes (40), shop `m204` has 22 / (30 + 1) = 71 percent of its payments declined (30), and 49.00 is not over 500.00 (0). The score is 40 + 30 + 0 = 70, so the decision is review (50 to 79).
+
+If the save step fails, the API answers with a retryable error and never approves a payment it could not record. If a retry of the same payment loses the unique-key insert on `payments`, it reads and returns the stored decision, so a lost reply makes the shop retry and see the same decision, not a second score ([idempotency keys](/concepts/idempotency-keys/) has the retry). The save is one transaction, so a crash leaves the payment, its decision and its outbox row all saved or none. <Cite id="aws--outbox-same-transaction" />
+
+<Reveal label="Show why the read makes one attempt">
+
+AWS describes DynamoDB as single-digit millisecond at any scale, which is not our deadline. <Cite id="aws--dynamodb-single-digit-ms" /> Each AWS software development kit (SDK) retries automatically, and its waits grow: the docs' example is up to 50 ms before the first retry, up to 100 ms before the second and up to 200 ms before the third. <Cite id="aws--dynamodb-sdk-automatic-retry aws--dynamodb-backoff-example-waits" /> With a 100 ms attempt and three retries the worst case is 4 x 100 + (50 + 100 + 200) = 750 ms, over the whole 500 ms budget. So the scoring read makes one attempt, our own 100 ms deadline decides, and a throttled or failed read goes straight to fallback. The retry parameters are set in the SDK, and the DynamoDB guide names the setting only for the Java SDK.
+
+</Reveal>
+
+Features trail a payment by 175 ms with our settings and by about five seconds with the defaults.
+
+<Reveal label="Show the freshness gap and its settings">
+
+Estimated, assuming the times marked assumed. The relay polls the outbox every 50 ms, and the producer waits up to 5 ms, because the Java producer's `linger.ms` defaults to 5 and we assume the relay uses it. <Cite id="kafka--linger-waits-or-batch-full" /> Kafka to the job is 20 ms (assumed). The job's output buffers flush every 10 ms at each of its two keyed exchanges, so up to 20 ms. Our reading is that an output buffer is flushed at most every interval and a record can wait that long before each hand-over. A card item crosses one exchange and a shop item two, and 20 ms is the shop's figure. Processing is 10 ms (assumed). The DynamoDB sink holds a record up to `setMaxTimeInBufferMS`, 50 ms, and the write is 20 ms (assumed). <Cite id="flink--dynamodb-max-time-in-buffer" />
+
+<Freshness />
+
+The sum is 50 + 5 + 20 + 20 + 10 + 50 + 20 = 175 ms. At the defaults, a 100 ms flush interval at both exchanges and 5000 ms in the sink, the sum is 50 + 5 + 20 + 200 + 10 + 5,000 + 20 = 5,305 ms. <Cite id="flink--buffer-timeout-default-100ms" /> The flush setting is `execution.buffer-timeout.interval`. The docs say a value of 0 flushes after every record and so minimizes latency, and the cost to throughput is our reading. <Cite id="flink--buffer-timeout-zero-minimizes-latency" /> So 10 ms is our middle value, not a documented optimum.
+
+</Reveal>
+
+<Reveal label="Show why not Flink windows">
+
+A sliding window assigns an element to every window it belongs to, and Flink creates one copy of each element per window. <Cite id="flink--sliding-windows-overlap flink--window-copy-per-window" /> At the buckets' own steps, a 10-minute window sliding by 1 minute holds each payment in 10 windows, a 1-hour window sliding by 5 minutes in 12, and a 24-hour window sliding by 1 hour in 24. That is 10 + 12 + 24 = 46 windows per payment, so 500 x 46 = 23,000 window updates a second at the peak, against 500 x 3 = 1,500 bucket updates. An aggregating function keeps one value per window, so the cost is the number of windows, not the elements. <Cite id="flink--window-state-size-by-function" /> A window's result also exists only when it fires, at a slide boundary, while the API sums the buckets for the moment of the payment (ours). Windows drop an element behind the watermark by default. <Cite id="flink--late-elements-dropped-default" /> [Windows and joins](/concepts/windows-and-stream-joins/) has the window shapes.
+
+</Reveal>
+
+<Reveal label="Show late and out-of-order payments">
+
+Event time is the time our own API decided the payment, never the shop's clock. The Flink Kafka source takes the Kafka record's timestamp as event time by default, which is the relay's create time or the broker's append time, so our watermark strategy reads `decided_at` from the payload instead. <Cite id="flink--kafka-source-record-timestamp-default kafka--message-timestamp-create-or-append" /> The watermark trails the highest timestamp by a bound of 5 s (ours). <Cite id="flink--watermark-is-max-minus-bound" /> A window operator would drop a payment behind the watermark, because allowed lateness is 0 by default. <Cite id="flink--allowed-lateness-default-zero" /> Our state is a keyed process function, which has access to keyed state and timers, and is not a window operator. <Cite id="flink--process-function-state-and-timers" /> So it does the dropping itself: a late payment goes into each bucket set whose window still covers it, and is counted and set aside if no set covers it (ours). A late payment changes the features later decisions read and never a decision already made.
+
+An input with no events holds the watermark back, so the watermark strategy marks an input idle after 10 s (ours). <Cite id="flink--idle-input-holds-watermark flink--with-idleness" /> Scoring does not depend on the watermark at all, and only clean-up does. [Event time and watermarks](/concepts/event-time-watermarks/) has the mechanism.
+
+</Reveal>
+
+<Reveal label="Show the three kinds of repeat">
+
+Three repeats are possible. First, the shop retries a payment: the API finds the idempotency key in `payments` and returns the stored decision, and does not score again. Second, the relay publishes one outbox row twice. The outbox pattern says consumers should be idempotent by tracking what they processed, <Cite id="aws--outbox-duplicates-idempotent" /> and Kafka's idempotent producer does not cover an application resend. <Cite id="kafka--producer-app-resends-not-deduplicated" /> The card function drops a payment id it already holds for that card, and only the payments it keeps go on to the shop function, the job's second keyed exchange, so shop counts see each payment once. Third, a restart restores state and Kafka positions from the same checkpoint, <Cite id="flink--recovery-restores-and-replays flink--recovery-latest-completed-checkpoint" /> so each replayed payment is one the restored state has not counted, and it is counted once. What the replay repeats is the writes to the store.
+
+The ids are kept for at least 1 hour per card (ours). A card's next payment drops the older ones, so a row repeated after a relay outage longer than 1 hour can be counted twice. The window is a minimum we choose, not an exact time, as in [windowed deduplication](/concepts/windowed-deduplication/).
+
+</Reveal>
+
+<Reveal label="Show how the job writes the store">
+
+- The sink writes with BatchWriteItem. <Cite id="flink--dynamodb-sink-batchwriteitem" /> `setOverwriteByPartitionKeys` deduplicates requests within a batch and its default is an empty list, so we list the entity key, `card#TOKEN` or `shop#ID`, because DynamoDB rejects a batch with two items of one key. <Cite id="flink--dynamodb-overwrite-by-partition-keys flink--dynamodb-overwrite-default-empty aws--dynamodb-batch-same-item-rejected" />
+- A put replaces the whole item, so each item is the full feature set derived from state. <Cite id="aws--dynamodb-putitem-replaces" /> BatchWriteItem is atomic per item and not as a whole, so a card item and a shop item of one payment appear at different moments. <Cite id="aws--dynamodb-batch-not-atomic" />
+- `setFailOnError` defaults to false. <Cite id="flink--dynamodb-fail-on-error-default-false" /> We set it to true, so a failed write stops the job and the probes go old.
+- BatchWriteItem takes no conditions, so writing only if newer is not available, and the rule is one job for each table. <Cite id="aws--dynamodb-batch-no-conditions" /> Inside the job there is one writer for each key: the sink runs in the same subtask as the keyed function that feeds it, and `setMaxInFlightRequests` is 1 instead of its default of 50, because the docs state no order between requests in flight and an older item could land after a newer one (ours). <Cite id="flink--dynamodb-max-in-flight-requests" />
+
+</Reveal>
+
+<Reveal label="Show how the API reads the store">
+
+Estimated, assuming 49 buckets in a card item and the peak of 500 payments a second. The API reads with eventually consistent reads, the default and half the cost, and they might not show a very recent write. A strongly consistent read returns the latest. <Cite id="aws--dynamodb-eventual-default aws--dynamodb-eventual-half-cost aws--dynamodb-eventual-may-miss-recent-write aws--dynamodb-consistentread-latest" /> We do not need it: a feature already trails its payment by about 175 ms, plus the time an eventually consistent read takes to show a write, which no figure states, and the API accepts features while the oldest probe is up to 15 s old.
+
+An item stays small: at most 11 + 13 + 25 = 49 card buckets, packed 16 B each into three binary attributes, 784 B plus key and attribute names, under 1 KB (ours). An item over 1 KB costs more than one write unit, and the maximum item size is 400 KB. <Cite id="aws--dynamodb-item-max-400kb aws--dynamodb-unit-sizes" /> One read unit is two eventually consistent reads of up to 4 KB a second, and one write unit is a write of up to 1 KB a second. At the peak, reads are 500 x 2 = 1,000 a second, which is 500 read units, and writes are at most 500 x 2 = 1,000 items a second, which is 1,000 write units. Each API instance also reads the 256 probe items once a second, 128 read units, and the probes add 25.6 x 2 = 51.2 item writes a second.
+
+</Reveal>
+
+<Reveal label="Show the partitions and how state expires">
+
+The topic `payments` is keyed by the card token, so a card's payments stay in order. <Cite id="kafka--same-key-same-partition" /> With 12 subtasks sharing 5,000 payments a second when catching up, one consumer handles about 5,000 / 12 = 417 a second (assumed even), so the peak needs 500 / 417 = 1.2, which is two partitions, and catching up needs all 12. We take 12 (ours), because a topic's partition count cannot be reduced and the count limits how many consumers can work. <Cite id="kafka--partition-count-consumer-parallelism kafka--cannot-reduce-partitions" /> Kafka keeps records 168 hours by default, longer than the 25 hours a rebuild reads. <Cite id="kafka--retention-hours-default" /> [Partition sizing](/concepts/kafka-partition-sizing/) has the method.
+
+State leaves by an event-time timer, not by state time to live, because time to live counts processing time only and a replay would expire state at other times than the first run. <Cite id="flink--state-ttl-processing-time-only flink--event-time-replayable" /> A timer fires when the watermark reaches its timestamp. <Cite id="flink--event-time-timer-fires-at-watermark" /> Flink keeps at most one timer per key and timestamp, and timers are checkpointed with state, so many timers lengthen checkpoints. <Cite id="flink--timer-dedup-per-key-timestamp flink--timers-checkpointed-with-state flink--timers-add-checkpoint-time" /> So each card key holds one clean-up timer, rounded to a full minute, 25 hours after its newest payment, and each payment deletes the key's old timer and registers the new one (ours). <Cite id="flink--timer-coalescing flink--delete-event-time-timer" /> A watermark that stops advancing stops expiry, so state grows, and we alert on it. The feature table is never pruned: the sink only puts, so it keeps an item for every card ever seen, and the table grows by design.
+
+</Reveal>
+
+</section>
+
+<h2 id="operate">When it breaks</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">The fallback</h3>
+
+The API trusts a feature only when both reads came back inside the 100 ms deadline and the oldest probe is at most 15 s old.
+
+15 s is three probe intervals (ours). A card item that is not found then means no payment in the last 24 hours, and a shop item follows the same rule. A read that times out or fails is a fallback, never a missing item. Otherwise the decision is a fallback: approve if the amount is at most 20.00, else review, with `decision_basis` set to `fallback_timeout`, `fallback_error` or `fallback_stale` and `features_used` empty. The shop sees an ordinary answer, and our record says how it was reached.
+
+<Reveal label="Show the money at risk in one minute">
+
+Estimated, assuming 60 percent of payments at or under the 20.00 cap. In a 1 minute outage at the peak, 500 x 60 = 30,000 payments are decided by fallback. 60 percent are at or under the cap, so 18,000 are approved unscored, for at most 18,000 x 20.00 = 360,000.00, and the other 12,000 wait in review. A fallback share above 1 percent of a minute's decisions alerts, and the alert pages the on-call engineer (ours).
+
+</Reveal>
+
+<Reveal label="Show the probes">
+
+Every 5 s the probe sender writes one outbox row for each of the 128 key groups, never a `payments` row. Each carries a reserved card token and a reserved shop id, chosen once to fall in that key group, and the tokens together cover all 12 Kafka partitions (ours). So every partition, every card and shop subtask and every sink writer carries a probe, and a probe's age measures the whole path: outbox, relay, topic, job, sink and store. A task in each API instance reads the 256 probe items once a second and keeps the oldest age, so the decision uses an age that can lag the truth by up to 1 s. Probe traffic is 25.6 rows a second. The shop is told nothing, so for a relay outage that lasts hours the alert and the oldest probe's age are the only signals.
+
+</Reveal>
+
+<Reveal label="Show the second look">
+
+A payment decided by fallback and approved is pending until the review service writes its row in `second_looks`, with the payment id, the score, the result and the time. When the probes are fresh and the oldest probe's `as_of` is later than the payment's `decided_at` plus 1 s, the job has applied the payment. The review service then scores it with the same rules, without adding the payment again, and sums the buckets back from the payment's `decided_at`, not from now. If the card's 1-minute buckets no longer cover the payment, it uses the smallest stored window that does, the 1-hour or the 24-hour count, which over-counts and so errs towards a case. If the shop's 60 one-minute buckets no longer cover it, the result is `case` (ours). A score under 50 writes the result `cleared`, and a score of 50 or more writes `case` and opens a review case in one transaction.
+
+Payments settle in a daily batch at 02:00 (assumed) that settles a fallback approval only when its `second_looks` row says `cleared`, so a case can stop one before settlement. The second look runs within 10 minutes of recovery (ours). A payment decided from fresh features is final as a decision, and nothing later changes it.
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">What to watch</h3>
+
+Five signals cover the page, and the oldest probe's age is the one that sees the whole path.
+
+- The fallback share by basis, with the alert at 1 percent.
+- The oldest probe's age, where fallback starts at 15 s.
+- The decision latency 99th percentile, with an alert above 400 ms, 80 percent of the budget (ours).
+- The consumer lag of the job's group, and the checkpoint duration and size. <Cite id="kafka--records-lag-max-current-offset flink--metric-last-checkpoint-duration flink--checkpoint-full-size" />
+- The watermark's lag and the state size. <Cite id="flink--metric-current-input-watermark flink--source-watermark-lag" />
+
+[Streaming monitoring](/concepts/streaming-monitoring/) has the lag and watermark signals.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks</h3>
+
+After a restart scoring is degraded until the job is fresh again, about 49 s at the peak, and every other failure has a sign and a repair.
+
+Estimated, assuming 10 s to notice, 30 s for tasks to start on a first failure and a job that processes 5,000 payments a second when it catches up. The worst case is a crash just before a checkpoint completes.
+
+<Reveal label="Show the restart step by step">
+
+<Restart />
+
+The oldest probe's age passes 15 s about 8.8 s after the job dies, because it can be up to 5 + 0.175 + 1 s old at that moment, 1 s of it the API's read of the probes. Scoring is degraded from about 8.8 s to 58.2 s, about 49 s. In that time 500 x 49.4 = 24,700 payments are decided by fallback, 14,820 of them approved (0.6 x 24,700) for at most 296,400.00, and 9,880 held. Recovery restores the latest completed checkpoint and replays from it, and the source must rewind. <Cite id="flink--source-must-rewind flink--recovery-latest-completed-checkpoint" /> During the replay the store may briefly hold lower counts than before the crash, because a put replaces the item, and no decision reads them because the probes are old. A repeated failure lengthens the start delay, because the default restart strategy uses an exponential delay. <Cite id="flink--default-restart-exponential-delay" />
+
+</Reveal>
+
+<Faults />
+
+<Reveal label="Show lost state and a bad release">
+
+Checkpoints belong to Flink and are deleted on cancel by default. A savepoint is one we trigger, so we take one before each release. <Cite id="flink--checkpoints-not-retained-by-default flink--savepoint-user-triggered" /> When state is lost, the on-call engineer starts a new job version into a new table, from the Kafka position of `now - 25 hours`, because the card features need 25 hours of payments and the shops 60 minutes. <Cite id="flink--kafka-source-start-from-timestamp" /> Kafka keeps 168 hours by default. <Cite id="kafka--retention-hours-default" />
+
+Estimated, assuming the job catches up at 5,000 payments a second. The backlog is 9,000,000 payments, 25 hours, at a net 5,000 - 500 = 4,500 a second: 2,000 s, about 33 minutes. If the old table is stale, 500 x 2,000 = 1,000,000 payments are decided by fallback at the peak rate. At the average rate it is 9,000,000 / 4,900 = 1,837 s and about 183,700 payments. The same engineer switches the API to the new table by a setting when its probes are fresh, and deletes the old table after 24 hours. The API never switches by itself. A replay gives the same counts, because the features are by event time. <Cite id="flink--event-time-replayable" />
+
+</Reveal>
+
+<Reveal label="Show a hot shop and the limit of the design">
+
+Each payment can rewrite its shop's item, and one partition is designed for at most 1,000 write units a second. <Cite id="aws--dynamodb-partition-maximum" /> At 5,000 payments a second, a shop with 30 percent of them writes 0.3 x 5,000 = 1,500 a second, over 1,000, and throttled writes show in `WriteKeyRangeThroughputThrottleEvents`. <Cite id="aws--dynamodb-write-key-range-throttle" /> Our fix is to write a shop item at most once a second from a processing-time timer rounded to full seconds, which bounds it at 1 write a second. An event-time timer would stop with the watermark. Shop features then trail by up to 1 s more. <Cite id="flink--timer-coalescing" /> Adding a random suffix to the key also spreads writes, but then every read must read all the pieces. <Cite id="aws--dynamodb-write-sharding aws--dynamodb-sharding-read-all" />
+
+The design has one limit that we state and do not claim to fix. Payments of one card inside the freshness gap, 175 ms, do not see each other: ten payments in 100 ms all read the same stored count. A rule that needs no state, such as an amount ceiling for one payment, and the shop-level count cover part of it.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">At 10 times</h2>
+
+At 10 times a full checkpoint outlasts its interval, and at 100 times reloading the state alone takes about 16.5 minutes of every restart.
+
+<Reveal label="Show the table at 10 and 100 times">
+
+<Scale />
+
+At 10 times, 5,000 payments a second and 30,000,000 cards, the state is 9.89 GB and a full checkpoint takes 9,890 / 100 = 98.9 s against a 30 s interval, so slow checkpoints run back to back. <Cite id="flink--slow-checkpoints-run-back-to-back" /> That is the first limit, and the fix is RocksDB with incremental checkpoints. At 100 times the state is 98.9 GB, and a reload at 100 MB a second takes 98,900 / 100 = 989 s after every restart. The first thing to change is how fast a restart reloads state. The docs give no figure for it, so we leave the remedy open.
+
+</Reveal>
+
+<Reveal label="Show when not to build this">
+
+With few payments, or a risk team that reviews after the fact, score in the API from a table that a query refreshes every minute, with no stream job. Each extra part is a thing that can lag. This is our judgement.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. The budget is 400 ms. The steps' limits are 10, 15, 100, 20, 60 and 10 ms. How much is left, and what does a software development kit that makes three retries after a 100 ms attempt do to it, if its waits are up to 50, 100 and 200 ms?">
+
+10 + 15 + 100 + 20 + 60 + 10 = 215 ms, which leaves 185 ms of reserve. With retries the read alone can take 4 x 100 + 350 = 750 ms, over the whole 400 ms. Set one attempt and our own deadline.
+
+</Reveal>
+
+<Reveal question="2. A job keeps 1,000,000 cards at 200 bytes a key and 12 buckets of 16 bytes for each card, and 10,000 shops at 100 bytes a key and 40 buckets of 12 bytes each. A checkpoint every 60 s is written at 50 MB a second. What is the state size, how long does a full checkpoint take, and at what multiple of this state does it outlast the interval?">
+
+Cards: 1,000,000 x (200 + 12 x 16) = 392,000,000 B. Shops: 10,000 x (100 + 40 x 12) = 5,800,000 B. The total is 397,800,000 B, which is 397.8 MB. A full checkpoint takes 397.8 / 50 = 8.0 s. The interval holds 60 x 50 = 3,000 MB, so a checkpoint outlasts it at 3,000 / 397.8 = 7.5 times today's state.
+
+</Reveal>
+
+<Reveal question="3. The job checkpoints every 20 s, and a checkpoint takes 2 s. After a crash it needs 5 s to notice, 20 s for tasks to start and 2 s to load state. 1,000 payments arrive a second, and the job processes 6,000 a second when catching up. Scoring counts features as fresh when the oldest probe is at most 10 s old, a probe is sent every 5 s and its path takes 0.2 s. How long is scoring degraded in the worst case?">
+
+The restart is done at 5 + 20 + 2 = 27 s. The job is behind by (20 + 2) + 27 = 49 s of event time. To get within 10 s it processes (49 - 10) x 1,000 = 39,000 events at a net 6,000 - 1,000 = 5,000 a second, which is 7.8 s, so it is fresh at 27 + 7.8 = 34.8 s. The probe passes 10 s at about 10 - 5.2 = 4.8 s, because it can be up to 5 + 0.2 s old when the job dies. Scoring is degraded from 4.8 s to 34.8 s, about 30 s.
+
+</Reveal>
+
+<Reveal question="4. The store is down for 3 minutes at 800 payments a second, and 70 percent of payments are at or under a fallback cap of 15.00. How many payments are approved unscored, how many wait, and what is the most money at risk?">
+
+800 x 180 = 144,000 payments are decided by fallback. 0.7 x 144,000 = 100,800 are approved unscored, and 43,200 wait in review. The most money at risk is 100,800 x 15.00 = 1,512,000.00.
+
+</Reveal>
+
+<Reveal question="5. The watermark is the highest event time seen minus 5 s. At 10:01:10, the highest time seen, a payment with event time 10:00:50 arrives. A 1-minute tumbling window with allowed lateness 0 covers 10:00:00 to 10:01:00. What does the window do, and what does our keyed function do?">
+
+The watermark is 10:01:05, past the window's end, so a window operator drops the payment. Our function is not a window operator. It adds the payment to the 10:00 bucket, which is inside its windows, and the next stored feature includes it. Decisions already made do not change.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not score inside the stream job?">
+
+Strong: an exactly-once sink shows output only about when a checkpoint is written, at-least-once can repeat decisions after a restart, and buffers flush on an interval, so the job keeps features and the API reads them. Weak: "Flink is fast, so it can decide."
+
+</Reveal>
+
+<Reveal question="Follow-up: the store is down. What does the shopper get?">
+
+Strong: our deadline, then a recorded fallback (small amounts approved, the rest reviewed), an alert at 1 percent and a second look afterwards. Weak: "Retry until it answers", or "approve everything".
+
+</Reveal>
+
+<Reveal question="Follow-up: how big is the state?">
+
+Strong: keys times bytes, plus buckets and ids, with the assumptions, then the full checkpoint time against the interval: 989 MB, 9.9 s, a limit at 3.0 times. Weak: "Terabytes", or "it depends".
+
+</Reveal>
+
+<Reveal question="Follow-up: what about late events?">
+
+Strong: event time is our API's clock, the watermark has a bound, windows drop late elements by default so our process function keeps them, and a late payment changes later features only. Weak: "Watermarks fix it."
+
+</Reveal>
+
+<Reveal question="Follow-up: how long is scoring degraded after a restart?">
+
+Strong: the sum of notice, start, state load and catch-up, about 49 s at the peak, read from the oldest probe's age. Weak: "A few seconds."
+
+</Reveal>
+
+</section>

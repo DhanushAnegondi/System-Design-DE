@@ -1,0 +1,88 @@
+title: 'A rider emails support: delete everything you have about me. Where does their data live, how do you delete it from each place, what do you keep and for how long, and how do you prove it is gone?'
+summary: 'Register every copy of a rider, give each one a delete step, a clock and a check, and call the request complete only when every check has passed.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--cloudwatch-logs-deletion-lag
+- aws--cloudwatch-logs-retention-indefinite
+- aws--cloudwatch-logs-retention-values
+- aws--elasticache-expired-key-not-found
+- aws--elasticache-ttl-expires-key
+- aws--iam-grant-only-required
+- aws--kms-deleted-key-data-unrecoverable
+- aws--kms-deletion-default-30
+- aws--kms-deletion-waiting-period
+- aws--kms-disable-instead-of-delete
+- aws--kms-pending-deletion-no-crypto
+- aws--opensearch-all-domains-automated-snapshots
+- aws--opensearch-hourly-snapshots-14-days
+- aws--rds-automated-backup-retention-period
+- aws--rds-backup-storage-volume-snapshot
+- aws--rds-logs-every-five-minutes
+- aws--rds-manual-snapshots-kept-on-delete
+- aws--rds-pitr-new-instance
+- aws--rds-restore-new-instance
+- aws--rds-snapshot-independent-of-automated
+- aws--s3-delete-version-id-permanent
+- aws--s3-versioning-delete-marker
+- dbt--snapshot-hard-deletes-ignore-no-action
+- dbt--snapshot-hard-deletes-options
+- dbt--snapshot-invalidate-keeps-row
+- dbt--snapshot-records-changes
+- dbt--snowflake-transient-default
+- dbt--snowflake-transient-time-travel
+- iceberg--expire-default-five-days
+- iceberg--spark-rollback-to-snapshot
+- kafka--compaction-background-recopy
+- kafka--compaction-delete-markers-missed
+- kafka--compaction-tombstone-cleaned-later
+- kafka--compaction-tombstone-delete
+- kafka--delete-retention-default-24h
+- kafka--file-delete-delay-1-min
+- kafka--log-roll-hours-default
+- kafka--retention-check-interval-5-min
+- kafka--retention-hours-default
+- kafka--segment-ms-forces-roll
+- postgres--pg16-delete-keeps-old-version
+- postgres--pg16-vacuum-removes-dead-versions
+- postgres--pg16-version-kept-while-visible
+- postgres--replication-slot-retains-wal
+- snowflake--account-usage-retention-1-year
+- snowflake--append-only-deleted-before-offset
+- snowflake--backups-point-in-time-snapshots
+- snowflake--clone-independent-of-source
+- snowflake--dropped-data-retention-starts
+- snowflake--fail-safe-7-days
+- snowflake--fail-safe-only-snowflake-recovers
+- snowflake--long-query-delays-fail-safe
+- snowflake--time-travel-decrease-background-no-time
+- snowflake--time-travel-decrease-moves-to-fail-safe
+- snowflake--time-travel-decrease-within-stays
+- snowflake--min-retention-effective-max
+- snowflake--openflow-pg-journal-retained
+- snowflake--openflow-pg-soft-delete-retention
+- snowflake--persisted-result-reuse-unchanged-data
+- snowflake--persisted-results-24-hours
+- snowflake--query-history-text-column
+- snowflake--time-travel-default-one-day
+- snowflake--time-travel-enterprise-90-days
+- snowflake--time-travel-retention-per-object
+- snowflake--transient-no-fail-safe
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/delete-a-user-everywhere.png
+    alt: Rider u42's request moving through the copies, with the dates on which each clock ends
+architecture:
+  id: delete-a-user-everywhere
+prompt_type: Design from scratch
+pattern: Privacy and deletion
+format: Deep dive
+minutes: 20

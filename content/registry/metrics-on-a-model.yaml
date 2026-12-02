@@ -1,0 +1,29 @@
+title: Metrics on a model
+summary: Define a metric once against its grain, with a rule for time, so a name means one number.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--measure-semi-additive-periods
+- azure--measure-non-additive-ratios
+- dbt--semantic-layer-central-definitions
+- dbt--semantic-layer-needs-paid-account
+- dbt--simple-metric-one-column
+- dbt--ratio-metric-two-metrics
+- dbt--metric-non-additive-dimension
+- dbt--fan-out-join-definition
+- dbt--metricflow-avoids-fan-out
+- snowflake--semantic-view-schema-object
+- databricks--metric-view-define-once
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+- postgres--pg16-transaction-atomic
+components: [C1, C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [grain-and-fact-types, keys-and-conformed-dimensions, models-per-layer]
+listing:
+  media:
+    src: /stills/metrics-on-a-model.png
+    alt: Three different figures all called monthly recurring revenue

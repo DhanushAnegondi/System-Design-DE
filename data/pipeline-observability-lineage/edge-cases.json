@@ -1,0 +1,118 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "cases": {
+  "crash": {
+   "as_of": "2026-11-29T02:40:00",
+   "running_rows": 3,
+   "silent": [
+    {
+     "job": "build_rides_clean",
+     "data_day": "2026-11-28",
+     "attempt": 1,
+     "silent_minutes": 25
+    }
+   ]
+  },
+  "two_alerter_passes": {
+   "after_first": [
+    {
+     "job": "build_rides_clean",
+     "data_day": "2026-11-28",
+     "kind": "failed",
+     "opened_at": "2026-11-29T02:11:00",
+     "notified_at": "2026-11-29T02:11:00",
+     "closed_at": null
+    }
+   ],
+   "after_second": [
+    {
+     "job": "build_rides_clean",
+     "data_day": "2026-11-28",
+     "kind": "failed",
+     "opened_at": "2026-11-29T02:11:00",
+     "notified_at": "2026-11-29T02:11:00",
+     "closed_at": null
+    }
+   ]
+  },
+  "retry_then_success": {
+   "after_close": [
+    {
+     "job": "build_rides_clean",
+     "data_day": "2026-11-28",
+     "kind": "failed",
+     "opened_at": "2026-11-29T02:11:00",
+     "notified_at": "2026-11-29T02:11:00",
+     "closed_at": "2026-11-29T02:31:00"
+    }
+   ],
+   "after_second_open": [
+    {
+     "job": "build_rides_clean",
+     "data_day": "2026-11-28",
+     "kind": "failed",
+     "opened_at": "2026-11-29T02:11:00",
+     "notified_at": "2026-11-29T02:11:00",
+     "closed_at": "2026-11-29T02:31:00"
+    }
+   ],
+   "succeeded_before_first_open": []
+  },
+  "reopen": {
+   "alerts": [
+    {
+     "job": "build_rides_clean",
+     "data_day": "2026-11-28",
+     "kind": "failed",
+     "opened_at": "2026-11-29T03:11:00",
+     "notified_at": null,
+     "closed_at": null
+    }
+   ]
+  },
+  "old_attempt_reports_late": {
+   "old_rows_changed": 1,
+   "alerts": [
+    {
+     "job": "build_rides_clean",
+     "data_day": "2026-11-28",
+     "kind": "failed",
+     "opened_at": "2026-11-29T02:41:00",
+     "notified_at": "2026-11-29T02:41:00",
+     "closed_at": null
+    }
+   ]
+  },
+  "finish_twice": {
+   "first_changed": 1,
+   "second_changed": 0,
+   "run": {
+    "run_id": "run-101",
+    "job": "build_rides_clean",
+    "data_day": "2026-11-28",
+    "attempt": 1,
+    "status": "success",
+    "started_at": "2026-11-29T02:00:00",
+    "heartbeat_at": "2026-11-29T02:00:00",
+    "finished_at": "2026-11-29T02:10:00",
+    "rows_in": null,
+    "rows_out": 1000,
+    "code_version": "c41a9f2",
+    "error": null
+   }
+  },
+  "cycle": {
+   "datasets": [
+    "revenue_daily",
+    "revenue_dashboard",
+    "rides_clean",
+    "station_usage"
+   ]
+  },
+  "unknown_dataset": {
+   "dataset": "weather",
+   "datasets": []
+  }
+ }
+}

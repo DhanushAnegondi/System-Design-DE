@@ -1,0 +1,71 @@
+title: 'Design an order pipeline from Kafka to the warehouse when the interviewer asks for exactly once.'
+summary: 'Say what is exactly once between which two points, keep the last write safe to repeat, and replay without double counting.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--retention-is-a-read-deadline
+- kafka--retention-hours-default
+- kafka--delivery-semantics-definitions
+- kafka--external-system-limitation
+- aws--outbox-same-transaction
+- aws--outbox-duplicates-idempotent
+- kafka--producer-idempotent-delivery
+- kafka--producer-idempotence-single-session
+- kafka--producer-app-resends-not-deduplicated
+- kafka--acks-all-in-sync-guarantee
+- kafka--min-insync-replicas-default-one
+- snowflake--kafka-connector-v4-exactly-once
+- snowflake--kafka-connector-offset-token
+- snowflake--offset-token-persisted-on-commit
+- snowflake--channel-reopen-discards-uncommitted
+- snowflake--offset-token-not-dedup
+- snowflake--named-channel-exactly-once
+- snowflake--channel-order-not-across
+- snowflake--pipe-record-14-days
+- snowflake--copy-load-metadata-64-days
+- snowflake--bulk-copy-from-files
+- snowflake--bulk-abort-default
+- kafka--consumer-offset-stored-with-output
+- snowflake--channel-removed-after-30-days
+- kafka--auto-offset-reset-default-latest
+- kafka--consumer-isolation-level
+- snowflake--elastic-channels-at-least-once
+- snowflake--kafka-connector-offset-partition-metadata
+- snowflake--kafka-connector-topic-metadata
+- snowflake--stream-append-only-type
+- snowflake--stream-advance-on-commit
+- snowflake--stream-explicit-transaction-same-records
+- snowflake--task-explicit-transaction
+- snowflake--task-one-instance-skips
+- snowflake--constraints-not-enforced
+- snowflake--merge-multiple-source-error
+- snowflake--merge-insert-source-duplicates
+- snowflake--qualify-filters-window
+- snowflake--kafka-connector-server-validation
+- snowflake--error-logging-table-property
+- snowflake--error-tables-not-all-errors
+- snowflake--streaming-on-error-continue
+- snowflake--offset-not-proof-of-insert
+- snowflake--kafka-connector-errors-none-default
+- snowflake--kafka-connector-silent-drop
+- snowflake--stream-stale
+- snowflake--alter-table-swap-with
+- kafka--consumer-group-one-consumer-per-partition
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/exactly-once-kafka-to-warehouse.png
+    alt: Raw records, the channel token and the order row for one order, with what revenue reads
+architecture:
+  id: exactly-once-kafka-to-warehouse
+prompt_type: Design from scratch
+pattern: Streaming ingestion
+format: Deep dive
+minutes: 35

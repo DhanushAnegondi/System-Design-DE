@@ -1,0 +1,384 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+An engineer on call searches the last 15 minutes of the checkout service's logs for the word timeout, and the search is slow or shows nothing because a host has not yet delivered its lines.
+
+Take `checkout`, the largest service, with 5 percent of the bytes. On 14 March at 10:20 an engineer searches its last 15 minutes for the word timeout and reads about 179 MB. An analyst counts errors per service per day over 90 days. Day 14 March is final at 07:30 on 15 March, once every host's minutes have landed.
+
+A **collector** on each host reads the services' log files and sends each line to the Kafka topic `app-logs`. A sink connector lands the lines in one Iceberg table, `app_logs`, on object storage. One nightly job compacts the files, deletes by age and closes days. Snowflake warehouses read the table: one for the engineers' searches, through a log search API (application programming interface), and one for the analysts.
+
+The idea to repeat: **a search answers as of one snapshot and says how far it is complete; the table is one set of immutable files that compaction and retention replace atomically; and a day's numbers are provisional until every collector's count has landed.**
+
+Hold first. Show every result with its snapshot and a complete-through time, never read a missing minute as zero, and keep the lines on the collectors and in Kafka. Correct state is back when the minute's counts match.
+
+**Functional**
+
+- Search a service's recent logs by time, level and text.
+- Show each result with its snapshot and how far it is complete.
+- Let analysts query up to 90 days.
+- Remove data older than 90 days.
+
+**Non-functional**
+
+- About 2 TB a day, 3 times that at the peak.
+- A line visible about 2 minutes after it is written.
+- A final day's counts known to be checked.
+- Low and bounded cost.
+
+<Reveal label="Show the assumptions and the words used on this page">
+
+Every time on this page is in UTC (Coordinated Universal Time), and sizes are decimal: a TB (terabyte) is 1,000 GB (gigabytes) and a GB is 1,000 MB (megabytes). A faster store for the last hours is not needed when about 2 minutes of freshness is enough, and that choice is on [realtime analytics serving](/concepts/realtime-analytics-serving/). The writer is on [streaming into Iceberg](/concepts/streaming-into-iceberg/) and compaction on [small files and compaction](/concepts/small-files-and-compaction/).
+
+These needs are assumed for the exercise; in an interview, ask for them first. The design makes no claim about a compliance rule, a retention a law requires or the price of any service: every price is our input. Log parsing, tracing, alert rules and erasure on request are not covered here.
+
+Also assumed: 500 bytes a line, a peak of 3 times the average (as on [ad click aggregation](/questions/ad-click-aggregation/)), 400 services, 600 hosts with one collector each, one sink task handling 10 MB a second, Kafka keeping 3 copies of each record, a collector buffering at most 6 hours, a 512 MiB file target and snapshots kept 2 days. In compressed bytes the columns `ts`, `service` and `level` are 6 percent, `trace_id` 4 percent, `message` 80 percent, and `host`, `read_minute`, `line_id` and `fields` together 10 percent. An X-Small warehouse reads 200 MB a second of compressed data, and a larger size scales that linearly, so a Large (8 times an X-Small) reads 1.6 GB a second at 8 credits an hour. A credit is Snowflake's unit of compute billing. Prices are 3.00 a credit, 0.023 a GB-month in Standard storage, 0.0125 in Standard-IA, 0.01 a GB retrieved from Standard-IA and 0.005 per 1,000 put requests.
+
+- A **log line** is one record a service writes. A **read minute** is the minute, by the collector's clock, in which it read a line. A **line id** is the collector's id plus a counter, made once when the line is read and sent again with every retry.
+- A **heartbeat** is a line a collector writes at the end of each read minute, saying how many lines it read in that minute. A **drop notice** is a line it sends when it drops buffered lines, naming the read minute and the number dropped.
+- A **commit** makes new files visible, as on the streaming page. A **snapshot** is the table as of one commit. **Compaction** rewrites many small files into fewer, with the same rows.
+- **Complete through** is the latest read minute for which every host's heartbeat count equals the lines that landed plus the drops its notices report. A **closed day** is a UTC day of event times whose cutoff has passed and whose read minutes have all landed. It is **provisional** while it may still change and **final** once it is checked against the heartbeats as of one snapshot.
+- A day is **hot** for its first 30 days (storage class Standard), **warm** for days 31 to 90 (Standard-IA, Infrequent Access) and **deleted** after 90 days: gone from queries, then from storage. S3 is Amazon's Simple Storage Service.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">How big</h2>
+
+The topic needs 7 partitions to keep up at the peak and 14 to clear a 1 hour outage, and we take 24 because the count cannot be reduced.
+
+<Size />
+
+<Reveal label="Show the arithmetic, the 12 hour outage and Kafka's retention">
+
+A day is 2,000,000,000,000 bytes at 500 bytes a line, which is 4,000,000,000 lines, 46,296 a second on average. In bytes that is 23.15 MB a second, and at 3 times that, 69.44 MB a second or 138,889 lines a second, at the peak. Compressed 5 to 1 in the lake a day is 400 GB and 90 days are 36 TB. The method is on [back-of-envelope sizing](/concepts/back-of-envelope-sizing/).
+
+The method is the one on [ad click aggregation](/questions/ad-click-aggregation/): size for the peak, then for clearing an outage, and take more because the count cannot be reduced. <Cite id="kafka--partition-count-consumer-parallelism kafka--consumer-group-one-consumer-per-partition kafka--cannot-reduce-partitions" /> A sink task handles 10 MB a second, so keeping up at the peak needs 69.44 / 10 = 6.94, so 7. That is a floor for a keyed topic, because the hash spreads services unevenly. To clear the backlog of a 1 hour outage in 1 hour, the backlog is 69.44 x 3,600 = 250 GB and the spare is 69.44 MB a second on top of the arrivals, a capacity of 138.9, and 138.9 / 10 = 13.9, so 14.
+
+We take 24 (ours), and 24 tasks give 240 MB a second, a spare of 240 - 69.44 = 170.56 at the peak. A 12 hour outage at the peak leaves 69.44 x 43,200 = 3.0 TB, which clears at that spare in 3,000,000 / 170.56 = 17,589 seconds, 4.9 hours, so 16.9 hours from the start of the outage.
+
+Kafka keeps records 168 hours by default, and that is a read deadline. <Cite id="kafka--retention-hours-default kafka--retention-is-a-read-deadline kafka--topic-config-add" /> We set 24 hours (ours), so the topic holds 2 x 1 x 3 = 6 TB with 3 copies, against 2 x 7 x 3 = 42 TB at the default. <Cite id="kafka--replication-factor-three-common" /> We promise recovery from an outage of up to 12 hours (ours: half the deadline, which leaves time to notice and repair).
+
+</Reveal>
+
+<Reveal label="Show the key, a noisy service and the split">
+
+We key the topic by service (ours). All lines of one service go to one partition, so a service's lines keep their order and a task writes about one file for each service it holds in a commit. <Cite id="kafka--same-key-same-partition" /> The largest service sends 0.05 x 69.44 = 3.47 MB a second at the peak, under one task's 10. In a debug-logging storm at 10 times its rate it sends 34.7 MB a second, so its lag grows 34.7 - 10 = 24.7 MB a second, 89 GB in an hour, while the other tasks have spare capacity they cannot lend.
+
+Two answers, both ours. The collector caps each service's lines per host at 2 times its recent peak rate, drops the rest and counts them in a drop notice, so the service's total is at most 2 times the sum of its hosts' peaks, about 2 x 3.47 = 6.94 MB a second (the sum of host peaks can exceed the service's own peak). For a service that stays above 10, split the key into `checkout#0` to `checkout#7`, which is 34.7 / 8 = 4.3 MB a second a part.
+
+Each partition also carries the other services hashed to it, on average 0.95 x 69.44 / 24 = 2.7 MB a second at the peak, so one part fits (4.3 + 2.7 = 7.0) but four parts would not (8.7 + 2.7 = 11.4). Two parts can land in one partition (2 x 4.3 + 2.7 = 11.3), so the split is kept only while every partition's byte rate stays under 10, and widened otherwise. A split service loses its single order across parts, as on [Kafka partition sizing](/concepts/kafka-partition-sizing/). Its parts land in the same service partition of the table, so a search is unchanged, and each part adds a file a commit.
+
+Keying by host would spread the load over 600 hosts, but a task would then hold lines of nearly every service: up to 24 x 400 = 9,600 files a commit instead of 400.
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The parts</h2>
+
+Services write log files, a collector on each host sends the lines to Kafka, a sink lands them in one table, and a nightly job and two warehouses keep and read it.
+
+<Reveal label="Show what we chose and what we turned down">
+
+<Choices />
+
+</Reveal>
+
+The key, the layout, the commit interval and the 30 day move are ours, and the sections below give the numbers behind each.
+
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">The line, the tables and their writers</h3>
+
+Four tables hold the lines and the state of each day, and each has one writer.
+
+<Reveal label="Show the four tables, the line, who writes what and what a new or retyped key does">
+
+<LogTables />
+
+Each service writes its log file. Each collector is the only writer of its lines and heartbeats to the topic `app-logs`. The sink is the only writer that appends data files to `app_logs`. One maintenance job (a single instance) is the only writer of rewrite, delete and expiry commits on `app_logs` and of `log_day_status`. The platform team writes `collector_roster` and a platform engineer writes `day_decisions`, which the job reads. The search API and the analysts write nothing.
+
+A line has the fields `ts` (event time), `service`, `level`, `host`, `trace_id`, `line_id`, `read_minute` and `message`, plus `fields`, one text column holding every other key as JSON (JavaScript Object Notation). The collector makes the `line_id` once and a resend carries it again, so two copies of one line have one id. We assume the collector saves its position in each log file, its counter and its unsent lines together before moving on, so after a crash it resumes from the saved position and never gives a line a second id. A collector that re-reads from an older position makes copies with new ids that nothing here detects.
+
+The heartbeat is a line of service `_collector`, written after the minute's lines, with `lines_read` in `fields`. It is keyed `_collector`, so it may land in another partition and be read before its lines, and then it holds complete-through back until the lines arrive, which is the safe direction. The collector keeps unsent lines on disk for at most 6 hours and drops older ones, and for each read minute it drops from it sends a drop notice with `lines_dropped`, so a loss is a number.
+
+Our rule on `ts`: a value more than 5 minutes ahead of the collector's clock, or more than 6 hours behind it, is replaced by the read time and the original is kept in `fields`. So every stored `ts` is within 6 hours behind and 5 minutes ahead of its read minute. [Late clickstream events](/questions/late-clickstream-events/) uses the same 5 minute guard but refuses such an event into a rejects table; here a log line is evidence of what a service said, so we keep it with its original time.
+
+Every key a service adds goes into the text column `fields`, so nothing in the table changes when a service adds, renames or retypes a key. <Cite id="iceberg--schema-evolution-no-side-effects" /> Queries parse the text at read time, which reads more bytes than a column, by an amount that depends on the key. A key that analysts use often is promoted to its own column with an `ADD COLUMN`, a metadata operation with no file rewrite, and old files read it as null because columns are tracked by id. <Cite id="iceberg--columns-tracked-by-id" /> A column's type can be widened but not otherwise changed, so a promoted column whose values change type needs a new column. <Cite id="iceberg--update-widens-type" /> The sink adds missing record fields to the schema only if `iceberg.tables.evolve-schema-enabled` is set, and the default is false; we leave it off because the collector sends the same fields every time. <Cite id="iceberg--kc-evolve-schema-default-false" /> Nested payloads are on [events and semi-structured data](/concepts/events-and-semi-structured-data/).
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">Landing and laying out the files</h2>
+
+<section data-section="transform">
+
+The sink commits every 60 seconds and the table is laid out by day and service, which makes about 576,000 small files a day that a nightly compaction merges.
+
+<h3 id="transform" className="mt-8 text-name">The commit, the layout and the compaction</h3>
+
+Layout (b), by day and service, makes about 576,000 files of 0.69 MB a day, against 34,560 of 11.6 MB by hour only and 13,824,000 of 29 KB by hour, service and host.
+
+<Reveal label="Show the sink, the commit interval and when a line is visible">
+
+The writer is the Iceberg sink connector for Kafka Connect, which coordinates commits centrally and commits every 5 minutes by default (`iceberg.control.commit.interval-ms` 300,000). <Cite id="iceberg--kc-commit-coordination iceberg--kc-commit-interval-default" /> We set 60 seconds (ours) for a freshness target of about 2 minutes. Snowflake reads an externally cataloged table as of its last refresh and, with automated refresh, polls the catalog every 30 seconds unless set otherwise. <Cite id="snowflake--iceberg-automated-refresh snowflake--auto-refresh-per-table snowflake--auto-refresh-default-30s" /> The catalog, which records the table's current metadata file, is AWS Glue here (ours), and automated refresh works with a Glue catalog integration. <Cite id="snowflake--auto-refresh-supports-glue" /> A line written at second 0 is therefore visible after at most 60 + 30 = 90 seconds (ours; the commit, the refresh and the query come on top).
+
+The sink's documented guarantee is exactly-once delivery for the records it reads, and it does not remove a line the collector sent twice, because the application's resend is not deduplicated by Kafka. <Cite id="iceberg--kc-exactly-once kafka--producer-app-resends-not-deduplicated" /> By default one commit failure stops its coordinator, so we alert on the snapshot's age. <Cite id="iceberg--kc-commit-failures-default" />
+
+</Reveal>
+
+<Reveal label="Show the four layouts, the cost of small files and the 5 minute commit">
+
+<Layouts />
+
+An Iceberg partition value comes from a column, optionally transformed (`day`, `hour`, `bucket`, identity), and queries filter on the column while the table prunes by itself. <Cite id="iceberg--hidden-partitioning-transforms iceberg--hidden-partitioning-automatic-pruning iceberg--transform-day iceberg--transform-hour iceberg--transform-bucket" /> A data file carries one partition tuple, so in each commit a writer task emits at least one file for each partition its rows fall in (our reading of the specification). <Cite id="iceberg--data-file-partition" /> The table above counts files for four layouts: (a) by hour only, (b) by day and service with the topic keyed by service (ours), (c) by hour and service, and (d) by hour and service with the topic keyed by host. It counts commits whose lines fall in one hour (a, c, d) or one day (b), with 24 tasks and 400 services. A service with no lines in a minute writes no file, while a commit that crosses midnight (or the hour, for a, c and d) or carries a collector's late buffer writes one more file for each further partition its lines touch, so a day has about these counts.
+
+Layout (c) has 9,600 partitions a day, so 864,000 over 90 days against 36,000 for (b). We choose (b): a recent search prunes to one service's partition at once, the partition count stays 36,000 over 90 days, and the day is the unit the retention delete removes. We do not partition by `bucket(N, service)`: it caps partitions, but Snowflake's Iceberg page says the bucket transform impacts the performance of queries with conditional clauses, and one busy service still fills a bucket. <Cite id="snowflake--iceberg-bucket-transform-performance" /> A partition spec can change later and old files keep the old spec, at the price of split planning. <Cite id="iceberg--partition-evolution iceberg--partition-evolution-split-planning" /> The split rules are on [partitioning and bucketing](/concepts/partitioning-and-bucketing/).
+
+Streaming writes are small, so the table tracks many files. <Cite id="iceberg--streaming-makes-small-files iceberg--small-files-metadata-and-open-cost" /> At 60 seconds with layout (b), about 576,000 files a day of about 0.69 MB each, and every commit writes a metadata file, a manifest list and a manifest (the files that list the table's data files), so 1,440 snapshots and 1,440 table metadata files a day. <Cite id="iceberg--streaming-commit-rate iceberg--streaming-small-manifests iceberg--metadata-new-file-per-change" /> Table metadata is not deleted by default, so we turn on `write.metadata.delete-after-commit.enabled` (ours). <Cite id="iceberg--metadata-delete-after-commit-default-false" /> Put requests are at least 576,000 + 3 x 1,440 = 580,320 a day, 580,320 / 1,000 x 0.005 = 2.90 a day, 87.05 a month.
+
+At 5 minutes there are 288 x 400 = 115,200 files of 3.5 MB, 116,064 puts and 0.58 a day. That is 5 times fewer files and puts, but a line is visible after at most 5 + 0.5 = 5.5 minutes instead of 1.5. We take 60 seconds because the freshness target says so, and pay for it with the nightly compaction. Many small manifests are rewritten with `rewrite_manifests`, which is not one of the job's nightly steps here, so it is run by hand when the manifest count grows. The small-file cost is on [small files and compaction](/concepts/small-files-and-compaction/).
+
+</Reveal>
+
+<Reveal label="Show the nightly compaction and its file counts">
+
+Nightly at 07:30, after the cutoff, the job runs `rewrite_data_files` for the last 3 closed days with a `where` filter on `ts`. <Cite id="iceberg--rewrite-data-files-compacts iceberg--rewrite-where-selects-files" /> The default strategy is `binpack`, which packs small files together, and the target is 512 MiB, 536,870,912 bytes (`write.target-file-size-bytes`). A file group of 5 or more files is rewritten, and any file under 75 percent of the target is considered for rewriting regardless of other criteria. <Cite id="iceberg--rewrite-strategy-binpack-default iceberg--target-file-size-512mb iceberg--rewrite-min-input-files-5 iceberg--rewrite-min-file-size" /> A day's 576,000 small files (about 400 GB) become at least 400,000,000,000 / 536,870,912 = 745.06, so 746 files, and at most 745.06 + 400 = 1,145, because each of the 400 partitions can end with one short file. Over 90 days that is at least 67,140 and at most 103,050 files, because a file never spans two days.
+
+A compacted file in a large partition is above 75 percent of the target and is not picked again. A short file in a small partition is considered again on each of the 3 nights and rewritten when its group meets a rule, and its bytes are small. We repeat the 3 nights because a late buffer or a replay can add files to a closed day. The `sort` strategy can sort a closed day, and writers need not sort when it is costly, as for streaming writes, so fresh files are in arrival order. <Cite id="iceberg--rewrite-zorder-argument iceberg--writers-sort-order-not-required" /> One run reads 400 GB and writes 400 GB, so with the first write each byte is written twice. The old files stay until expiry, 2 x 400 = 800 GB extra for 2 days. <Cite id="iceberg--compaction-keeps-old-files" />
+
+</Reveal>
+
+</section>
+
+<h2 id="reading">Reading, keeping and closing</h2>
+
+<section data-section="quality">
+
+A search costs the bytes its partition and file bounds leave, a 90 day scan costs its columns, and the days stay hot, warm and then gone in a fixed order.
+
+<h3 id="quality" className="mt-8 text-name">What a search reads and costs</h3>
+
+<Reads />
+
+<Reveal label="Show how a search is pruned, how the 179 MB is worked out and what it costs">
+
+Iceberg's scan planning first filters manifests by their partition value ranges, then eliminates files with column lower and upper bounds. <Cite id="iceberg--scan-skips-manifests-by-partition-range iceberg--scan-skips-files-by-column-stats" /> For a search of `checkout` on today's date that keeps one partition of 400 for the day, and inside it fresh files each hold about one minute of arrival order, so the bounds on `ts` keep about 15 files for a 15 minute window. A bound only rules files out, so a kept file may hold no match. <Cite id="iceberg--lower-bound-may-be-below-values" /> By default Iceberg keeps bounds for the first 100 columns and cuts a string bound to 16 characters. <Cite id="iceberg--metrics-first-100-columns iceberg--metrics-default-truncate16" /> A column that no order follows gets nothing, so a search for one `trace_id` across all services has no partition or order to use and reads the whole column for the window.
+
+How Snowflake applies these rules to an externally managed table is not stated, so we price a search by the bytes the rules leave, and the reader checks Partitions scanned against Partitions total in the Query Profile. <Cite id="snowflake--query-profile-pruning" /> The rules are on [sorting and metadata pruning](/concepts/sorting-and-metadata-pruning/) and [warehouse storage and pruning](/concepts/warehouse-storage-pruning/).
+
+For `checkout` over the last 15 minutes, 400 GB x 0.05 x 15 / 1,440 = 208 MB belong to the service, and the four columns read are 86 percent of it, about 179 MB. This assumes Snowflake reads only the referenced columns of the table's Parquet (columnar) files, since a Parquet reader first reads the file metadata to find the column chunks it needs, and Snowflake states that only the columns referenced by a query are scanned for its own micro-partitions, so check `bytes_scanned`. <Cite id="snowflake--columnar-scans-referenced-columns parquet--readers-read-metadata-first snowflake--query-history-elapsed-bytes" /> An X-Small reads 200 MB a second, so about 0.9 s, plus about 2.1 s for the window's completeness.
+
+Without the service partition (layout a) the same window is 400 GB x 15 / 1,440 = 4.17 GB, which is 20 times more (1 / 0.05), about 3.6 GB read and 18 s. A search of one `trace_id` over all services for 24 hours reads the `trace_id` column, 400 x 0.04 = 16 GB, 80 s on an X-Small and 560 s for 7 days.
+
+An X-Small is 1 credit an hour, billed per second with a 60 second minimum each time it starts. <Cite id="snowflake--warehouse-xsmall-one-credit snowflake--warehouse-credits-per-size snowflake--warehouse-per-second-60-minimum" /> A search that takes about 3.0 s adds 3.0 / 3,600 = 0.00083 credits, so the cost of the search warehouse is its uptime: 10 hours a day is 10 credits, 30.00 a day at 3.00 a credit. Auto-suspend is on by default, at 600 seconds, and the warehouse's cache is dropped when it suspends, so the first searches after a resume may be slower. <Cite id="snowflake--auto-suspend-default-600 snowflake--warehouse-cache-dropped-on-suspend" />
+
+</Reveal>
+
+A 90 day scan of three columns on a Large reads 2.16 TB in 1,350 seconds for 3 credits, 9.00, where all columns would take 50 credits, 150.00.
+
+<Reveal label="Show the 90 day scans and why the warehouse size barely changes their cost">
+
+<Scans />
+
+The same 2.16 TB on an X-Small takes 2,160,000 / 200 = 10,800 s, 3 hours, also 3 credits: a larger size is 8 times faster for 8 times the credits an hour, if reads scale linearly, which is our assumption. <Cite id="snowflake--warehouse-credits-per-size" /> Snowflake says a larger size is not necessarily faster for small queries and may be more cost effective in large-scale production environments, so measure on your own table. <Cite id="snowflake--warehouse-larger-not-faster-small-queries snowflake--warehouse-large-queries-cost-effective" /> Filtering on `level = 'ERROR'` does not shrink the bytes read unless the files are ordered by `level`. Reading fewer columns (about 17 times, 50 to 3 credits) and fewer services matter more on the bill than the size. The analysts have their own warehouse, so a 3 hour scan does not queue the engineers' searches. <Cite id="snowflake--warehouse-independent-compute" />
+
+</Reveal>
+
+<Reveal label="Show when to use an interactive warehouse for the search">
+
+A standard warehouse over the table is our default: arbitrary slices, minutes of freshness and few concurrent users. An interactive warehouse can query Iceberg tables directly and is built for low-latency, high-concurrency queries. <Cite id="snowflake--interactive-queries-iceberg-directly snowflake--interactive-low-latency-high-concurrency" /> Its queries are limited to 5 seconds, and one that runs longer is rerun on the fallback warehouse you set, which is a standard warehouse. <Cite id="snowflake--interactive-5-second-limit snowflake--interactive-fallback-warehouse snowflake--interactive-configure-fallback snowflake--interactive-fallback-is-standard" /> After a resume it is slow while the cache warms, and its minimum auto-suspend interval is 1 hour, so once resumed it stays up at least an hour and its cost is uptime. <Cite id="snowflake--interactive-cold-cache snowflake--interactive-auto-suspend-1h" /> Choose it when many people search at once with filters you cannot precompute and a few seconds matter, and keep the standard warehouse for the 90 day scans. This agrees with the serving choice on [realtime analytics serving](/concepts/realtime-analytics-serving/), and the readers are on [query engines over the lake](/concepts/query-engines-over-the-lake/).
+
+</Reveal>
+
+<h3 id="keeping" className="mt-8 text-name">How long the files stay</h3>
+
+A day is hot for 30 days, warm for the next 60 and deleted after 90, and the tiers differ in storage class and price, not in the table.
+
+<Reveal label="Show the dates of 14 March, the lifecycle rule and the storage arithmetic">
+
+<Dates />
+
+A lifecycle rule on the table's data prefix moves objects to Standard-IA 30 days after creation, so compaction creates the day's final objects at about 07:30 on D + 1 and the move runs about D + 31. S3 charges a retrieval fee for Standard-IA, and an early delete is charged for 30 days, but our objects stay at least 60 days there. <Cite id="aws--s3-standard-ia-retrieval-fee aws--s3-standard-ia-30-day-minimum" /> A rule does not move objects under 128 KB by default, and those are few and tiny here. <Cite id="aws--s3-lifecycle-small-objects-not-transitioned" /> We do not use Glacier Flexible or Deep Archive, because their objects are not available straight away and a query would fail. <Cite id="aws--s3-glacier-flexible-not-real-time" /> The lifecycle gives no completion time, so the move happens some time after day 30. <Cite id="aws--s3-lifecycle-no-completion-time" />
+
+<Warm />
+
+A 90 day scan of three columns reads 2,160 x 60 / 90 = 1,440 GB from Standard-IA, which at 0.01 a GB is 14.40, more than its 9.00 of compute. The saving of 252.00 is gone after 252 / 14.40 = 17.5, so 18 such scans a month, and where analysts scan the whole range more than about 18 times a month, leave everything in Standard. The compaction's old objects, 800 GB for 2 days, cost 800 x 0.023 = 18.40 a month and are not in the move.
+
+</Reveal>
+
+<Reveal label="Show the delete, the expiry and when files leave storage">
+
+The nightly job, in this order: first it deletes `ts` older than 90 days. The filter matches whole day partitions (a day boundary at 00:00 UTC, ours), so Iceberg performs a metadata-only delete, which rewrites no data file. <Cite id="iceberg--spark-delete-rewrites-affected-files iceberg--operation-delete" /> Second, it expires snapshots older than 2 days (ours; the default is 5). <Cite id="iceberg--expire-default-five-days" /> Third, it removes orphan files, which no snapshot references, older than 3 days (ours; the interval must exceed the longest write). <Cite id="iceberg--orphan-files-causes iceberg--orphan-files-spark-action iceberg--orphan-removal-retention-warning" />
+
+A delete makes a new snapshot, and the old snapshot keeps the old files until it expires. Expiry removes a file only when no snapshot that is kept needs it, and a snapshot referenced by a branch or tag is not removed. <Cite id="iceberg--expire-snapshots-keeps-needed-files iceberg--expiry-file-deletion-rule iceberg--expire-keeps-referenced-snapshots" /> So day D is gone from queries once the delete of the run that starts at 07:30 on D + 91 commits and Snowflake refreshes, and its files are gone from storage in the run of D + 94 at the latest: the delete day, the expiry age and one nightly interval. Expired snapshots cannot be time travelled to. <Cite id="iceberg--expired-snapshots-no-time-travel" /> Retention is longer than the longest query (3 hours, ours). We keep no long-lived tag on `app_logs`, and an alert fires on any tag and on a snapshot older than 3 days. The table is externally managed in Snowflake, so the external catalog controls snapshot expiration. <Cite id="snowflake--iceberg-external-catalog-controls-expiry" />
+
+</Reveal>
+
+<Reveal label="Show why we do not use an S3 expiration rule on live files">
+
+An age-based expiration rule on the data prefix, with an age shorter than a file's life in the table, or any expiration rule on the metadata prefix, would delete files the table's metadata still points at and every query would fail. That is our reasoning, because files are immutable and referenced by metadata. <Cite id="iceberg--files-immutable" /> The documented alternative is the catalog property `s3.delete-enabled` set to false, where Iceberg does not hard-delete, with `s3.delete.tags` set so it tags the objects and a lifecycle policy removes them. <Cite id="iceberg--s3-delete-disabled-no-hard-delete iceberg--s3-delete-disabled-for-lifecycle" /> That moves deletes to S3's schedule, which has no completion time, so it suits a retention policy and not a deadline, and deadlines are on [governance, access and retention](/concepts/governance-access-retention/). <Cite id="aws--s3-lifecycle-not-for-deadlines" /> If the bucket is versioned, a delete adds a delete marker and the old version stays until `NoncurrentVersionExpiration` or a delete by version id removes it. <Cite id="aws--s3-versioning-delete-marker aws--s3-lifecycle-noncurrent-expiration" /> Our log bucket is not versioned (ours), so expiry means removal.
+
+</Reveal>
+
+<h3 id="closing" className="mt-8 text-name">What a query sees, and closing a day</h3>
+
+A query reads the table at one snapshot, so while compaction or a delete runs it sees the old files or the new ones, never a mixture.
+
+A commit replaces the table's metadata file by an atomic swap, and readers use the snapshot that was current when they loaded the metadata, which later changes do not affect until they refresh. <Cite id="iceberg--commit-atomic-replace iceberg--reader-uses-loaded-snapshot iceberg--readers-consistent-snapshot iceberg--commit-swaps-metadata-pointer" /> A query that loaded its snapshot before a compaction keeps reading the old files, which exist until expiry, and a delete of old days is seen whole or not at all. Snowflake reads an externally cataloged table as of its last refresh, so two queries a minute apart can answer from different snapshots, and that is why the API returns the snapshot's id and commit time with every result.
+
+<Reveal label="Show complete through and the night check that closes a day">
+
+The API shows complete through T, the latest read minute such that every host of the roster has a heartbeat for each read minute up to it and, for each host and minute, the distinct line ids in the table at the snapshot (heartbeat and notice lines excluded) plus the drops its notices report equal that heartbeat's `lines_read`. Lines newer than T may be missing, so no rows after T means not yet, and a host with no heartbeat holds T back. The API computes T for the search window in the same statement as the rows, so both come from one snapshot and the API stores nothing. It reads `host`, `read_minute` and `line_id` of every service for the window, at most 400 GB x 0.10 x 15 / 1,440 = 417 MB for 15 minutes, 417 / 200 = 2.1 s on an X-Small, more than the 179 MB of the rows.
+
+The night check for day D runs at 07:30 on D + 1, after the cutoff D + 1 07:00 (the 6 hour buffer plus 1 hour, ours). It covers the read minutes from D 00:00 minus 5 minutes, because a line's `ts` can be 5 minutes ahead of its read minute, to D + 1 07:00: 24 x 60 + 7 x 60 + 5 = 1,865 minutes, times 600 hosts, 1,119,000 comparisons, each over about 4,000,000,000 / (600 x 1,440) = 4,630 lines. If every comparison is equal, `log_day_status` for D is `final`, with the snapshot id and the day's total of dropped lines. Otherwise it is `provisional`, with the hosts and minutes that are short. A day a person accepted in `day_decisions` is set `accepted`, with its gap.
+
+The check reads the partitions of 3 days and three columns, at most 3 x 400 x 0.10 = 120 GB, 120,000 / 200 = 600 s on an X-Small, 600 / 3,600 = 0.17 credits. Day 14 March is final at 07:30 on 15 March, 31.5 hours after the day began. The same closed-count idea (provisional, final, reopen) is on [late clickstream events](/questions/late-clickstream-events/) and [ad click aggregation](/questions/ad-click-aggregation/).
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">What to watch</h3>
+
+Watch how old the newest snapshot is, because a stuck commit raises no error.
+
+Alert when the newest snapshot is older than 3 times the 60 second interval and when the oldest is older than 3 days, and on any tag on the table. Also watch the consumer lag of each partition, which the group tool shows, and the partitions whose byte rate is over twice the median. <Cite id="kafka--consumer-groups-tool-shows-lag" /> In today's service partitions watch the file count and the share under 75 percent of the target, which the files metadata table shows. <Cite id="iceberg--snapshot-field-timestamp iceberg--spark-metadata-tables iceberg--files-table-shows-sizes" /> Then the job's last good night, `lines_dropped` and the heartbeat gaps, the share of `ts` replaced by the read time and any day older than 7 days that changed. The checks are on [streaming monitoring](/concepts/streaming-monitoring/) and [skew and late data detection](/concepts/skew-and-late-data-detection/).
+
+</section>
+
+<h2 id="curveball">When it breaks, and at 10 times</h2>
+
+<section data-section="resilience">
+
+Each failure below has a sign and a repair, and at 10 times the volume the first thing to give is the sink's partition for the largest service.
+
+<h3 id="resilience" className="mt-8 text-name">What breaks, and what runs again</h3>
+
+<Faults />
+
+<Reveal label="Show how a closed day is reopened, two writers, a crash, duplicates, a replay and who repairs what">
+
+The nightly job re-checks the last 7 days. A final day whose counts no longer match goes back to provisional and alerts with the day and the missing lines, and a change to a day older than 7 days only alerts, and a person records the decision in `day_decisions`. A line that a collector never sent, because it was older than its 6 hour buffer, is dropped there and counted in a drop notice, so a loss is a number and not a gap.
+
+
+The sink appends while the job rewrites. Two commits on one base cannot both succeed, and the loser retries on the new base when validation allows. <Cite id="iceberg--concurrent-commits-one-wins iceberg--commit-retry-on-stale-base" /> An append adds files and removes none, so a compaction that began earlier still commits, and the file it did not see is considered by the next night's rewrite, because it is under 75 percent of the target, and rewritten once its group holds 5 or more files, so a few small files may stay. A compaction commits only if all its source files are still in the table: if a conflicting commit removed one, it must fail, and the job reruns it. <Cite id="iceberg--compaction-commit-validation" /> A compaction and the retention delete touch different days, the last 3 against those older than 90.
+
+The job's steps (day check, compaction, delete, expiry, orphan removal) each commit alone and are each safe to run again, because every one selects from the table's state and keeps no pointer. A crash after the delete and before the expiry leaves the data deleted but still on storage until the next run. A crash of the sink between writing files and committing leaves unreferenced files that the orphan step removes, never rows.
+
+One job instance runs at a time (ours): the scheduler creates no second active run, for example Airflow's `max_active_runs` set to 1, so a start inside a run waits. <Cite id="airflow--max-active-runs-per-dag" /> Iceberg's Flink table maintenance does the same with a lock that ensures only one maintenance operation runs per table at a time. <Cite id="iceberg--flink-maintenance-one-at-a-time" /> A query reads the files of the snapshot it loaded, so the expiry age (2 days) must exceed the longest allowed query (3 hours), and Snowflake must refresh the table before a snapshot expires. <Cite id="snowflake--external-time-travel-needs-refresh" />
+
+The job owner reruns a failed night, and `log_day_status` is recomputed from the table, so there is nothing to reset. A collector's buffer and counter belong to the host's owner.
+
+A collector that restarts resends buffered lines it may already have sent, with their saved ids, and a sink replay lands every line again. The `line_id` is the same on every copy, and compaction does not remove duplicate rows. We keep duplicates in the table and remove them at read: for an exact count of one service and day, keep one row for each `line_id`, a window function filtered with QUALIFY. <Cite id="snowflake--qualify-filters-window snowflake--row-number-unique-in-partition" /> A 90 day count of everything is not deduplicated, and it is within the duplicate share, which the night check shows as `count` against `count distinct` for each host and minute (a share of 0.1 percent is an assumption, to be measured).
+
+A replay of the sink from Kafka is run by the platform on-call, who stops the connector, rewinds its consumer group and restarts it. A consumer may rewind to an old offset and read again, and the group's instances must be inactive before a reset. <Cite id="kafka--consumer-rewind-offset kafka--reset-offsets-inactive" /> The documentation does not describe a replay of this sink or how a rewind meets its control topic, so these steps are untested here and are rehearsed before they are relied on.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="scale" className="mt-8 text-name">At 10 and 100 times</h3>
+
+At 10 times the volume files get larger and not more numerous, and the first limit is the sink's partition for the largest service.
+
+<Reveal label="Show the table and the arithmetic at 10 and 100 times">
+
+<Scale />
+
+At 10 times (20 TB a day, a peak of 694.4 MB a second), keeping up needs 694.4 / 10 = 69.4, so 70 partitions, and catching up 2 x 694.4 / 10 = 138.9, so 139. Files a commit stay about 400, plus one for each extra part of a split service, so a day is about 576,000 files again, now 4,000 GB / 576,000 = 6.9 MB each, because the services and the interval are fixed. The nightly compaction reads and writes 4 TB. A 90 day scan of three columns reads 21.6 TB, 30 credits, 90.00.
+
+The first limit is the sink. The largest service sends 34.7 MB a second at the peak, and a part may carry at most about 10 - 4.7 = 5.3, because each of 139 partitions carries about 0.95 x 694.4 / 139 = 4.7 MB a second of other services. So 34.7 / 5.3 = 6.5, at least 7 parts, and the split becomes the rule.
+
+At 100 times the peak is 6.94 GB a second, with 695 partitions to keep up and 1,389 to catch up. With 3 copies that is 1,389 x 3 = 4,167 partition copies, and Amazon MSK (Managed Streaming for Apache Kafka) recommends at most 1,000 on a `kafka.m5.large` broker, so at least 5 such brokers by that figure alone. <Cite id="aws--msk-partitions-per-broker" /> An average service sends 0.95 x 6,944 / 399 = 16.5 MB a second at the peak, over one task's 10, so every service is split, and the largest, at 347.2 MB a second, into at least 347.2 / 10 = 35 parts. 400 unsplit keys would leave most of the 1,389 partitions empty, so at least 1,389 keys are needed and the files a commit grow from 400 to at least 1,389.
+
+</Reveal>
+
+<Reveal label="Show the choice: one table, a faster store or precomputed counts">
+
+One lake table for both readers and a standard warehouse for search is this page's choice: when about 2 minutes of freshness and seconds to tens of seconds a search are enough, and one copy is the point. Add an interactive warehouse for the last days when many people run repetitive searches. A separate fast store for the last hours, as on [realtime analytics serving](/concepts/realtime-analytics-serving/), is for when seconds of freshness are required, and it costs a second pipeline, its own retention and a seam. Daily counts can be scanned from the logs or precomputed: a daily table of 400 x 6 = 2,400 rows a day (assumed 6 levels) is 216,000 rows for 90 days and reads in a second, but it needs its own close and restatement rule, as on [ad click aggregation](/questions/ad-click-aggregation/). Precompute when the same count is asked every day.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. Peak is 30 MB a second and a sink task handles 2.5 MB a second. The sink is down for 2 hours at that rate. How many partitions keep up, and how many clear the backlog within 2 hours of restart?">
+
+To keep up, 30 / 2.5 = 12. The backlog is 30 x 7,200 = 216,000 MB. Clearing it in 7,200 seconds needs a spare of 30 MB a second, so a capacity of 60, and 60 / 2.5 = 24 partitions.
+
+</Reveal>
+
+<Reveal question="2. There are 1,000 services, the topic is keyed by service, one commit lands every 2 minutes and 150 GB a day lands compressed, all in one day's partitions. About how many files a day, and how large on average? What if the commit is every 10 minutes?">
+
+There are 720 commits, so about 1,000 x 720 = 720,000 files, and 150,000,000,000 / 720,000 = 208,333 bytes, 208 KB. At 10 minutes there are 144 commits, 144,000 files, 1,041,667 bytes, about 1.04 MB. These are upper bounds for commits whose lines fall in one day: a service with no lines in a commit writes no file, and a commit that crosses midnight writes one more file for each service with lines on both days.
+
+</Reveal>
+
+<Reveal question="3. Retention is 60 days, snapshots expire after 1 day, and a nightly job at 03:00 deletes, then expires. When is the data of day D gone from queries and, at the latest, from storage?">
+
+The table keeps the last 60 full days, so day D is deleted when it is 61 days old: gone from queries in the run that starts at 03:00 on D + 61. From storage it is gone at the latest in the run on D + 63, which is the delete's day plus the expiry age plus one run interval (1 + 1 = 2 days), because the files stay while any snapshot taken before the delete is kept. The run on D + 62 expires those snapshots when its expiry step runs later in the night than the delete committed on D + 61, which is usual because each run deletes before it expires. If that run is faster, the run on D + 63 does.
+
+</Reveal>
+
+<Reveal question="4. A 30 day scan reads three columns, 6 percent of 400 GB a day compressed. 20 days are in Standard and 10 in Standard-IA. A Large reads 1.6 GB a second and costs 8 credits an hour at 3.00 a credit, and retrieval is 0.01 a GB. What does it cost?">
+
+The bytes are 30 x 400 x 0.06 = 720 GB and the time is 720 / 1.6 = 450 s. The credits are 450 / 3,600 x 8 = 1, so 3.00. The Standard-IA bytes are 720 x 10 / 30 = 240 GB, and 240 x 0.01 = 2.40. The total is 5.40.
+
+</Reveal>
+
+<Reveal question="5. There are 480 hosts, a 4 hour collector buffer, a 1 hour margin and `ts` up to 5 minutes ahead. How many host-minute comparisons close one day? One host's minute shows 4,200 lines landed and a heartbeat of 4,350. Is the day final?">
+
+The cutoff is D + 1 05:00 and the minutes are 24 x 60 + 5 x 60 + 5 = 1,745, so 1,745 x 480 = 837,600 comparisons. The day is not final: 150 lines are missing, so it stays provisional, and a missing heartbeat would not count as zero either.
+
+</Reveal>
+
+<Reveal question="Follow-up: how many partitions?">
+
+Strong: peak bytes over a task's rate, then the catch-up after an outage, 7 and 14 here, rounded up to 24 because the count cannot be reduced and retention is 24 hours. Weak: "One per service."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not one file per batch and forget compaction?">
+
+Strong: a 60 second commit makes about 576,000 files a day of 0.69 MB, compaction merges them to 746 to 1,145 once, and the old files wait for expiry. Weak: "Iceberg handles it."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you delete old logs?">
+
+Strong: delete whole day partitions (metadata only), expire snapshots, remove orphans; the data leaves queries at once and storage within about 3 days, and not through an S3 expiration rule on live files. Weak: "Set a lifecycle rule to expire after 90 days."
+
+</Reveal>
+
+<Reveal question="Follow-up: what does a search show when a host is down?">
+
+Strong: results as of a snapshot with complete through held back by that host, and no rows after it means not yet. Weak: "No errors found."
+
+</Reveal>
+
+<Reveal question="Follow-up: a recent search is slow.">
+
+Strong: check Partitions scanned against Partitions total; a search without a service reads the whole window, 20 times more for the largest service; a long window or a `trace_id` is a column scan; add a service filter, not a bigger warehouse. Weak: "Use a bigger warehouse."
+
+</Reveal>
+
+</section>

@@ -1,0 +1,12 @@
+diff --git a/site/src/components/proto/controls/pill-button.tsx b/site/src/components/proto/controls/pill-button.tsx
+index 4d0ade8..e8349db 100644
+--- a/site/src/components/proto/controls/pill-button.tsx
++++ b/site/src/components/proto/controls/pill-button.tsx
+@@ -40,7 +40,6 @@ export function PillButton({ pressed, className, disabled, ...props }: PillButto
+       aria-pressed={pressed}
+       // A disabled pill keeps its place in the tab order and says aria-disabled; clicks are dropped.
+       disabled={disabled}
+-      focusableWhenDisabled={disabled}
+       className={pillVariants({ variant, className })}
+       {...props}
+     />

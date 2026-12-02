@@ -1,0 +1,44 @@
+slug: fan-out
+title: 'Fan-out'
+summary: Split work in parallel, or send each piece down one path.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--mapping-at-runtime
+- airflow--map-result-collected
+- aws--sfn-parallel-waits-all
+- aws--sfn-inline-map-40
+- snowflake--task-graph-children-parallel
+- airflow--xcom-small-only
+- airflow--max-active-tis-per-dag
+- airflow--branch-others-skipped
+- airflow--branch-id-directly-downstream
+- airflow--branch-returns-id-or-list
+- airflow--skip-cascades
+- airflow--join-after-branch-rule
+- airflow--trigger-rule-none-failed-min-one
+- aws--sfn-choice-no-default-error
+- aws--sns-sqs-fanout
+- postgres--pg16-transaction-atomic
+- airflow--default-pool-128
+- airflow--max-map-length
+- aws--sfn-map-default-concurrency
+- aws--sfn-map-respect-downstream
+- aws--sfn-map-tolerated-default-zero
+- aws--sfn-map-tolerated-percentage
+- aws--sfn-history-25000
+- snowflake--task-graph-limits
+- airflow--zero-length-map-skipped
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+- aws--cloudwatch-missing-data-default
+components: [C2, C3]
+versions: {airflow: 'stable', snowflake: 'stable', postgres: '16'}
+evidence: docs
+related: [fan-in, job-sequencing-and-isolation]
+listing:
+  media:
+    src: /stills/fan-out.png
+    alt: One list of zones hands each zone to its own worker

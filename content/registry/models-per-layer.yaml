@@ -1,0 +1,32 @@
+title: Models per layer
+summary: Place raw, checked and reporting models in bronze, silver and gold, and know what a row means in each.
+tool: delta
+register: explainer
+dataset: orders
+traces: []
+cards:
+- databricks--medallion-layers-quality
+- databricks--medallion-recommended-not-required
+- databricks--bronze-raw-state-appended
+- azure--fabric-bronze-no-changes
+- databricks--bronze-loose-types
+- databricks--bronze-not-for-analysts
+- databricks--silver-not-from-ingestion
+- databricks--silver-quality-operations
+- databricks--silver-keeps-record-level
+- azure--special-dimension-members
+- databricks--data-vault-or-3nf-in-silver
+- databricks--gold-dimensional-model
+- dbt--source-to-business-conformed
+- dbt--staging-one-to-one-with-source
+- dbt--staging-no-aggregations
+- dbt--intermediate-prepare-for-marts
+- dbt--marts-entity-at-its-grain
+components: [C1, C3]
+versions: {}
+evidence: docs
+related: [grain-and-fact-types, dimension-history, late-data-into-closed-partitions]
+listing:
+  media:
+    src: /stills/models-per-layer.png
+    alt: Six messages ending in silver, quarantine, exact repeat and replaced

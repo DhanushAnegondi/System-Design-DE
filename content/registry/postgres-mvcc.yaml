@@ -1,0 +1,79 @@
+title: 'PostgreSQL MVCC'
+summary: How a report and a refund use the same row at once, and how two writers keep both changes.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg19-mvcc-statement-snapshot
+- postgres--pg19-mvcc-readers-writers
+- postgres--pg19-vacuum-full-exclusive-lock
+- postgres--pg19-row-version-per-update
+- postgres--pg19-update-delete-keeps-old-version
+- postgres--pg19-xmin-inserting-transaction
+- postgres--pg19-xmax-deleting-transaction
+- postgres--pg19-xmax-nonzero-visible
+- postgres--pg19-own-changes-visible
+- postgres--pg19-read-committed-query-snapshot
+- postgres--read-committed-is-default
+- postgres--pg19-read-committed-two-selects
+- postgres--pg19-read-uncommitted-as-read-committed
+- postgres--pg19-repeatable-read-first-statement
+- postgres--pg19-repeatable-read-no-phantoms
+- postgres--pg19-serializable-adds-monitoring
+- postgres--pg19-serializable-dependency-error
+- postgres--pg19-repeatable-read-concurrent-update-error
+- postgres--pg19-could-not-serialize-update
+- postgres--pg19-for-update-changed-row-error
+- postgres--pg19-retry-whole-transaction
+- postgres--pg19-read-only-no-serialization-conflicts
+- postgres--pg19-repeatable-read-not-serial
+- postgres--pg19-business-rules-need-locks
+- postgres--pg19-serializable-no-extra-blocking
+- postgres--pg19-serializable-read-not-valid-until-commit
+- postgres--pg19-read-committed-updater-waits
+- postgres--pg19-updater-ignores-deleted-row
+- postgres--pg19-read-committed-recheck-where
+- postgres--pg19-for-update-blocks-writers
+- postgres--pg19-row-locks-not-queries
+- postgres--pg19-serialization-sqlstate-40001
+- postgres--pg19-deadlock-retry
+- postgres--pg19-no-automatic-retry
+- postgres--pg19-retry-includes-logic
+- postgres--pg16-xact-status-after-disconnect
+- postgres--pg16-unique-constraint
+- postgres--pg16-transaction-atomic
+- postgres--pg19-vacuum-marks-space-reusable
+- postgres--pg19-vacuum-keeps-os-space
+- postgres--pg19-old-version-kept-while-visible
+- postgres--pg19-autovacuum-enabled-default
+- postgres--pg19-autovacuum-threshold-formula
+- postgres--pg19-autovacuum-threshold-default-50
+- postgres--pg19-autovacuum-scale-factor-default
+- postgres--pg19-autovacuum-max-threshold-default
+- postgres--pg19-autovacuum-per-table-override
+- postgres--pg19-open-transaction-blocks-vacuum
+- postgres--pg19-idle-in-transaction-timeout-off
+- postgres--pg19-hot-no-new-index-entries
+- postgres--pg19-hot-update-conditions
+- postgres--pg19-hot-update-page-space
+- postgres--pg19-xid-32-bit-wraparound
+- postgres--pg19-autovacuum-forced-freeze
+- postgres--pg19-autovacuum-freeze-max-age-default
+- postgres--pg19-wraparound-refuses-new-xids
+- postgres--pg19-wraparound-find-holders
+- postgres--pg19-old-replication-slots-hold
+- postgres--pg19-wraparound-prepared-transactions
+- postgres--pg19-n-dead-tup
+- postgres--pg19-wraparound-warning
+- postgres--pg19-wraparound-no-vacuum-full
+- postgres--pg19-truncate-not-mvcc-safe
+- postgres--pg19-read-committed-for-update-recheck
+components: [C2, C3]
+versions: {postgres: '19'}
+evidence: docs
+related: [cdc-wal-debezium, idempotency-keys]
+listing:
+  media:
+    src: /stills/postgres-mvcc.png
+    alt: The old and new version of one rider's row, and what a report reads at each isolation level

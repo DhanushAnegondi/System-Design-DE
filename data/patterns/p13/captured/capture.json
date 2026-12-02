@@ -1,0 +1,487 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T04:52:26+00:00",
+ "kafka": {
+  "image": "apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+  "broker": "4.4.0",
+  "confluent_kafka": "2.16.2",
+  "librdkafka": "2.16.0"
+ },
+ "producer_config": {
+  "enable.idempotence": true,
+  "partitioner": "murmur2_random"
+ },
+ "sql": {
+  "001_schema.sql": "DROP SCHEMA IF EXISTS envelope CASCADE;\nCREATE SCHEMA envelope;\n\n-- Context copied from headers and coordinates sits beside the payload's own columns.\nCREATE TABLE envelope.payment (\n    event_id text PRIMARY KEY,\n    ride_id text NOT NULL,\n    amount_cents int NOT NULL,\n    producer text,\n    schema_version text,\n    src_topic text NOT NULL,\n    src_partition int NOT NULL,\n    src_offset bigint NOT NULL,\n    ingested_at timestamptz NOT NULL DEFAULT clock_timestamp()\n);\n\n-- One row per record read, so a redelivery of the same record is known.\nCREATE TABLE envelope.outcome (\n    src_topic text,\n    src_partition int,\n    src_offset bigint,\n    outcome text NOT NULL,\n    reason text,\n    PRIMARY KEY (src_topic, src_partition, src_offset)\n);\n\n-- For comparison only: no key, one row per delivery.\nCREATE TABLE envelope.payment_appended (\n    event_id text,\n    ride_id text NOT NULL,\n    amount_cents int NOT NULL,\n    producer text,\n    schema_version text,\n    src_topic text NOT NULL,\n    src_partition int NOT NULL,\n    src_offset bigint NOT NULL,\n    ingested_at timestamptz NOT NULL DEFAULT clock_timestamp()\n);\n",
+  "steps.sql": "-- step: seen\nSELECT 1 FROM envelope.outcome\nWHERE src_topic = %(topic)s AND src_partition = %(partition)s AND src_offset = %(offset)s\n-- step: insert_payment\nINSERT INTO envelope.payment\n(event_id, ride_id, amount_cents, producer, schema_version, src_topic, src_partition, src_offset)\nVALUES (\n    %(event_id)s, %(ride_id)s, %(amount_cents)s, %(producer)s, %(schema_version)s,\n    %(topic)s, %(partition)s, %(offset)s\n)\nON CONFLICT (event_id) DO NOTHING\nRETURNING event_id\n-- step: read_payment\nSELECT ride_id, amount_cents FROM envelope.payment WHERE event_id = %(event_id)s\n-- step: record_outcome\nINSERT INTO envelope.outcome (src_topic, src_partition, src_offset, outcome, reason)\nVALUES (%(topic)s, %(partition)s, %(offset)s, %(outcome)s, %(reason)s)\n-- step: append\nINSERT INTO envelope.payment_appended\n(event_id, ride_id, amount_cents, producer, schema_version, src_topic, src_partition, src_offset)\nVALUES (\n    %(event_id)s, %(ride_id)s, %(amount_cents)s, %(producer)s, %(schema_version)s,\n    %(topic)s, %(partition)s, %(offset)s\n)\n-- step: payment_rows\nSELECT event_id, ride_id, amount_cents, producer, schema_version, src_offset\nFROM envelope.payment\nORDER BY event_id\n-- step: outcome_rows\nSELECT src_offset, outcome, reason FROM envelope.outcome\nWHERE src_topic = %(topic)s\nORDER BY src_offset\n-- step: total\nSELECT coalesce(sum(amount_cents), 0)::int FROM envelope.payment\n-- step: by_producer\nSELECT event_id FROM envelope.payment WHERE producer = %(producer)s ORDER BY event_id\n-- step: empty_producer\nSELECT count(*) FROM envelope.payment WHERE producer IS NULL\n-- step: appended_totals\nSELECT count(*), coalesce(sum(amount_cents), 0)::int FROM envelope.payment_appended\n-- step: resent_rows\nSELECT src_offset, event_id, ride_id, amount_cents, producer, ingested_at::text\nFROM envelope.payment_appended\nWHERE event_id = %(event_id)s\nORDER BY src_offset\n-- step: resent_distinct\nSELECT\n    count(DISTINCT (ride_id, amount_cents, ingested_at)),\n    count(DISTINCT (ride_id, amount_cents))\nFROM envelope.payment_appended\nWHERE event_id = %(event_id)s\n-- step: row_counts\nSELECT\n    (SELECT count(*) FROM envelope.payment),\n    (SELECT count(*) FROM envelope.outcome)\n"
+ },
+ "s1": {
+  "with_headers": {
+   "headers": [
+    [
+     "event_id",
+     "e1"
+    ],
+    [
+     "schema_version",
+     "1"
+    ],
+    [
+     "producer",
+     "pay-1.4"
+    ]
+   ],
+   "value": "{\"ride_id\": \"r1\", \"amount_cents\": 450}",
+   "value_sha256": "3fe77dd470aadfe915467f9b114ed8093f3125f33b53f19c2a1fe2ac44e93756",
+   "old_reader": 450
+  },
+  "without_headers": {
+   "headers": [],
+   "value": "{\"ride_id\": \"r1\", \"amount_cents\": 450}",
+   "value_sha256": "3fe77dd470aadfe915467f9b114ed8093f3125f33b53f19c2a1fe2ac44e93756",
+   "old_reader": 450
+  }
+ },
+ "s2": {
+  "value": "{\"meta\": {\"event_id\": \"e1\", \"schema_version\": \"1\", \"producer\": \"pay-1.4\"}, \"payload\": {\"ride_id\": \"r1\", \"amount_cents\": 450}}",
+  "old_reader": null
+ },
+ "s3": {
+  "log": [
+   {
+    "offset": 0,
+    "key": "r1",
+    "value": "{\"ride_id\": \"r1\", \"amount_cents\": 450}",
+    "headers": [
+     [
+      "event_id",
+      "e1"
+     ],
+     [
+      "schema_version",
+      "1"
+     ],
+     [
+      "producer",
+      "pay-1.4"
+     ]
+    ]
+   },
+   {
+    "offset": 1,
+    "key": "r2",
+    "value": "{\"ride_id\": \"r2\", \"amount_cents\": 300}",
+    "headers": [
+     [
+      "event_id",
+      "e2"
+     ],
+     [
+      "schema_version",
+      "1"
+     ],
+     [
+      "producer",
+      "pay-1.4"
+     ]
+    ]
+   },
+   {
+    "offset": 2,
+    "key": "r3",
+    "value": "{\"ride_id\": \"r3\", \"amount_cents\": 900}",
+    "headers": [
+     [
+      "event_id",
+      "e3"
+     ],
+     [
+      "schema_version",
+      "1"
+     ],
+     [
+      "producer",
+      "pay-1.5"
+     ]
+    ]
+   },
+   {
+    "offset": 3,
+    "key": "r2",
+    "value": "{\"ride_id\": \"r2\", \"amount_cents\": 300}",
+    "headers": [
+     [
+      "event_id",
+      "e2"
+     ],
+     [
+      "schema_version",
+      "1"
+     ],
+     [
+      "producer",
+      "pay-1.4"
+     ]
+    ]
+   },
+   {
+    "offset": 4,
+    "key": "r1",
+    "value": "{\"ride_id\": \"r1\", \"amount_cents\": 999}",
+    "headers": [
+     [
+      "event_id",
+      "e1"
+     ],
+     [
+      "schema_version",
+      "1"
+     ],
+     [
+      "producer",
+      "pay-1.5"
+     ]
+    ]
+   },
+   {
+    "offset": 5,
+    "key": "r4",
+    "value": "{\"ride_id\": \"r4\", \"amount_cents\": 500}",
+    "headers": [
+     [
+      "event_id",
+      "e4"
+     ],
+     [
+      "schema_version",
+      "1"
+     ]
+    ]
+   }
+  ],
+  "console": [
+   "Offset:0\tevent_id:e1,schema_version:1,producer:pay-1.4\t{\"ride_id\": \"r1\", \"amount_cents\": 450}",
+   "Offset:1\tevent_id:e2,schema_version:1,producer:pay-1.4\t{\"ride_id\": \"r2\", \"amount_cents\": 300}",
+   "Offset:2\tevent_id:e3,schema_version:1,producer:pay-1.5\t{\"ride_id\": \"r3\", \"amount_cents\": 900}",
+   "Offset:3\tevent_id:e2,schema_version:1,producer:pay-1.4\t{\"ride_id\": \"r2\", \"amount_cents\": 300}",
+   "Offset:4\tevent_id:e1,schema_version:1,producer:pay-1.5\t{\"ride_id\": \"r1\", \"amount_cents\": 999}",
+   "Offset:5\tevent_id:e4,schema_version:1\t{\"ride_id\": \"r4\", \"amount_cents\": 500}"
+  ],
+  "first": {
+   "steps": [
+    [
+     0,
+     "accepted",
+     null
+    ],
+    [
+     1,
+     "accepted",
+     null
+    ],
+    [
+     2,
+     "accepted",
+     null
+    ],
+    [
+     3,
+     "duplicate",
+     null
+    ],
+    [
+     4,
+     "held",
+     "conflict"
+    ],
+    [
+     5,
+     "accepted",
+     null
+    ]
+   ],
+   "payment": [
+    [
+     "e1",
+     "r1",
+     450,
+     "pay-1.4",
+     "1",
+     0
+    ],
+    [
+     "e2",
+     "r2",
+     300,
+     "pay-1.4",
+     "1",
+     1
+    ],
+    [
+     "e3",
+     "r3",
+     900,
+     "pay-1.5",
+     "1",
+     2
+    ],
+    [
+     "e4",
+     "r4",
+     500,
+     null,
+     "1",
+     5
+    ]
+   ],
+   "outcome": [
+    [
+     0,
+     "accepted",
+     null
+    ],
+    [
+     1,
+     "accepted",
+     null
+    ],
+    [
+     2,
+     "accepted",
+     null
+    ],
+    [
+     3,
+     "duplicate",
+     null
+    ],
+    [
+     4,
+     "held",
+     "conflict"
+    ],
+    [
+     5,
+     "accepted",
+     null
+    ]
+   ],
+   "total_cents": 2150,
+   "rows_by_pay_1_5": [
+    "e3"
+   ],
+   "empty_producer": 1,
+   "appended": {
+    "rows": 6,
+    "total_cents": 3449
+   }
+  },
+  "again": {
+   "steps": [
+    [
+     0,
+     "redelivery",
+     null
+    ],
+    [
+     1,
+     "redelivery",
+     null
+    ],
+    [
+     2,
+     "redelivery",
+     null
+    ],
+    [
+     3,
+     "redelivery",
+     null
+    ],
+    [
+     4,
+     "redelivery",
+     null
+    ],
+    [
+     5,
+     "redelivery",
+     null
+    ]
+   ],
+   "payment": [
+    [
+     "e1",
+     "r1",
+     450,
+     "pay-1.4",
+     "1",
+     0
+    ],
+    [
+     "e2",
+     "r2",
+     300,
+     "pay-1.4",
+     "1",
+     1
+    ],
+    [
+     "e3",
+     "r3",
+     900,
+     "pay-1.5",
+     "1",
+     2
+    ],
+    [
+     "e4",
+     "r4",
+     500,
+     null,
+     "1",
+     5
+    ]
+   ],
+   "outcome": [
+    [
+     0,
+     "accepted",
+     null
+    ],
+    [
+     1,
+     "accepted",
+     null
+    ],
+    [
+     2,
+     "accepted",
+     null
+    ],
+    [
+     3,
+     "duplicate",
+     null
+    ],
+    [
+     4,
+     "held",
+     "conflict"
+    ],
+    [
+     5,
+     "accepted",
+     null
+    ]
+   ],
+   "total_cents": 2150,
+   "rows_by_pay_1_5": [
+    "e3"
+   ],
+   "empty_producer": 1,
+   "appended": {
+    "rows": 12,
+    "total_cents": 6898
+   }
+  }
+ },
+ "s4": {
+  "headers": [
+   [
+    "event_id",
+    "e1"
+   ],
+   [
+    "schema_version",
+    "1"
+   ],
+   [
+    "producer",
+    "pay-1.4"
+   ],
+   [
+    "producer",
+    "forwarder-2.0"
+   ]
+  ],
+  "values": [
+   "pay-1.4",
+   "forwarder-2.0"
+  ],
+  "first": "pay-1.4",
+  "last": "forwarder-2.0",
+  "console": "Offset:0\tevent_id:e1,schema_version:1,producer:pay-1.4,producer:forwarder-2.0\t{\"ride_id\": \"r1\", \"amount_cents\": 450}"
+ },
+ "s5": {
+  "after_database_commit": {
+   "committed_after_crash": null,
+   "rows_after_crash": {
+    "payment": 1,
+    "outcome": 1
+   },
+   "read_again": [
+    0,
+    "redelivery"
+   ],
+   "rows_after_rerun": {
+    "payment": 1,
+    "outcome": 1
+   },
+   "committed_after_rerun": 1
+  },
+  "before_database_commit": {
+   "committed_after_crash": 1,
+   "rows_after_crash": {
+    "payment": 1,
+    "outcome": 1
+   },
+   "read_again": [
+    1,
+    "accepted"
+   ],
+   "rows_after_rerun": {
+    "payment": 2,
+    "outcome": 2
+   },
+   "committed_after_rerun": 2
+  }
+ },
+ "s6": {
+  "e2_rows": [
+   [
+    1,
+    "e2",
+    "r2",
+    300,
+    "pay-1.4",
+    "2026-11-28 04:52:03.726708+00"
+   ],
+   [
+    3,
+    "e2",
+    "r2",
+    300,
+    "pay-1.4",
+    "2026-11-28 04:52:03.89476+00"
+   ]
+  ],
+  "distinct_with_ingested_at": 2,
+  "distinct_without_ingested_at": 1
+ },
+ "s7": {
+  "step": [
+   6,
+   "held",
+   "no event_id"
+  ],
+  "payment_rows": 4
+ },
+ "estimate": {
+  "records_per_day": 43200000,
+  "payload_gb": 8.64,
+  "header_gb": 6.48,
+  "with_copies_gb": 45.36,
+  "ten_times_with_copies_gb": 453.6
+ }
+}

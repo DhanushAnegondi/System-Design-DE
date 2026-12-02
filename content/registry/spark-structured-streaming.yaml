@@ -1,0 +1,43 @@
+title: 'Spark Structured Streaming'
+summary: How micro-batches, the checkpoint and the sink work together so a restart does not store a row twice.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- spark--ss-micro-batch-default
+- spark--ss-trigger-default-as-soon-as-done
+- spark--ss-trigger-overrun
+- spark--ss-trigger-no-data-no-batch
+- spark--ss-trigger-available-now
+- spark--ss-checkpoint-saves-progress-and-state
+- spark--ss-checkpoint-hdfs-path
+- spark--ss-offsets-recorded-per-trigger
+- spark--ss-progress-before-processing
+- spark--ss-kafka-source-no-commit
+- spark--ss-kafka-starting-offsets-default
+- spark--ss-kafka-starting-offsets-new-query
+- spark--ss-foreachbatch-at-least-once
+- spark--ss-exactly-once-conditions
+- spark--ss-kafka-fail-on-data-loss-default
+- spark--ss-kafka-fail-on-data-loss
+- spark--ss-foreachbatch-batch-id
+- postgres--pg16-on-conflict-do-nothing
+- postgres--pg16-on-conflict-do-nothing-unseen
+- spark--ss-kafka-max-offsets-per-trigger
+- spark--ss-kafka-sink-at-least-once
+- delta--foreachbatch-not-idempotent
+- delta--txn-app-id-version-ignore
+- delta--txn-new-checkpoint-new-app-id
+- spark--ss-source-count-change
+- spark--ss-subscribed-topic-change
+- spark--ss-shuffle-partitions-fixed
+- spark--ss-async-progress-not-exactly-once
+components: [C2, C3]
+versions: {spark: '4.3.0'}
+evidence: docs
+related: [kafka-delivery-guarantees, spark-batch-shuffle, idempotency-keys]
+listing:
+  media:
+    src: /stills/spark-structured-streaming.png
+    alt: One micro-batch from recording its offsets to writing rows and marking it complete

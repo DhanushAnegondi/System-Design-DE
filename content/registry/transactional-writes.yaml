@@ -1,0 +1,38 @@
+title: 'Transactional writes'
+summary: Publish all of a batch or none of it.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-transaction-bundles-steps
+- postgres--pg16-intermediate-not-visible
+- postgres--pg16-aborted-state
+- postgres--pg16-transaction-atomic
+- postgres--pg16-two-selects-differ
+- postgres--read-committed-is-default
+- postgres--pg16-repeatable-read-one-snapshot
+- postgres--pg16-on-conflict-do-nothing
+- postgres--unique-insert-waits-for-uncommitted
+- postgres--pg16-xact-status-after-disconnect
+- kafka--producer-transactions-atomic
+- kafka--transactional-id-required
+- kafka--consumer-isolation-level
+- kafka--markers-take-offsets
+- kafka--read-committed-stops-at-open
+- kafka--transaction-timeout
+- kafka--transaction-offsets-with-output
+- kafka--abort-reset-position
+- kafka--init-completes-previous
+- kafka--external-system-limitation
+- postgres--pg16-prepare-not-for-apps
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3, C16]
+versions: {postgres: '16', kafka: '4.4'}
+evidence: docs
+related: [idempotency-keys, merge-and-stateful-merge, ordered-delivery]
+listing:
+  media:
+    src: /stills/transactional-writes.png
+    alt: The night bill written in one transaction and read all at once

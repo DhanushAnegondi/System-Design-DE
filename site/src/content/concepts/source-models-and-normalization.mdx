@@ -1,0 +1,171 @@
+<section data-section="need">
+
+## The problem
+
+A bike-share app keeps every rental on one wide sheet, and one day a station gets a new name on only some of its rows.
+
+Each row is one ride. It carries the rider, their plan and its monthly fee, the bike, and the start and end station with their zones. Systems that record day-to-day business events like this are called online transaction processing (OLTP) systems. <Cite id="azure--oltp-records-interactions" />
+
+In the run, two rides start at station ST-11 and one of them gets the new name:
+
+<Renamed />
+
+Which name is right? The sheet cannot say. A fact stored in many places has to be changed the same way in every place, and here only one copy changed. <Cite id="azure--normalization-change-everywhere" />
+
+</section>
+
+<section data-section="flow">
+
+## Store each fact once
+
+The fix is to cut the sheet into smaller tables that repeat less, which is called normalization.
+
+OLTP systems rely partly on it: data is broken into smaller, less repeated pieces. Its aims are to remove redundant data and inconsistent dependencies. A dependency says which column decides which other column. <Cite id="azure--oltp-normalization-smaller-chunks" /> <Cite id="azure--normalization-definition" /> <Cite id="azure--normalization-redundancy-dependency" />
+
+### Two more failures
+
+Renaming is not the only trouble. A station nobody has ridden from cannot be listed, and removing a member's only ride removes the member too. <Cite id="azure--normalization-no-unreferenced-rows" />
+
+<Failures />
+
+### Two small examples first
+
+Neither case is on the ride sheet; each shows one idea on its own.
+
+- **A repeating list.** Several values of the same kind for one thing, such as a column per bike parked at a station, go in separate rows instead. This is the first normal form. Start station and end station are different roles on a ride, so they stay two columns. <Cite id="azure--normalization-first-form" /> <Cite id="azure--normalization-first-form-example" />
+- **Half a key.** A charge table is keyed by `(ride_id, charge_line_no)`, but `ride_id` alone decides `started_at`. So `started_at` moves to the ride table, and the charge table keeps the line. <Cite id="azure--normalization-primary-key-dependency" />
+
+### The split of the ride sheet
+
+On the sheet, `ride_id` leads to `start_station_id`, which leads to the station's name and `start_zone_id`, which leads to the zone's name.
+
+A column that is not a key should not depend on another such column. So station name and zone ID move to a station row, and the zone name to a zone row. Member and plan columns follow their own IDs, and bike type follows the bike ID. The result is six tables, in what is called third normal form. <Cite id="azure--normalization-nonkey-on-nonkey" /> <Cite id="azure--normalization-adv-room" /> <Cite id="azure--normalization-third-form" />
+
+<Schema />
+
+### Keys and rules that hold it together
+
+A primary key is the column, or columns, that identify a row; its values must be unique and present. <Cite id="postgres--primary-key-identifier" /> <Cite id="postgres--primary-key-unique-not-null" />
+
+A foreign key points at a row elsewhere, and a value that is not null must match one. Our single-column key therefore lets `end_station_id` stay empty while a ride is open. <Cite id="postgres--foreign-key-must-match" /> <Cite id="postgres--foreign-key-null-not-checked" />
+
+`ON DELETE RESTRICT` refuses to delete a station that a ride points to. A `CHECK` rejects a false result but passes an unknown (null) one, so "end after start" says nothing about a ride with no end time. We add our own rule: end station, end time and fare are all present or all missing. <Cite id="postgres--foreign-key-restrict" /> <Cite id="postgres--check-passes-on-null" />
+
+<Rules />
+
+### Read it back, then flatten what readers need
+
+"Recorded fares of completed rides by the start station's current zone" is now a join on IDs:
+
+<Revenue />
+
+That query takes the zone ID straight from the station row. Fetching the zone name as well would also join `zones`, because the name lives only there.
+
+Analysts want the name without that second join. In an analytics model, Fabric's guidance is that dimension tables, which describe things such as stations, are usually denormalized: flattened back into one wide table. <Cite id="azure--dimensions-denormalized" />
+
+So a load job copies each station's description and current zone name into `dim_station`, and readers get the zone name from the station row, with no join to `zones`. The price is copied values and extra work when they change. <Cite id="azure--dimensions-redundancy-cost" />
+
+- Normalize the tables the app writes.
+- Copy chosen labels into the tables analysts read.
+- Keep the station ID in both, and join on it.
+
+If reports need old values after the app overwrites them, keep history further downstream. A dbt snapshot records versions of a table that changes in place. It sees only what exists when it runs, so a value that came and went in between is missed. <Cite id="dbt--snapshots-scd2" />
+
+</section>
+
+<section data-section="checks">
+
+## What fails, and how you notice
+
+From here on the page is for people who have to run this model.
+
+- **Missing business identifiers.** In PostgreSQL 16, `UNIQUE (email)` allows many null emails by default. Declare the column `NOT NULL UNIQUE` when every member must have one. <Cite id="postgres--pg16-unique-nulls-not-equal" />
+- **Orphan keys.** Fabric Warehouse does not enforce foreign keys. Where nothing enforces them, left join the fact to each dimension after a load and count the rows with no match, per key. <Cite id="azure--fabric-keys-not-enforced" />
+- **A stale copy.** Compare `name`, `zone_id` and `zone_name` per station ID with the source tables. A materialized view, which stores a query's result, can also lag until you refresh it. <Cite id="postgres--materialized-view-not-current" />
+- **Joining on a label.** Two stations here share the name Mill Square, so a join on the name still runs and quietly counts rides twice:
+
+<NameJoin />
+
+### Running the load again
+
+The load runs as one transaction, with one loader at a time and no source writes while it runs (assumed). It updates rows by `station_id` and never deletes them.
+
+<Load />
+
+A second source row with the same `station_id` is refused by the primary key before the load sees it. Loading from an older copy of the source would overwrite newer labels; nothing here guards against that.
+
+</section>
+
+<section data-section="prod">
+
+## Trade-offs and scale
+
+Splitting protects writes at the price of more joins when reading, so the right depth depends on which of the two hurts you.
+
+- **Stop splitting.** Full third normal form is not always practical. <Cite id="azure--normalization-not-always-practical" />
+- **Snowflake a dimension** (keep it split) when it is extremely large and storage cost outweighs query speed, as Fabric's guidance suggests. <Cite id="azure--snowflake-when" />
+- **Do not flatten** the tables the app writes, or values that must be right the moment they change.
+
+<RenameCost />
+
+The estimates below scale this up from stated assumptions; they say nothing about time or locks.
+
+<Size />
+
+With the same assumptions, the split model changes one station row for that rename.
+
+### Questions an interviewer asks next
+
+- **Is the stored fare redundant?** No. It records what was charged, which a price list cannot tell you: a plan's price today and the amount someone paid answer different questions. A charged plan fee would get its own charge row, which this model does not have.
+- **Two stations share a name. So what?** Names are labels. The ID decides which station a ride used.
+- **Where does history go?** Not in these tables, which keep one current value each.
+- **The engine does not enforce keys. How do you find an orphan ride?** An anti-join: keep the rides whose station ID finds no station.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes with this task before you open an answer.
+
+One sheet has one row per ride, with these columns: `ride_id, member_id, member_email, member_name, plan_id, plan_name, plan_monthly_fee, bike_id, bike_type, start_station_id, start_station_name, start_zone_id, start_zone, end_station_id, end_station_name, end_zone_id, end_zone, started_at, ended_at, fare`. The source holds one current plan per member and one current zone per station; names are labels only.
+
+<Reveal question="1. Which tables and keys does third normal form give you?">
+
+- `plans(plan_id PK, name NOT NULL, monthly_fee NOT NULL)`
+- `members(member_id PK, email NOT NULL UNIQUE, name, plan_id NOT NULL FK)`
+- `zones(zone_id PK, name NOT NULL)`
+- `stations(station_id PK, name NOT NULL, zone_id NOT NULL FK)`
+- `bikes(bike_id PK, bike_type NOT NULL)`
+- `rides(ride_id PK, member_id NOT NULL FK, bike_id NOT NULL FK, start_station_id NOT NULL FK, end_station_id NULL FK, started_at NOT NULL, ended_at NULL, fare NULL)`
+
+The four start and end zone columns are gone: they live once, in `stations` and `zones`.
+
+</Reveal>
+
+<Reveal question="2. Which checks does the ride table need?">
+
+`CHECK (ended_at > started_at)`, plus one that makes end station, end time and fare all `IS NULL` or all `IS NOT NULL`. <Cite id="postgres--check-passes-on-null" />
+
+</Reveal>
+
+<Reveal question="3. What does the analytics model flatten?">
+
+`dim_station` carries the zone name and `dim_member` carries the plan name. The fare stays on the ride.
+
+</Reveal>
+
+<Reveal question="4. Does your answer survive an open ride, a fee change and a member who switches plan?">
+
+An open ride has no end station, so list open rides with a left join. Past fares do not move when a fee changes, and today's fee is not what a member paid last year. A plan change overwrites the old plan here, so that history is lost.
+
+</Reveal>
+
+<Reveal question="5. And two stations with one name, a member with no rides, a member with no email?">
+
+Join on `station_id`, never on the name. A member or station with no rides still has its own row. `NOT NULL` rejects the missing email, where `UNIQUE` alone would accept it.
+
+</Reveal>
+
+</section>

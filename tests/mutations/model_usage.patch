@@ -1,0 +1,11 @@
+--- a/scripts/model_usage.py
++++ b/scripts/model_usage.py
+@@ -118,7 +118,7 @@
+         for group in table[task]
+         for model in sorted(group, key=lambda m: (in_task[m], overall[m]))
+     ]
+-    for floor in (LOW, EXHAUSTED):
++    for floor in (EXHAUSTED,):
+         for model in ordered:
+             r = readings[pool_of(model)]
+             if r is None:

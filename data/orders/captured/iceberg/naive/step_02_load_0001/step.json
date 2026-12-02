@@ -1,0 +1,16 @@
+{
+  "variant": "naive",
+  "index": 2,
+  "id": "load_0001",
+  "load_id": "load_0001",
+  "run_no": 1,
+  "extract_rows": 155,
+  "rows_updated": 0,
+  "rows_inserted": 155,
+  "new_snapshot_ids": [
+    3112105780003989953
+  ],
+  "operations": [
+    "append"
+  ]
+}

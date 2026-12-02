@@ -1,0 +1,27 @@
+# Defect: node id `staging` appears twice.
+schema: sdde.architecture/1
+id: broken-duplicate
+nodes:
+  - id: staging
+    label: Staging table
+    logo: iceberg
+    role: "Receives the extract."
+    cards: [iceberg--commit-atomic-replace]
+    concept: null
+    tables: [db.orders]
+    stage: 1
+    lane: 0
+    evidence: captured
+  - id: staging
+    label: Staging file
+    logo: postgresql
+    role: "Holds the CSV extract."
+    cards: [postgres--copy-formats]
+    concept: null
+    tables: []
+    stage: 1
+    lane: 1
+    evidence: captured
+edges: []
+variants:
+  - { axis: load, id: idempotent, label: idempotent load, trace: question-loads, active: [staging], dimmed: [], hidden: [] }

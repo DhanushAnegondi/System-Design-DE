@@ -1,0 +1,261 @@
+<section data-section="need">
+
+## The problem
+
+Finance asks a simple question, how many rides and how much money each station made on 8 March, and the rows that should answer it are messy.
+
+Eight rows arrive, with every value written as text:
+
+<RawRows />
+
+The station list has three entries: `s1` Harbour, `s2` Market and `s3` Hill.
+
+Look for the trouble. One fare is written `3,00`. One is below zero and one is empty. Ride `r1` arrives twice. One station code has a capital letter and a space, and `s9` is not in the list.
+
+The quickest load turns the fares into numbers and adds them up.
+
+<NaiveError />
+
+<Reveal question="Show that quickest load">
+
+<NaiveSql />
+
+</Reveal>
+
+**Requirements**
+
+- A bad row is set aside with a reason, not lost and not guessed.
+- A ride is counted once.
+- Money does not appear or vanish between steps.
+- Finance sees the old totals or the new ones, never half of each.
+
+**Words we use**: a row is **accepted** when it may be counted, **rejected** when it is set aside with a reason, and **held** when a person has to decide. To **publish** is to let readers see new totals.
+
+To watch the eight rows move, choose **Interactive** and press **next**.
+
+</section>
+
+<section data-section="flow">
+
+## Four steps, a check after each
+
+Do one job per step, and prove it with a count or a sum before you go on.
+
+Keep the fare as text until it has passed a check. Then every row can be accounted for. The statements below run in order between `BEGIN` and `COMMIT`, starting from `day_rows`, a copy of that day's raw rows. Each builds a temporary table, dropped at commit.
+
+### 1. Validate: can this row be accepted?
+
+Validation asks of each row whether we can use it, and writes down why not.
+
+PostgreSQL 16 has `pg_input_is_valid`; here it says whether the fare text is valid input for `numeric(8,2)`. <Cite id="postgres--pg16-input-is-valid" /> We test inside `CASE`, because the order in which conditions are evaluated is otherwise not fixed. <Cite id="postgres--pg16-case-forces-order" />
+
+<ValidateSql />
+
+<Rejected />
+
+**Check by hand:** rows in = rejected + passed, so 8 = 3 + 5.
+
+<Reveal question="Why reject NaN by name, and what about extra decimals?">
+
+`NaN` (not a number) is a valid numeric value, and PostgreSQL sorts it above every other number. <Cite id="postgres--pg16-numeric-nan-greater" /> So `fare >= 0` alone lets it in, and one such row turns a station's sum into `NaN`. Our rule names it.
+
+A fare of `4.005` stored with two decimals is rounded to `4.01`. <Cite id="postgres--pg16-numeric-scale-rounds" /> Decide whether you accept that or reject the row.
+
+</Reveal>
+
+### 2. Clean: one spelling, then one copy
+
+Cleaning means one spelling for one meaning, so that equal things compare as equal.
+
+We trim spaces and lower-case the station code, because in our example codes ignore case. `"S2 "` becomes `s2`. Do this **before** looking for repeats, or two spellings of one ride look different.
+
+<CleanSql />
+
+`SELECT DISTINCT` removes exact repeats. If one ride id still has two different contents, both are held. We do not keep "the first": `DISTINCT ON` without a suitable `ORDER BY` gives an unpredictable row. <Cite id="postgres--pg16-distinct-on-first-row" /> <Cite id="postgres--pg16-distinct-on-unpredictable" />
+
+**Check by hand:** 5 passed = 1 repeat + 0 held + 4 accepted. Over the whole day: 8 raw = 3 rejected + 1 repeat + 0 held + 4 accepted.
+
+<Reveal question="What happens when one ride arrives with two different fares?">
+
+<Held />
+
+A person picks the right one and corrects it at the source. Then the day's raw rows are replaced, not added to, and the day is run again. Held money is missing from the totals until then, so show the held rows next to them.
+
+If every ride is held, the load stops and publishes nothing, held rows included. List them by running the copy, validate and clean statements by hand, then roll back.
+
+</Reveal>
+
+### 3. Join: add the station name
+
+A join puts the station name beside each ride, and it should change neither the number of rides nor the money.
+
+A left join keeps every ride; where no station matches, the station columns come back empty. <Cite id="postgres--pg16-left-join-null-extended" /> We label those `unknown`.
+
+<JoinSql />
+
+<JoinOutcomes />
+
+An inner join drops ride `r5` and its 2.00 with no error. A second `s2` entry in the station list copies both Market rides, so money is counted twice.
+
+**Check:** rows and money after the join equal rows and money before it, and no station id appears twice.
+
+### 4. Aggregate: one row per station
+
+Aggregation turns many ride rows into one total row for each station.
+
+<AggregateSql />
+
+<Totals />
+
+**Check:** the totals add to 4 rides and 17.00, the accepted rows. Compare each station too, because two wrong totals can cancel out.
+
+</section>
+
+<section data-section="size">
+
+## How big does it get?
+
+Recompute one day at a time, so the work grows with a day's rows rather than with your whole history.
+
+<Sizing />
+
+The first limit we expect is memory for sorting and grouping. `work_mem`, 4MB by default, is the base amount for an operation such as a sort. A hash operation's limit also depends on `hash_mem_multiplier`, 2.0 by default. Past its limit, such an operation may use temporary disk files. <Cite id="postgres--pg16-work-mem-default" /> <Cite id="postgres--pg16-hash-memory-limit" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Break your own load on a test copy and watch which check speaks up.
+
+- By hand: raw = rejected + repeats removed + held + accepted.
+- Compare rows and money before and after each join.
+- List any id that appears twice in a lookup table.
+- Compare the totals with the accepted rows, station by station.
+- Run one day twice with the same input. Expect the same rows.
+
+<Reveal question="Show the checks as the load runs them">
+
+<ChecksSql />
+
+The load raises an error for an empty day, too many rejects, no accepted rides, rows lost in validation, a join that changes the row count, a station id listed twice, and totals that differ from the accepted rows. It does not test the row accounting line: read the counts and add them up yourself.
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+In production the four steps are the easy part, and publishing them safely is what takes care.
+
+### Publish all or nothing
+
+The whole load is one transaction, so other sessions see all of its changes or none of them. <Cite id="postgres--pg16-transaction-atomic" /> A crash before the commit leaves the old totals.
+
+- **Rerun:** the job deletes that day and inserts it again in all three tables. With unchanged input, you get the same rows.
+- **Crash after commit,** before the scheduler hears of it: the rerun replaces the day, so nothing is added twice.
+- **A failed check** raises an error, and nothing from that attempt is published.
+- **Late rows** are not in published totals. Run the day again, and see [late data in closed partitions](/concepts/late-data-into-closed-partitions/).
+
+<Reveal question="Two runs at once, rows arriving mid-load, and an empty day">
+
+<PublishSql />
+
+**Two writers.** Each takes a lock named for the day, held until its transaction ends, so the second waits. <Cite id="postgres--pg16-advisory-xact-lock" /> This works only if every writer takes the same lock.
+
+**Rows arriving mid-load.** At the default isolation level each query sees what was committed before that query began. <Cite id="postgres--pg16-read-committed-statement-snapshot" /> Two counts could disagree, so we take the lock first and then copy the day once. A run that had to wait takes its raw snapshot after it gets the day lock, not before. The lock only orders runs of this job: it does not stop an upstream job replacing raw rows with older ones.
+
+**The station list is not copied.** The join reads it, and the checks read it again. If a station that the day's rides use is added or removed between those reads, a check stops the load. Run it again. A renamed station is not noticed.
+
+**An empty day** stops the load and keeps the old totals: silence is not zero revenue. A sum over no rows is null, not 0, so a check written without `coalesce` can pass by accident. <Cite id="postgres--pg16-aggregates-null-on-no-rows" /> If the day truly had no rides, a person decides.
+
+</Reveal>
+
+### Choose, and say why
+
+| Choice | Take it when |
+|---|---|
+| Left join with `unknown` | the money must stay in the total |
+| Inner join plus a reject list | the report may show only known stations |
+| Reject the row, carry on | a few rows are bad |
+| Stop the whole load | too many rows are bad, or none are left |
+
+Our rule: with no accepted ride, or more than half of the rows rejected, publish nothing and keep the old totals, rejects and held rows. Exactly half publishes if other checks pass. Half is our assumption; set yours.
+
+### What breaks, and how you notice
+
+- **One bad value stops the statement.** The job fails with the error. Validate first, then run again.
+- **A station listed twice.** The join check sees more rows out than in. Fix the list by a stated rule, then run the day again.
+- **An inner join drops money.** Totals fall short of accepted rows. Use a left join, then run the day again.
+- **Many rows rejected.** Watch the reject count by reason. Failed runs publish no rejects, so list them by running the copy and validate statements by hand, then roll back.
+
+Repeats and clashes are looked for inside one day only.
+
+### Follow-ups an interviewer asks
+
+<Reveal question="Row counts match. Is the load right?">
+
+Strong: not yet. The wrong version of a ride can be kept, or two errors can cancel. Check sums per station and the accounting line. Weak: "Yes."
+
+</Reveal>
+
+<Reveal question="Why not just DISTINCT and move on?">
+
+Strong: it removes exact repeats only. A changed fare under one id needs a rule. Weak: "`DISTINCT` removes duplicates."
+
+</Reveal>
+
+<Reveal question="Reject the row or fail the load?">
+
+Strong: state a limit, and say who reads the rejects. Weak: "Never fail the pipeline."
+
+</Reveal>
+
+<Reveal question="Why not add a check constraint instead?">
+
+Strong: a constraint refuses a row when it is written, and it is satisfied when its expression is null, so a missing fare also needs not-null. <Cite id="postgres--pg16-check-passes-on-null" /> Weak: "A check stops all bad values."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, and answer each question on paper before you open it.
+
+<Reveal question="1. A day has 1,000 raw rows: 40 rejected, 25 exact repeats removed, 5 held. How many are accepted?">
+
+930, from 1,000 - 40 - 25 - 5.
+
+</Reveal>
+
+<Reveal question="2. 500 accepted rides left-join to a zone list. Zone z9 has two entries and every other zone one. 30 rides worth 120.00 are in z9. How many rows and how much money come out?">
+
+530 rows, and the total is 120.00 too high, because those 30 rides appear twice.
+
+</Reveal>
+
+<Reveal question="3. The only fare rule is fare >= 0 on a numeric column, and one row says NaN. What happens?">
+
+It passes, because PostgreSQL sorts `NaN` above every number, and that station's sum becomes `NaN`. Reject it by name.
+
+</Reveal>
+
+<Reveal question="4. A job deletes the day's totals and commits, then inserts and commits. It dies in between. What do readers see, and what do you change?">
+
+No totals for that day. Put the delete and the insert in one transaction. A rerun then restores this day.
+
+</Reveal>
+
+<Reveal question="5. The sender switches to comma decimals and every row is rejected. The job would delete the day and insert nothing. What should it do?">
+
+Stop before deleting anything, keep the old totals and raise an alert. Zero accepted rows is the signal.
+
+</Reveal>
+
+</section>

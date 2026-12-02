@@ -1,0 +1,41 @@
+trace: concept-commit
+phases:
+  - {id: write, label: Write}
+  - {id: commit, label: Commit}
+  - {id: read, label: Read}
+  - {id: time-travel, label: Time travel}
+  - {id: overwrite, label: Overwrite}
+  - {id: expire, label: Expire}
+steps:
+  create:
+    title: Fixture title of create
+    caption: Fixture caption of create.
+    cards: [iceberg--files-immutable]
+  load-0001-data:
+    title: Fixture title of load-0001-data
+    caption: Fixture caption of load-0001-data.
+    cards: [iceberg--files-immutable]
+  load-0001-manifests:
+    title: Fixture title of load-0001-manifests
+    caption: Fixture caption of load-0001-manifests.
+    cards: [iceberg--files-immutable]
+  load-0001-manifest-list:
+    title: Fixture title of load-0001-manifest-list
+    caption: Fixture caption of load-0001-manifest-list.
+    cards: [iceberg--files-immutable]
+  load-0001-metadata:
+    title: Fixture title of load-0001-metadata
+    caption: Fixture caption of load-0001-metadata.
+    cards: [iceberg--files-immutable]
+  load-0001-commit:
+    title: Fixture title of load-0001-commit
+    caption: Fixture caption of load-0001-commit.
+    cards: [iceberg--files-immutable]
+  load-0002:
+    title: Fixture title of load-0002
+    caption: Fixture caption of load-0002.
+    cards: [iceberg--files-immutable]
+  time-travel:
+    title: Fixture title of time-travel
+    caption: Fixture caption of time-travel.
+    cards: [iceberg--files-immutable]

@@ -1,0 +1,347 @@
+<section data-section="need">
+
+## The problem
+
+Welcome, and picture a colleague in finance opening the report for 8 March and finding that the bikes earned a hundred times more than usual.
+
+Nothing crashed. Every ride had a fare, and every fare was a valid number. The file had simply arrived in cents. A rule that only asks "does this ride have a fare?" lets it through, row after row.
+
+To catch this you look at the file as a whole: how many rides, how many gaps, what a typical fare is. Those few numbers are a **profile**, and the step that computes them is an **observer**. We will build one together, a step at a time.
+
+In our bike-share example, the **source** system delivers a file for each ride day. Each delivered file is a **batch**, with an id, a ride day and a version number that the source gives. The days 1 to 7 March 2026 are published, with 40 rides each and a typical fare of 12.00. Then 8 March is delivered five times, as versions 1 to 5.
+
+**Requirements**
+
+- A batch that looks wrong stays hidden from readers until a better one arrives or a person accepts it.
+- While a new batch is held, readers keep what they already had.
+- A retry, a crash or a second job does not publish anything twice.
+- A day that does not arrive is noticed too.
+
+</section>
+
+<section data-section="flow">
+
+## How the gate works
+
+Compute a few numbers about the new batch, compare them with what is usual, and publish only if they make sense.
+
+### Six numbers make a profile
+
+One `SELECT` over the batch gives all six:
+
+- how many rows it has;
+- how many rows have no zone;
+- how many have no fare;
+- how many ride ids are repeated or missing;
+- how many rows carry a missing or different ride day;
+- the middle fare, called the **median**.
+
+The median is the value in the middle once the fares are sorted. We use it rather than the average because one enormous fare moves an average much more. PostgreSQL computes it with `percentile_cont(0.5)`, which can land between two neighbouring fares. <Cite id="postgres--pg16-percentile-cont-interpolates" />
+
+Empty values (nulls) need care twice. To count rows with the wrong day we write `ride_day IS DISTINCT FROM` the requested day. A plain `<>` would skip a missing day, because a comparison with null is neither true nor false. <Cite id="postgres--pg16-comparison-with-null" />
+
+The second trap is an empty file. It still gets a profile: a count of 0 and a null median fare, because aggregates other than `count` return null when there are no rows. <Cite id="postgres--pg16-aggregates-null-on-no-rows" /> A rule written as "fail when the median fare is outside the limits" then does not fire. So the row count gets a rule of its own.
+
+### Look before publishing, or after
+
+There are two places to put an observer, and you can use both.
+
+An **online** check profiles the **staged** batch, one that is loaded but not yet visible to readers, and decides before publishing. It can stop bad data, and it makes publishing wait.
+
+An **offline** check profiles data that is already published. The publish job does not wait for it, though both can compete for the database's resources. It finds trouble only after readers could have seen it.
+
+<WhichOne />
+
+### The rules, and what "usual" means
+
+These rules and limits are our choice for this example, so treat the numbers as a starting point for your own.
+
+**Usual** is the median over published days earlier than this one: the last 7 by ride date that are not empty. We call that the **baseline**. With fewer than 3 such days there is nothing fair to compare with, so only the rules that need no history apply.
+
+A failed rule **holds** the batch, so it is not published. Three of our rules mean the data itself is broken, and nobody can wave them through.
+
+<HardRules />
+
+A batch that fails one of the other four may be right after all. A named person may then accept that rule for that batch, which we call an **override**.
+
+<SoftRules />
+
+An empty batch skips the zone and fare rules: `no_rows` judges it, and with enough history `rows` does too.
+
+<Reveal label="Show the edges of each limit and the baseline">
+
+Limits include their ends. With a usual of 40 rows, 28 and 60 pass while 27 and 61 are held. With a usual fare of 12.00, 6.00 and 24.00 pass while 5.99 and 24.01 are held. In a batch of 40, 2 missing zones pass and 3 do not.
+
+The usual values are stored with the batch's profile, so you can see later what it was compared with. A corrected earlier day changes decisions made after it is published; days already decided are not judged again. An accepted empty day counts as delivered but stays out of the baseline.
+
+</Reveal>
+
+### One day, five tries
+
+Each batch for 8 March is staged, and publish is called for it, before the next one arrives.
+
+<Day8 />
+
+Two more calls finish the story. A person overrides the fare rule for `d8-cents` and calls publish again: the answer is `stale`, because a higher version of that day exists. Publishing `d8-good` a second time answers `duplicate`. Readers see `d8-good`: 40 rides whose fares add up to 480.00.
+
+### Publish in one transaction
+
+Before they change anything, staging and publishing take the same lock for that ride day, and each does its work in one transaction.
+
+An **advisory lock** is a lock on a number you choose. <Cite id="postgres--pg16-advisory-xact-lock-waits" /> We use one number per ride day, so two jobs on one day take turns while different days carry on. PostgreSQL does not enforce it for you, <Cite id="postgres--pg16-advisory-locks-not-enforced" /> so every writer of the batch and ride tables has to go through our two functions.
+
+Because different days do not wait for each other, a day's baseline counts only the earlier days already committed when its baseline query starts. If each baseline must include the days before it, run a backfill in date order, one day at a time.
+
+Staging stores the batch and its rows together. Publishing then does this:
+
+1. Take the day's lock.
+2. Read the batch's status again. If it is already published or replaced, answer `duplicate`.
+3. If a higher version of that day is stored, published or not, answer `stale`.
+4. Profile the staged rows and store the profile.
+5. If a broken-data rule failed, or another failed rule has no override, mark the batch `held` and stop.
+6. Otherwise delete the day's rides, insert this batch's rides, mark the old batch `replaced` and this one `published`.
+
+<Reveal label="Show the SQL, and the isolation level it needs">
+
+Call it at `READ COMMITTED`. There each `SELECT` sees what was committed before it began, <Cite id="postgres--pg16-read-committed-statement-snapshot" /> so the status read after the wait sees what the other job did.
+
+<Card step="schema" />
+
+<Card step="stage_function" />
+
+<Card step="publish_function" />
+
+<Card step="call_publish" />
+
+</Reveal>
+
+### Retries, crashes and two jobs
+
+The profile, the rides and the statuses change in one transaction, which is all or nothing, <Cite id="postgres--pg16-transaction-bundles-steps" /> so each kind of trouble has a plain answer.
+
+<Reveal label="Show what happens in each case">
+
+- **A crash halfway.** The transaction rolls back as a whole. Call the same function again.
+- **A lost reply.** Call again. `duplicate` means the batch was published, though it may have been replaced since. A held batch is judged again with the overrides and baseline of that moment, unless a newer version has arrived, which makes it `stale`.
+- **Staging sent twice.** The same batch id fails on its key and writes nothing. Check what is stored under that id, then go on to publish. Changed content needs a new id and a higher version, and only the source numbers versions.
+- **Two publishers of one version.** The second waits for the first and then sees what it did: `duplicate` if the first published.
+- **A newer version arriving mid-publish.** Its staging waits for the lock, so it cannot slip in between the older batch's `stale` check and its commit.
+- **A replay after an override was removed.** A published batch is not judged again.
+- **A ride id that already belongs to another day.** The insert fails on the primary key (error `23505`). Nothing changes in either day and no new profile is kept. The batch keeps its status, so on a first try it stays staged, and a watch has to catch it.
+
+Our staging function writes the staged rows once, and nothing changes them. We would also restrict table rights so that nothing else can write them.
+
+</Reveal>
+
+### A batch is held. Now what?
+
+First decide which is wrong, the data or the rule.
+
+- **The source is wrong.** It sends a new batch with a higher version: stage that one and publish it. Once it is staged, the held one is `stale`, and an override cannot bring it back, even if the new one is held too.
+- **The data is right.** For each failed rule, add an override naming the batch, the rule, the person and the reason, then call publish again. An override alone publishes nothing, and it covers that batch and that rule only.
+
+For the three broken-data rules only a new version helps.
+
+<Reveal label="Show the override">
+
+Publishing reads the overrides committed at the moment it judges. If adding or removing one must be ordered against a running publish, make that change under the day's lock too.
+
+<Card step="override" />
+
+</Reveal>
+
+**When the change is real.** Suppose prices rise for good and the median fare moves from 12.00 to 25.00. That is above the upper limit of 24.00, so each new day is held until the baseline moves.
+
+<Reveal label="Show how many days stay held">
+
+Take one batch a day, published in date order, with nothing else failing. Days one to four are held and each needs an override. On day five, four of the last seven published days are at 25.00, so usual becomes 25.00 and the day passes by itself.
+
+The lower limit moves too, to 12.50, so a day back at 12.00 would now be held. Do not widen the limits to silence the holds unless you decide the wider range is fine for every day.
+
+</Reveal>
+
+### Look again later
+
+Some trouble only shows from a distance, so a second job profiles published days on its own schedule.
+
+The baseline follows what you accept. Held batches do not train it, but published ones do, including any you overrode. So a slow creep, or a bad batch you let through, moves what counts as usual. A fixed range set by the business, for example a median fare from 5 to 40, catches the drift once the median crosses it.
+
+<Reveal label="Show the offline query and the database's own statistics">
+
+The offline query starts from the published batches and joins their rides, so an accepted empty day shows 0 rows instead of vanishing. It is one statement, so it reads one snapshot. When a day is replaced while it runs, it returns the whole old version, and the next run returns the new one. Ordinary inserts and deletes can run beside it, but `TRUNCATE` takes a lock that blocks other work on the table. <Cite id="postgres--pg16-truncate-access-exclusive" /> Let this observer write its results to a table of its own.
+
+<Card step="offline_profiles" />
+
+The database also keeps its own rough statistics. `ANALYZE` needs only a read lock, <Cite id="postgres--pg16-analyze-read-lock" /> reads a random sample of large tables <Cite id="postgres--pg16-analyze-random-sample" /> and gives approximate figures that change slightly from run to run. <Cite id="postgres--pg16-analyze-stats-approximate" /> In its view, `pg_stats.null_frac` is the share of empty values in a column. <Cite id="postgres--pg16-pg-stats-null-frac" /> For a table of 320 rides where 10 have no zone, it reports 0.03125. It describes the whole table rather than one batch, so we use it for a first look and not as the gate.
+
+<Card step="engine_statistics" />
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+A green job can mean that the file did not come at all, so the observer needs a watcher of its own.
+
+- **Waiting too long.** The newest version of a day is still staged or held 2 hours after it was staged. The 2 hours are our assumption.
+- **Expected, not published.** A day in your calendar is past its deadline with nothing published. The answer says `no delivery`, `staged` or `held`.
+- **Rows changed since publish.** The rides counted now differ from the count in the profile, and a fully emptied day shows 0. An edit that changes a value and keeps the count is not seen.
+
+Alert as well when a publish call fails, and when this check job itself stops. Someone has to add every expected day to the calendar, because a day missing from it raises no alert.
+
+<Reveal label="Show the three queries and what they found">
+
+<AlertAnswers />
+
+The first two hold a fixed check time so that the example answers stay put. In your scheduler, replace it with `now()`.
+
+<Card step="alert_waiting" />
+
+<Card step="alert_not_published" />
+
+<Card step="alert_row_count" />
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The gate itself is small; most of the care goes into what happens around it.
+
+### What breaks, and how you repair it
+
+Each failure leaves a sign you can look for.
+
+- **Only value rules, so an empty file passes.** Sign: a published day with 0 rows. Repair: add the row-count rule, and have the source send the day as its next version.
+- **A held batch nobody answers.** Sign: it shows up as waiting too long. Repair: decide between a new version and an override, and give holds an owner.
+- **A file that does not arrive.** Sign: `no delivery`. Repair: ask the source; there is nothing to override. If the day truly had no rides, the source sends an empty batch. With 3 or more days in the baseline you must override both `no_rows` and `rows`, then call publish again.
+- **A slow creep.** Sign: a fixed-range query over history, or a month-on-month look. Repair: agree the range and add it as a rule. A new rule does not judge days already published, so run its query over them and have the wrong ones reissued.
+
+<Reveal label="Show two more: a clashing ride id and a hand edit">
+
+- **A publish fails on a ride id from another day.** Sign: the call raises an error. Repair: find which day is wrong. If it is the new batch, the source sends a corrected version. If it is the older day, publish a corrected version of that day first, then call publish again for the waiting batch.
+- **Someone edits the ride table by hand.** Sign: the row count, if it changed. Repair: the source reissues the day as its next version and you publish it through the gate. If a ride was moved to another day, publish a new version of the day it was moved to first, or its id will clash: publishing deletes every ride of that day, the moved one included. If that day has no file, the source sends an empty batch for it. Stage it, publish, override each rule that holds it and call publish again. Then stop the hand edits.
+
+</Reveal>
+
+### Repair a bad published day
+
+Treat the fix like any other delivery: it earns its way in through the gate.
+
+<Reveal label="Show the steps">
+
+The source reissues the corrected content as the day's next version. If that version is `stale` or held, the one readers have stays visible while you sort it out. The old batch id is refused as `duplicate`, so you cannot simply publish the old file again. Do not `UPDATE` the published table: it takes no day lock, leaves no profile, and the next publish of that day overwrites it.
+
+Once the replacement is committed, tell readers which version was bad and which replaced it, and rebuild what was computed from the bad one. Later days that had it in their baseline are not judged again.
+
+</Reveal>
+
+### What it costs
+
+The cost is a scan of the batch, plus the time other work on that day has to wait. In our judgement the first limit you meet is how long the day's lock is held, because staging or publishing that same day waits for it. Other days do not wait on that lock.
+
+<Reveal label="Show the estimate">
+
+<ScaleCost />
+
+</Reveal>
+
+<Reveal label="Show Spark, Snowflake, Databricks and AWS Glue">
+
+In Spark, `DataFrame.observe` with a string name reports your aggregate values when a batch query ends, or at the end of each streaming epoch. <Cite id="spark--observe-metrics-at-completion" /> An `Observation` object supports batch queries only, and continuous execution is not supported. <Cite id="spark--observe-batch-and-streaming-support" /> We would write the output to staging, read the observation, and publish in a separate step.
+
+Snowflake has system data metric functions. <Cite id="snowflake--dmf-system-metrics" /> Databricks data profiling computes summary statistics for a table over time. <Cite id="databricks--data-profiling-over-time" /> AWS Glue Data Quality rules are written in DQDL, its rule language. <Cite id="aws--glue-data-quality-dqdl" /> Whether any of them blocks a publish depends on how you wire it.
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+<Reveal question="Where do you put the check?">
+
+**Strong:** before readers see the batch when a wrong day costs more than a late one. After it, when delay costs more, with a plan for corrections.
+
+**Weak:** "A dashboard."
+
+</Reveal>
+
+<Reveal question="How do you set thresholds?">
+
+**Strong:** hard limits from the business plus a baseline from accepted days, with a rule for when there is little history.
+
+**Weak:** "Three standard deviations."
+
+</Reveal>
+
+<Reveal question="The check failed. Then what?">
+
+**Strong:** hold this version, keep the old one visible, fix it at the source or record an override tied to this batch.
+
+**Weak:** "Delete the bad rows."
+
+</Reveal>
+
+<Reveal question="A holiday breaks the volume rule.">
+
+**Strong:** override that batch with a reason, and consider comparing like days with like.
+
+**Weak:** "Raise the threshold."
+
+</Reveal>
+
+<Reveal question="The job is green. Is the data fine?">
+
+**Strong:** not necessarily. Green can mean the file did not come, or the check saw nothing. I check expected days and row counts.
+
+**Weak:** "Yes, it passed."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, write each answer before you open it, and enjoy the tricky ones.
+
+The gate for these questions holds a batch with no rows. Its row count must be 0.7 to 1.5 times usual and its median fare 0.5 to 2 times usual, ends included. Usual means the median of the last 7 published, non-empty days, and these two comparisons apply from 3 such days. Usual is 1,000 rows with a median fare of 10.
+
+<Reveal question="1. A batch has 700 rows and a median fare of 20, and passes every other check. Is it published?">
+
+Yes. 700 is exactly 0.7 times 1,000 and 20 is exactly twice 10, and both ends are allowed.
+
+</Reveal>
+
+<Reveal question="2. A different gate has one rule only: fail when the median fare is outside 0.5 to 2 times usual. A batch with 0 rows arrives. What happens?">
+
+It is published. The median of no rows is null, the test is not true, so nothing fails. Add a row-count rule.
+
+</Reveal>
+
+<Reveal question="3. Monday's version 2 is held, then version 3 is published. Someone overrides version 2 and runs publish for it. The gate refuses a version when a higher one of that day is stored. What happens?">
+
+The answer is `stale`, and Monday stays on version 3. The override changes nothing.
+
+</Reveal>
+
+<Reveal question="4. The last 7 published days each had a median fare of 10. From today every day's median fare is 25, for good. There is one batch a day, published in date order, and nothing else fails. How many days need an override?">
+
+Four. After four accepted days at 25, most of the last 7 are at 25, so usual becomes 25 and the fifth day passes.
+
+</Reveal>
+
+<Reveal question="5. A published day is found wrong two days later, and the file delivered before it was right. A published or replaced batch id is refused if sent again. How do you get the right content back?">
+
+Ask the source to send that content as the day's next version, with a new id, and publish it through the gate. While a held replacement is resolved, readers keep the current version. Then tell them which version was bad and which replaced it. A direct `UPDATE` would leave no record and be overwritten by the next publish.
+
+</Reveal>
+
+</section>

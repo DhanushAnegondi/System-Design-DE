@@ -1,0 +1,313 @@
+<section data-section="need">
+
+## The problem
+
+Welcome: picture the person on duty at our bike-share, opening the screen of daily rides and revenue over a first coffee.
+
+Every time that operations screen loads, the database adds up two years of rides all over again, and our colleague waits. The fix sounds easy: work the answer out once and keep it. The catch is that a kept answer starts to age. We will keep it fast, honest about its age and correct, one friendly step at a time.
+
+Our example is small enough to check by hand: `rides(ride_id, ride_day, fare)` holds 300 rides, 100 a day from 2026-03-01 to 2026-03-03. Each day adds up to 100 rides and 1450 of revenue.
+
+**Requirements**
+
+- The screen loads fast.
+- You can see how old its numbers are.
+- It gives the same answer as adding everything up again.
+
+</section>
+
+<section data-section="flow">
+
+## Store it, then keep it true
+
+Start by storing the answer, then decide how it catches up.
+
+We call a stored result computed from other tables a **summary**. The table it comes from, `rides` here, is the **base table**. Bringing the summary up to date is a **refresh**.
+
+### Store the answer
+
+The two simplest choices differ in one thing: whether rows are kept.
+
+A **plain view** is a saved query. It stores no rows, so the query runs each time you read it. <Cite id="postgres--pg16-view-not-materialized" /> A **materialized view** stores the result. Reading it is often much faster, but the data is not always current. <Cite id="postgres--pg16-matview-not-current" /> <Cite id="postgres--materialized-view-not-current" />
+
+Here is the difference in one move. Add a ride of 10 on 03-03: the view says 101 rides and 1460 at once, while the materialized view still says 100 rides and 1450 until you refresh it. `REFRESH MATERIALIZED VIEW` then replaces its whole contents. <Cite id="postgres--pg16-refresh-replaces-contents" />
+
+<Reveal label="Show the view, the stored copy and the refresh log in SQL">
+
+We run all the SQL on this page as the owner of the tables.
+
+<Card step="views" />
+
+</Reveal>
+
+### Know how old it is
+
+A stored answer is only as new as the moment its refresh **read** the data, not the moment it finished.
+
+At the Read Committed isolation level, a query sees what was committed before it began. <Cite id="postgres--pg16-read-committed-statement-snapshot" /> So a ride that commits after the refresh has read, but before the job commits, is not in the new copy. The next refresh picks it up.
+
+That is why we keep a time called `as_of`: every change committed before it is in the summary. Our refresh job does it in one transaction:
+
+- Take an advisory lock, an application-chosen lock that makes other jobs wait. <Cite id="postgres--pg16-advisory-xact-lock-waits" />
+- Refresh.
+- Set `as_of` to the later of its old value and `now()`, which is when this transaction started. <Cite id="postgres--pg16-now-is-transaction-start" />
+
+The new rows and the new time appear together at commit. <Cite id="postgres--pg16-transaction-bundles-steps" /> A crash leaves the old rows and the old time. A second run waits for the lock, then sees the rides that arrived while it waited. The time can make the data look a little older than it is, never newer, as long as only this job refreshes the view.
+
+Show `as_of` on the screen, and alert when it passes the age you promised. Choose the interval from the age your reader accepts, not from how often data changes.
+
+<Reveal label="Show the refresh job in SQL">
+
+<Card step="refresh_job" />
+
+</Reveal>
+
+### Refresh without making readers wait
+
+One word decides whether your readers queue up: `CONCURRENTLY`.
+
+Without it, a refresh can block readers; with it, selects keep running. <Cite id="postgres--pg16-refresh-concurrently-allows-selects" /> In PostgreSQL 16, a reader who arrives while a plain refresh is still open has to wait. During a concurrent one, the same reader gets 100 rides and 1450 without waiting.
+
+<Reveal label="Show the rules CONCURRENTLY asks you to meet">
+
+- It needs a unique index on plain columns, with no expression and no `WHERE`, and a view that already holds data. <Cite id="postgres--pg16-refresh-concurrently-needs-unique" />
+- Only one refresh runs at a time for one view. <Cite id="postgres--pg16-refresh-one-at-a-time" />
+- A view created `WITH NO DATA` cannot be read until you refresh it, <Cite id="postgres--pg16-refresh-no-data-unscannable" /> and that first refresh must be a plain one.
+
+</Reveal>
+
+### Redo only what changed
+
+Adding up all of history again is wasteful when only today moved. An **incremental refresh** redoes only what changed, so first you need to know what changed.
+
+In Snowflake, a **stream** records the inserts, updates and deletes made to a table. <Cite id="snowflake--stream-records-dml-changes" /> Each record says whether it is an insert or a delete, <Cite id="snowflake--stream-metadata-action" /> and an update shows up as a delete plus an insert. <Cite id="snowflake--stream-update-is-delete-insert-pair" /> The stream remembers how far you have read. That position moves only when a write that reads the stream commits, <Cite id="snowflake--stream-advance-on-commit" /> and such a write uses up all of the stream. <Cite id="snowflake--stream-dml-consumes-all" />
+
+So picture a task that, in one transaction, adds the inserted rides to the summary and subtracts the deleted ones. When it is the only writer of that summary, each change counts once: a crash rolls back the summary and the stream position together. Subtract every ride of a day and a row with a zero count is left, unless your `MERGE` deletes it.
+
+Adding and subtracting works for counts and sums. A maximum or a distinct count cannot be fixed from the removed row alone, so recompute the changed group instead, as the marks design below does.
+
+<Reveal label="Show three habits that keep a stream healthy">
+
+- Give each consumer its own stream, as Snowflake recommends. <Cite id="snowflake--stream-one-per-consumer" />
+- A scheduled task runs one instance at a time, and a start time that arrives during a run is skipped. <Cite id="snowflake--task-one-instance-skips" />
+- A stream goes **stale** when its position falls outside the data the table still retains. <Cite id="snowflake--stream-stale" /> Repair it in the order below.
+
+To repair a stale stream without counting anything twice:
+
+1. Suspend the task, and check that no run is still going.
+2. Recreate the stream with `SHOW_INITIAL_ROWS = TRUE`.
+3. In one transaction, replace the summary with totals read from that stream. A crash rolls back the new totals and the stream position together.
+4. Resume the task.
+
+Or pause writers for one clean cut: with the task suspended, recreate the stream, recompute the summary from the table, then resume both.
+
+To start a new, empty summary without a gap, create its stream with `SHOW_INITIAL_ROWS = TRUE`, so the first read returns the rows that existed at that moment, <Cite id="snowflake--stream-show-initial-rows" /> and let the task's first run build it.
+
+</Reveal>
+
+### Change marks in PostgreSQL
+
+Here is our own version of the idea, small enough to read in full.
+
+A trigger on `rides` writes a **change mark**, one row saying "this day changed", in the writer's own transaction. <Cite id="postgres--pg16-transaction-bundles-steps" /> An update marks the old day and the new day. Every mark has its own generated key, so two writers never fight over one mark row.
+
+
+The job runs in one Read Committed transaction:
+
+- Take the advisory lock.
+- Delete the waiting marks and keep their days.
+- In a later statement, which can see more than the first, <Cite id="postgres--pg16-two-selects-differ" /> delete those days from the summary and insert them again from `rides`.
+- Move `as_of` forward as before.
+
+A mark commits with its change, so the job can see the change behind every mark it claims. A ride still uncommitted keeps its mark for the next run. A day with no rides left gets no row. With no marks, the summary stays as it is and `as_of` still moves, so a day without changes does not look stale. A crash brings the marks back. A second run waits for the lock, and the full rebuild takes the same lock.
+
+<Reveal label="Show the mark table, the triggers and the job in SQL">
+
+<Card step="marks" />
+
+<Card step="incremental_job" />
+
+</Reveal>
+
+<Reveal label="Show what four kinds of change mark and leave behind">
+
+<MarkedDays />
+
+</Reveal>
+
+Two tidy-looking shortcuts lose changes.
+
+- **One mark a day**, with a unique key and `ON CONFLICT DO NOTHING`. A writer skips its mark because one is there, then the job claims that mark without seeing the writer's uncommitted ride. With two new rides of 10, the summary says 101 rides and 1460 while the table holds 102 and 1470, and no mark is left.
+- **Add up first, claim after.** A ride that commits in between loses its mark: the summary says 100 rides and 1450 while the table holds 101 and 1460.
+
+<Reveal label="Show the two shortcuts, so you can recognise them">
+
+<Card step="shortcut_unique_marks" />
+
+<Card step="shortcut_compute_first" />
+
+</Reveal>
+
+### Which one fits
+
+Start with the first row that fits you.
+
+<WhichOne />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+A stale summary looks exactly like a fresh one, so ask it directly.
+
+- The age of `as_of` is inside what you promised. A job that reports success proves less than that.
+- The number of waiting marks is small and the oldest is recent.
+- A comparison of the summary with a fresh total returns no day that has no waiting mark. It runs as one statement, so a write cannot slip between the two sides.
+
+<Reveal label="Show the age, mark and comparison queries">
+
+<Card step="checks" />
+
+<Card step="compare" />
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The design is only as good as what happens on its worst day.
+
+### What breaks, and how you repair it
+
+Each one has a signal you can watch for before a reader complains.
+
+- **The refresh stopped.** `as_of` ages past your promise. Run the job; a full refresh, or the waiting marks, catch it up.
+- **Readers wait during a refresh.** Pages stall at refresh times. Use `CONCURRENTLY` with its unique index.
+- **A refresh takes longer than its interval.** Runs queue on the lock and `as_of` falls behind. Set `lock_timeout` so extra runs give up, <Cite id="postgres--pg16-lock-timeout" /> and move to incremental.
+- **A change was lost** to one of the shortcuts. The comparison shows a day that differs with no mark. Remove the shortcut, then rebuild.
+- **An emptied or moved day keeps its old total.** The comparison shows a wrong total, or a day the rides no longer have. Delete the claimed days before inserting, mark both old and new day, then rebuild once.
+- **A table was emptied or a trigger switched off.** `TRUNCATE` does not fire delete triggers. <Cite id="postgres--pg16-truncate-skips-delete-triggers" /> Our truncate trigger marks every day in the summary. After a load with triggers off, turn the trigger back on, then rebuild.
+- **A stream went stale.** The task fails or the stream says so. Suspend the task, recreate the stream with `SHOW_INITIAL_ROWS = TRUE`, then in one transaction, replace the summary from it. Resume the task last.
+
+The rebuild takes the lock, claims all marks first, then computes every day, so a ride written meanwhile keeps its mark.
+
+<Reveal label="Show the full rebuild">
+
+<Card step="rebuild" />
+
+</Reveal>
+
+### What it costs at scale
+
+The three ways read very different amounts, and the numbers below are easy to redo for your own system.
+
+<RowsRead />
+
+The incremental job pays on the write side: one mark for each inserted or deleted ride, and two for an updated one. A trigger that writes one mark per day for each statement would write fewer. A mark is only useful if every write path makes one, which is why we use a trigger, not application code.
+
+### Managed choices
+
+You can also let the platform do the scheduling.
+
+A Snowflake **dynamic table** is a query plus a **target lag**, and Snowflake refreshes it. <Cite id="snowflake--dynamic-table-query-and-target-lag" /> The target lag says how stale you can accept, not how often it refreshes. <Cite id="snowflake--dynamic-target-lag-staleness-target" />
+
+<Reveal label="Show the limits of dynamic tables and materialized views in Snowflake">
+
+Each refresh of a dynamic table is applied atomically, so readers do not see half of one. <Cite id="snowflake--dynamic-table-refresh-atomic" />
+
+The smallest target lag is 60 seconds, and refreshes that keep taking longer than the lag leave the data older than it. <Cite id="snowflake--dynamic-lag-exceeded-min-60s" /> A full refresh runs the whole definition again and replaces the output. <Cite id="snowflake--dynamic-full-refresh-replaces" />
+
+A Snowflake materialized view is always current, <Cite id="snowflake--materialized-view-always-current" /> but it can query only one table, with no joins. <Cite id="snowflake--materialized-view-single-table" />
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare. There is no trick here.
+
+<Reveal question="How fresh is this number?">
+
+**Strong:** it includes every commit up to the start of the last successful refresh. We store that time, show it and alert on its age.
+
+**Weak:** "It refreshes every five minutes."
+
+</Reveal>
+
+<Reveal question="Why not pick up rows with updated_at later than the last run?">
+
+**Strong:** a transaction can commit after the run with an earlier stamp, and a delete leaves no row. Mark or stream the change instead.
+
+**Weak:** "Add an index on updated_at."
+
+</Reveal>
+
+<Reveal question="The refresh job runs twice at once. What happens?">
+
+**Strong:** the lock makes the second wait. Recomputing from the base gives the same rows again, and adding changes is safe only with a feed that advances with the commit.
+
+**Weak:** "The scheduler will not allow it."
+
+</Reveal>
+
+<Reveal question="Can you keep a daily maximum incrementally?">
+
+**Strong:** an insert can raise it. A delete or a correction needs that day read again.
+
+**Weak:** "Same as a sum."
+
+</Reveal>
+
+<Reveal question="A dynamic table has a one-minute target lag. Is that guaranteed?">
+
+**Strong:** no, it is a target. I monitor the actual age.
+
+**Weak:** "Yes, it is configured."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+You've got this: take 20 minutes, and write each answer before you open it.
+
+In every question, `rides(ride_id, ride_day, fare)` holds 100 rides on 2026-03-01 adding up to 1450, and `day_revenue` holds one row for that day: 100 rides, 1450.
+
+<Reveal question="1. A materialized view refresh starts at 09:00 and takes 2 minutes. A ride commits at 09:01. At 09:03 the screen does not show it. Is that a bug, and what should the screen say about age?">
+
+No bug. The refresh read the data as of its start. Show "as of 09:00": every ride committed before then is certainly in the number.
+
+</Reveal>
+
+<Reveal question="2. Every few minutes a job adds the sum of fare for rides whose updated_at is later than its last run into the stored total. Name two ways the total goes wrong.">
+
+Any two: a retry or an overlapping run adds the same rows twice; an updated ride adds its whole fare again; deletes are never subtracted; a transaction that commits late with an earlier stamp is missed.
+
+</Reveal>
+
+<Reveal question="3. You keep one mark per day, with a unique day and ON CONFLICT DO NOTHING. Writer A commits a ride of 10 and its mark. Writer B inserts a ride of 10 for the same day and has not committed. The job runs at Read Committed, then B commits. What does the summary say, and what is left to fix it?">
+
+101 rides and 1460, while the table holds 102 and 1470. B wrote no mark because one existed, and the job removed that one. It stays wrong until something else changes that day. Keep one mark per change.
+
+</Reveal>
+
+<Reveal question="4. All 100 rides of the day are deleted as test data, and a trigger marks the day. The job runs INSERT ... SELECT ... GROUP BY ride_day ... ON CONFLICT DO UPDATE for marked days. What does the screen show?">
+
+Still 100 rides and 1450. A grouped query returns no row for an empty day, so nothing is updated. Delete the claimed days first, then insert.
+
+</Reveal>
+
+<Reveal question="5. A Snowflake task reads a stream of new rides and adds them to day_revenue in one transaction. It crashes after updating the summary and before the commit. Is anything counted twice on the next run?">
+
+No. The summary change and the stream position commit together. Both rolled back, so the same changes are read again. This holds only when the task changes the summary in the transaction that uses the stream.
+
+</Reveal>
+
+</section>

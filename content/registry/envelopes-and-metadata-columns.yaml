@@ -1,0 +1,36 @@
+title: 'Envelopes and metadata columns'
+summary: Carry context beside a record without changing its payload.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--record-header-key-and-bytes
+- kafka--headers-add-appends
+- kafka--headers-all-for-key-in-order
+- kafka--headers-last-header
+- kafka--message-timestamp-create-or-append
+- spark--kafka-include-headers-default-false
+- spark--kafka-sink-headers-column
+- kafka--connect-insertheader
+- kafka--connect-headerfrom-moves-or-copies
+- kafka--connect-insertfield-metadata
+- snowflake--kafka-record-metadata-fields
+- snowflake--kafka-metadata-configurable
+- snowflake--staged-file-row-number
+- snowflake--staged-metadata-by-name-only
+- snowflake--staged-metadata-not-into-existing-rows
+- kafka--producer-app-resends-not-deduplicated
+- postgres--pg16-transaction-atomic
+- kafka--max-message-bytes-record-batch
+- kafka--connect-dlq-context-headers
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3, C16]
+versions: {postgres: '16', kafka: '4.4'}
+evidence: docs
+related: [events-and-semi-structured-data, ordered-delivery, idempotency-keys]
+listing:
+  media:
+    src: /stills/envelopes-and-metadata-columns.png
+    alt: A record with context beside its payment, and the table the loader keeps

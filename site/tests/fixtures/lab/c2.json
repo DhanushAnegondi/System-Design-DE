@@ -1,0 +1,43 @@
+{
+  "view": {
+    "label": "View",
+    "variant": "view",
+    "value": "iso",
+    "options": [
+      { "value": "iso", "label": "3D" },
+      { "value": "eye", "label": "eye level" },
+      { "value": "flat", "label": "2D" }
+    ],
+    "toggle": "keep open"
+  },
+  "pills": {
+    "label": "Snapshot to read",
+    "variant": "pills",
+    "value": "1673427146111657993",
+    "options": [
+      { "value": "1673427146111657993", "label": "s1" },
+      { "value": "7950645744031753034", "label": "s2" },
+      { "value": "8042897600183973047", "label": "s3" }
+    ]
+  },
+  "text": {
+    "label": "Load",
+    "variant": "text",
+    "value": "load_0003",
+    "options": [
+      { "value": "load_0001", "label": "load_0001" },
+      { "value": "load_0002", "label": "load_0002" },
+      { "value": "load_0003", "label": "load_0003" }
+    ]
+  },
+  "icon": {
+    "label": "Row density",
+    "variant": "icon",
+    "value": "reg",
+    "options": [
+      { "value": "cond", "label": "Condensed rows", "icon": "M2 3.5h10M2 7h10M2 10.5h10" },
+      { "value": "reg", "label": "Regular rows", "icon": "M2 3h10M2 7h10M2 11h10" },
+      { "value": "rel", "label": "Relaxed rows", "icon": "M2 2.5h10M2 7h10M2 11.5h10" }
+    ]
+  }
+}

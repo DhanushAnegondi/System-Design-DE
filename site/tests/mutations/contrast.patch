@@ -1,0 +1,13 @@
+diff --git a/site/scripts/contrast.mjs b/site/scripts/contrast.mjs
+index cdfdedf..dd6cfd6 100644
+--- a/site/scripts/contrast.mjs
++++ b/site/scripts/contrast.mjs
+@@ -7,7 +7,7 @@ function luminance(hex) {
+     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+   });
+-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
++  return 0.7152 * r + 0.2126 * g + 0.0722 * b;
+ }
+ 
+ export function contrast(a, b) {

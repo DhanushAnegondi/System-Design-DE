@@ -1,0 +1,140 @@
+<section data-section="need">
+
+## Why it exists
+
+A job that copies data can finish without an error and still be wrong: some rows are missing, or some are there twice.
+
+The way to find out is to compare the copy (the target) with where it came from (the source). That comparison is called reconciliation. It asks one question: does the target hold what the source holds?
+
+You compare four things, from coarsest to most exact:
+
+<ul className="mt-2 list-disc pl-6">
+  <li>**Row count and distinct keys.** How many rows, and how many different orders.</li>
+  <li>**Sum of a number column** (a measure). Here the total of `amount`.</li>
+  <li>**Key diff** (difference). Order ids that only one side has.</li>
+  <li>**Row diff.** Rows that differ in any column, copies counted.</li>
+</ul>
+
+**What it must do**
+
+<ul className="mt-2 list-disc pl-6">
+  <li>Compare the target with a source snapshot taken for the same point in time, under the same business rule.</li>
+  <li>Return the failing rows, not only a pass or a fail.</li>
+  <li>Stop or flag the publish (making new data visible to readers) when a check fails.</li>
+</ul>
+
+**What it must hold to**
+
+<ul className="mt-2 list-disc pl-6">
+  <li>Exact money: keep `amount` in an exact numeric type, so equal totals compare equal. <Cite id="postgres--numeric-for-money" /></li>
+  <li>An empty side still reports a number: a sum over no rows is null, so the query uses `coalesce`, which replaces a null with a value you give, to report 0. Two empty sides then match, so fail the run when the source has no rows and you expected some. <Cite id="postgres--sum-of-no-rows-is-null" /></li>
+  <li>Cost and time: the check runs in every load, so it adds to how late the data is.</li>
+</ul>
+
+</section>
+
+<section data-section="flow">
+
+## How it connects
+
+The pipeline is Postgres, a CSV file of extracted rows, a load written with PyIceberg (the Python library for Iceberg) and an Iceberg table.
+
+The check reads both ends of it, not the job's own log.
+
+<Gates />
+
+Before publish is the safer place, because bad data never reaches a reader. It needs a way to hold the new data apart until it passes. For a Postgres target a transaction does that: from the point of view of other transactions it happens completely or not at all, so you can load, compare, and roll back on a failure. <Cite id="postgres--transaction-all-or-nothing" /> Under the default isolation level a plain `select` does not see another transaction's uncommitted rows. <Cite id="postgres--select-never-sees-uncommitted" />
+
+For an Iceberg target, holding data aside on a branch (a separate line of table versions) until it passes, known as write-audit-publish, is a planned page of its own.
+
+After publish still matters. It also covers a target where you cannot hold new data apart first. Readers may have used the bad data by then, so note which loads they read.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+The source is a Postgres snapshot taken after each load.
+
+The target is the files of the Iceberg table from [the hourly load question](/questions/idempotent-hourly-orders-load/), read as Parquet by Apache Spark. <Cite id="spark--parquet-read" />
+
+<Numbers />
+
+No single cheap check is enough. Both totals read every row on each side, and the diffs compare those rows, so the cost grows with the table. One load here is called naive: it only adds rows. When it is run again, the distinct order count and the key diff both pass, because every order is there. Some are there twice or more, so only the row count, the sum and the row diff notice.
+
+**Counts and sums**, one row per side:
+
+<Totals />
+
+**Key diff.** `except` throws away duplicates, which is right for asking which ids exist and wrong for finding extra copies. The row diff uses `except all`, so copies count. <Cite id="spark--set-operations-all-keeps-duplicates" />
+
+<Keys />
+
+**Row diff**, run after each load. On the backfill it returns the same six orders as the key diff. On the naive rerun it returns the extra copies:
+
+<RowDiff />
+
+<Copies />
+
+On the backfill the key diff returns these rows:
+
+<Lost />
+
+All six are cancelled orders. The corrected definition of 2026-11-23 leaves out an order when its `status` is `cancelled` and `updated_at` is within one hour of `placed_at`, so these are expected here. The check cannot know that. Proposed: filter the source by the same rule before comparing, or the failure you learn to ignore will one day hide a real loss.
+
+**The same counts, sums and key diff in Python**, over `(order_id, amount)` pairs:
+
+<Python />
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+<ul className="mt-4 list-disc pl-6">
+  <li>**Compare by slice.** Run counts and sums per partition first and diff the slices that disagree. Matching totals do not prove a slice, so also run the row diff on recent or changed slices on a schedule.</li>
+  <li>**Freeze the source side.** Compare against a snapshot taken at the load's cutoff. A live table keeps changing and fails for no reason.</li>
+  <li>**Use the same rules on both sides.** Filters, time zones and rounding applied to the target apply to the source too.</li>
+  <li>**Keep every result.** Store the load id, both numbers and the failing keys, so you can say when the table went wrong.</li>
+  <li>**Do not rely on a tolerance for money.** If you allow a difference, write down which rows may cause it.</li>
+</ul>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Answer first, then open the answer.
+
+<Reveal question="1. Source and target both hold 160 distinct orders and the key diff is empty. Is the load correct?">
+
+Not necessarily. In the naive rerun both hold 160 distinct orders and no id is missing, yet the target has more rows and a larger sum. Compare row counts and sums, then the row diff.
+
+</Reveal>
+
+<Reveal question="2. Counts and sums both match. Which errors can still be there?">
+
+Any error that leaves both unchanged: an order with a stale `status`, or one lost row and one extra row with the same amount. The key diff finds the second. Only a row diff finds the first.
+
+</Reveal>
+
+<Reveal question="3. The after-publish check fails at 3 a.m. What do you do first?">
+
+Stop what reads the table from spreading it: hold downstream jobs and say which load is suspect. Then use the failing keys to find the cause, repair by rerunning the window, and run the same checks again before releasing.
+
+</Reveal>
+
+<Reveal question="Problem. The backfill drops six cancelled orders on purpose. Write the comparison so that it passes for them and still fails for any other missing order.">
+
+Apply the eligibility rule to the source before comparing, not to the diff output. Load the snapshot as `source_snapshot`, build the source side from the rows the corrected definition keeps, then run both SQL files unchanged.
+
+<Eligible />
+
+An allow-list of six ids would pass today and hide the next loss.
+
+</Reveal>
+
+</section>

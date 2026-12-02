@@ -1,0 +1,231 @@
+<section data-section="need">
+
+## The machine dies. What must still be true?
+
+Our bike-share keeps a live board of rides ended at each station, and one afternoon the machine doing the counting dies half way through.
+
+The counting is a job in Apache Flink, a stream processing engine. It reads "ride ended" events from `ride-ended`, a topic (a named list of messages) in Apache Kafka, and keeps a running count per station. When the machine comes back, we want three things:
+
+- the counts must not restart at zero
+- a ride must not be counted twice
+- the board must not show the same ride as two rides
+
+A few words, used the same way all the way down:
+
+- **State** is what the job remembers, here a count per station.
+- A record's **offset** is its position in a partition (one lane of the topic).
+- A **checkpoint** is a saved copy of the state together with how far each input was read.
+- **Restore** means load a checkpoint. **Replay** means read input again.
+- A **sink** is where the output goes.
+
+One idea carries the whole page: **Flink rewinds its memory and its input together; what already left the job does not rewind.**
+
+</section>
+
+<section data-section="flow">
+
+## How Flink picks up where it left off
+
+It saves its memory together with its place in the input, so it can go back to both.
+
+<h3 className="mt-8 text-name">1. State: what the job remembers</h3>
+
+Counting needs memory. Flink keeps **keyed state**, state held per key (here per station). It splits the keys into key groups, which move together when the job is rescaled. There are as many groups as the job's maximum parallelism, the most copies a step may ever run as. <Cite id="flink--key-groups-max-parallelism" />
+
+<h3 className="mt-8 text-name">2. Checkpoint: save memory and place together</h3>
+
+A checkpoint marks a point in each input stream together with the state of each step (Flink calls a step an operator). <Cite id="flink--checkpoint-marks-inputs-and-state" />
+
+It is **off by default**. Turn it on with an interval, using `enableCheckpointing`. <Cite id="flink--checkpointing-disabled-by-default" />
+
+The mark is a **barrier**, a marker that flows with the records and divides "in this checkpoint" from "after it". A checkpoint is complete after all sinks have acknowledged it, and recovery uses completed ones only. <Cite id="flink--barriers-flow-with-records flink--checkpoint-complete-when-sinks-ack flink--recovery-latest-completed-checkpoint" />
+
+<h3 className="mt-8 text-name">3. Crash, restore, replay</h3>
+
+After a failure, Flink takes the latest completed checkpoint, gives each step that state, and sets the sources back to the matching positions. Records after it are read again. <Cite id="flink--recovery-latest-completed-checkpoint flink--recovery-restores-and-replays" />
+
+Our case: checkpoint 7 holds a count of 40 for station S7 and next offset 100, the first one still unread. The job handles offsets 100 to 103, reaches 44, and dies before checkpoint 8 completes. Restore gives 40. Replay gives **44, not 48**.
+
+- This needs a source that can rewind, such as Kafka. <Cite id="flink--source-must-rewind" />
+- Flink's Kafka source does not rely on offsets committed to Kafka for recovery. It commits them so you can watch progress. <Cite id="flink--kafka-source-offsets-not-for-recovery" />
+- Nothing new to read? If the job had caught up and no records were in flight, the counts stay as they are. A crash can still replay work done after the last completed checkpoint. A count resets at midnight only if we program that. <Cite id="flink--recovery-restores-and-replays flink--recovery-latest-completed-checkpoint" />
+
+<h3 className="mt-8 text-name">4. What "exactly once" covers</h3>
+
+Here **exactly once** means each event affects Flink's managed state once. It does not mean each event is processed once: a call your code makes to an outside service can happen again. <Cite id="flink--exactly-once-means-state-effect" />
+
+From end to end, the source must be replayable, and the sink must be **transactional** (its writes become visible together or not at all) or **idempotent** (writing the same thing again changes nothing). <Cite id="flink--exactly-once-end-to-end-conditions" />
+
+Two limits are easy to miss:
+
+- A ride that the sender sends again arrives at a new offset. To Flink it is a different record and is counted again. Remove it by event id before counting, or accept it. [Kafka delivery](/concepts/kafka-delivery-guarantees/) shows where such repeats come from, and [idempotency keys](/concepts/idempotency-keys/) how to choose an id.
+- Replay repeats the same write only if the job computes the same thing again. Flink says the result of a processing-time temporal join, which enriches a stream from an outside table, is not deterministic. <Cite id="flink--processing-time-not-deterministic" /> In our design, logic that reads the machine clock or an outside table can give another value the second time, and the later upsert wins.
+
+<h3 className="mt-8 text-name">5. The sink decides what readers see</h3>
+
+The same crash looks different at the other end, depending on how the job writes. An **upsert** inserts a row, or replaces the row with the same key.
+
+<Choices />
+
+The walkthrough at the top assumes each update is written as soon as it is produced; a sink that sends batches can show fewer steps. An earlier open transaction on the same partition can also hold a committed-only reader back. <Cite id="kafka--read-committed-stops-at-open" />
+
+**Writing to Kafka.** Flink's `KafkaSink` has a delivery guarantee setting, `DeliveryGuarantee`. <Cite id="flink--kafka-sink-default-none flink--kafka-sink-none-no-guarantee flink--kafka-sink-at-least-once flink--kafka-sink-guarantees-need-checkpointing" />
+
+- `NONE` is the default. Records can be lost on broker trouble and duplicated on a Flink failure, so set it.
+- `AT_LEAST_ONCE` loses nothing to Kafka broker issues, but can write duplicates when Flink restarts.
+- `EXACTLY_ONCE` writes inside a Kafka transaction that is committed on a checkpoint.
+- The last two need checkpointing on.
+
+With `EXACTLY_ONCE`, readers must read committed data only: set `isolation.level=read_committed`, because the default is `read_uncommitted`. Output becomes visible only about when a checkpoint is written. Give each application its own `transactionalIdPrefix`, so jobs on one Kafka cluster do not interfere. [Transactional writes](/concepts/transactional-writes/) explains Kafka transactions. <Cite id="flink--kafka-sink-exactly-once-transaction kafka--consumer-isolation-level flink--kafka-sink-visibility-delay flink--kafka-sink-unique-prefix" />
+
+**One setting can lose data.** If Kafka expires a transaction that is not yet committed, its data is lost. The docs recommend a `transaction.timeout.ms` well above the longest checkpoint plus the longest restart. <Cite id="flink--kafka-sink-transaction-timeout-data-loss" />
+
+<Reveal label="Show the timeout arithmetic">
+
+- The broker refuses a producer timeout above `transaction.max.timeout.ms`, which is 15 minutes by default.
+- Estimate: a 2 minute longest checkpoint and a 20 minute longest restart are 22 minutes. A one minute interval adds another minute of open transaction, for 23 minutes before headroom.
+- Check the largest transaction age through a recovery. Choose a timeout with margin, and raise the broker ceiling if it is below that value.
+
+<Cite id="kafka--transaction-timeout kafka--transaction-max-timeout-default flink--kafka-sink-transaction-timeout-data-loss" />
+
+</Reveal>
+
+**Writing to a database.** The docs say the DataStream JDBC sink (JDBC is Java's database connection) is at least once, and that upsert or idempotent SQL gives the effect of exactly once. It sends its batch when a checkpoint starts, among other triggers. The SQL JDBC sink upserts when the table declares a primary key, and appends otherwise. The Flink 2.3 docs list no JDBC connector for 2.3 yet, so check which connector fits your version. <Cite id="flink--jdbc-datastream-at-least-once flink--jdbc-flushes-at-checkpoint flink--jdbc-upsert-with-primary-key flink--jdbc-no-connector-for-2-3" />
+
+<Reveal label="Show what changes when several inputs meet">
+
+In an **aligned** exactly-once checkpoint, a step with several inputs holds back the input that delivered its barrier until the other inputs deliver theirs. **Unaligned** exactly-once checkpoints let barriers overtake buffered records, and save those records as part of the checkpoint. At-least-once checkpointing can skip alignment, so some records can affect state again after a restore.
+
+<Cite id="flink--barrier-alignment-holds-input flink--unaligned-overtakes-in-flight flink--unaligned-needs-exactly-once-one-concurrent flink--no-alignment-gives-duplicates" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What a crash and a bigger fleet cost
+
+A shorter checkpoint interval means less to replay, and more checkpoint work while everything is healthy. <Cite id="flink--checkpoint-interval-tradeoff" />
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test job, four experiments show how yours behaves.
+
+- Kill a TaskManager (a worker process) mid-run: expect the final counts to match a batch count of the topic.
+- Read the output once with each isolation level: with a transactional sink and a failure, expect the uncommitted reader to see more.
+- Take a savepoint (a snapshot you keep on purpose), change a step, and try the restore before production does.
+- Stop the job for longer than a test transaction timeout, then look for what is missing.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: a Flink job that upserts one row per station into PostgreSQL, and saves checkpoints to an object store.
+
+That database write needs a JDBC connector that matches your Flink version.
+
+A key stops a second row, not an older value landing last. So the upsert rests on our rules: one live job writes the table (stop or fence the old one first), a replay computes the same counts (no machine clock, no outside lookups), and the job catches up. Until then readers can see a count go back. If you cannot hold all three, use a sink that accepts only newer versions, or a transaction. A key also leaves repeats already in the source inside the count: [remove those](/concepts/windowed-deduplication/) separately.
+
+<h3 className="mt-8 text-name">Settings to decide before the first run</h3>
+
+- **Where checkpoints go**, set apart from where working state lives. With no checkpoint directory (`execution.checkpointing.dir`) or other storage configured, they go to the heap memory of the JobManager (the process that coordinates the job). Use durable storage in production. <Cite id="flink--checkpoint-storage-default-jobmanager flink--checkpointing-dir-option" />
+- **A minimum pause** between checkpoints guarantees time for ride events between them. Without room, slow checkpoints run back to back. <Cite id="flink--min-pause-between-checkpoints flink--slow-checkpoints-run-back-to-back" />
+- **Tolerable checkpoint failures** default to 0: the job fails on the first reported failure, for the failure kinds the docs list. With checkpointing on and no restart strategy set, restarts use exponential delay (a longer wait each time). <Cite id="flink--tolerable-checkpoint-failures-zero flink--default-restart-exponential-delay" />
+- **A `uid` on every step** (a name for it that you choose) and an explicit max parallelism. Generated ids change when the job's shape changes, and then state may not restore. Max parallelism cannot change without discarding state. <Cite id="flink--generated-operator-ids-fragile flink--max-parallelism-cannot-change" />
+
+<h3 className="mt-8 text-name">Where working state lives</h3>
+
+This is the **state backend**. A local state file is working storage; a checkpoint in durable storage is what you restore from.
+
+<Backends />
+
+<Cite id="flink--default-state-backend-hashmap flink--hashmap-state-on-heap flink--rocksdb-state-local-disk flink--rocksdb-serialized-and-disk-bound flink--rocksdb-lower-throughput flink--rocksdb-incremental-checkpoints" />
+
+Keyed state that is never removed grows with every new key. State time to live can expire it, and counts processing time only (the machine's clock, not the ride's). <Cite id="flink--state-ttl-processing-time-only" />
+
+<Reveal label="Show savepoints, upgrades and rewinding on purpose">
+
+- Checkpoints belong to Flink and by default are deleted when the job is cancelled. Configure retention if one should outlive a cancel. <Cite id="flink--checkpoint-owned-by-flink flink--checkpoints-not-retained-by-default" />
+- A savepoint is yours: you trigger it and you delete it. Use one for planned changes. <Cite id="flink--savepoint-owned-by-user flink--savepoint-user-triggered" />
+- A savepoint holding state for a step you deleted fails to restore by default. <Cite id="flink--savepoint-deleted-operator-fails" />
+- Restoring an older savepoint on purpose reads input again whose output may already be committed. Plan for repeats, an isolated output, or a replay rule in the destination.
+- Stop the old writer, or fence it (block its writes), before a new one takes over a shared target. A unique transactional prefix keeps producer identities apart; it cannot take back committed output or remove records a second job wrote. Our rule is one live job per target.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What to watch</h3>
+
+Failed checkpoints, how long they take, their size, alignment duration, restarts, and lag at the source (how far the job is behind the newest record). <Cite id="flink--metric-failed-checkpoints flink--metric-last-checkpoint-duration flink--checkpoint-alignment-duration flink--metric-num-restarts" />
+
+<Reveal label="Show when to use unaligned checkpoints">
+
+When backpressure (a slow step making the ones before it wait) makes checkpoints very slow, unaligned checkpoints let barriers overtake buffered records, which are saved too. They need exactly-once mode and one checkpoint at a time, and they are the wrong fix when writing state is the bottleneck. We would fix the slow step first.
+
+<Cite id="flink--unaligned-for-backpressure flink--unaligned-needs-exactly-once-one-concurrent flink--unaligned-adds-state-io flink--unaligned-overtakes-in-flight" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<Cite id="kafka--read-committed-stops-at-open" />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+Next to read: [event time and watermarks](/concepts/event-time-watermarks/) for late events, [windows and stream joins](/concepts/windows-and-stream-joins/) for what fills the state, and [Spark Structured Streaming](/concepts/spark-structured-streaming/) for how Spark's checkpoints work.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+Questions 1 to 4 follow one station through the crash set out in question 1.
+
+<Reveal question="1. Checkpoint 3 holds next offset 500 and count 200. The job handles offsets 500 to 509 and dies before checkpoint 4 completes. What are the restored count and offset, and the count after replay?">
+
+200 and 500. After replay the count is 210.
+
+</Reveal>
+
+<Reveal question="2. Same crash. The sink appends one row per update, and all ten rows for counts 201 to 210 were written before the crash. How many such rows exist after recovery?">
+
+20 rows: each value twice.
+
+</Reveal>
+
+<Reveal question="3. Same crash, with a transactional Kafka sink. Offsets 500 to 509 are still retained, a later checkpoint succeeds and no earlier transaction blocks the read. When can a read_committed reader see the ten records?">
+
+Once the replay's transaction commits, after that checkpoint succeeds. A `read_uncommitted` reader can also see the abandoned ones.
+
+</Reveal>
+
+<Reveal question="4. The count is 210 after replay. The sender had sent one of those rides again, and the copy now sits at offset 510. What is the count after the job reads it?">
+
+211. The copy is a new record, and checkpoints do not remove it. Removing it needs a check by event id before counting.
+
+</Reveal>
+
+<Reveal question="5. The checkpoint interval is 1 minute, the longest checkpoint 2 minutes, the longest restart 20 minutes. Is a 15 minute transaction timeout enough, with the broker ceiling at its 15 minute default?">
+
+No. Even before the interval, 2 plus 20 is 22 minutes. By our estimate choose well above 23, and raise `transaction.max.timeout.ms` to permit it.
+
+</Reveal>
+
+</section>

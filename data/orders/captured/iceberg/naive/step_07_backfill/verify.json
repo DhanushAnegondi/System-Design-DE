@@ -1,0 +1,1817 @@
+{
+  "010_totals": [
+    {
+      "row_count": 329,
+      "order_count": 160,
+      "amount": "57663.57"
+    }
+  ],
+  "020_duplicate_keys": [
+    {
+      "order_id": "ord_4801",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4802",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4803",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4804",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4805",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4806",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4807",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4808",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4810",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4812",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4813",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4817",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4818",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4821",
+      "copies": 4
+    },
+    {
+      "order_id": "ord_4822",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4824",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4826",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4831",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4833",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4837",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4839",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4840",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4841",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4842",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4844",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4847",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4848",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4849",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4852",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4853",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4856",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4860",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4861",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4863",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4864",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4866",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4871",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4873",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4874",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4876",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4877",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4879",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4880",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4881",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4882",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4889",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4891",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4894",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4895",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4896",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4898",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4899",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4900",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4903",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4909",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4910",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_4911",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4912",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4913",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4915",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4916",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4918",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4919",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4920",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4922",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4924",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4930",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4931",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4932",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4937",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4944",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4950",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4951",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4952",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4954",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4956",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4958",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4961",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4962",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4964",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4966",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4969",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4970",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4971",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4974",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4976",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4977",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_4980",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4981",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4983",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4985",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4989",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4993",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4995",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_4996",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5002",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5006",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5011",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5012",
+      "copies": 4
+    },
+    {
+      "order_id": "ord_5013",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5015",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5016",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5018",
+      "copies": 4
+    },
+    {
+      "order_id": "ord_5019",
+      "copies": 5
+    },
+    {
+      "order_id": "ord_5024",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5025",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5027",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5029",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5031",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5032",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5033",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5034",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5035",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5036",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5038",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5039",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5040",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5041",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5043",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5045",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5047",
+      "copies": 4
+    },
+    {
+      "order_id": "ord_5048",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5049",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5050",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5052",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5053",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5054",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5056",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5059",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5060",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5062",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5063",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5065",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5066",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5069",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5070",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5071",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5074",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5075",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5078",
+      "copies": 4
+    },
+    {
+      "order_id": "ord_5080",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5082",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5083",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5086",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5087",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5090",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_5092",
+      "copies": 3
+    },
+    {
+      "order_id": "ord_5094",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5095",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5097",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5099",
+      "copies": 2
+    },
+    {
+      "order_id": "ord_5100",
+      "copies": 2
+    }
+  ],
+  "030_diff_source": [
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4801",
+      "status": "shipped",
+      "amount": "251.09",
+      "updated_at": "2026-11-23T09:46:45Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4802",
+      "status": "paid",
+      "amount": "35.66",
+      "updated_at": "2026-11-23T22:53:42Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4803",
+      "status": "shipped",
+      "amount": "26.04",
+      "updated_at": "2026-11-23T16:41:34Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4804",
+      "status": "shipped",
+      "amount": "251.09",
+      "updated_at": "2026-11-23T08:54:15Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4805",
+      "status": "shipped",
+      "amount": "138.52",
+      "updated_at": "2026-11-23T16:55:43Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4806",
+      "status": "shipped",
+      "amount": "116.40",
+      "updated_at": "2026-11-23T19:29:25Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4807",
+      "status": "paid",
+      "amount": "753.27",
+      "updated_at": "2026-11-23T12:44:38Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4808",
+      "status": "paid",
+      "amount": "58.20",
+      "updated_at": "2026-11-23T16:37:12Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4810",
+      "status": "paid",
+      "amount": "251.09",
+      "updated_at": "2026-11-23T18:56:43Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4812",
+      "status": "shipped",
+      "amount": "90.02",
+      "updated_at": "2026-11-23T16:51:29Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4813",
+      "status": "shipped",
+      "amount": "75.15",
+      "updated_at": "2026-11-23T16:00:49Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4817",
+      "status": "shipped",
+      "amount": "35.66",
+      "updated_at": "2026-11-23T15:39:49Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4818",
+      "status": "paid",
+      "amount": "174.60",
+      "updated_at": "2026-11-23T23:08:33Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4821",
+      "status": "paid",
+      "amount": "237.51",
+      "updated_at": "2026-11-23T20:10:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4821",
+      "status": "refunded",
+      "amount": "237.51",
+      "updated_at": "2026-11-24T00:53:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4821",
+      "status": "refunded",
+      "amount": "237.51",
+      "updated_at": "2026-11-24T00:53:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4822",
+      "status": "shipped",
+      "amount": "55.27",
+      "updated_at": "2026-11-23T23:43:55Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4824",
+      "status": "shipped",
+      "amount": "45.88",
+      "updated_at": "2026-11-23T19:02:08Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4826",
+      "status": "paid",
+      "amount": "80.82",
+      "updated_at": "2026-11-23T18:30:42Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4831",
+      "status": "shipped",
+      "amount": "156.24",
+      "updated_at": "2026-11-23T20:53:02Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4833",
+      "status": "refunded",
+      "amount": "40.41",
+      "updated_at": "2026-11-23T19:11:02Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4837",
+      "status": "shipped",
+      "amount": "108.68",
+      "updated_at": "2026-11-23T21:08:35Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4839",
+      "status": "shipped",
+      "amount": "1290.45",
+      "updated_at": "2026-11-23T20:59:06Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4840",
+      "status": "shipped",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T15:14:55Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4841",
+      "status": "placed",
+      "amount": "106.01",
+      "updated_at": "2026-11-24T01:56:50Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4842",
+      "status": "shipped",
+      "amount": "69.26",
+      "updated_at": "2026-11-23T17:14:36Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4844",
+      "status": "paid",
+      "amount": "258.09",
+      "updated_at": "2026-11-23T21:55:29Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4847",
+      "status": "shipped",
+      "amount": "53.49",
+      "updated_at": "2026-11-23T20:27:20Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4848",
+      "status": "shipped",
+      "amount": "108.68",
+      "updated_at": "2026-11-23T06:53:09Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4849",
+      "status": "shipped",
+      "amount": "26.04",
+      "updated_at": "2026-11-23T19:19:33Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4852",
+      "status": "paid",
+      "amount": "17.83",
+      "updated_at": "2026-11-23T16:28:39Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4853",
+      "status": "shipped",
+      "amount": "193.12",
+      "updated_at": "2026-11-23T16:40:05Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4856",
+      "status": "shipped",
+      "amount": "258.09",
+      "updated_at": "2026-11-23T20:01:23Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4860",
+      "status": "shipped",
+      "amount": "106.01",
+      "updated_at": "2026-11-23T13:34:21Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4861",
+      "status": "shipped",
+      "amount": "35.66",
+      "updated_at": "2026-11-23T15:52:25Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4863",
+      "status": "paid",
+      "amount": "45.88",
+      "updated_at": "2026-11-23T20:17:53Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4864",
+      "status": "shipped",
+      "amount": "386.24",
+      "updated_at": "2026-11-23T19:13:58Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4866",
+      "status": "shipped",
+      "amount": "50.16",
+      "updated_at": "2026-11-23T21:32:58Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4871",
+      "status": "shipped",
+      "amount": "28.83",
+      "updated_at": "2026-11-23T23:30:02Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4873",
+      "status": "shipped",
+      "amount": "57.66",
+      "updated_at": "2026-11-23T20:26:21Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4874",
+      "status": "shipped",
+      "amount": "381.90",
+      "updated_at": "2026-11-23T23:13:04Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4876",
+      "status": "shipped",
+      "amount": "35.66",
+      "updated_at": "2026-11-23T15:32:18Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4877",
+      "status": "shipped",
+      "amount": "1527.60",
+      "updated_at": "2026-11-23T15:19:11Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4879",
+      "status": "shipped",
+      "amount": "502.18",
+      "updated_at": "2026-11-23T16:18:19Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4880",
+      "status": "shipped",
+      "amount": "270.06",
+      "updated_at": "2026-11-23T16:41:05Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4881",
+      "status": "shipped",
+      "amount": "75.15",
+      "updated_at": "2026-11-23T23:09:15Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4882",
+      "status": "shipped",
+      "amount": "135.03",
+      "updated_at": "2026-11-23T10:52:38Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4889",
+      "status": "paid",
+      "amount": "381.90",
+      "updated_at": "2026-11-23T16:08:37Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4891",
+      "status": "shipped",
+      "amount": "55.27",
+      "updated_at": "2026-11-23T22:13:08Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4894",
+      "status": "shipped",
+      "amount": "516.18",
+      "updated_at": "2026-11-23T20:38:30Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4895",
+      "status": "paid",
+      "amount": "381.90",
+      "updated_at": "2026-11-23T12:07:32Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4896",
+      "status": "shipped",
+      "amount": "54.34",
+      "updated_at": "2026-11-23T20:14:58Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4898",
+      "status": "shipped",
+      "amount": "237.51",
+      "updated_at": "2026-11-23T14:29:04Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4899",
+      "status": "shipped",
+      "amount": "75.15",
+      "updated_at": "2026-11-23T19:48:24Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4900",
+      "status": "shipped",
+      "amount": "1909.50",
+      "updated_at": "2026-11-23T19:30:39Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4903",
+      "status": "shipped",
+      "amount": "106.01",
+      "updated_at": "2026-11-23T19:24:59Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4909",
+      "status": "shipped",
+      "amount": "52.08",
+      "updated_at": "2026-11-23T17:51:22Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4910",
+      "status": "paid",
+      "amount": "112.80",
+      "updated_at": "2026-11-23T17:19:35Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4910",
+      "status": "shipped",
+      "amount": "112.80",
+      "updated_at": "2026-11-24T00:08:48Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4911",
+      "status": "shipped",
+      "amount": "204.96",
+      "updated_at": "2026-11-23T13:40:45Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4912",
+      "status": "shipped",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T17:33:04Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4913",
+      "status": "shipped",
+      "amount": "58.20",
+      "updated_at": "2026-11-23T23:43:51Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4915",
+      "status": "refunded",
+      "amount": "118.93",
+      "updated_at": "2026-11-23T17:05:10Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4916",
+      "status": "shipped",
+      "amount": "50.16",
+      "updated_at": "2026-11-23T20:29:08Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4918",
+      "status": "shipped",
+      "amount": "52.08",
+      "updated_at": "2026-11-23T22:12:13Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4919",
+      "status": "shipped",
+      "amount": "106.01",
+      "updated_at": "2026-11-23T23:02:49Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4920",
+      "status": "shipped",
+      "amount": "100.32",
+      "updated_at": "2026-11-23T16:37:03Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4922",
+      "status": "shipped",
+      "amount": "71.32",
+      "updated_at": "2026-11-23T17:52:53Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4924",
+      "status": "shipped",
+      "amount": "92.09",
+      "updated_at": "2026-11-23T17:08:31Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4930",
+      "status": "paid",
+      "amount": "40.41",
+      "updated_at": "2026-11-23T21:16:59Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4931",
+      "status": "shipped",
+      "amount": "26.04",
+      "updated_at": "2026-11-23T16:57:50Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4932",
+      "status": "shipped",
+      "amount": "163.02",
+      "updated_at": "2026-11-23T16:04:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4937",
+      "status": "shipped",
+      "amount": "475.02",
+      "updated_at": "2026-11-23T08:40:56Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4944",
+      "status": "shipped",
+      "amount": "266.44",
+      "updated_at": "2026-11-23T21:27:53Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4950",
+      "status": "shipped",
+      "amount": "502.18",
+      "updated_at": "2026-11-23T20:22:17Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4951",
+      "status": "shipped",
+      "amount": "92.09",
+      "updated_at": "2026-11-23T21:43:43Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4952",
+      "status": "shipped",
+      "amount": "138.52",
+      "updated_at": "2026-11-23T18:11:37Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4954",
+      "status": "paid",
+      "amount": "40.41",
+      "updated_at": "2026-11-23T10:26:12Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4956",
+      "status": "shipped",
+      "amount": "54.34",
+      "updated_at": "2026-11-23T06:02:11Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4958",
+      "status": "shipped",
+      "amount": "75.15",
+      "updated_at": "2026-11-23T19:41:39Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4961",
+      "status": "shipped",
+      "amount": "225.60",
+      "updated_at": "2026-11-23T20:29:46Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4962",
+      "status": "shipped",
+      "amount": "552.54",
+      "updated_at": "2026-11-23T19:34:25Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4964",
+      "status": "shipped",
+      "amount": "116.40",
+      "updated_at": "2026-11-23T12:14:41Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4966",
+      "status": "shipped",
+      "amount": "118.93",
+      "updated_at": "2026-11-23T19:28:03Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4969",
+      "status": "paid",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T23:26:54Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4970",
+      "status": "paid",
+      "amount": "84.27",
+      "updated_at": "2026-11-23T06:12:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4971",
+      "status": "shipped",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T14:38:02Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4974",
+      "status": "refunded",
+      "amount": "232.80",
+      "updated_at": "2026-11-23T21:34:53Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4976",
+      "status": "shipped",
+      "amount": "475.02",
+      "updated_at": "2026-11-23T17:01:43Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4977",
+      "status": "paid",
+      "amount": "381.90",
+      "updated_at": "2026-11-24T00:56:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4977",
+      "status": "paid",
+      "amount": "381.90",
+      "updated_at": "2026-11-24T00:56:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4980",
+      "status": "shipped",
+      "amount": "266.44",
+      "updated_at": "2026-11-23T22:44:12Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4981",
+      "status": "shipped",
+      "amount": "338.40",
+      "updated_at": "2026-11-23T21:07:26Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4983",
+      "status": "shipped",
+      "amount": "174.60",
+      "updated_at": "2026-11-23T12:19:59Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4985",
+      "status": "shipped",
+      "amount": "69.26",
+      "updated_at": "2026-11-23T18:00:34Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4989",
+      "status": "shipped",
+      "amount": "45.01",
+      "updated_at": "2026-11-23T15:23:25Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4993",
+      "status": "shipped",
+      "amount": "106.01",
+      "updated_at": "2026-11-23T21:25:22Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4995",
+      "status": "shipped",
+      "amount": "212.02",
+      "updated_at": "2026-11-23T17:53:46Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_4996",
+      "status": "shipped",
+      "amount": "45.01",
+      "updated_at": "2026-11-23T17:09:18Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5002",
+      "status": "shipped",
+      "amount": "138.52",
+      "updated_at": "2026-11-23T16:45:47Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5006",
+      "status": "shipped",
+      "amount": "53.49",
+      "updated_at": "2026-11-23T19:47:49Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5011",
+      "status": "shipped",
+      "amount": "55.27",
+      "updated_at": "2026-11-23T14:26:12Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5012",
+      "status": "paid",
+      "amount": "69.26",
+      "updated_at": "2026-11-24T01:20:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5012",
+      "status": "paid",
+      "amount": "69.26",
+      "updated_at": "2026-11-24T01:20:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5012",
+      "status": "paid",
+      "amount": "69.26",
+      "updated_at": "2026-11-24T01:20:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5013",
+      "status": "shipped",
+      "amount": "116.40",
+      "updated_at": "2026-11-23T14:07:18Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5015",
+      "status": "shipped",
+      "amount": "163.02",
+      "updated_at": "2026-11-23T06:51:08Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5016",
+      "status": "shipped",
+      "amount": "258.09",
+      "updated_at": "2026-11-23T21:47:01Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5018",
+      "status": "paid",
+      "amount": "58.20",
+      "updated_at": "2026-11-23T18:00:32Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5018",
+      "status": "shipped",
+      "amount": "58.20",
+      "updated_at": "2026-11-24T01:57:54Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5018",
+      "status": "shipped",
+      "amount": "58.20",
+      "updated_at": "2026-11-24T01:57:54Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5019",
+      "status": "placed",
+      "amount": "35.66",
+      "updated_at": "2026-11-23T23:39:11Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5019",
+      "status": "paid",
+      "amount": "35.66",
+      "updated_at": "2026-11-24T00:00:36Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5019",
+      "status": "shipped",
+      "amount": "35.66",
+      "updated_at": "2026-11-24T01:52:31Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5019",
+      "status": "shipped",
+      "amount": "35.66",
+      "updated_at": "2026-11-24T01:52:31Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5024",
+      "status": "shipped",
+      "amount": "75.15",
+      "updated_at": "2026-11-23T11:30:10Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5025",
+      "status": "shipped",
+      "amount": "45.01",
+      "updated_at": "2026-11-23T20:49:04Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5027",
+      "status": "paid",
+      "amount": "28.83",
+      "updated_at": "2026-11-23T21:23:13Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5029",
+      "status": "shipped",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T16:39:43Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5031",
+      "status": "paid",
+      "amount": "50.16",
+      "updated_at": "2026-11-23T16:12:12Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5032",
+      "status": "paid",
+      "amount": "502.18",
+      "updated_at": "2026-11-23T16:47:42Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5033",
+      "status": "shipped",
+      "amount": "26.04",
+      "updated_at": "2026-11-23T18:52:44Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5034",
+      "status": "shipped",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T12:09:59Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5035",
+      "status": "paid",
+      "amount": "45.01",
+      "updated_at": "2026-11-23T10:36:06Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5036",
+      "status": "refunded",
+      "amount": "516.18",
+      "updated_at": "2026-11-23T21:20:25Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5038",
+      "status": "shipped",
+      "amount": "150.30",
+      "updated_at": "2026-11-23T12:10:12Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5039",
+      "status": "shipped",
+      "amount": "69.26",
+      "updated_at": "2026-11-23T13:28:33Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5040",
+      "status": "shipped",
+      "amount": "90.02",
+      "updated_at": "2026-11-23T17:49:22Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5041",
+      "status": "paid",
+      "amount": "50.16",
+      "updated_at": "2026-11-23T08:05:29Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5043",
+      "status": "shipped",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T17:42:30Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5045",
+      "status": "shipped",
+      "amount": "150.48",
+      "updated_at": "2026-11-23T11:30:43Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5047",
+      "status": "paid",
+      "amount": "266.44",
+      "updated_at": "2026-11-23T17:54:33Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5047",
+      "status": "shipped",
+      "amount": "266.44",
+      "updated_at": "2026-11-24T01:09:21Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5047",
+      "status": "shipped",
+      "amount": "266.44",
+      "updated_at": "2026-11-24T01:09:21Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5048",
+      "status": "shipped",
+      "amount": "193.12",
+      "updated_at": "2026-11-23T22:15:52Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5049",
+      "status": "shipped",
+      "amount": "40.41",
+      "updated_at": "2026-11-23T09:40:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5050",
+      "status": "shipped",
+      "amount": "258.09",
+      "updated_at": "2026-11-23T12:00:31Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5052",
+      "status": "paid",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T19:26:41Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5053",
+      "status": "shipped",
+      "amount": "80.82",
+      "updated_at": "2026-11-23T23:45:56Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5054",
+      "status": "shipped",
+      "amount": "28.83",
+      "updated_at": "2026-11-23T23:28:34Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5056",
+      "status": "shipped",
+      "amount": "17.83",
+      "updated_at": "2026-11-23T21:14:04Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5059",
+      "status": "shipped",
+      "amount": "193.12",
+      "updated_at": "2026-11-23T23:21:00Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5060",
+      "status": "shipped",
+      "amount": "106.01",
+      "updated_at": "2026-11-23T13:17:43Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5062",
+      "status": "shipped",
+      "amount": "204.96",
+      "updated_at": "2026-11-23T20:04:17Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5063",
+      "status": "paid",
+      "amount": "291.00",
+      "updated_at": "2026-11-23T20:43:37Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5065",
+      "status": "paid",
+      "amount": "193.12",
+      "updated_at": "2026-11-23T16:10:25Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5066",
+      "status": "shipped",
+      "amount": "258.09",
+      "updated_at": "2026-11-23T20:11:10Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5069",
+      "status": "shipped",
+      "amount": "1145.70",
+      "updated_at": "2026-11-23T21:51:11Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5070",
+      "status": "paid",
+      "amount": "78.12",
+      "updated_at": "2026-11-23T18:22:39Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5071",
+      "status": "paid",
+      "amount": "92.09",
+      "updated_at": "2026-11-23T22:15:45Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5074",
+      "status": "paid",
+      "amount": "92.09",
+      "updated_at": "2026-11-23T22:53:42Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5075",
+      "status": "shipped",
+      "amount": "115.32",
+      "updated_at": "2026-11-23T21:05:56Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5078",
+      "status": "paid",
+      "amount": "90.02",
+      "updated_at": "2026-11-23T22:54:10Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5078",
+      "status": "shipped",
+      "amount": "90.02",
+      "updated_at": "2026-11-24T01:02:22Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5078",
+      "status": "shipped",
+      "amount": "90.02",
+      "updated_at": "2026-11-24T01:02:22Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5080",
+      "status": "shipped",
+      "amount": "133.22",
+      "updated_at": "2026-11-23T19:57:45Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5082",
+      "status": "shipped",
+      "amount": "55.27",
+      "updated_at": "2026-11-23T13:50:35Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5083",
+      "status": "shipped",
+      "amount": "135.03",
+      "updated_at": "2026-11-23T07:27:26Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5086",
+      "status": "shipped",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T12:03:38Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5087",
+      "status": "shipped",
+      "amount": "40.41",
+      "updated_at": "2026-11-23T14:33:22Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5090",
+      "status": "paid",
+      "amount": "50.16",
+      "updated_at": "2026-11-23T19:22:18Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5090",
+      "status": "shipped",
+      "amount": "50.16",
+      "updated_at": "2026-11-24T00:29:41Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5092",
+      "status": "paid",
+      "amount": "204.96",
+      "updated_at": "2026-11-23T19:48:19Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5092",
+      "status": "shipped",
+      "amount": "204.96",
+      "updated_at": "2026-11-24T00:32:17Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5094",
+      "status": "shipped",
+      "amount": "17.83",
+      "updated_at": "2026-11-23T23:20:54Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5095",
+      "status": "shipped",
+      "amount": "22.94",
+      "updated_at": "2026-11-23T08:20:30Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5097",
+      "status": "shipped",
+      "amount": "564.00",
+      "updated_at": "2026-11-23T18:50:15Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5099",
+      "status": "shipped",
+      "amount": "100.32",
+      "updated_at": "2026-11-23T12:22:35Z"
+    },
+    {
+      "side": "extra_in_target",
+      "order_id": "ord_5100",
+      "status": "paid",
+      "amount": "55.27",
+      "updated_at": "2026-11-23T21:27:45Z"
+    }
+  ],
+  "040_by_day": [
+    {
+      "placed_day": "2026-11-23",
+      "row_count": 318,
+      "amount": "55831.59"
+    },
+    {
+      "placed_day": "2026-11-24",
+      "row_count": 11,
+      "amount": "1831.98"
+    }
+  ],
+  "050_extract_duplicates": []
+}

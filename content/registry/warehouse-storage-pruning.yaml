@@ -1,0 +1,76 @@
+title: 'Warehouse layout and pruning'
+summary: How Snowflake skips parts of a table, and when a clustering key pays for itself.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--micro-partitioning-automatic
+- snowflake--micro-partition-size
+- snowflake--micro-partitions-no-definition
+- snowflake--partitioned-by-load-order
+- snowflake--micro-partition-value-ranges
+- snowflake--pruning-ideal-share
+- snowflake--columnar-scans-referenced-columns
+- snowflake--micro-partitions-overlap
+- snowflake--search-optimization-enterprise
+- snowflake--search-access-path
+- snowflake--search-path-build-time
+- snowflake--search-optimization-storage
+- snowflake--search-optimization-churn
+- snowflake--materialized-view-enterprise
+- snowflake--materialized-view-single-table
+- snowflake--materialized-view-always-current
+- snowflake--materialized-view-clustering-key
+- snowflake--materialized-view-no-cost-estimate
+- snowflake--clustering-not-necessary-most
+- snowflake--clustering-small-table
+- snowflake--clustering-load-order-mismatch
+- snowflake--clustering-multiple-terabytes
+- snowflake--clustering-same-keys-most-queries
+- snowflake--clustering-not-for-all-tables
+- snowflake--clustering-query-dml-ratio
+- snowflake--clustering-columns-used-in-filters
+- snowflake--clustering-three-or-four-columns
+- snowflake--clustering-low-to-high-cardinality
+- snowflake--clustering-very-high-cardinality
+- snowflake--clustering-expression-keeps-order
+- snowflake--reclustering-not-immediate
+- snowflake--auto-clustering-non-blocking
+- snowflake--reclustering-new-micro-partitions
+- snowflake--optima-clustering-newly-clustered
+- snowflake--optima-cost-formula
+- snowflake--optima-append-by-ingest-time
+- snowflake--optima-key-updates-full-rate
+- snowflake--optima-key-change-one-time
+- snowflake--classic-more-changes-cost-more
+- snowflake--clustering-classic-five-bytes
+- snowflake--optima-key-1kb
+- snowflake--clustering-history-credits
+- snowflake--clustering-history-latency
+- snowflake--resource-monitors-not-clustering
+- snowflake--classic-suspend-no-charges
+- snowflake--optima-resume-catch-up
+- snowflake--key-change-resumes-clustering
+- snowflake--result-reuse-conditions
+- snowflake--result-reuse-default-on
+- snowflake--query-profile-pruning
+- snowflake--filter-above-scan-signal
+- snowflake--clustering-depth-smaller-better
+- snowflake--clustering-info-any-columns
+- snowflake--clustering-depth-not-absolute
+- snowflake--query-history-partitions-scanned
+- snowflake--query-history-partitions-total
+- snowflake--query-history-latency
+- snowflake--auto-clustering-clone-suspended
+- snowflake--auto-clustering-on-column
+- snowflake--clustering-not-on-ctas
+- snowflake--no-pruning-on-subquery
+components: [C2]
+versions: {}
+evidence: docs
+related: [sorting-and-metadata-pruning, physical-layout-for-models, iceberg-partition-evolution]
+listing:
+  media:
+    src: /stills/warehouse-storage-pruning.png
+    alt: Six micro-partitions of one table, each with its date and rider ranges

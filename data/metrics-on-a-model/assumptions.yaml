@@ -1,0 +1,14 @@
+# M9 claim 18 (content/claims/m9.md). Stated assumptions, not measurements.
+estimation:
+  accounts: 100000
+  month_ends: 36
+
+terms:
+  accounts: accounts (assumed)
+  month_ends: month ends kept (assumed)
+
+estimates:
+  snapshot_rows:
+    expr: accounts * month_ends
+    unit: rows
+    label: rows in the monthly snapshot

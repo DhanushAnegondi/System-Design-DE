@@ -1,0 +1,10 @@
+[
+  {
+    "path": "warehouse/idempotent/catalog.db",
+    "bytes": 20480
+  },
+  {
+    "path": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json",
+    "bytes": 1459
+  }
+]

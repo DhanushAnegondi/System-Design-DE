@@ -1,0 +1,38 @@
+title: Events and semi-structured data
+summary: Keep each JSON message as received, then build one table per grain and hold back what you cannot read.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--eventbridge-event-envelope
+- aws--eventbridge-detail-varies-by-event
+- postgres--pg16-json-text-copy-jsonb-binary
+- postgres--pg16-jsonb-drops-duplicate-keys
+- postgres--pg16-json-missing-key-returns-null
+- postgres--pg16-json-null-is-not-sql-null
+- postgres--pg16-jsonb-typeof
+- postgres--pg16-jsonb-array-elements
+- postgres--pg16-transaction-atomic
+- postgres--pg16-on-conflict-do-nothing
+- postgres--pg16-json-fixed-structure-recommended
+- postgres--pg16-generated-column-stored
+- postgres--pg16-jsonb-update-locks-whole-row
+- postgres--pg16-jsonb-gin-operators
+- snowflake--json-null-stored-as-word
+- snowflake--flatten-explodes-rows
+- snowflake--variant-columnar-extraction
+- snowflake--variant-not-extracted-scans-whole
+- kafka--same-key-same-partition
+- kafka--committed-position-stored
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+- aws--cloudwatch-missing-data-default
+components: [C1, C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [idempotency-keys, late-data-into-closed-partitions, models-per-layer]
+listing:
+  media:
+    src: /stills/events-and-semi-structured-data.png
+    alt: Nine deliveries recorded as accepted, duplicate, held or rejected

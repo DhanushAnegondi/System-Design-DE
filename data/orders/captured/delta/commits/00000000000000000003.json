@@ -1,0 +1,58 @@
+[
+  {
+    "commitInfo": {
+      "timestamp": 1795714019633,
+      "operation": "MERGE",
+      "operationParameters": {
+        "matchedPredicates": "[{\"actionType\":\"update\"}]",
+        "mergePredicate": "t.order_id = s.order_id",
+        "predicate": "order_id >= 'ord_4821' AND order_id <= 'ord_5078'",
+        "notMatchedBySourcePredicates": "[]",
+        "notMatchedPredicates": "[{\"actionType\":\"insert\"}]"
+      },
+      "readVersion": 2,
+      "engineInfo": "delta-rs:py-1.7.0",
+      "txnId": "a0cd2b0c-5824-435d-932e-12fe8b274fe8",
+      "clientVersion": "delta-rs.py-1.7.0",
+      "operationMetrics": {
+        "execution_time_ms": 19,
+        "num_output_rows": 160,
+        "num_source_rows": 7,
+        "num_target_files_added": 1,
+        "num_target_files_removed": 1,
+        "num_target_files_scanned": 1,
+        "num_target_files_skipped_during_scan": 0,
+        "num_target_rows_copied": 153,
+        "num_target_rows_deleted": 0,
+        "num_target_rows_inserted": 2,
+        "num_target_rows_updated": 5,
+        "rewrite_time_ms": 0,
+        "scan_time_ms": 3
+      }
+    }
+  },
+  {
+    "add": {
+      "path": "part-00000-ad9284ad-8c12-4bcd-a183-9aea58da593d-c000.snappy.parquet",
+      "partitionValues": {},
+      "size": 8730,
+      "modificationTime": 1795714019632,
+      "dataChange": true,
+      "stats": "{\"numRecords\":160,\"minValues\":{\"amount\":17.83,\"customer_id\":\"cus_002\",\"unit_price\":17.83,\"_extracted_at\":\"2026-11-24T00:00:00Z\",\"quantity\":1,\"status\":\"cancelled\",\"currency\":\"USD\",\"placed_at\":\"2026-11-23T01:01:34Z\",\"updated_at\":\"2026-11-23T06:02:11Z\",\"order_id\":\"ord_4801\",\"sku\":\"SKU-1001\",\"_load_id\":\"load_0001\"},\"maxValues\":{\"updated_at\":\"2026-11-24T01:57:54Z\",\"_load_id\":\"load_0003\",\"order_id\":\"ord_5100\",\"unit_price\":381.9,\"amount\":1909.5,\"customer_id\":\"cus_040\",\"_extracted_at\":\"2026-11-24T02:00:00Z\",\"currency\":\"USD\",\"placed_at\":\"2026-11-24T01:56:50Z\",\"quantity\":6,\"sku\":\"SKU-1024\",\"status\":\"shipped\"},\"nullCount\":{\"quantity\":0,\"status\":0,\"order_id\":0,\"unit_price\":0,\"_load_id\":0,\"sku\":0,\"placed_at\":0,\"customer_id\":0,\"currency\":0,\"updated_at\":0,\"_extracted_at\":0,\"amount\":0}}",
+      "tags": null,
+      "baseRowId": null,
+      "defaultRowCommitVersion": null,
+      "clusteringProvider": null
+    }
+  },
+  {
+    "remove": {
+      "path": "part-00000-0f117507-a166-4059-bfd4-0dc01311bd2b-c000.snappy.parquet",
+      "dataChange": true,
+      "deletionTimestamp": 1795714019633,
+      "extendedFileMetadata": true,
+      "partitionValues": {},
+      "size": 8658
+    }
+  }
+]

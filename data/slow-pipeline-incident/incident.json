@@ -1,0 +1,127 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "sql": {
+  "which_key": "SELECT station_id, count(*) AS rides,\n       round(100.0 * count(*) / sum(count(*)) OVER (), 1) AS percent\nFROM ride_events\nWHERE ended_at >= $from_time AND ended_at < $to_time\nGROUP BY station_id\nORDER BY rides DESC, station_id\nLIMIT 3;\n",
+  "compare": "WITH expected AS (\n  SELECT station_id, date_trunc('minute', ended_at) AS window_start, count(*) AS rides\n  FROM ride_events\n  WHERE ended_at >= $from_time AND ended_at < $to_time\n  GROUP BY 1, 2\n), got AS (\n  SELECT station_id, window_start, rides\n  FROM station_minute_counts_v2\n  WHERE window_start >= $from_time AND window_start < $to_time\n)\nSELECT station_id, window_start, e.rides AS expected, g.rides AS got\nFROM expected e FULL OUTER JOIN got g USING (station_id, window_start)\nWHERE e.rides IS DISTINCT FROM g.rides\nORDER BY station_id, window_start;\n",
+  "switch": "CREATE OR REPLACE VIEW station_counts AS\nSELECT station_id, window_start, rides FROM station_minute_counts\nWHERE window_start < TIMESTAMP '2026-11-27 17:00:00'\nUNION ALL\nSELECT station_id, window_start, rides FROM station_minute_counts_v2\nWHERE window_start >= TIMESTAMP '2026-11-27 17:00:00';\n"
+ },
+ "rows": {
+  "ride_events": 185,
+  "station_minute_counts": 64,
+  "station_minute_counts_v2": 40,
+  "station_counts_after": 80
+ },
+ "which_key_17_00_to_17_05": [
+  {
+   "station_id": "S7",
+   "rides": 35,
+   "percent": 33.3
+  },
+  {
+   "station_id": "S1",
+   "rides": 10,
+   "percent": 9.5
+  },
+  {
+   "station_id": "S2",
+   "rides": 10,
+   "percent": 9.5
+  }
+ ],
+ "which_key_16_55_to_17_00": [
+  {
+   "station_id": "S1",
+   "rides": 10,
+   "percent": 12.5
+  },
+  {
+   "station_id": "S2",
+   "rides": 10,
+   "percent": 12.5
+  },
+  {
+   "station_id": "S3",
+   "rides": 10,
+   "percent": 12.5
+  }
+ ],
+ "compare": {
+  "correct": [],
+  "resent_event_counted_twice": [
+   {
+    "station_id": "S3",
+    "window_start": "2026-11-27 17:02:00",
+    "expected": 2,
+    "got": 3
+   }
+  ],
+  "late_event_dropped": [
+   {
+    "station_id": "S7",
+    "window_start": "2026-11-27 17:03:00",
+    "expected": 7,
+    "got": 6
+   }
+  ],
+  "missing_station_minute": [
+   {
+    "station_id": "S2",
+    "window_start": "2026-11-27 17:01:00",
+    "expected": 2,
+    "got": null
+   }
+  ],
+  "extra_station_minute": [
+   {
+    "station_id": "S9",
+    "window_start": "2026-11-27 17:02:00",
+    "expected": null,
+    "got": 1
+   }
+  ]
+ },
+ "switch": {
+  "view_rows_before": 64,
+  "view_rows_after": 80,
+  "one_row_per_station_minute": true,
+  "same_columns": true,
+  "s7_from_17_00": {
+   "2026-11-27 17:00:00": 7,
+   "2026-11-27 17:01:00": 7,
+   "2026-11-27 17:02:00": 7,
+   "2026-11-27 17:03:00": 7,
+   "2026-11-27 17:04:00": 7
+  },
+  "live_table_s7_at_17_00": 6,
+  "second_run_same_rows": true
+ },
+ "arithmetic": {
+  "hot_subtask_load": 1000.0,
+  "read_rate": 1200.0,
+  "backlog_growth_per_s": 1200.0,
+  "backlog_at_17_20": 1440000.0,
+  "read_so_far_s": 600.0,
+  "other_subtask_taking": 100.0,
+  "other_subtask_busy_ms": 200.0,
+  "average_busy_ms": 300.0,
+  "read_rate_16_subtasks": 1333.3,
+  "read_rate_limit": 1500.0,
+  "wait_it_out": {
+   "queued_at_18_00": 4320000,
+   "skewed_clear_s": 3600.0,
+   "newer_waiting": 7200000,
+   "drain_s": 3600.0,
+   "current_at": "2026-11-27 20:00:00"
+  },
+  "split_key": {
+   "first_step_load": 300.0,
+   "read_rate": 4000.0,
+   "backlog_from_16_50": 4080000,
+   "catch_up_s": 2550.0,
+   "current_at": "2026-11-27 18:02:30",
+   "partials_per_minute_for_s7": 64
+  },
+  "practice_2_growth_per_s": 800
+ }
+}

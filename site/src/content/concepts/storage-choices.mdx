@@ -1,0 +1,230 @@
+<section data-section="need">
+
+## The problem
+
+Two people click seat 14C for the same concert at the same moment, while the finance team runs a report over three years of ticket sales.
+
+Your company sells those tickets and has to decide where to keep its data. The business asks four questions:
+
+1. **Sell** seat 14C for one concert once, with its booking: both are saved, or neither.
+2. **Session:** fetch what the site remembers about one visit, by its id, very often.
+3. **Event page:** show a concert's description, whose details differ between a rock night and an orchestra.
+4. **Report:** total ticket revenue per venue per month over 3 years.
+
+We assume 20,000,000 tickets kept for those 3 years, sessions of 2 KB, and 40,000 session reads a second when a big sale opens.
+
+</section>
+
+<section data-section="flow">
+
+## One method, then four shapes
+
+Pick storage from your access needs, not from the product names.
+
+An **access need** is one question your application asks of its data. For each, write down five things:
+
+- what you ask,
+- which value you know when you ask (the **key**, the value you look up by),
+- how many records it touches,
+- what must stay true,
+- how fresh the answer must be.
+
+Our default is one relational database until a named need fails there, measured. Each extra store adds a copy to keep in step, a bill and a thing to repair.
+
+Four shapes of storage follow. One product stands for each, and each behaviour below belongs to the product named.
+
+<h3 className="mt-8 text-name">1. Relational: PostgreSQL</h3>
+
+PostgreSQL keeps tables with rules that the database itself checks. A **unique constraint** keeps a combination of columns unique, and a **foreign key** requires a value to exist in another table. <Cite id="postgres--pg16-unique-constraint postgres--foreign-key-must-match" />
+
+Several writes in one **transaction** happen completely or not at all. A **join** query pairs rows from several tables, so you can still ask a question you did not plan for. <Cite id="postgres--pg16-transaction-atomic postgres--pg16-join-queries" />
+
+**Selling seat 14C.** One transaction writes the booking row and the ticket row. The ticket table is unique on (concert, seat), and both columns are `NOT NULL` (they must have a value), because by default PostgreSQL does not treat two null values as equal. Of two buyers, one row gets in. The other insert waits for the first transaction to finish, and is refused if it committed (saved for good). <Cite id="postgres--pg16-unique-insert-waits postgres--pg16-unique-nulls-not-equal" />
+
+<Reveal label="Show what happens when the reply is lost">
+
+The app makes a booking id before the first attempt and sends the same one on a retry. If the first attempt was saved, the same rule refuses the retry, so the app then reads the ticket: the same booking id means the sale succeeded, another id means the seat is taken.
+
+Taking the money happens at a payment provider, outside this transaction, so it needs its own idempotency key (see the idempotency keys page). Cancellations are not covered here.
+
+</Reveal>
+
+An **index** is a second structure that finds rows without reading all of them. Without one, PostgreSQL would have to scan the whole table (read every row) to find matches, so add indexes for the keys you ask by. <Cite id="postgres--pg16-no-index-scans-table" />
+
+<h3 className="mt-8 text-name">2. Key-value: Amazon DynamoDB</h3>
+
+Amazon DynamoDB stores records, called **items**, each under a key.
+
+It puts the **partition key** through a hash function (a calculation that turns a value into a number) to choose where an item lives. A Query needs the partition key value; a Scan reads every item in the table or index. It has no table joins. <Cite id="aws--dynamodb-partition-hash aws--dynamodb-query-needs-partition-key aws--dynamodb-scan-reads-every-item aws--dynamodb-no-joins" />
+
+An item is at most 400 KB. Reads are counted in **read units**: one unit covers an item of up to 4 KB, for one strongly consistent read a second or two eventually consistent ones. Reads are **eventually consistent** (they may not show the newest write yet) unless `ConsistentRead` is set. A **global secondary index**, which adds another way to look items up, is only eventually consistent. <Cite id="aws--dynamodb-item-max-400kb aws--dynamodb-unit-sizes aws--dynamodb-consistentread-latest aws--dynamodb-gsi-eventual" />
+
+**DynamoDB can protect a sale too.** Make concert and seat the item's key: a put on condition that no item with that key exists is rejected for the second buyer. One transaction can group up to 100 writes, all or nothing, so write the booking and the seat in one. A refusal does not prove the seat is sold: it can also come from a clash with another transaction or too little capacity. So read the seat item with `ConsistentRead`. Your booking id means the sale succeeded, another id means the seat is taken, and no item means send the same writes again, a few times at most. <Cite id="aws--dynamodb-conditional-put-no-overwrite aws--dynamodb-transact-write-100 aws--dynamodb-transaction-refusals aws--dynamodb-consistentread-latest" />
+
+Our rule for choosing: DynamoDB when each rule can be written as a condition on keys you know, relational when rules and questions cross many records.
+
+**Sessions fit well:** one id, one item. DynamoDB can delete old items by itself with TTL (time to live), but it deletes them typically within a few days after they expire, not at the expiry time. So our app checks the expiry on every read. <Cite id="aws--dynamodb-ttl-deletes-late" />
+
+<h3 className="mt-8 text-name">3. Document: Amazon DocumentDB</h3>
+
+A document database keeps one nested record as one **document**, read together.
+
+Documents of different shapes can sit side by side in Amazon DocumentDB: the rock night lists support acts, the orchestra lists movements. <Cite id="aws--documentdb-nested-documents aws--documentdb-mixed-shapes" />
+
+DocumentDB can index fields so that a query need not scan every document, and each index adds work to every write. `COLLSCAN` in its `explain` output (the query plan) means the query read the whole collection (a group of documents) and may want an index. <Cite id="aws--documentdb-index-tradeoff aws--documentdb-collscan" />
+
+DocumentDB also has transactions across documents and collections. Our reason to use documents is a record that is read and changed as a whole and whose shape varies, not a way round rules between records. <Cite id="aws--documentdb-transactions" />
+
+**You may not need a second product.** PostgreSQL's `jsonb` type holds a document in a column, and a GIN index (a kind of index for values with many parts) answers key-exists and containment questions, in the same database as the tickets. A change to part of a `jsonb` value locks the whole row, so keep large, often-changed documents small or split them. <Cite id="postgres--pg16-jsonb-gin-operators postgres--pg16-jsonb-update-locks-whole-row" />
+
+<Reveal label="Show the catch with copied facts">
+
+A venue name copied into thousands of event documents has to be changed in all of them. Keep one owner of the fact (the venue record) and treat the others as copies. A nightly check lists the documents whose copy differs.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">4. Analytical: Snowflake standard tables</h3>
+
+An analytical store is built for reading a few columns of very many rows.
+
+Snowflake splits each standard table into **micro-partitions** (small blocks of rows) automatically, stores columns independently inside them (**columnar** storage) and scans only the columns a query references. <Cite id="snowflake--micro-partitioning-automatic snowflake--columnar-scans-referenced-columns" />
+
+On a standard Snowflake table a primary key is **not enforced**, so a load that runs twice shows as doubled revenue. We do not sell seats from standard tables. Snowflake also has hybrid tables, made for index-based random reads and writes; this page does not cover them. <Cite id="snowflake--constraints-not-enforced snowflake--hybrid-table-definition" />
+
+So the report runs on a copy. Each night an Apache Airflow job (Airflow runs tasks on a schedule) copies the tickets, each with its venue, from PostgreSQL to Snowflake.
+
+<Reveal label="Show the nightly copy step by step">
+
+1. In one PostgreSQL `REPEATABLE READ` transaction, count the tickets and export them, so the count and the export see the same data. <Cite id="postgres--pg16-repeatable-read-one-snapshot postgres--copy-query-result" />
+2. Load a new Snowflake **staging** table (a holding table) from this run's files only.
+3. Go on only if the loaded count equals the exported count and is above zero. An empty or short export is refused and raises an alert.
+4. A Snowflake stored procedure deletes the report table's rows and inserts from staging in one transaction. It writes the export's start time, **data as of**, on each row it inserts.
+
+If a step fails, run the job again: the report table keeps the last good copy. Our procedure does not catch errors, so a failure inside it rolls its transaction back, and a reader never sees a half-replaced table. <Cite id="snowflake--procedure-unhandled-error-rollback snowflake--read-committed-statement-view" />
+
+So that an older copy does not land on a newer one, we set Airflow's `max_active_runs` to 1 and start no run by hand while one runs. A dashboard reads the totals and their "data as of" in one query, so the date belongs to the numbers it shows. <Cite id="airflow--max-active-runs-per-dag snowflake--read-committed-statement-view" />
+
+</Reveal>
+
+The price of a full copy: the report is up to about a day old when each run succeeds, and the copy grows with history. When that no longer fits, load only the changes and apply them with a Snowflake stream and task. That design has its own traps and is not built here; start with the full and incremental loads page.
+
+<h3 className="mt-8 text-name">Side by side</h3>
+
+The table assumes no index or precomputed total built for the report in PostgreSQL or DocumentDB. "Ours" and "not our pick" are our judgement, not a product limit.
+
+<Compare />
+
+</section>
+
+<section data-section="size">
+
+## How big is it
+
+At this size, the report reads far more than it needs unless the store can pick out columns.
+
+<SizeReport />
+
+A columnar table can read near the first figure. Reading each row in full is the second. A DynamoDB Scan pays its read units each time the report runs. These are estimates, taking 1 KB as 1,000 bytes. <Cite id="aws--dynamodb-unit-sizes snowflake--columnar-scans-referenced-columns" />
+
+Now the sessions: 40,000 eventually consistent reads a second of 2 KB, spread over many ids. A DynamoDB partition is designed for at most 3,000 read units a second. The nightly copy is assumed to move 50 MB a second from end to end. <Cite id="aws--dynamodb-partition-maximum" />
+
+<SizeLoad />
+
+The first limit we expect is the nightly full copy, or the report if you leave it on the selling database. Time your own copy, and switch to loading changes before it misses the morning.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Each check shows you how much a query reads.
+
+- **PostgreSQL:** run `explain` on the lookups you run most, and see whether they read an index or the whole table. <Cite id="postgres--explain-shows-plan" />
+- **DynamoDB:** compare `ScannedCount` (items looked at) with `Count` (items returned) in a response. <Cite id="aws--dynamodb-scannedcount" />
+- **DocumentDB:** look for `COLLSCAN` in `explain`. <Cite id="aws--documentdb-collscan" />
+- **Snowflake:** in the query profile, compare partitions scanned with partitions total. <Cite id="snowflake--query-profile-pruning" />
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+Each extra store is another bill and another repair guide, so add one only for a need you have measured.
+
+The **In production** drawing at the top shows the ticket seller after it has grown. A small start is much simpler: PostgreSQL alone holds bookings, sessions and event pages, and the report runs on it at night.
+
+<Reveal label="Show what breaks, how you notice and how you repair it">
+
+<BreaksStores />
+
+<BreaksCopy />
+
+<Cite id="aws--dynamodb-scannedcount aws--dynamodb-gsi-eventual aws--documentdb-collscan aws--dynamodb-ttl-deletes-late postgres--explain-shows-plan" />
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. A gym app must book the last place in a class once, load a member's login session, show class descriptions with varying fields, and report yearly attendance per branch. You may start with one database. Which, and what would make you add another?">
+
+Relational: a constraint protects the last place, rows or `jsonb` hold the descriptions, and a table holds sessions. Add a key-value store when measured session reads crowd out bookings, and an analytical copy when the yearly report slows booking.
+
+</Reveal>
+
+<Reveal question="2. Take 1 KB as 1,000 bytes; one read unit covers 4 KB, for two eventually consistent reads a second. (a) A DynamoDB table holds 5,000,000 items of 2 KB: read units for one full Scan, and for one item by key? (b) 40,000,000 rows of 400 bytes, and a report uses columns totalling 20 bytes: bytes before compression, whole rows and needed columns?">
+
+(a) The Scan takes about 1,250,000 read units; one item takes 0.5. (b) 16 GB of whole rows; 800 MB of needed columns.
+
+</Reveal>
+
+<Reveal question="3. Sessions of 8 KB are read 12,000 times a second, eventually consistent, spread evenly over many ids. One read unit covers 4 KB (one strong or two eventual reads a second), and a partition is designed for at most 3,000 read units a second. How many read units a second, and the fewest partitions' worth?">
+
+8 KB is 2 units when strong and 1 when eventual: 12,000 read units a second, so at least 4 partitions' worth.
+
+</Reveal>
+
+<Reveal question="4. PostgreSQL has a unique rule on (concert, seat). The seat insert committed but the reply was lost, and the app tries again with the same booking id. What happens, and what does the app tell the buyer?">
+
+The rule refuses the second insert. The app reads the ticket: its own booking id means "you have the seat"; another id means the seat is taken.
+
+</Reveal>
+
+<Reveal question="5. A nightly job loads a staging table, then replaces the report table in one transaction. It stops after loading staging, before the replace. What does finance see in the morning?">
+
+The previous night's report table, with its older "data as of". Running the job again fixes it.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not put everything in DynamoDB?">
+
+Strong: it works for keys you know; a new question across records means a Scan, a new index or a copy. Weak: "NoSQL does not do transactions." DynamoDB does.
+
+</Reveal>
+
+<Reveal question="Follow-up: is it wrong to report from the database that sells?">
+
+Strong: no, you can while it is small, so measure; a large scan competes with sales. Weak: "Relational databases cannot do analytics."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do two stores stay in step?">
+
+Strong: name the owner of each fact, how copies are made, how stale they may be, how they are checked and how they are rebuilt. Weak: "The app writes to both." A crash between the two writes leaves them different.
+
+</Reveal>
+
+<Reveal question="Follow-up: a document store has no fixed schema, so is there no schema work?">
+
+Strong: the app still expects fields, so check for documents that lack them. Weak: "Yes."
+
+</Reveal>
+
+</section>

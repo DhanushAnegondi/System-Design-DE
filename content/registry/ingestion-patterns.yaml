@@ -1,0 +1,61 @@
+title: 'Ingestion patterns'
+summary: Choose how to collect each source by what it can miss, what it can repeat and where it restarts.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--stream-records-dml-changes
+- postgres--logical-decoding-wal
+- postgres--pg16-repeatable-read-one-snapshot
+- azure--adf-watermark-incremental-load
+- snowflake--task-created-suspended
+- snowflake--stream-minimal-set
+- postgres--pg16-logical-decoding-all-changes
+- aws--dms-full-load-and-cdc-phases
+- postgres--replica-identity-wal
+- postgres--replication-slot-retains-wal
+- postgres--max-slot-wal-keep-size
+- postgres--pg16-slot-resend-after-crash
+- postgres--pg16-client-handles-repeats
+- snowflake--bulk-copy-from-files
+- snowflake--snowpipe-continuous-file-drops
+- snowflake--snowpipe-load-order-not-guaranteed
+- snowflake--pipe-record-14-days
+- snowflake--pipe-load-metadata-14-days
+- snowflake--pipe-failed-file-same-name
+- snowflake--pipe-expired-record-duplicates
+- snowflake--pipe-recreate-drops-metadata
+- snowflake--bulk-load-metadata-separate
+- snowflake--copy-load-metadata-64-days
+- snowflake--copy-skips-uncertain-files
+- snowflake--copy-load-uncertain-files
+- snowflake--copy-force-duplicates
+- snowflake--pipe-skip-file-default
+- snowflake--bulk-abort-default
+- snowflake--file-size-100-250mb
+- snowflake--snowpipe-once-per-minute
+- snowflake--snowpipe-typically-a-minute
+- azure--adf-rest-api-pagination
+- azure--api-pagination-limit-offset
+- azure--throttling-429
+- azure--throttling-retry-after
+- aws--outbox-dual-write
+- aws--outbox-same-transaction
+- aws--outbox-duplicates-idempotent
+- aws--outbox-order
+- kafka--retention-is-a-read-deadline
+- kafka--retention-hours-default
+- kafka--consumer-rewind-offset
+- kafka--delivery-semantics-definitions
+- postgres--pg16-exported-snapshot-handoff
+- kafka--consumer-offset-position
+- aws--elasticache-lazy-loading
+components: [C2, C3]
+versions: {postgres: '16', kafka: '4.4'}
+evidence: docs
+related: [full-and-incremental-loads, cdc-wal-debezium]
+listing:
+  media:
+    src: /stills/ingestion-patterns.png
+    alt: What arrives about one ride under one way of collecting it, and what the copy then holds

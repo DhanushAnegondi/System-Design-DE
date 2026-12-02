@@ -1,0 +1,54 @@
+title: 'Storage choices'
+summary: Choose relational, key-value, document or analytical storage from what you need to ask.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-unique-constraint
+- postgres--foreign-key-must-match
+- postgres--pg16-transaction-atomic
+- postgres--pg16-join-queries
+- postgres--pg16-unique-insert-waits
+- postgres--pg16-unique-nulls-not-equal
+- postgres--pg16-no-index-scans-table
+- aws--dynamodb-partition-hash
+- aws--dynamodb-query-needs-partition-key
+- aws--dynamodb-scan-reads-every-item
+- aws--dynamodb-no-joins
+- aws--dynamodb-item-max-400kb
+- aws--dynamodb-unit-sizes
+- aws--dynamodb-consistentread-latest
+- aws--dynamodb-gsi-eventual
+- aws--dynamodb-conditional-put-no-overwrite
+- aws--dynamodb-transact-write-100
+- aws--dynamodb-transaction-refusals
+- aws--dynamodb-ttl-deletes-late
+- aws--dynamodb-partition-maximum
+- aws--dynamodb-scannedcount
+- aws--documentdb-nested-documents
+- aws--documentdb-mixed-shapes
+- aws--documentdb-index-tradeoff
+- aws--documentdb-collscan
+- aws--documentdb-transactions
+- postgres--pg16-jsonb-gin-operators
+- postgres--pg16-jsonb-update-locks-whole-row
+- snowflake--micro-partitioning-automatic
+- snowflake--columnar-scans-referenced-columns
+- snowflake--constraints-not-enforced
+- snowflake--hybrid-table-definition
+- postgres--pg16-repeatable-read-one-snapshot
+- postgres--copy-query-result
+- snowflake--procedure-unhandled-error-rollback
+- snowflake--read-committed-statement-view
+- airflow--max-active-runs-per-dag
+- postgres--explain-shows-plan
+- snowflake--query-profile-pruning
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [idempotency-keys, full-and-incremental-loads]
+listing:
+  media:
+    src: /stills/storage-choices.png
+    alt: Four storage products, PostgreSQL, Amazon DynamoDB, Amazon DocumentDB and Snowflake, answering one question

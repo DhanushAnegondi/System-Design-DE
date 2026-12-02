@@ -1,0 +1,82 @@
+title: 'Partitioning and bucketing'
+summary: Split a table by rows, columns or hash for its reads.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-partitioning-definition
+- postgres--pg16-insert-routed
+- postgres--pg16-partition-methods
+- postgres--pg16-hash-partition-modulus
+- postgres--pg16-partition-pruning
+- postgres--pg16-pruning-during-execution
+- postgres--pg16-partition-key-from-where
+- postgres--pg16-multilevel-unique-all-levels
+- postgres--pg16-partition-worth-when-large
+- aws--athena-bucket-hash-decides
+- aws--athena-bucket-same-value-same-bucket
+- aws--athena-bucket-point-lookup
+- iceberg--transform-bucket
+- spark--bucket-hash-not-hive
+- spark--bucketing-persistent-tables-only
+- spark--partitionby-high-cardinality-limit
+- azure--vertical-partitioning-by-columns
+- azure--vertical-partitioning-frequent-fields
+- postgres--pg16-toast-threshold
+- postgres--pg16-toast-pulled-if-selected
+- snowflake--columnar-scans-referenced-columns
+- postgres--pg16-unique-includes-partition-key
+- postgres--pg16-transaction-bundles-steps
+- postgres--pg16-on-conflict-do-nothing
+- postgres--pg16-returning-only-inserted-rows
+- postgres--pg16-two-selects-differ
+- postgres--pg16-unique-insert-waits
+- postgres--pg16-insert-needs-matching-partition
+- postgres--pg16-advisory-xact-lock-waits
+- postgres--pg16-lock-timeout
+- postgres--pg16-attach-weaker-lock
+- postgres--pg16-drop-partition-faster
+- postgres--pg16-detach-exclusive-lock
+- postgres--pg16-detach-concurrently-weaker-lock
+- postgres--pg16-detach-concurrently-limits
+- postgres--pg16-detach-finalize
+- postgres--pg16-inherits-detach-pending
+- iceberg--spark-dynamic-overwrite
+- delta--dynamic-partition-overwrite
+- spark--partition-overwrite-mode-default-static
+- postgres--pg16-default-partition-catches
+- postgres--pg16-default-partition-scanned
+- postgres--pg16-lock-includes-partitions
+- azure--hot-partition-definition
+- delta--partitioning-cardinality-and-size
+- postgres--pg16-too-many-partitions
+- postgres--pg16-partition-planning-after-pruning
+- aws--athena-too-many-partition-keys
+- aws--athena-too-few-partition-keys
+- iceberg--compaction-reduces-file-overhead
+- aws--athena-sort-instead-of-hour
+- aws--athena-ctas-100-partitions
+- snowflake--micro-partitioning-automatic
+- snowflake--micro-partition-size
+- databricks--liquid-recommended-over-partitioning
+- iceberg--hidden-partitioning-automatic-pruning
+- iceberg--queries-not-tied-to-layout
+- iceberg--partition-evolution
+- spark--storage-partition-join-no-shuffle
+- spark--storage-partition-join-no-exchange
+- spark--storage-partition-join-v2-only
+- iceberg--preserve-data-grouping-off
+- spark--compatible-transforms-off-by-default
+- spark--compatible-transforms-needs-two-settings
+- aws--athena-projection-ignores-catalog-partitions
+- aws--athena-projection-missing-no-error
+- aws--athena-new-partitions-need-metadata
+components: [C2, C3]
+versions: {postgres: '16', pyiceberg: '0.12.0'}
+evidence: docs
+related: [overwrite-partition-or-table, late-data-into-closed-partitions, iceberg-partition-evolution]
+listing:
+  media:
+    src: /stills/partitioning-and-bucketing.png
+    alt: Three days of rides, with one day read and the other two skipped

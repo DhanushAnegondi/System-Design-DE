@@ -1,0 +1,113 @@
+<section data-section="need">
+
+## The problem
+
+An order service awards loyalty points, and a lost reply leaves it unable to say whether an award was written.
+
+It has two choices. Not retrying risks a customer who never gets the points. Retrying risks paying them twice, and no statement fails when that happens. The service needs to retry freely and still change the balance once. A step that can be repeated without changing the result is called idempotent.
+
+**Requirements**
+
+- Sending an award again changes nothing.
+- Two copies in flight at the same moment store one row.
+- A different request that reuses a name is noticed, not silently accepted.
+
+</section>
+
+<section data-section="flow">
+
+## Name the effect, let the table refuse repeats
+
+The solution is to give each intended effect a name that every attempt shares, and make that name unique where the effect is stored.
+
+Here the effect is "points for this order", so the key is `order-points:` followed by the order id. It comes from the event itself. The run uses four generated orders, one point per whole US dollar, on PostgreSQL 19 in Docker, with one table that has no key and one that has:
+
+<Schema />
+
+In Postgres SQL, `ON CONFLICT DO NOTHING` skips a repeat instead of raising an error, and `RETURNING` lists only rows that were inserted, so an empty result means this attempt inserted nothing. It does not say why. <Cite id="postgres--on-conflict-do-nothing" /> <Cite id="postgres--returning-only-inserted-rows" />
+
+<Keyed />
+
+Without `ON CONFLICT`, the same repeat is an error that your code has to catch:
+
+<PlainInsert />
+
+**A twin in flight.** An insert that meets an uncommitted row with the same key waits for that transaction to end. <Cite id="postgres--unique-insert-waits-for-uncommitted" /> In the run, the second sender waited both times. When the first committed, the second inserted nothing; when the first rolled back, the second inserted its row.
+
+<Waiting />
+
+**Compare before reporting success.** A retry and a different request under the same key both return no row. Read the stored row: the same order, customer and points mean success; anything else is a conflict. These two statements assume Read Committed, the default, where the later `SELECT` sees a row committed before it began. <Cite id="postgres--read-committed-is-default" /> <Cite id="postgres--select-never-sees-uncommitted" /> In the run, the retry matched and a request with double the points did not:
+
+<Reused />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these against a test copy.
+
+- Send one event twice. Expect one returned row, then none and a matching stored row.
+- Send the same key with other points. Expect a conflict.
+- Hold a transaction open after the insert and send the same key from a second session. The second should wait.
+- Replay a whole day of events, then compare balances per customer with the figures before the replay.
+
+</section>
+
+<section data-section="prod">
+
+## What it costs, and when not to use it
+
+The key buys safe retries for the price of an index to keep and a rule about what the name means.
+
+- **Retention.** A key deleted to save space can be accepted again. Keep it at least as long as a retry or replay can arrive.
+- **Nulls.** By default two nulls are not considered equal, so rows with no key never conflict. Declare the column `NOT NULL`, or make it the primary key. <Cite id="postgres--unique-constraint-nulls-not-equal" />
+- **Partitioned tables.** A unique constraint there must include every partition key column, so a ledger partitioned by arrival date would not stop a repeat on a later day. Partition on a value the retry repeats, or keep keys in their own table. <Cite id="postgres--unique-on-partitioned-table" />
+- **A key per attempt.** A key made from a send time or attempt counter is new each time. In the run, two such sends both inserted.
+- **Effects outside the table.** A refused insert does not undo an email or a payment call. An outbox (record the intent, then send from the record) makes the send durable and retried. A crash after the receiver accepts and before you mark it sent still sends it again, so one effect needs the receiver to deduplicate on your key, or an equivalent acknowledgment contract.
+
+Skip the pattern when the write is already idempotent, such as replacing a whole partition. Skip it too when two identical requests are both meant, unless the caller can name each one.
+
+**Two stacks, unequal guarantees.** The "In production" board draws both.
+
+- **Postgres.** The database enforces the key. The consumer sets `enable.auto.commit=false`, because the default commits in the background. <Cite id="kafka--consumer-enable-auto-commit" /> It saves its position in each Kafka partition (the offset) only through an unbroken run of records that were committed to the database or verified as identical retries.
+- **Iceberg.** This stack starts at a batch of order events that we assume is already stored. Iceberg does not enforce uniqueness. <Cite id="iceberg--identifier-fields-not-unique" /> The merge assumes a target that starts with one row per key, one writer at a time for overlapping keys and one source row per key. <Cite id="iceberg--spark-merge-one-source-row" /> It inserts unmatched keys and reports a matched key with other values as a conflict, without overwriting.
+
+Neither stack was run as a whole; only the Postgres statements above were.
+
+Related pages: [errors and replay](/concepts/errors-and-replay/) for the replay that makes this necessary, and [change data capture](/concepts/cdc-wal-debezium/) for redelivery after a crash.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes to design the key for a nightly job that gives each customer a bonus on that day's total spend, before reading the answers.
+
+<Reveal question="1. Which key makes a rerun of the nightly bonus safe?">
+
+Customer id, the business date being rewarded and the kind of bonus. The date is the one the job is computing, not the day it happens to run, so a rerun tomorrow still produces yesterday's key.
+
+</Reveal>
+
+<Reveal question="2. A late order arrives and the day's total changes. The rerun returns no row. Is that right?">
+
+The key protected the first amount, which is now wrong. Decide the rule: write a correction as its own effect with its own key, or store a version with the total and update only when the new version is higher. <Cite id="postgres--on-conflict-alternative-action" />
+
+</Reveal>
+
+<Reveal question="3. The service checks for the key with a SELECT and inserts if none is found. What can go wrong?">
+
+Two senders can both find nothing and both insert. Make the insert itself the check, with a unique constraint behind it. <Cite id="postgres--unique-insert-waits-for-uncommitted" />
+
+</Reveal>
+
+<Reveal question="4. The key row and the balance update are two separate commits. What breaks?">
+
+A crash between them leaves a key that says done and a balance that never changed, so the retry is refused. Put both in one transaction, so they happen together or not at all. <Cite id="postgres--transaction-all-or-nothing" />
+
+</Reveal>
+
+</section>

@@ -1,0 +1,19 @@
+# Capture only (`uv run python scripts/capture_patterns.py`). Loopback, trust auth, no volume to keep.
+name: sdde-p09
+
+services:
+  postgres:
+    image: postgres:19@sha256:aaa10f7ba7328b4a221a6c3184d83eef885bd16bf1f6de864757863156b0a4d1
+    environment:
+      POSTGRES_USER: sdde
+      POSTGRES_DB: sdde
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:55439:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sdde", "-d", "sdde"]
+      interval: 1s
+      timeout: 5s
+      retries: 60

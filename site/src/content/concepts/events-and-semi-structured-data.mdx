@@ -1,0 +1,224 @@
+<section data-section="need">
+
+## The problem
+
+A grocery's fridges send small messages, and one message holds facts about two different things.
+
+Each fridge reports how long its door was open and the temperature at each probe, a probe being a sensor inside it. The staff need the temperature per fridge and an honest total of door-open time. An **event** is a message saying that something happened.
+
+The door figure is one per message. The temperatures are one per probe and time. What one row of a table stands for is its **grain**, so this message has two grains. Putting both in one flat table repeats the door figure on every temperature row:
+
+<TwoGrains />
+
+That is our run before version 2 of the message, explained below. A report that sums the joined rows tells the shop its doors stood open far longer than they did.
+
+</section>
+
+<section data-section="flow">
+
+### Envelope and payload
+
+We split every message into fields about the message and facts inside it.
+
+The **envelope** is the fields about the message: its ID, type, schema version, device, shop and send time. The **payload** is the facts inside. The schema version is a number that tells the reader how the payload is laid out. Keeping an envelope on every message is our design. This is the first message, laid out here for reading:
+
+<Message />
+
+Amazon EventBridge is one service built this way. Its events are JSON objects with the same top-level fields, while what is inside `detail` differs by sender and kind of event. <Cite id="aws--eventbridge-event-envelope" /> <Cite id="aws--eventbridge-detail-varies-by-event" />
+
+## Keep the text, read it later
+
+Keep each message exactly as it came, and choose the columns when you read it.
+
+That idea is what we mean by **schema-on-read**. PostgreSQL has two JSON types. `json` keeps an exact copy of the text, and `jsonb` stores a decomposed binary form. <Cite id="postgres--pg16-json-text-copy-jsonb-binary" /> `jsonb` also does not keep a repeated key: the last value wins. <Cite id="postgres--pg16-jsonb-drops-duplicate-keys" />
+
+<JsonTypes />
+
+So we keep the body as plain text in the raw table. That is our choice, for the cases where the exact text matters.
+
+### Reading a key that is not there
+
+Asking for a missing key returns NULL, not an error.
+
+PostgreSQL's `->` and `->>` operators return NULL when the key is not there. <Cite id="postgres--pg16-json-missing-key-returns-null" /> Version 2 of the fridge message renames `temp_c` to `temperature_c`. Pick a delivery and see what each way of reading it returns:
+
+<Picker />
+
+For the new key, a loader that still reads `temp_c` gets nothing at all. In our run that would look like an empty temperature, so the loader checks the version first and rejects one it does not know.
+
+The version check does not save a version 1 message that lacks `temp_c`: this loader would write an empty temperature. Our run has no such message.
+
+### A null is not a missing key
+
+A JSON `null` here means the probe failed, which is not the same as the sender leaving the key out.
+
+Here `->>` gives SQL NULL for both. `->` and `jsonb_typeof` tell them apart. <Cite id="postgres--pg16-json-null-is-not-sql-null" /> <Cite id="postgres--pg16-jsonb-typeof" />
+
+<NullMissing />
+
+### Check the type before you convert
+
+Turning the text `n/a` into a number raises an error.
+
+<CastError />
+
+So the loader checks the JSON type first, and records a rejection with a reason instead of failing.
+
+Because the raw text is kept, a rejected message can be parsed again once there is a rule for it.
+
+<Reparse />
+
+## From nested to tables
+
+One function turns the readings list into one row per reading.
+
+`jsonb_array_elements` expands a JSON array into one value per row. <Cite id="postgres--pg16-jsonb-array-elements" /> After that step the door figure would sit on every reading row, which is the repeat from the top of the page. So the door figure goes to an event table, with one row per event ID. Temperatures go to a reading table, with one row per device, probe and reading time.
+
+### One delivery, one transaction
+
+Each delivery ends with one recorded outcome.
+
+The loader takes one delivery per transaction, and these are our rules:
+
+- Same event ID and equal `jsonb` content: a **duplicate**, with no event or reading written. Key order and spacing did not matter in our run.
+- Same event ID with other content: **held**, which means not written and kept with a reason for a person.
+- A reading key already written by another event: the whole message is held.
+- An unknown version or a wrong type: **rejected**, which means it cannot be read yet and is kept to be tried again.
+
+Event rows, reading rows and the outcome commit together or not at all. <Cite id="postgres--pg16-transaction-atomic" /> A second insert of the same event ID writes nothing, using `ON CONFLICT DO NOTHING`. <Cite id="postgres--pg16-on-conflict-do-nothing" /> The loader then compares the content to decide between duplicate and held.
+
+<Outcomes />
+
+<Crash />
+
+### Late messages
+
+A late message is placed by its reading time, not by when it was sent.
+
+Delivery d6 was sent at 10:20 and holds a reading from 09:54. It does not replace a newer latest temperature. These are the latest readings after version 2 was added:
+
+<Latest />
+
+Late data that arrives after a day has been published is covered in [late data into closed partitions](/concepts/late-data-into-closed-partitions/).
+
+## When to give a field its own column
+
+Give a field its own column when you filter on it often.
+
+PostgreSQL recommends that JSON documents keep a somewhat fixed structure, even where you want flexibility. <Cite id="postgres--pg16-json-fixed-structure-recommended" /> A stored generated column is computed when the row is written. <Cite id="postgres--pg16-generated-column-stored" /> Our event table uses one for the version:
+
+<Generated />
+
+Any update to a row locks the whole row, however large its document is. <Cite id="postgres--pg16-jsonb-update-locks-whole-row" /> So we do not keep one large document that many writers update.
+
+For searching inside documents there is the GIN index, an index over the keys and values inside a column. With its default operator class on `jsonb` it supports key-exists and containment queries. <Cite id="postgres--pg16-jsonb-gin-operators" />
+
+</section>
+
+<section data-section="checks">
+
+### Trade-offs and what to watch
+
+Schema-on-read accepts anything and moves the errors to whoever reads.
+
+Typed columns refuse bad input early, and need a change for each new field.
+
+### How you notice trouble
+
+Three counts tell you early.
+
+- The count of rejected or held deliveries rises for some version.
+- The share of empty values in a column grows.
+- A version number you have never seen appears.
+
+### A rejected message raises no alarm by itself
+
+A temperature inside a rejected message is invisible to every temperature check.
+
+Alert on rejected messages as well as on temperatures. This is what fridge F2 looks like before and after the loader learned version 2:
+
+<FridgeTwo />
+
+### When not to keep JSON
+
+Data that is stable, flat and heavily filtered is better off as typed columns.
+
+### Limits
+
+- Events are only added; deletes are not modelled.
+- A body that is not JSON at all is not covered. We would propose rejecting it with a reason.
+- There is no schema registry, and two loaders running at once are not covered.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top follows one reading from a fridge probe to a staff screen.
+
+A shop gateway resends until the ingestion API accepts the message. The API appends the body to a topic, a consumer stores the text, and the parse job builds the tables.
+
+### In a cloud warehouse
+
+Snowflake has the same questions under different names.
+
+In its `VARIANT` column type, a JSON null is stored as the word `null`, kept apart from SQL NULL, and the `FLATTEN` function turns nested values into rows. <Cite id="snowflake--json-null-stored-as-word" /> <Cite id="snowflake--flatten-explodes-rows" /> Snowflake extracts as much of `VARIANT` data as it can into columnar form. <Cite id="snowflake--variant-columnar-extraction" /> For an element it did not extract, it must scan the whole JSON structure. <Cite id="snowflake--variant-not-extracted-scans-whole" />
+
+### Behaviour at scale
+
+An estimate from stated assumptions:
+
+<Size />
+
+### Questions an interviewer asks next
+
+Try answering these out loud before you read our answer.
+
+- **Who may change the payload?** One owner per event type, who raises the version for any rename or type change and tells readers first.
+- **How do you backfill a new column?** Read the stored bodies again with the new rule and fill the column from them.
+- **What is the key of a reading?** Here it is device, probe and reading time, not the event ID.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with these four deliveries from fridge F1; the loader knows version 1 only.
+
+Each reading is a probe, a time and a value of `temp_c`, unless another key is named.
+
+<PracticeRows />
+
+<Reveal question="1. How many rows are in the raw, event and reading tables?">
+
+Raw 4. Events 2, which are e1 and e2: delivery 3 is a duplicate and delivery 4 is rejected. Readings 3 + 2 = 5.
+
+</Reveal>
+
+<Reveal question="2. What is the total of door seconds from the event table, and from events joined to readings?">
+
+From the event table, 20 + 10 = 30. From the join, 20 x 3 + 10 x 2 = 80.
+
+</Reveal>
+
+<Reveal question="3. What is the average temperature over the reading rows?">
+
+(4 + 6 + 5 + 5) / 4 = 5.0, from 5 rows holding 4 values. Counting the null as 0 would give 4.0.
+
+</Reveal>
+
+<Reveal question="4. Without the version check, what would delivery 4 write?">
+
+An event row, and a reading at 10:09 with no temperature, which looks like a failed probe.
+
+</Reveal>
+
+<Reveal question="5. You add version 2 and run the parser twice. How many rows now, and what is the door total?">
+
+Events 3 and readings 6. The door total stays 30, because e4 adds 0. The second run changes nothing, as e4 is already accepted. The highest temperature, 9.0, was invisible until now.
+
+</Reveal>
+
+</section>

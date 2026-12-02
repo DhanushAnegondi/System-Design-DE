@@ -1,0 +1,45 @@
+// J1 production board. Our design from content/claims/j1.md; the flow is not run as drawn.
+import type { TopicArch } from "./types";
+
+const topic: TopicArch = {
+  slug: "log-analytics-platform",
+  workflow: [
+    { icon: "service", title: "A collector on each host sends every log line to Kafka" },
+    { icon: "kafka", title: "The topic keeps the lines of a service together for 24 hours" },
+    { icon: "iceberg", title: "The sink appends small files to one table every minute" },
+    { icon: "spark", title: "A nightly job compacts files, closes days and deletes by age" },
+    { icon: "snowflake", title: "Warehouses read one snapshot of the table for searches and scans" },
+  ],
+  scale: "A team with a few hosts and a few GB of logs a day can drop the topic and the nightly job: load each hour's files into the table in one commit, keep 30 days and search with one small warehouse; the collector's counts, the topic and the day close are for volumes where small files and silent hosts start to cost.",
+  endsOnNodes: true,
+  tiers: [
+    { label: "App", nodes: ["services", "collector"] },
+    { label: "Log", nodes: ["kafka", "sink"] },
+    { label: "Store", nodes: ["catalog", "table", "job"] },
+    { label: "Serve", nodes: ["warehouses", "api"] },
+  ],
+  nodes: [
+    { id: "services", icon: "service", name: "Application service", role: "400 services", job: "Each service writes its log lines to a file on its host, and its name is the Kafka key, so all its lines go to one partition. Nothing else writes the lines: the collector reads the file, and the lines reach the table only through it.", at: [0, 0], cards: ["kafka--same-key-same-partition"] },
+    { id: "collector", icon: "service", name: "Log collector", role: "one on each of 600 hosts", job: "Reads the log files, gives each line a line id once and sends it to the topic, then writes a heartbeat after each read minute. It keeps unsent lines up to 6 hours and sends a drop notice for any it drops.", at: [0, 1], cards: ["kafka--producer-app-resends-not-deduplicated"] },
+    { id: "kafka", icon: "kafka", name: "Kafka app-logs topic", role: "24 partitions, keyed by service", job: "Keeps each record 24 hours (ours; the default is 168 and a read deadline). Lines of one service go to one partition, one consumer of a group reads a partition at a time, and the partition count cannot be reduced later.", at: [1, 1], cards: ["kafka--partition-count-consumer-parallelism", "kafka--consumer-group-one-consumer-per-partition", "kafka--cannot-reduce-partitions", "kafka--retention-hours-default", "kafka--retention-is-a-read-deadline", "kafka--topic-config-add", "kafka--replication-factor-three-common", "kafka--same-key-same-partition", "kafka--consumer-groups-tool-shows-lag", "kafka--consumer-rewind-offset", "kafka--reset-offsets-inactive"] },
+    { id: "sink", icon: "service", name: "Iceberg sink", role: "Kafka Connect, 60 second commits", job: "Reads the topic, appends data files to app_logs and commits through the catalog every 60 seconds (ours; the default is 5 minutes). It delivers each record it reads exactly once, and it removes no line the collector sent twice.", at: [1, 2], cards: ["iceberg--kc-commit-coordination", "iceberg--kc-commit-interval-default", "iceberg--kc-exactly-once", "iceberg--kc-commit-failures-default", "iceberg--kc-evolve-schema-default-false", "iceberg--streaming-makes-small-files", "iceberg--streaming-commit-rate"] },
+    { id: "catalog", icon: "glue", name: "AWS Glue catalog", role: "the current metadata file", job: "Records the table's current metadata file, which each commit replaces by an atomic swap. Snowflake polls it every 30 seconds with automated refresh, unless set otherwise.", at: [2, 1], cards: ["iceberg--commit-atomic-replace", "iceberg--commit-swaps-metadata-pointer", "snowflake--iceberg-automated-refresh", "snowflake--auto-refresh-per-table", "snowflake--auto-refresh-default-30s", "snowflake--auto-refresh-supports-glue", "snowflake--external-time-travel-needs-refresh"] },
+    { id: "table", icon: "iceberg", name: "Iceberg app_logs table", role: "on S3, by day and service", job: "Holds every line, heartbeat and drop notice in immutable files, partitioned by day and service. A query reads one snapshot, so during a compaction it sees the old files or the new ones, never a mixture.", at: [2, 2], cards: ["iceberg--hidden-partitioning-transforms", "iceberg--hidden-partitioning-automatic-pruning", "iceberg--transform-day", "iceberg--transform-hour", "iceberg--transform-bucket", "iceberg--data-file-partition", "iceberg--partition-evolution", "iceberg--partition-evolution-split-planning", "iceberg--files-immutable", "iceberg--readers-consistent-snapshot", "iceberg--reader-uses-loaded-snapshot", "iceberg--scan-skips-manifests-by-partition-range", "iceberg--scan-skips-files-by-column-stats", "iceberg--lower-bound-may-be-below-values", "iceberg--metrics-first-100-columns", "iceberg--metrics-default-truncate16", "iceberg--schema-evolution-no-side-effects", "iceberg--columns-tracked-by-id", "iceberg--update-widens-type", "snowflake--iceberg-bucket-transform-performance"] },
+    { id: "job", icon: "spark", name: "Maintenance job", role: "Spark, nightly at 07:30", job: "One instance at a time. Each night it checks the day, compacts the last 3 days into 512 MiB files, deletes days older than 90, expires snapshots older than 2 days and removes orphan files. It also writes log_day_status.", at: [2, 3], cards: ["iceberg--rewrite-data-files-compacts", "iceberg--rewrite-strategy-binpack-default", "iceberg--target-file-size-512mb", "iceberg--rewrite-min-input-files-5", "iceberg--rewrite-min-file-size", "iceberg--rewrite-where-selects-files", "iceberg--rewrite-zorder-argument", "iceberg--writers-sort-order-not-required", "iceberg--compaction-keeps-old-files", "iceberg--spark-delete-rewrites-affected-files", "iceberg--operation-delete", "iceberg--expire-default-five-days", "iceberg--expire-snapshots-keeps-needed-files", "iceberg--expiry-file-deletion-rule", "iceberg--expire-keeps-referenced-snapshots", "iceberg--expired-snapshots-no-time-travel", "iceberg--orphan-files-causes", "iceberg--orphan-files-spark-action", "iceberg--orphan-removal-retention-warning", "iceberg--concurrent-commits-one-wins", "iceberg--commit-retry-on-stale-base", "iceberg--compaction-commit-validation", "iceberg--flink-maintenance-one-at-a-time", "airflow--max-active-runs-per-dag", "iceberg--metadata-delete-after-commit-default-false", "iceberg--metadata-new-file-per-change", "iceberg--streaming-small-manifests", "iceberg--small-files-metadata-and-open-cost", "iceberg--spark-metadata-tables", "iceberg--files-table-shows-sizes", "iceberg--snapshot-field-timestamp", "snowflake--iceberg-external-catalog-controls-expiry"] },
+    { id: "warehouses", icon: "snowflake", name: "Snowflake warehouses", role: "two query engines", job: "One warehouse for the engineers' searches and one for the analysts, so a long scan does not queue a search. They poll the catalog and read the table as of its last refresh, and an interactive warehouse is the choice when many people repeat searches.", at: [3, 1], cards: ["snowflake--warehouse-independent-compute", "snowflake--warehouse-xsmall-one-credit", "snowflake--warehouse-credits-per-size", "snowflake--warehouse-per-second-60-minimum", "snowflake--auto-suspend-default-600", "snowflake--warehouse-cache-dropped-on-suspend", "snowflake--warehouse-larger-not-faster-small-queries", "snowflake--warehouse-large-queries-cost-effective", "snowflake--interactive-queries-iceberg-directly", "snowflake--interactive-low-latency-high-concurrency", "snowflake--interactive-5-second-limit", "snowflake--interactive-fallback-warehouse", "snowflake--interactive-configure-fallback", "snowflake--interactive-fallback-is-standard", "snowflake--interactive-cold-cache", "snowflake--interactive-auto-suspend-1h"] },
+    { id: "api", icon: "api", name: "Log search API", role: "for the engineers", job: "Reads Snowflake and returns each result with its snapshot's id and commit time and a complete-through time, worked out in the same statement. It stores and writes nothing, and the analysts reach their warehouse with SQL clients.", at: [3, 2], cards: ["snowflake--columnar-scans-referenced-columns", "parquet--readers-read-metadata-first", "snowflake--query-history-elapsed-bytes", "snowflake--query-profile-pruning"] },
+  ],
+  // The order is part of the drawing: the layout routes edges in turn.
+  edges: [
+    { from: "services", to: "collector", kind: "data", label: "log files" },
+    { from: "collector", to: "kafka", kind: "data", label: "lines" },
+    { from: "kafka", to: "sink", kind: "data", label: "reads" },
+    { from: "sink", to: "table", kind: "data" },
+    { from: "sink", to: "catalog", kind: "control", label: "commits" },
+    { from: "job", to: "table", kind: "data", label: "compacts" },
+    { from: "table", to: "warehouses", kind: "data", label: "reads" },
+    { from: "warehouses", to: "api", kind: "data", label: "rows" },
+  ],
+};
+
+export default topic;

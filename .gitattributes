@@ -1,0 +1,2 @@
+# Same bytes on every checkout: captured data is verified by sha256.
+* text=auto eol=lf

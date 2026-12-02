@@ -1,0 +1,2 @@
+create_table db.orders partitioned by day(placed_at)
+new snapshots: 0 []

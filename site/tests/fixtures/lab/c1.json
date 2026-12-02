@@ -1,0 +1,27 @@
+{
+  "title": "orders",
+  "kind": "postgres · table",
+  "meta": "160 rows · 3 loads · last update 01:57:54",
+  "caption": "The 8 most recently updated orders after load_0003",
+  "total": 160,
+  "columns": [
+    { "key": "order_id", "label": "order", "align": "left", "kind": "id" },
+    { "key": "customer_id", "label": "customer", "align": "left", "kind": "text" },
+    { "key": "sku", "label": "sku", "align": "left", "kind": "text" },
+    { "key": "amount", "label": "amount", "align": "right", "kind": "number" },
+    { "key": "status", "label": "status", "align": "left", "kind": "status" },
+    { "key": "updated_at", "label": "updated", "align": "left", "kind": "time" }
+  ],
+  "rows": [
+    { "order_id": "ord_4821", "customer_id": "cus_021", "sku": "SKU-1013", "amount": "237.51", "status": "refunded", "updated_at": "00:53:00" },
+    { "order_id": "ord_4977", "customer_id": "cus_012", "sku": "SKU-1022", "amount": "381.90", "status": "paid", "updated_at": "00:56:00" },
+    { "order_id": "ord_5078", "customer_id": "cus_019", "sku": "SKU-1016", "amount": "90.02", "status": "shipped", "updated_at": "01:02:22" },
+    { "order_id": "ord_5047", "customer_id": "cus_011", "sku": "SKU-1011", "amount": "266.44", "status": "shipped", "updated_at": "01:09:21" },
+    { "order_id": "ord_5012", "customer_id": "cus_002", "sku": "SKU-1007", "amount": "69.26", "status": "paid", "updated_at": "01:20:00" },
+    { "order_id": "ord_5019", "customer_id": "cus_014", "sku": "SKU-1005", "amount": "35.66", "status": "shipped", "updated_at": "01:52:31" },
+    { "order_id": "ord_4841", "customer_id": "cus_020", "sku": "SKU-1020", "amount": "106.01", "status": "placed", "updated_at": "01:56:50" },
+    { "order_id": "ord_5018", "customer_id": "cus_026", "sku": "SKU-1009", "amount": "58.20", "status": "shipped", "updated_at": "01:57:54" }
+  ],
+  "newestKey": "ord_5018",
+  "sum": { "column": "amount" }
+}

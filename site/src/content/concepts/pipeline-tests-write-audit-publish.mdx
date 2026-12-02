@@ -1,0 +1,206 @@
+<section data-section="need">
+
+## Billing read a day that its check later rejected
+
+Our bike-share's billing job read 28 November's rides while only 297 of the 300 were stored, because the check on that day ran after the write.
+
+The nightly load writes each day's rides into `daily_rides`, and billing reads that table at 06:00. On 28 November the ride app listed 300 rides and the load stored 297. A test did notice, but the rows were already where billing could read them, so all the test could say was that it was too late.
+
+We want three things:
+
+- a bad day never reaches the table that readers use
+- the check reads exactly the rows that would be published
+- a retry, a crash or a late older version changes nothing
+
+A few words, used the same way all the way down:
+
+- A **batch** is one day's rides in one revision. A **revision** is 1 for the first send and higher for a correction, which holds the whole day again. The source seals a **manifest** for each batch: the ride count and a checksum (a short fingerprint of the content).
+- An **attempt** is one run of the load for a batch.
+- **Staging** is a place readers do not read. **Main** is what readers see.
+- The **audit** is the checks, run on staging. To **publish** is the single step that makes the batch visible on main.
+
+One idea carries the whole page: **write where nobody looks, check exactly that, then switch in one step.**
+
+</section>
+
+<section data-section="flow">
+
+## Write where nobody looks, check it, switch once
+
+A bad batch is stopped by where it is written, and a test that runs after the write cannot do that alone.
+
+<h3 className="mt-8 text-name">1. Two kinds of test</h3>
+
+In dbt (a tool that builds tables from SQL), a unit test checks the SQL's logic on a small set of fixed inputs before the full model is built. <Cite id="dbt--unit-test-static-inputs" /> A data test queries the data that was built, and it passes when it finds no failing row. <Cite id="dbt--data-test-passes-on-zero-rows" /> So a unit test cannot see tonight's missing rides, and a data test sees them only after they are built.
+
+[Quality dimensions](/concepts/quality-dimension-checks/) covers the checks themselves. This page covers where they run.
+
+<h3 className="mt-8 text-name">2. A test after the write is not a gate</h3>
+
+In `dbt build`, a failing test on an upstream resource makes the resources downstream skip. <Cite id="dbt--build-test-failure-skips-downstream" /> That stops the next models, and by itself it is not isolation. By our reading of dbt's order, the tested table has already been built where its readers can reach it, unless the project builds it somewhere else first.
+
+A test set to `warn` instead of `error` does not skip anything. <Cite id="dbt--build-warn-does-not-skip" />
+
+So where a system cannot hide a write, a gate blocks downstream and does not make the bad rows invisible. We say "blocks downstream" for that, and "not visible on main" only for the forms below, which write somewhere else first.
+
+<h3 className="mt-8 text-name">3. Write somewhere nobody reads</h3>
+
+These rules are ours, and every form below follows them:
+
+- **Closed input.** The source seals a manifest for each day and revision. With no manifest nothing is written and the day is `waiting`, which shows no number.
+- **Isolated write.** Each attempt writes into its own staging table or branch, named with a new attempt id. No other attempt writes there, so the audit reads exactly what will be published.
+- **Missing is not zero.** The audit first compares the stored rows with the manifest. An empty staging place against a manifest that lists rides fails, and an empty day is never published that way. A day is replaced by zero rows only when the manifest itself says zero and a person confirms. The Iceberg form below does not publish a zero-row day at all.
+- **Provisional.** Until its publish step commits, the day shows the previous published version, or "not yet published" with no number. A failed audit keeps it that way.
+
+<h3 className="mt-8 text-name">4. Publish in a warehouse: one transaction</h3>
+
+In PostgreSQL, the updates of an open transaction are invisible to other transactions until it completes, and then they all become visible together. <Cite id="postgres--pg19-transaction-visible-at-once" /> So deleting a day and inserting it again inside one transaction never shows readers an empty day.
+
+Our publish step is one transaction:
+
+- (a) it makes sure a `publications` row exists for the day, one row for each day, starting at revision 0
+- (b) it raises that row's revision and stores the batch's checksum only where the stored revision is lower, and stops if no row changed
+- (c) it replaces the day's rows from the attempt's staging table
+
+Under PostgreSQL's default isolation, Read Committed, a second updater of the same row waits for the first to commit or roll back. After a commit it rechecks its condition on the updated row, and after a rollback it goes on with the original row. <Cite id="postgres--read-committed-is-default postgres--pg19-read-committed-updater-waits postgres--pg19-read-committed-recheck-where" /> If the newer revision commits first, the stored revision is no longer lower, so the older publisher changes no row and stops at (b). If the older one commits first, the newer then replaces it, so the end state is always the higher revision. A stop at (b) with the same revision and a different stored checksum is reported as a conflict.
+
+Readers are the other half. At the same default, two statements in one reader transaction can see different data, so a report made of several queries can straddle a publish. <Cite id="postgres--pg19-read-committed-two-selects" /> The transaction does not give such a report a stable view.
+
+<h3 className="mt-8 text-name">5. A correction arrives late</h3>
+
+A late correction is a new revision through the same path, and an older revision arriving late changes nothing.
+
+- The same revision with a different checksum is refused and reported.
+- Consumers that already read the day are told its revision changed.
+
+<h3 className="mt-8 text-name">6. Publish on Iceberg: a branch, then one move</h3>
+
+On a table that is already in Iceberg (a table format that keeps tables as files plus metadata), the staging place is a branch and the publish is one move of main.
+
+<Reveal label="Show how the Iceberg form works">
+
+- Iceberg branches are named, movable references to snapshots. <Cite id="iceberg--snapshot-refs-tags-branches" />
+- Write-audit-publish is switched on with the table property `write.wap.enabled`, false by default. <Cite id="iceberg--wap-enable-property" /> We use both that property and the Spark setting `spark.wap.branch`, which makes writes go through the audit branch. <Cite id="iceberg--spark-wap-branch-conf" />
+- The branch must exist before the write, and a write does not create it. <Cite id="iceberg--branch-must-exist-before-write" />
+- Writes on the audit branch are independent of main's history. <Cite id="iceberg--audit-branch-writes-independent" />
+- A branch write is validated against the table's current schema. <Cite id="iceberg--branch-write-current-schema" /> By our reading, a branch does not isolate a schema change.
+- After validation, `fast_forward` moves main to the head of the audit branch. <Cite id="iceberg--audit-then-fast-forward-main iceberg--spark-fast-forward-procedure" />
+- A reader keeps the snapshot it loaded until it refreshes, and it takes no lock. <Cite id="iceberg--reader-uses-loaded-snapshot iceberg--readers-consistent-snapshot" />
+- The docs read for this page do not say what happens if main moved after the branch was made. <Cite id="iceberg--fast-forward-diverged-unstated" /> The Java API's `fastForwardBranch` does say: it moves a branch only if that branch is an ancestor of the target, and throws `IllegalArgumentException` otherwise. <Cite id="iceberg--fast-forward-branch-requires-ancestor" /> That the Spark procedure behaves the same is our reading. We therefore let one publisher at a time work on a table and check that main has not moved. This is our setting, not an Iceberg lock.
+- `publish_changes` and `cherrypick_snapshot` apply only append and dynamic overwrite snapshots. <Cite id="iceberg--publish-changes-limits iceberg--spark-cherrypick-limits" />
+- The docs' example keeps the audit branch for a week, and the reference goes when snapshots are expired later. <Cite id="iceberg--audit-branch-ref-expiry" /> The evidence of a failed batch is not kept for ever, so write down what failed before then.
+
+Our rules for this form:
+
+- Branch per attempt, created from main. A retry never appends into an earlier attempt's branch.
+- One publisher at a time for each table, from branch creation to fast-forward: two branches made from the same main must not both be published.
+- Rows carry `day`, `revision` and the manifest checksum. Before publishing, the publisher reads main. If main already holds this revision or a newer one for the day, it stops, and reports a conflict when the revision is equal and the checksum differs. This is also how a crash after the fast-forward is recognised.
+- The branch write replaces the day and does not append to it, or a correction doubles the day.
+- Set the session so no job writes to main directly. One forgotten writer bypasses the gate.
+- The Iceberg form never writes a zero-row day to main, by a job or by hand: the revision check reads rows, so an empty day would be invisible to it and a late older revision could publish over it. When a manifest says zero, the alert pages a person and the day stays as it was: "not yet published", or its previous revision marked provisional, with the consumers that read it told. Where zero-ride days are normal, use the warehouse form: its `publications` row keeps the revision when the day has no rows.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What staging costs
+
+Each attempt keeps its own copy of the day, and a backfill through one publisher takes as long as its days add up.
+
+<Sizes />
+
+For planning a long backfill, see [Two-year backfill](/questions/two-year-backfill/).
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test copy, break one thing at a time and expect main to stay as it was.
+
+- Remove one ride from a staging copy: expect the audit to fail and main unchanged.
+- Load an empty file against a manifest that lists rides: expect the audit to refuse it.
+- Stop the publisher before the commit: expect readers still see the old day.
+- Publish revision 2, then revision 1: expect revision 2 to remain.
+- Start two publishers of the same revision on a warehouse form together: expect one to publish and the other to stop at (b) with no row changed.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: a load job writes each attempt to staging, an audit job writes a verdict, and only the publisher writes main.
+
+The audit job reads staging and the manifest. Billing reads main and the day's publication revision, and the alert job reads the verdicts. A failed audit leaves main as it was.
+
+<h3 className="mt-8 text-name">Which form, when?</h3>
+
+The choice is our judgement, from what each form can and cannot give:
+
+<Choices />
+
+Snowflake's `ALTER TABLE ... SWAP WITH` renames two tables in one transaction. <Cite id="snowflake--alter-table-swap-with" /> It swaps whole tables, so rows written to the live table after the new one was prepared are left in the old one.
+
+<h3 className="mt-8 text-name">What a crash leaves behind</h3>
+
+<Crashes />
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">When not to use it</h3>
+
+If no reader touches the tested table, only the models after it, a blocking test in place is enough, and staging only adds a copy and a publisher. That is our judgement. [Reconciliation](/concepts/source-target-reconciliation/) compares counts and keys between systems, and [contracts](/concepts/data-contracts/) cover which changes to the data shape consumers accept.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+Our rules: each attempt gets its own staging place, the audit compares the stored rows with the manifest first, and the publish step updates the day's publication row only where the stored revision is lower.
+
+<Reveal question="1. A job writes the table, then tests it, and the test fails 4 minutes later. A report ran in between. What did it see?">
+
+It may have read the bad rows. The failure only stops the steps that come after the test.
+
+</Reveal>
+
+<Reveal question="2. Attempt 1 appended 297 rows to a staging place and died. The retry appends 300 more to the same place. How many rows are there, and what is the fix?">
+
+597 rows. Use one place for each attempt.
+
+</Reveal>
+
+<Reveal question="3. Revision 2 is published. A stuck job for revision 1 wakes and tries to publish. What stops it?">
+
+The update of the publication row needs a lower stored revision, and revision 2 is already stored. No row changes, so the transaction stops.
+
+</Reveal>
+
+<Reveal question="4. The manifest lists 300 rides and staging is empty. The uniqueness and not-null tests return no rows. Do you publish?">
+
+No. A test that returns no rows passes, so the count comparison with the manifest fails first.
+
+</Reveal>
+
+<Reveal question="5. An Iceberg audit branch was made from main, and then another job committed to main. Our rule allows one publisher at a time and wants main unmoved. Do you publish by fast-forward?">
+
+Do not assume it works. The Spark procedure's docs read here do not say what happens, and the Java API refuses a fast-forward when main is no longer an ancestor of the branch head. Another job committing to main also breaks our rule that no job writes to main directly, so find that writer. Our rule rebuilds the branch from current main and audits again.
+
+</Reveal>
+
+</section>

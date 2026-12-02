@@ -1,0 +1,244 @@
+<section data-section="need">
+
+## One dashboard, this minute and 90 days
+
+An operator opens one bike station on our dashboard and wants this minute's rides, yet the same dashboard must also show 90 days of daily trends.
+
+Our rider app emits one ride-start event to a Kafka topic named `ride-events`, a named stream of ordered messages. We have 600 stations. A viewer opens one station and sees rides started per minute for the last 60 minutes, and a chart of the last 24 hours. A second page shows 90 days of daily trends. A stream job counts the events and writes the counts the dashboard reads for recent minutes. The same events are also written to raw files and loaded into a lake table that holds the history. The two paths exist for the reason [Lambda and Kappa](/concepts/batch-stream-or-replay/) explains: the latest numbers fast, the exact numbers from the files.
+
+- **Fresh:** the current minute shows a count that is still rising.
+- **Fast for many:** hundreds of viewers each get an answer from a lookup.
+- **Counted once:** every minute comes from one side only, and a minute we cannot count yet is never shown as zero.
+
+<Reveal label="Show the words used on this page">
+
+- The **stream job** is the program that counts rides per station per minute by event time, the time written in the event. The **serving store** is the table the API reads for recent minutes. An **API** is the service the dashboard talks to.
+- The **lake table** is the table of the same counts built from raw files, which holds the history.
+- A **minute** is one event-time minute for one station: the key `s12` plus `10:20`. A **closed minute** is one the job treats as complete: no more events for it are accepted. A count for a minute that is not closed yet is **provisional**.
+- The **seam**, called S, is the minute before which the lake answers and from which the serving store answers.
+
+</Reveal>
+
+One idea carries the page: **each minute is read from exactly one side of the seam, and the lake decides where the seam is.**
+
+</section>
+
+<section data-section="flow">
+
+## From the events to one answer
+
+The stream job feeds the serving store, a Spark job feeds the lake table, and the API joins the two at a seam it takes from the lake.
+
+<h3 className="mt-8 text-name">Who writes what</h3>
+
+- **The stream job** is the only writer of the serving table `rides_by_minute`, keyed by station and minute. One operator in it, run as a single instance, also writes the progress item described below.
+- **A raw-file writer**, ours, reads `ride-events` and is the only writer of the raw files.
+- **A Spark job** is the only writer of the lake table's data, one run at a time. Table maintenance, compaction and snapshot expiry, also commits to the lake table, and it runs only between lake runs. Expiry keeps snapshots for at least 1 hour, which is ours and longer than any request.
+- **The API** reads both tables and writes neither.
+
+<Reveal label="Show what a new job version changes">
+
+A new job version writes a new serving table beside the old one and the API switches ([Lambda and Kappa](/concepts/batch-stream-or-replay/) has the steps), so two jobs never write one table. The API switches once the new table holds the last 120 minutes. Minutes before the seam come from the lake either way, so the switch changes only the minutes at or after it.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">The stream job counts by event time and writes often</h3>
+
+Our stream job runs on Apache Flink and writes to a DynamoDB table, the serving store. Flink's watermark is how it keeps track of the progress of event time, and a window here is one minute of events. <Cite id="flink--late-by-window-end" /> By default Flink's event-time trigger fires once, when the watermark passes the window's end, so a minute is not written while it is still counting. <Cite id="flink--event-time-trigger-fires-at-end" /> To show open minutes our job uses its own trigger. A trigger can register processing-time or event-time timers, and its result is CONTINUE, FIRE (compute) or PURGE (clear the elements). <Cite id="flink--trigger-registers-timers flink--trigger-result-fire" /> Ours registers a processing-time timer every 10 seconds and returns FIRE while the window is open, and FIRE once more when the watermark passes the window's end, an event-time timer.
+
+<Reveal label="Show the lateness rule and what reaches the store">
+
+Our watermark trails the newest event time by 0 seconds, so the whole 2-minute allowance is allowed lateness. Allowed lateness defaults to 0, and elements behind the watermark are dropped. <Cite id="flink--late-elements-dropped-default" /> We set it to 2 minutes, and our trigger also fires again for a late element that is not dropped, as the event-time trigger does. <Cite id="flink--event-time-trigger-fires-late" /> So a count rises while its minute is open and for up to 2 minutes after it, and an event later than that never reaches the serving store. Spark guarantees to aggregate data within its watermark threshold, and later data starts getting dropped but is not guaranteed to be. <Cite id="spark--watermark-late-data-dropped spark--watermark-guarantee-one-direction" /> See [windows and joins](/concepts/windows-and-stream-joins/), [event time and watermarks](/concepts/event-time-watermarks/) and [Spark streaming](/concepts/spark-structured-streaming/).
+
+</Reveal>
+
+A repeated write is safe by design: the key is the station and the minute, and a put replaces the whole item, so writing the same result twice leaves one item. <Cite id="aws--dynamodb-putitem-replaces" /> End-to-end exactly-once in Flink needs replayable sources and transactional or idempotent sinks ([state and checkpoints](/concepts/flink-state-checkpoints/), [delivery guarantees](/concepts/kafka-delivery-guarantees/), [idempotency keys](/concepts/idempotency-keys/)). <Cite id="flink--exactly-once-end-to-end-conditions" /> Flink's DynamoDB sink describes no delivery guarantee and no order between requests, so we promise neither for one write: the next firing replaces a lost or stale count, and the lake replaces a minute's last count at the seam.
+
+<Reveal label="Show the DynamoDB sink settings and the batch limits">
+
+- The sink writes with BatchWriteItem, which is rejected above 25 requests, for an item over 400 KB, or over 16 MB in all. <Cite id="flink--dynamodb-sink-batchwriteitem aws--dynamodb-batch-limits" />
+- `setOverwriteByPartitionKeys` deduplicates write requests within each batch, and its default is an empty list. Our reading is that nothing is deduplicated unless you set it. <Cite id="flink--dynamodb-overwrite-by-partition-keys flink--dynamodb-overwrite-default-empty" />
+- DynamoDB rejects a batch that holds two items with identical hash and range keys. <Cite id="aws--dynamodb-batch-same-item-rejected aws--dynamodb-batch-identical-keys" /> Our key is the station plus the minute, so both attributes go in the list. The setting is named by partition keys only, and which duplicate is kept is not stated.
+- BatchWriteItem cannot carry conditions, so a rule of writing only if newer is not available through the sink. <Cite id="aws--dynamodb-batch-no-conditions" /> Each put is atomic but the batch is not, and operations that fail on throughput or an internal error are returned as unprocessed items for the caller to resend. <Cite id="aws--dynamodb-batch-not-atomic aws--dynamodb-batch-unprocessed-items" />
+- The sink allows 50 requests in flight by default before it applies backpressure, and a put cannot say only if newer, so an older count for a minute can land after a newer one. <Cite id="flink--dynamodb-max-in-flight-requests" /> The count is then low until the next firing, and a minute's last count until it crosses the seam. Ours: set `setMaxInFlightRequests` to 1 so two requests do not overlap. A resent request can still arrive late, and the seam covers it.
+- A record waits in the sink up to 5000 milliseconds by default before it is flushed. <Cite id="flink--dynamodb-max-time-in-buffer" />
+- `setFailOnError` defaults to false, meaning failed requests are not treated as fatal. What happens to them is not stated, so ours: set it to true, so that a failed write stops the job instead of leaving a missing minute. <Cite id="flink--dynamodb-fail-on-error-default-false" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Three stores to serve from</h3>
+
+The choice turns on how fresh the answer must be, how fast one query must be and how many ask at once. <Cite id="aws--dynamodb-single-digit-ms" />
+
+<Stores />
+
+<Reveal label="Show how each store behaves">
+
+- **Key-value store.** A query must give the partition key and one value for it, so the last 60 minutes of one station fits, with the station as the partition key and the minute as the sort key. A scan reads every item and there are no joins. Reads from a global secondary index are eventually consistent, so a top-stations list must be a precomputed item, which is ours. <Cite id="aws--dynamodb-query-needs-partition-key aws--dynamodb-scan-reads-every-item aws--dynamodb-no-joins aws--dynamodb-gsi-eventual" /> Eventually consistent reads are the default, cost half as much and may not show a recent write, while a strongly consistent read returns the latest. <Cite id="aws--dynamodb-eventual-default aws--dynamodb-eventual-half-cost aws--dynamodb-eventual-may-miss-recent-write aws--dynamodb-consistentread-latest" /> Each partition is designed for at most 3,000 read units and 1,000 write units a second, and the key's hash decides the partition. <Cite id="aws--dynamodb-partition-maximum aws--dynamodb-partition-hash" /> A write unit covers an item up to 1 KB. <Cite id="aws--dynamodb-unit-sizes" /> A key that sends all writes to one value, such as the day, reaches the 1,000 limit, and keying by station spreads them. A random suffix can spread a hot key. <Cite id="aws--dynamodb-write-sharding" /> Writes throttled by one partition's limit show in `WriteKeyRangeThroughputThrottleEvents`. <Cite id="aws--dynamodb-write-key-range-throttle" /> [Storage choices](/concepts/storage-choices/) and [distributed systems](/concepts/distributed-systems/) cover the store itself.
+- **Interactive warehouse.** It is for low-latency, high-concurrency query execution, and suits data-powered APIs with predictable latency and repetitive query shapes. <Cite id="snowflake--interactive-low-latency-high-concurrency snowflake--interactive-repetitive-shapes" /> Queries have a 5-second runtime limit, and the fix is a fallback warehouse that runs queries again when they pass 5 seconds. <Cite id="snowflake--interactive-5-second-limit snowflake--interactive-fallback-warehouse" /> The minimum auto-suspend is 1 hour, and after a resume queries are slow while the cache warms. <Cite id="snowflake--interactive-auto-suspend-1h snowflake--interactive-cold-cache" /> It can query standard and Iceberg tables directly, so over the lake table it is as fresh as the lake. <Cite id="snowflake--interactive-queries-iceberg-directly" /> An interactive table refreshes by itself when it has a `TARGET_LAG`, which sets the maximum lag. <Cite id="snowflake--interactive-table-target-lag" /> A target lag is a staleness target, not a refresh interval, and both kinds of table have a minimum of 60 seconds. <Cite id="snowflake--dynamic-target-lag-staleness-target snowflake--interactive-target-lag-min-60s snowflake--dynamic-lag-exceeded-min-60s" /> See [materialized datasets](/concepts/materialized-datasets/).
+- **Lake table from a standard warehouse.** Its freshness is the lake commit interval plus Snowflake's metadata refresh, 30 seconds by default. <Cite id="snowflake--iceberg-automated-refresh snowflake--auto-refresh-default-30s" /> A warehouse runs 8 statements at once by default, fewer for larger or more complex ones, and when it lacks resources a query waits in the queue. <Cite id="snowflake--max-concurrency-default-8 snowflake--warehouse-queues-when-full" /> See [lake query engines](/concepts/query-engines-over-the-lake/).
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Recent meets history at the seam</h3>
+
+A minute before S is read from the lake and a minute from S on is read from the serving store, and the lake's own snapshot sets S.
+
+1. **The lake writes the entry.** The lake job's MERGE is SQL, so it adds a custom entry to the snapshot summary with Iceberg's `CommitMetadata`. <Cite id="iceberg--spark-commit-metadata" /> Our entry holds the newest closed minute, and the table and the entry commit together.
+2. **Each request uses one snapshot.** Snowflake's `GET_TABLE_VERSIONS` lists the snapshot ids it has indexed. <Cite id="snowflake--iceberg-get-table-versions-indexed" /> The entry and `parent-snapshot-id` are in the table's metadata, which the API reads from the catalog. <Cite id="iceberg--snapshot-field-summary iceberg--snapshot-field-parent-id iceberg--snapshot-embedded-in-metadata" /> It takes the newest indexed snapshot whose summary carries the entry, walking back through `parent-snapshot-id` past compaction commits, which carry no entry and change no counts. S is the entry's minute plus 1.
+3. **It reads each side once.** The lake answers minutes before S with `AT(VERSION => <snapshot id>)`, and the serving store answers minutes from S. A lake commit between the two reads does not matter, because the lake read is pinned. <Cite id="snowflake--iceberg-at-version-snapshot-id" />
+4. **An expired snapshot restarts the request.** A snapshot id does not keep the snapshot, so if expiry removes the pinned one the query fails and the API starts the request again. <Cite id="snowflake--iceberg-snapshot-id-not-kept" />
+
+Nothing counts a minute twice, because the serving store's older minutes are never read. The shown number can change when a minute crosses the seam, because the stream job drops events later than its allowance and the lake counts them, so 41 becomes 43. Lambda's boundary day in [Lambda and Kappa](/concepts/batch-stream-or-replay/) is the same idea, and here the lake's snapshot, not a person, sets it.
+
+<Reveal label="Show the entry, the refresh delay, why S never moves back and the cache">
+
+- The `snapshot-property.<key>` option is for DataFrame writes. <Cite id="iceberg--spark-snapshot-property" /> The summary is a string map stored in each snapshot, and Flink streaming jobs use it for the last committed checkpoint id. <Cite id="iceberg--snapshot-field-summary iceberg--flink-job-state-in-snapshot-summary" />
+- Snowflake sees a Spark commit only after its metadata refresh, and automated refresh, which we turn on, polls the catalog every 30 seconds by default. <Cite id="snowflake--iceberg-automated-refresh snowflake--auto-refresh-default-30s" />
+- S only moves forward: each lake commit writes the larger of the newest entry among its ancestors and its own newest closed minute, so a backfill, a slower run or a MERGE retried onto a compaction commit never moves S back.
+- The API does not query the warehouse on every request. For a pinned snapshot the lake's counts before S cannot change, so the API keeps S and each station's lake minutes in memory, ours, and loads them again only when a newer indexed snapshot carries an entry. It checks `GET_TABLE_VERSIONS` once every 30 seconds, ours, and there are 600 station loads per 10-minute commit, an average of 1 a second. A request then costs one query on the serving store.
+
+</Reveal>
+
+<Reveal label="Show how the lake decides which minutes are closed">
+
+- The raw-file writer rolls files per Kafka partition. For each partition the Spark job takes the newest event time in its landed raw files, then the smallest of those values, minus 2 minutes, our lateness allowance and the same one the stream job uses. Only minutes older than that are closed.
+- A partition whose files lag therefore holds the close back, and the lake never publishes a minute with missing files.
+- A partition with no events since its last rolled file counts as caught up to that roll's time, which is ours, so an idle partition does not hold the close back for ever.
+- A Spark crash before its commit leaves unreferenced files and no entry, so the seam cannot move past data that is not there.
+
+</Reveal>
+
+<Reveal label="Show how a late change reaches the lake">
+
+- An event later than the allowance is dropped by the stream job and is in the raw files.
+- Each lake run recounts the minutes that newly landed files touch, as far back as 24 hours, which is our limit, and rewrites them with a MERGE by station and minute. The next read returns the new snapshot. Rereading all 24 hours every 10 minutes is the other choice.
+- A rewrite older than that is a manual backfill of the lake only. The serving store is never corrected, and its minutes before S are not read. See [late data into closed partitions](/concepts/late-data-into-closed-partitions/) and [skew and late data](/concepts/skew-and-late-data-detection/).
+- The MERGE is keyed by station and minute, so two runs would write the same rows, and one run at a time is the rule. A compaction that commits during a MERGE can fail the MERGE's commit. Maintenance stays between runs, and if it ever overlaps, the run retries ([catalogs](/concepts/catalogs/)). A late replay of the stream job cannot touch the lake.
+
+</Reveal>
+
+<Reveal label="Show why a missing minute is not zero">
+
+- A station with no rides in a minute has no item, so a missing item means zero only up to the stream job's progress.
+- On each firing, one operator of parallelism 1 in the stream job writes one progress item, keyed by the station `_progress` and a fixed minute. It holds the job's watermark minute, and the item is our design. Parallel subtasks never move it back.
+- The API treats a missing item at or before that minute as zero. For minutes after it the API shows still counting while the progress item is within 2 minutes of now, and delayed when it is more behind. It never shows zero there.
+- If S is older than the serving store's retention window, part of the range is in neither side. The API says history delayed for those minutes and shows no zeros.
+
+</Reveal>
+
+<Reveal label="Show how the serving store forgets and how a restart looks">
+
+- Expired DynamoDB items might be deleted by the system at any time, typically within a few days, so expiry is only for cost. <Cite id="aws--dynamodb-ttl-deletes-late" /> Each item's expiry time is its minute plus 180 minutes, ours. That is beyond the 120-minute window the API asks for, because an item may be deleted at any time after expiry and a deleted item would read as zero rides. Correctness never waits for expiry: the API asks only for the last 120 minutes and treats an older S as history delayed.
+- After a crash the stream job restarts from its last checkpoint and reads the events after it again. It rewrites the same keys, and any minute written after the last checkpoint, open or already closed, can show a lower count for a moment, because the replay rebuilds its count from the checkpointed state.
+- The checkpoint interval trades the cost of fault tolerance against recovery time, and with a restart it also sets how many events are read again. <Cite id="flink--checkpoint-interval-tradeoff" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">How fresh a minute is</h3>
+
+Freshness is a sum of waits, and the lake side has more of them than the serving store.
+
+<Reveal label="Show the freshness budget">
+
+A minute is final once the watermark passes its end plus the 2 minutes of lateness, and the sink flushes within 5 seconds by default, so the serving store holds a minute's final count about 2 minutes and 5 seconds after the minute ends. The lake side adds its 10-minute commit interval, the raw-file roll interval, Snowflake's metadata refresh and the same 2 minutes of lateness. That budget is ours, and the sizing section adds up the lake side.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## Sizing the seam against the serving window
+
+The first limit is the seam's lag against the serving store's retention, not throughput.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run each on a test copy of the pipeline.
+
+- Read the entry from the newest snapshot a few times in a row. Expect the seam never to move back, and to trail now by the lag in the sizing section.
+- For one station, compare the serving count with the lake count for each minute that has crossed the seam. Expect equal counts, except where events came later than 2 minutes.
+- Stop the stream job. Expect the progress item to fall behind and the API to say delayed for the newest minutes, never zero.
+- Restart the stream job from its last checkpoint. Expect a lower count for a moment on the minutes written after it, then the same counts.
+- Write one batch with two results for one station and minute. Expect one item and no rejected batch.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Most of these failures leave the stream job looking healthy, so each needs a check on the minutes it wrote.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Which store to choose</h3>
+
+The table is our rule for choosing, and whatever the store, history comes from the lake.
+
+<Choices />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">What it costs, and when not to use it</h3>
+
+Each extra part, the stream job, the serving store and the seam, is a thing that can lag or disagree. With a few readers and a minute of lag, query the lake table from the warehouse and skip all three. That is our judgement. The counts carry no rider, but if the raw files carry a rider id, retention and erasure in both the serving table and the lake are covered in [security and governance](/concepts/governance-access-retention/). The lake sink itself is in [streaming into Iceberg](/concepts/streaming-into-iceberg/), and a lagging job in [stalls and lag](/concepts/stalled-flow-sla-and-lag/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. The lake snapshot's entry says the newest closed minute is 10:47. A viewer asks for the 30 minutes from 10:30. Which minutes come from which side?">
+
+The seam S, the minute from which the serving store answers, is the entry's minute plus 1, so 10:48. The lake, pinned to that snapshot, answers 10:30 to 10:47, which is 18 minutes. The serving store answers 10:48 to 10:59, which is 12 minutes. 18 + 12 = 30.
+
+</Reveal>
+
+<Reveal question="2. Minute 10:20 for s12 is 41 in the serving store and 43 in the lake. The lake snapshot's entry says the newest closed minute is 10:47, and the stream job's allowed lateness is 2 minutes. What does the dashboard show, and why do they differ?">
+
+It shows 43. The seam S is the entry's minute plus 1, so 10:48, and 10:20 is before it, so the lake answers. The stream job dropped two events that arrived after its watermark had passed 10:21 plus 2 minutes, the end of their minute plus the allowed lateness, and the lake counted them from the raw files.
+
+</Reveal>
+
+<Reveal question="3. A table is keyed by the day, and 1,500 writes of 1 KB each arrive every second. What happens, and what do you change?">
+
+That is 1,500 write units a second on one key value, over the 1,000 a partition is designed for, so writes are throttled. Key by station: 600 values, an average of 2.5 writes a second each.
+
+</Reveal>
+
+<Reveal question="4. The Flink DynamoDB sink's failOnError is left at its default and a batch is throttled. What do you worry about, and what do you set?">
+
+The default is false, so failed requests are not fatal, and what happens to them is not stated. A minute may be missing while the job still runs. Set it to true, so the job stops and restarts from its checkpoint. If the throttle lasts, the job restarts in a loop, so fix the key or the capacity as in question 3.
+
+</Reveal>
+
+<Reveal question="5. 5,000 viewers refresh every 10 seconds, and a query takes 200 ms. Which store do you pick for this station's last 60 minutes?">
+
+5,000 / 10 = 500 requests a second, each for one station and a minute range, which is a key lookup, so the key-value store answers the minutes from S. The minutes before S come from the lake, but they are the same for every viewer of a station until the next lake commit, so the API loads them once per station and commit and keeps them in memory. A standard warehouse running its default 8 statements at once serves 8 / 0.2 = 40 a second against 500, so 500 lake queries a second would queue.
+
+</Reveal>
+
+<Reveal question="6. The lake job has been down since 10:48 and its last snapshot's entry says the newest closed minute is 10:47. It is now 13:00, and the API reads the serving store only for the last 120 minutes. What happens to the dashboard's last 24 hours?">
+
+The seam S is the entry's minute plus 1, so 10:48. The lake answers up to 10:47, and the serving store from 11:00, which is 13:00 minus 120 minutes. Minutes 10:48 to 10:59, 12 minutes, are in neither side. The API says history delayed for them and shows no zeros. Restart the lake job.
+
+</Reveal>
+
+</section>

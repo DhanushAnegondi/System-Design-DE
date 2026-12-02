@@ -1,0 +1,123 @@
+<section data-section="need">
+
+## Why it exists
+
+A design question has no single right answer: what is judged is whether your choices follow from the needs, and whether they still hold when a need changes.
+
+Two habits lose that: naming tools before knowing the load, and drawing only the day when nothing fails.
+
+**Wide and zoom** is the guard against both. First make one thin pass over the whole problem. Then spend most of the time on the two or three parts that carry the risk, usually the ones the interviewer asks about.
+
+</section>
+
+<section data-section="flow">
+
+## How it connects
+
+Each step uses the answers of the one before.
+
+A 45 minute round can split into 15 minutes wide, 25 zoomed and 5 to sum up.
+
+<ol className="mt-4 list-decimal pl-6">
+  <li>**Needs and size.** Who reads the result, what do they do with it, how late may it be, how much arrives, how long is it kept? Leave readers, deadlines and a rate on the board.</li>
+  <li>**Flow.** Does the deadline need records one at a time, or will a scheduled batch do? Draw source to reader. Add a second path only when one cannot meet both deadlines.</li>
+  <li>**Model.** What is one row? Which measured events (facts) and descriptions of them (dimensions) answer the questions, and which values need history?</li>
+  <li>**Storage.** Which files, which table format, which column to group the files by (partition key), and which query that key serves. Keep key lookups apart from scans.</li>
+  <li>**Quality.** Is it complete, accurate, consistent with its source, fresh and unique? Give each check a limit and say what happens on a breach: stop, set aside or warn.</li>
+  <li>**Failure and reruns.** What happens on a retry, a late record, a changed schema, a backfill (loading a past period again)? Running the same input again must leave the same result.</li>
+</ol>
+
+</section>
+
+<section data-section="size">
+
+## Sizing
+
+Say each assumption out loud, then multiply.
+
+Round hard: the aim is the size of the problem, not the last digit.
+
+<Sizing />
+
+Read the result back as a decision. About a thousand small records a second is a modest stream; the alert deadline, not the volume, is what asks for streaming. A morning report alone would not.
+
+These are raw sizes. Say so, and measure compression on real data before promising a smaller number.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Before you say you are done, test your own board.
+
+- Can you point at each reader and name their deadline?
+- Does every box exist because of a number or a need you wrote down?
+- Can you say what one row means in each table?
+- Pick any box and switch it off. What is lost, what waits, what is redone?
+- Run the same hour twice. Does any count change?
+- For each choice, can you name what you gave up and what would make you reverse it?
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+The hard part of the round is a changed constraint.
+
+Do not defend the first drawing: go back to the step the change touches and follow it forward.
+
+- **Ten times the volume.** Redo step 1, then name the first part to saturate and how you would know.
+- **A tighter deadline.** Split the time into parts, as on the alert path above, and find the part that cannot shrink.
+- **Why not simpler?** Say what the simpler design fails to do. If it fails at nothing, take it.
+- **A job dies halfway.** Say what was already written, how the rerun finds out and why no row is counted twice.
+- **The source changes shape.** Say who finds out first: a check at the door, or a reader of the report.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Give yourself 20 minutes, out loud, with a blank page.
+
+**The prompt.** A city runs 6,000 parking bays, each with a sensor that reports when a car arrives or leaves. Drivers want to see free bays nearby. The city wants monthly use per street.
+
+Assume each bay changes 20 times a day, 150 bytes an event, with the busiest hour at 10% of the day.
+
+<Reveal question="1. Ask your questions first. Which three change the design?">
+
+How stale may the free-bay view be, since that decides streaming or batch. Must past events be kept, or only monthly totals, since that decides what you can rebuild. What does a silent sensor mean, free or unknown, since drivers act on it.
+
+</Reveal>
+
+<Reveal question="2. Size it.">
+
+6,000 x 20 = 120,000 events a day, about 1.4 a second on average. The busiest hour holds 12,000 events, about 3.3 a second. 120,000 x 150 bytes = 18 MB a day. Volume is no reason for a cluster; freshness is the only demanding need.
+
+</Reveal>
+
+<Reveal question="3. Sketch the wide pass in six lines.">
+
+Needs: drivers in seconds, city monthly.
+
+Flow: events update a current-state store, and are also saved for the monthly job.
+
+Model: one row per bay change; a bay dimension with its street.
+
+Storage: small key-value state per bay, events partitioned by month or day.
+
+Quality: silent sensors, two arrivals with no departure.
+
+Failure: apply an event only if it is newer than the stored one, so replays and late events change nothing.
+
+</Reveal>
+
+<Reveal question="4. The interviewer zooms in: a sensor sends the same event twice, then an older one. What happens?">
+
+Require each sensor to send a session number that rises on every reset, and a sequence number within the session. The state store applies an event only if that pair (session first, then sequence) is higher than the one it holds. Saved events are stripped of repeats using bay, session and sequence before the monthly count. Test it: reset a sensor, then replay an old-session event; the new session must apply and the old one change nothing.
+
+</Reveal>
+
+</section>

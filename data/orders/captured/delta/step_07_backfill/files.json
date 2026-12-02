@@ -1,0 +1,18 @@
+[
+  {
+    "path": "part-00000-0f117507-a166-4059-bfd4-0dc01311bd2b-c000.snappy.parquet",
+    "bytes": 8658
+  },
+  {
+    "path": "part-00000-ad9284ad-8c12-4bcd-a183-9aea58da593d-c000.snappy.parquet",
+    "bytes": 8730
+  },
+  {
+    "path": "part-00000-df9d633d-88c2-403c-88cf-f990f1aa2b3f-c000.snappy.parquet",
+    "bytes": 9407
+  },
+  {
+    "path": "part-00000-e446c3e1-f6be-4c55-8c8f-ec637ebce3a0-c000.snappy.parquet",
+    "bytes": 9483
+  }
+]

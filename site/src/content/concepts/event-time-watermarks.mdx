@@ -1,0 +1,200 @@
+<section data-section="need">
+
+## One ride, two clocks
+
+A rider ends a trip at 08:04, but the dock has a weak signal and the message arrives minutes later, perhaps after someone has already read the count for that slot.
+
+Our bike-share's street team wants rides per station in 5 minute slots, soon. Finance wants the same numbers, complete. Each message carries two different times:
+
+- **Event time** is when the ride ended, on the dock's clock. <Cite id="flink--event-time-on-producing-device" />
+- **Processing time** is the clock of the machine handling the message. <Cite id="flink--processing-time-is-machine-clock" />
+
+Count by processing time and the answer depends on when messages happen to reach the job. So we count by event time. <Cite id="flink--processing-time-no-determinism" />
+
+That raises the question this page answers: **how long do you wait before you say a slot is complete?** We want three things: an early answer, a clear rule for events that turn up afterwards, and a way to correct the number.
+
+A few words, used the same way all the way down:
+
+- A **window** is a time slot we count into. The 08:00 window runs from 08:00 up to, not including, 08:05.
+- The **watermark** is the job's running statement "event time has reached here".
+- The **bound** is how far the watermark trails the newest event time seen.
+- An event is **late** for a window's result when the watermark is already past the end of its window.
+- **Allowed lateness** is extra time in which Apache Flink, a stream processing engine, still adds a late event.
+- A **side output** is a second stream holding the events discarded as late.
+
+One idea carries the whole page: **a watermark is a bet that you have waited long enough; decide what happens when you lose.**
+
+</section>
+
+<section data-section="flow">
+
+## How a job decides it has waited long enough
+
+It keeps the newest event time it has seen, steps back by the bound, and calls that point the watermark.
+
+Take eight rides at station S7. In the order their messages arrive, with the time each ride ended: `e1` 08:01, `e2` 08:04, `e3` 08:06, `e4` 08:03, `e5` 08:08, `e6` 08:02, `e7` 08:13, `e8` 08:04.
+
+<h3 className="mt-8 text-name">1. Make the watermark</h3>
+
+A common rule is: watermark = newest event time seen, minus a fixed bound. Our bound is 2 minutes, worked out after each event, so once an 08:06 ride arrives the watermark is 08:04. <Cite id="flink--watermark-lags-max-timestamp flink--watermark-is-max-minus-bound flink--watermark-generator-sees-every-event" />
+
+The watermark says event time has reached that point. Some older events can still arrive. <Cite id="flink--watermark-declares-time-reached flink--late-element-definition" />
+
+In Flink's DataStream API (the code-level interface) the rule is `forBoundedOutOfOrderness`. In Flink SQL it is `WATERMARK FOR`, and a new watermark is sent only when it is larger than the last, so it does not move back. <Cite id="flink--sql-watermark-bounded flink--watermark-only-increases" />
+
+<h3 className="mt-8 text-name">2. Answer the window</h3>
+
+A window is created when its first event arrives. By default it gives its result once the watermark passes the window's end. For station S7, that happens when `e5` moves the watermark to 08:06: the 08:00 window answers 3. <Cite id="flink--window-created-on-first-element flink--event-time-trigger-fires-at-end" />
+
+<h3 className="mt-8 text-name">3. Decide what late means</h3>
+
+**Behind the watermark is not the same as dropped.** The ride `e4` happened at 08:03 and arrives when the watermark is 08:04. Its window has not ended yet, so it is counted. The ride `e6`, at 08:02, arrives when the watermark is 08:06: now it is late. <Cite id="flink--late-by-window-end" />
+
+- By default Flink's allowed lateness is 0, so a late event is dropped. <Cite id="flink--allowed-lateness-default-zero flink--late-window-dropped-by-default" />
+- With `allowedLateness`, an event that arrives before the watermark passes the window's end plus that lateness is still added. With the default event-time trigger (the rule for when a window answers), the window can answer again. Read the new number as an update of the old one. <Cite id="flink--window-late-until-end-plus-lateness flink--event-time-trigger-fires-late flink--late-firing-updates-result" />
+- Flink keeps the window's state (what it remembers about the window) until the allowed lateness has passed, then deletes it. <Cite id="flink--window-state-kept-until-lateness" />
+- `sideOutputLateData` gives you the events discarded as late. You have to ask for it. <Cite id="flink--late-data-side-output" />
+
+These two settings belong to the DataStream API. A Flink SQL window aggregation (a count or sum per window) gives only a final result at the end of the window. <Cite id="flink--sql-window-agg-final-only" />
+
+<h3 className="mt-8 text-name">4. The same rides in Apache Spark</h3>
+
+Apache Spark Structured Streaming works in **micro-batches**, small batches of new records ([how those work](/concepts/spark-structured-streaming/)). `withWatermark` names the event time column and a delay. The watermark is the newest event time seen minus that delay, set at the beginning of each trigger (the start of a batch). <Cite id="spark--ss-watermark-set-per-trigger" />
+
+Say the same rides arrive in four batches:
+
+<SparkBatches />
+
+- Batch B starts with a watermark of 08:04, so the 08:00 window can still count `e4`. <Cite id="spark--ss-watermark-state-until" />
+- Spark promises one direction only. Data less than the delay behind the newest processed is not dropped. Data further behind may or may not be counted. <Cite id="spark--watermark-never-drops-within-delay spark--watermark-guarantee-one-direction" />
+- After batch B the newest time is 08:08, so `e6` at 08:02 is outside the two minute promise. Once append mode has written a window, that number stays as written. <Cite id="spark--append-final-after-watermark" />
+- When `e6` is rejected and the result finalized depends on the Spark version, output mode and stateful plan (the steps that remember data between batches): check them.
+
+The output mode decides what you see. **Append** writes a window once, after the watermark passes it. **Update** keeps changing a window's count until the window is older than the watermark. **Complete** cannot use the watermark to drop state. Put `withWatermark` before the aggregation, on the column the aggregation uses. <Cite id="spark--ss-update-mode-until-watermark spark--ss-complete-mode-keeps-all-state spark--ss-watermark-before-aggregation spark--ss-watermark-same-column" />
+
+<h3 className="mt-8 text-name">5. Several inputs, and silent ones</h3>
+
+Where a Flink step reads several inputs, it takes the **smallest** of their watermarks. With the watermark rule set on a Kafka source, Flink can keep one per partition (one lane of the topic, Kafka's named list of messages) and merge them. <Cite id="flink--watermark-min-of-inputs flink--two-input-watermark-min flink--kafka-per-partition-watermarks flink--watermark-at-source-preferred" />
+
+So one active input that stops advancing can hold everything back. If a window's end is still ahead of the watermark while the stream is running, it stays open until event time moves again. <Cite id="flink--idle-input-holds-watermark" />
+
+You can mark a silent input idle with `withIdleness` (in SQL, `table.exec.source.idle-timeout`, which is off by default). Do it only when the other inputs may go on without its data and your late-data path can repair the missed counts. A stalled feed with a gap needs recovery and a check against the source. <Cite id="flink--with-idleness flink--source-idle-timeout flink--source-idle-timeout-off" />
+
+Spark tracks the newest event time of each input stream and by default uses the smallest watermark. Setting `spark.sql.streaming.multipleWatermarkPolicy` from `min` to `max` moves faster and drops more of the slow stream. Spark's guide speaks of input streams, not per Kafka partition, so we do not count on a slow partition inside one topic to hold Spark back. <Cite id="spark--ss-max-event-time-per-input-stream spark--ss-multiple-watermarks-min-default spark--ss-multiple-watermarks-max-setting spark--watermark-policy-max-drops-slow" />
+
+</section>
+
+<section data-section="size">
+
+## What waiting costs
+
+Waiting longer costs two things: a later first answer, and more to remember.
+
+With a 2 minute bound, a window's first answer cannot come before the job has seen an event time at least 2 minutes past the window's end. Allowed lateness does not delay that first answer. It keeps state longer.
+
+<Sizes />
+
+<Cite id="flink--window-state-size-by-function" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test copy, with one input unless said otherwise, four experiments show how your job behaves.
+
+- Send an event 1 minute behind the newest: expect it to be counted.
+- Send one whose window has already answered, past any allowed lateness: expect it in your late output, if you asked for one.
+- In Flink, stop one partition of two: watch results stop, set idleness, and watch them resume.
+- Send one event dated tomorrow to a test topic: see what happens to the next normal ones.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: a fast live count, and a nightly job that rebuilds a final count from the raw events.
+
+<h3 className="mt-8 text-name">Which way to handle late events</h3>
+
+<Choices />
+
+For the engine: the Flink DataStream window described above, with its event-time trigger and allowed lateness, has a cut-off tied to each window's end. It applies as the watermark advances past it, and you can test against it. Spark promises only that data less than the delay behind is not dropped. Neither promises that every event has arrived.
+
+Our rules: a 2 minute bound, 5 minutes of allowed lateness where we use it, and an ingest API (application programming interface, where docks send data) that refuses an event time more than 5 minutes ahead of its own clock.
+
+<h3 className="mt-8 text-name">Keep the live count honest</h3>
+
+The live table has one row per station and window start, replaced each time the window answers. Writing the same count twice leaves it unchanged. A replay (processing old input again after a restart) can overwrite a newer count with an older one, and that can stay until the repair job runs. <Cite id="flink--late-firing-updates-result flink--event-time-determinism-limit" /> How a job comes back after a restart is on [Flink state and checkpoints](/concepts/flink-state-checkpoints/).
+
+A window counts every record it is given, a resent one included. So the raw events table keeps one event per `event_id`: the same content again is ignored, and different content is kept for review. The live count may include a repeat until the repair. See [removing repeats](/concepts/windowed-deduplication/). <Cite id="postgres--pg16-on-conflict-do-nothing" />
+
+<Reveal label="Show how the nightly repair works">
+
+- Each dock also reports, for every 5 minute slot, the ids of the events it recorded, or an empty list. The raw event writer saves these reports too.
+- Each night it takes the slots of the last 7 days that closed at least a day ago, and any older slot still provisional.
+- It reads reports, events and conflicts, and writes the `final` table, in one transaction (all changes succeed or none do) at Repeatable Read, so every check reads the same data. <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
+- A slot is final when every dock's report is in, reports and raw events agree (a person may set an id aside, with a reason) and no conflict is open. Anything else is marked provisional, even if it was final before.
+- All reports in and empty means a verified zero. A missing report means nobody knows.
+- Final means checked against what that run read. Something arriving later is picked up by a later run: when the raw writer saves an event, report or conflict for a slot more than 6 days old, it adds the slot to a rebuild list in the same transaction. The job removes only the entries it read, in its own transaction.
+- A bad timestamp is corrected or set aside in the job's input before the affected windows are rebuilt.
+- Only the nightly job writes `final`, one run at a time, so a rerun replaces rows. The dashboard reads a final row first, else the live count.
+For output that has already been published elsewhere, see [late data into closed partitions](/concepts/late-data-into-closed-partitions/). For slots defined by a rider's activity, see [sessionization](/concepts/sessionization/).
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<Cite id="flink--metric-current-input-watermark flink--late-records-dropped-metric flink--watermark-alignment-fast-input-buffers flink--watermark-alignment-pauses-source flink--watermark-alignment-flip27-only" />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+For questions 1 to 3 the window is 09:00 to 09:10 and the bound is 3 minutes. Events arrive in this order, each shown with its event time: a 09:02, b 09:08, c 09:12, d 09:07, e 09:14, f 09:09.
+
+<Reveal question="1. Flink, one input, watermark moving after every event, no allowed lateness. Which events are in the window's result?">
+
+a, b and d: 3. After c the watermark is 09:09, still before the end, so d counts. After e it is 09:11 and the window answers. f is dropped.
+
+</Reveal>
+
+<Reveal question="2. The same, with 5 minutes of allowed lateness. What happens to f, and what must the sink (where results are written) do?">
+
+f arrives when the watermark is 09:11, before 09:15, so it is added and the window answers again with 4. The sink must replace 3 with 4, not add a second row.
+
+</Reveal>
+
+<Reveal question="3. Spark with a 3 minute delay, micro-batches (a b c), (d), (e), (f). Can d still be counted? What about f?">
+
+The second batch starts with a watermark of 09:09, so the 09:00 window can still count d. f at 09:09 is outside the three minute promise (the newest time is 09:14). A result already finalized in append mode cannot change. When f is rejected depends on the Spark version, output mode and stateful plan.
+
+</Reveal>
+
+<Reveal question="4. Flink, two partitions, bound 3 minutes. One has seen an event at 09:30; the other last sent one at 09:12. Has the 09:00 to 09:10 window answered?">
+
+No. The smaller watermark is 09:09. If the silent partition is marked idle, the watermark can move to 09:27.
+
+</Reveal>
+
+<Reveal question="5. Flink, one input, bound 3 minutes, 10 minute windows. The newest event is at 09:14, then nothing arrives while the stream keeps running. Does the 09:10 to 09:20 window answer?">
+
+Not while the input stays silent. The watermark is 09:11, below 09:20, so the window does not answer.
+
+</Reveal>
+
+</section>

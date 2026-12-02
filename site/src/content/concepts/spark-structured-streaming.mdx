@@ -1,0 +1,207 @@
+<section data-section="need">
+
+## A restart, and the same rides again
+
+When the program that copies our bike-share's ride events into a database crashes and starts again, it can write some of those events a second time.
+
+Our rider app produces **ride events**, each with an `event_id` (event identifier) made once. They go into an **Apache Kafka** topic (a named list of messages) called `rides`, split into 2 **partitions** (ordered lanes). **Apache Spark Structured Streaming** reads them and writes one row per event into the `ride_events` table in the **PostgreSQL** database.
+
+We want three things:
+
+- No event is lost.
+- No event is stored twice.
+- We can tell when the job falls behind.
+
+Eight words, used the same way all the way down:
+
+- The **query** is the long-running streaming program.
+- A **micro-batch** is one small batch job over the newly arrived records.
+- The **trigger** is the rule for when the next batch starts.
+- An **offset** is a record's position in one partition.
+- The **checkpoint** is the folder where the query saves how far it got and any running totals.
+- The **sink** is where output goes.
+- The **batch id** is the number of a micro-batch.
+- A **replay** is processing a batch again.
+
+One idea carries the whole page: **Spark can run a batch again, and the sink must not mind.**
+
+[Kafka delivery](/concepts/kafka-delivery-guarantees/) covers the producer and broker side, and [Spark batch](/concepts/spark-batch-shuffle/) covers jobs, stages and tasks.
+
+</section>
+
+<section data-section="flow">
+
+## How a micro-batch survives a restart
+
+Spark saves which events a batch holds before it processes them, so after a crash it knows where to carry on.
+
+<h3 className="mt-8 text-name">1. Micro-batches and triggers</h3>
+
+By default the query runs as a series of small batch jobs. <Cite id="spark--ss-micro-batch-default" />
+
+- With no trigger set, the next micro-batch is generated as soon as the previous one has completed. <Cite id="spark--ss-trigger-default-as-soon-as-done" />
+- With a fixed interval, a batch that overruns is followed by the next as soon as it completes. With no new data, no batch starts. <Cite id="spark--ss-trigger-overrun spark--ss-trigger-no-data-no-batch" />
+- The **available-now** trigger processes what is available and then stops. We use it when results can be hours old and we do not want a cluster (a group of machines) standing by. <Cite id="spark--ss-trigger-available-now" />
+
+So seeing no batches is not proof of health. Watch how far the query is behind the topic.
+
+<h3 className="mt-8 text-name">2. The checkpoint</h3>
+
+Set the checkpoint folder with `checkpointLocation`. It holds the offset range of each trigger and the running aggregates (totals kept between batches), on a path in a file system compatible with HDFS (Hadoop Distributed File System). Our rule: one checkpoint per query, never shared, and never deleted to "fix" a query. <Cite id="spark--ss-checkpoint-saves-progress-and-state spark--ss-checkpoint-hdfs-path" />
+
+The engine records the offsets of each trigger using checkpointing and **write-ahead logs** (notes written before the work), and processing waits for that bookkeeping. <Cite id="spark--ss-offsets-recorded-per-trigger spark--ss-progress-before-processing" />
+
+The Kafka source commits no offsets to Kafka. So the usual consumer-group lag (how far a group of Kafka readers is behind) does not show this query's progress: read it from the query itself. <Cite id="spark--ss-kafka-source-no-commit" />
+
+`startingOffsets` applies only to a new query, and a streaming query's default is `latest`. A resumed query carries on from its checkpoint. A new checkpoint with the default therefore skips events already in the topic. <Cite id="spark--ss-kafka-starting-offsets-default spark--ss-kafka-starting-offsets-new-query" />
+
+<h3 className="mt-8 text-name">3. The restart</h3>
+
+After a failure the query recovers its progress and continues. A batch whose output was written but not yet recorded as complete can be processed and written again. <Cite id="spark--ss-checkpoint-saves-progress-and-state spark--ss-foreachbatch-at-least-once" />
+
+Spark's documents promise end-to-end **exactly-once** (the result is as if each event was handled once) with a source that can be read again and an **idempotent** sink (writing twice has the same result as writing once). Keeping both true is our job. <Cite id="spark--ss-exactly-once-conditions" />
+
+If wanted offsets are gone because the topic no longer keeps them, `failOnDataLoss` (true by default) decides whether the query fails. Keep it true: turning it off lets the query carry on past a gap. <Cite id="spark--ss-kafka-fail-on-data-loss-default spark--ss-kafka-fail-on-data-loss" />
+
+<h3 className="mt-8 text-name">4. The sink write</h3>
+
+`foreachBatch` hands our own function the rows of each batch and its batch id. By default its writes are **at least once** (not lost, but possibly repeated). <Cite id="spark--ss-foreachbatch-batch-id spark--ss-foreachbatch-at-least-once" />
+
+Our PostgreSQL design, for each attempt of that function: <Cite id="postgres--pg16-on-conflict-do-nothing" />
+
+- Write the batch into its own **staging table** (a temporary holding table), whose name carries a new random id.
+- Only after that write returns, open one transaction (changes that succeed or fail together).
+- In it, insert from staging into `ride_events`, where `event_id` is unique, with `ON CONFLICT DO NOTHING` (skip a row whose key exists).
+- Still inside it, at PostgreSQL's default **Read Committed** level, a second statement compares every staged record with the committed row for its `event_id`, including records that share an id inside one batch. The same content is a repeat. Different content is held in a rejects table with its content, partition and offset.
+- Last, record any other rejects, drop the staging table and commit.
+
+<Cite id="postgres--pg16-on-conflict-do-nothing-unseen" />
+
+No attempt, query or second copy reads or clears another's staging rows. A table left by a dead attempt is cleaned up later. Staging may hold a row twice: only the final insert is relied on. The unique key handles retries, but it cannot bring back input that was never read.
+
+<h3 className="mt-8 text-name">Empty and unreadable batches</h3>
+
+With our fixed trigger, no new data means no batch, so nothing is written. <Cite id="spark--ss-trigger-no-data-no-batch" />
+
+- **Some rows cannot be read**: they go to rejects in the same transaction, keyed by topic, partition and offset, so a replay adds them once.
+- **Every row is bad** (a batch of one counts): the function raises before committing, so nothing is stored, rejects included. The offsets and error go to the error log, outside that transaction. The query stops and our monitor pages a person.
+
+<h3 className="mt-8 text-name">Where can it crash?</h3>
+
+- **Before the offsets are recorded**: the batch is planned again.
+- **After they are recorded, before the database commit**: the batch runs again, and the transaction had not committed.
+- **After the commit, before the batch is recorded complete**: the batch runs again with a new staging table, and the key absorbs it. <Cite id="spark--ss-offsets-recorded-per-trigger" />
+
+Two running copies of one query (two checkpoints, or a forgotten old deployment) can read the same event and use the same batch ids. Staging is per attempt, so neither removes the other's rows. The unique key stops double rows, not wasted work. We deploy one copy per checkpoint, but the sink does not enforce that. A late replay of an old batch adds no second row, because the sink never overwrites.
+
+</section>
+
+<section data-section="size">
+
+## What grows with traffic
+
+The question is whether each trigger can take in more than arrives, and how long it takes to catch up after a stop.
+
+<Sizes />
+
+<Cite id="spark--ss-kafka-max-offsets-per-trigger" />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test copy, five experiments show what the design does.
+
+- Stop the query between the database commit and the end of the batch, restart, and count rows per `event_id`: expect one.
+- Send nothing: expect no new rows.
+- Send one unreadable row together with a good one, in one batch: expect the bad one in rejects.
+- Send only unreadable rows: expect a stop and no new reject row.
+- Start a new checkpoint without `startingOffsets`: expect old events to be skipped.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top follows a ride event from the rider app, through the ride API (application programming interface, the address programs send data to), to the operations team.
+
+<h3 className="mt-8 text-name">Which sink, and which trigger</h3>
+
+<SinkChoices />
+
+For the trigger, use a fixed interval when people wait for fresh rows, and available-now when hours are fine. [Idempotency keys](/concepts/idempotency-keys/) covers how to choose the key.
+
+<Cite id="spark--ss-kafka-sink-at-least-once spark--ss-trigger-available-now" />
+
+<Reveal label="Show how Delta Lake transaction ids work">
+
+`foreachBatch` alone is not idempotent. Writing with `txnAppId` (a name for the writing query) and `txnVersion` (the batch id) lets a Delta table ignore a write it has seen. A new checkpoint needs a new `txnAppId`, or the new query's writes are ignored. With a new id, rows already written can be written again. <Cite id="delta--foreachbatch-not-idempotent delta--txn-app-id-version-ignore delta--txn-new-checkpoint-new-app-id" />
+
+</Reveal>
+
+<Reveal label="Show what cannot change between restarts">
+
+From one checkpoint you may not change the number or type of sources, and changing subscribed topics is generally not allowed. `spark.sql.shuffle.partitions` (how many partitions a shuffle makes) cannot change without a new checkpoint. <Cite id="spark--ss-source-count-change spark--ss-subscribed-topic-change spark--ss-shuffle-partitions-fixed" />
+
+</Reveal>
+
+<Reveal label="Show the trade-off in asynchronous progress tracking">
+
+Asynchronous progress tracking (saving progress without waiting for it) lowers bookkeeping delay, but does not support exactly-once end to end. <Cite id="spark--ss-async-progress-not-exactly-once" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, with a query that reads one topic and writes into a table where `event_id` is unique.
+
+<Reveal question="1. The trigger is fixed at 30 seconds and 400 events a second arrive. How many events are in a usual batch?">
+
+`400 x 30` = 12,000 events.
+
+</Reveal>
+
+<Reveal question="2. Batch 7 stored 500 rows and committed, then the driver (the program coordinating the query) died before the batch was recorded complete. Batch 7 runs again over the same events. How many rows are added?">
+
+0 rows, because the replay reads events whose ids are already stored.
+
+</Reveal>
+
+<Reveal question="3. A table has no unique key and the function simply appends. A batch of 500 rows is committed in the database, then the driver dies before the batch is recorded complete. What happens after the restart?">
+
+The batch runs again and the 500 rows are stored again.
+
+</Reveal>
+
+<Reveal question="4. A query reading a one-partition topic has processed it up to offset 99. Someone deletes its checkpoint, events 100 to 149 arrive, and it restarts with the default startingOffsets. What happens to them?">
+
+They were in the topic before the new query started, so with the default `latest` they are skipped. Changing the option and restarting does not help, because that query now resumes from its checkpoint. Start from another new checkpoint, with `startingOffsets` set to offset 100 before the first start. The unique key skips anything stored twice.
+
+This works only if the topic still holds offset 100. If those events have expired, they can come only from a complete history with the same event ids that the ride API still keeps. Without one they are lost.
+
+</Reveal>
+
+<Reveal question="5. A fixed trigger has started no batch for an hour. Is the job dead?">
+
+Not from that alone: with no new data, no batch starts. Check that the query is running, and compare the topic's latest offsets with the query's progress.
+
+</Reveal>
+
+</section>

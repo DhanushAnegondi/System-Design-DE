@@ -1,0 +1,54 @@
+﻿# Assumed planning inputs, not measurements. min_partition_bytes is Delta's documented 1 GB guidance
+# (content/sources/delta/partitioning-cardinality-and-size.md).
+estimation:
+  peak_events_per_second: 50000
+  consumer_events_per_second: 4000
+  hot_key_share: 0.2
+  table_bytes: 100000000000
+  days: 365
+  months: 12
+  min_partition_bytes: 1000000000
+terms:
+  peak_events_per_second: events per second at peak
+  consumer_events_per_second: events per second per consumer
+  hot_key_share: share on the busiest key
+  table_bytes: table
+  days: days
+  months: months
+  min_partition_bytes: smallest partition
+estimates:
+  kafka_partitions:
+    expr: ceil(peak_events_per_second / consumer_events_per_second)
+    unit: partitions
+    label: Kafka partitions needed
+    decides:
+      headline: Kafka partitions or more
+      text: with fewer, the group cannot run enough consumers that each own a partition. Leave headroom, because adding partitions later can move keys.
+  hot_partition_rate:
+    expr: peak_events_per_second * hot_key_share
+    unit: events/second
+    label: load from the busiest key
+    decides:
+      headline: events per second into one partition
+      text: more than one consumer handles under these inputs. One key stays in one partition, so a higher count does not fix it. Change the key, or give up per-key order.
+  day_partition:
+    expr: table_bytes / days
+    unit: bytes
+    label: partition by day
+    decides:
+      headline: per day
+      text: under the 1 GB guidance, so do not partition this table by day.
+  month_partition:
+    expr: table_bytes / months
+    unit: bytes
+    label: partition by month
+    decides:
+      headline: per month
+      text: over the 1 GB guidance, so month is a candidate partition column.
+  max_partitions:
+    expr: table_bytes / min_partition_bytes
+    unit: partitions
+    label: partition values at most
+    decides:
+      headline: partition values at most, if rows spread evenly
+      text: a column with more distinct values than this, such as a customer id with thousands, is a clustering candidate and not a partition column.

@@ -1,0 +1,21 @@
+{
+  "json": {
+    "lang": "json",
+    "source": "data/orders/captured/iceberg/idempotent/step_02_load_0001/manifest-list.json",
+    "caption": "JSON summary of the manifest list after load_0001",
+    "emphasis": [
+      {
+        "line": 17,
+        "from": 28,
+        "to": 31
+      }
+    ],
+    "code": "[\n  {\n    \"snapshot_id\": 1673427146111657993,\n    \"parent_snapshot_id\": null,\n    \"manifest_list\": \"warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro\",\n    \"manifests\": [\n      {\n        \"manifest_path\": \"warehouse/idempotent/db/orders/metadata/edd0a0d3-de31-48be-ba42-253ea014b274-m0.avro\",\n        \"manifest_length\": 5387,\n        \"partition_spec_id\": 0,\n        \"content\": \"DATA\",\n        \"sequence_number\": 1,\n        \"added_snapshot_id\": 1673427146111657993,\n        \"added_files_count\": 1,\n        \"existing_files_count\": 0,\n        \"deleted_files_count\": 0,\n        \"added_rows_count\": 155,\n        \"existing_rows_count\": 0,\n        \"deleted_rows_count\": 0\n      }\n    ]\n  }\n]"
+  },
+  "sql": {
+    "lang": "sql",
+    "source": "sql/verify/020_duplicate_keys.sql",
+    "caption": "orders held more than once",
+    "code": "-- Orders held more than once. The grain of the target is one row per order.\nselect\n    order_id,\n    count(*) as copies\nfrom target\ngroup by order_id\nhaving count(*) > 1\norder by order_id"
+  }
+}

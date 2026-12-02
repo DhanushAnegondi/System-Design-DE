@@ -1,0 +1,63 @@
+title: 'Streaming into Iceberg'
+summary: How a stream becomes visible in a table, how often to commit, and what to clean up afterwards.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- iceberg--commit-atomic-replace
+- iceberg--commit-swaps-metadata-pointer
+- iceberg--readers-consistent-snapshot
+- iceberg--flink-commit-after-checkpoint
+- iceberg--spark-streaming-output-modes
+- iceberg--streaming-snapshot-per-batch
+- spark--ss-checkpoint-saves-progress-and-state
+- iceberg--spark-streaming-create-table-first
+- iceberg--kc-commit-coordination
+- iceberg--kc-commit-interval-default
+- iceberg--flink-sink-exactly-once
+- iceberg--kc-exactly-once
+- kafka--producer-app-resends-not-deduplicated
+- iceberg--streaming-makes-small-files
+- iceberg--streaming-commit-rate
+- iceberg--target-file-size-512mb
+- iceberg--compact-data-files
+- iceberg--rewrite-data-files-compacts
+- iceberg--compaction-keeps-old-files
+- iceberg--streaming-small-manifests
+- iceberg--expire-default-five-days
+- iceberg--expire-snapshots-keeps-needed-files
+- iceberg--old-metadata-files-removal
+- iceberg--metadata-delete-after-commit-default-false
+- iceberg--flink-maintenance-one-at-a-time
+- iceberg--concurrent-commits-one-wins
+- iceberg--commit-retry-num-retries
+- iceberg--compaction-commit-validation
+- iceberg--flink-job-state-in-snapshot-summary
+- iceberg--flink-keep-job-snapshot
+- iceberg--orphan-files-causes
+- iceberg--orphan-removal-retention-warning
+- iceberg--spark-partitioned-write-needs-sort
+- iceberg--spark-fanout-open-files
+- iceberg--flink-hash-distribution-key
+- iceberg--flink-hash-distribution-skew
+- iceberg--flink-upsert-primary-key
+- iceberg--flink-upsert-identifier-fields
+- iceberg--flink-upsert-partition-equality
+- iceberg--flink-upsert-writes-equality-deletes
+- iceberg--deletes-applied-at-read
+- iceberg--identifier-fields-not-unique
+- iceberg--spark-incremental-append-only
+- iceberg--flink-commit-can-fail
+- iceberg--flink-commit-age-metric
+- iceberg--kc-commit-failures-default
+- iceberg--kc-commit-timeout-default
+- kafka--retention-is-a-read-deadline
+components: [C2, C3]
+versions: {iceberg: '1.12.0', flink: '2.3'}
+evidence: docs
+related: [flink-state-checkpoints, event-time-watermarks, small-files-and-compaction]
+listing:
+  media:
+    src: /stills/streaming-into-iceberg.png
+    alt: Rides arriving, data files being written, and what a new reader can see after a commit

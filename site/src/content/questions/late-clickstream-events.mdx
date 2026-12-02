@@ -1,0 +1,285 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+A web shop wants views per page per hour, live for the product team and right for finance, while some phones send their views hours late.
+
+The time a view happened is its **event time**, the time we received it is its **arrival**, and the **delay** is the gap between them. The idea to repeat: publish early as **provisional** (it may still change), repair from stored raw views, and say how complete each number is. These needs are assumed for the exercise; in an interview, ask for them first.
+
+**Functional**
+
+- Count views per page per hour of event time.
+- Show a number within minutes, and correct it later.
+- Count a view once, even if it is sent twice.
+
+**Non-functional**
+
+- About 10 million views a day.
+- A live answer a few minutes after the hour ends, and a final one within 2 days.
+- Every number shows whether it is provisional or final.
+
+<Reveal label="Show the words used on this page">
+
+- A **watermark** is the live job's statement that event time has reached some point. <Cite id="flink--watermark-declares-time-reached" />
+- **Allowed lateness** is extra time during which a late view still updates a result.
+- **Completeness** is the share of the views that a published number includes.
+- **Final** means complete against what we know was accepted, and **reopen** turns an hour provisional again.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">Sizing</h2>
+
+Measure the delay first, because it decides how much a live number can miss.
+
+Save the arrival time with every view and look at the spread. The shares below are assumed.
+
+<Delays />
+
+Each of the first three rows includes the one above it. These are shares of views by delay, not the completeness of a window: for that you need event time, watermark, arrival and close time together.
+
+<Load />
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Choose a late-view policy</h2>
+
+Pick the policy by who reads the number and how long it may keep changing.
+
+Count by event time. A count by processing time (the clock of the machine doing the counting) depends on when views reach the job. <Cite id="flink--event-time-on-producing-device flink--processing-time-no-determinism" />
+
+- **Drop what is late.** Pick it for a trend chart that tolerates a small loss. It is the least to run.
+- **Allow lateness and update.** Pick it when a number may be revised for a limited time and the place it is written accepts updates. It holds window state longer.
+- **Live provisional, then repair from raw views** (chosen). Pick it for money or contract numbers. It adds a second reader of the incoming views, a raw store and a close job.
+
+One example runs through the page. Page `/cart` gets four views in hour 10:00: at 10:10 and 10:59 (both on time), at 10:58 arriving 11:04, and at 10:30 arriving 15:00. Views at 11:03 and 11:09 belong to the next hour and move the watermark. The close runs at 13:00, and again after the 15:00 view.
+
+<Policies />
+
+Four views are what we stored, not every view a phone recorded. The repair reaches the highest share and makes you wait the longest.
+
+<Reveal label="Show how Flink marks a view late">
+
+A view is late when the watermark has already passed its time. <Cite id="flink--late-element-definition" /> In Apache Flink (a stream processing engine), the `forBoundedOutOfOrderness` rule sets the watermark to the newest time seen minus a bound. <Cite id="flink--watermark-is-max-minus-bound" /> By default the allowed lateness is 0, and a late view is dropped once the watermark is past the end of its window (here, its hour). <Cite id="flink--allowed-lateness-default-zero flink--late-window-dropped-by-default" /> With `allowedLateness`, the window can answer again with an updated result. <Cite id="flink--window-late-until-end-plus-lateness flink--event-time-trigger-fires-late flink--late-firing-updates-result" />
+
+</Reveal>
+
+Our live job uses a 1 minute bound and 5 minutes of allowed lateness. For the same progress of the stream, a larger bound moves the watermark back and can delay the first answer. Lateness keeps the window state after that answer, so a late view can still update it. <Cite id="flink--watermark-is-max-minus-bound flink--window-state-kept-until-lateness" />
+
+The live job replaces one row per page and hour each time it answers, so answering again adds no second row. Waiting for late views is finite, so event-time results have a limit on determinism, <Cite id="flink--event-time-determinism-limit" /> and in our design a replay can show an older value for a while. Finance reads the final table.
+
+Views arrive in Apache Kafka, a durable message log. A separate raw writer reads that log and stores views on its own, so a late drop in the live job does not remove a view from the repair. The repair stays provisional if a view was never stored.
+
+<Reveal label="Show silent inputs, bad clocks and the side output">
+
+- A silent input can hold the watermark back, because the watermark is the lowest across inputs. `withIdleness` marks it idle so the others can go on. <Cite id="flink--idle-input-holds-watermark flink--with-idleness" />
+- A phone clock far ahead would push the watermark forward, so our collector (the service that receives views) refuses a view time more than 5 minutes ahead of its own clock and keeps it in a rejects table. <Cite id="flink--watermark-is-max-minus-bound" />
+- `sideOutputLateData` gives a stream of what a window discarded. <Cite id="flink--late-data-side-output" /> It is useful to watch, and it is not our source of truth.
+
+</Reveal>
+
+<Reveal label="Show how Spark differs">
+
+Spark's `withWatermark` names the event time column and a delay, and sets the watermark at the start of each batch. <Cite id="spark--ss-watermark-set-per-trigger" /> The promise runs one way: data delayed less than that is never dropped. Data delayed more is not guaranteed to be dropped; it may or may not be counted. <Cite id="spark--watermark-never-drops-within-delay spark--watermark-guarantee-one-direction" />
+
+</Reveal>
+
+</section>
+
+<section data-section="model">
+
+<h2 id="model">Data model</h2>
+
+Keep every accepted view once, and keep a status row that says what each published hour includes.
+
+<Tables />
+
+Live counts go to a table of their own, one row per page and hour, always provisional.
+
+The app gives each view an `event_id`. The same id with the same content is ignored. The same id with other content is stored as a conflict, and if the two copies name different hours, both hours stay provisional.
+
+Each collector also writes, for every 5 minute slot of arrival time, the list of ids it accepted, or an empty list. This proves what collectors accepted. A view still on a phone is in no list.
+
+<Reveal label="Show what counts as one view">
+
+A resend keeps its id, so it is one view. Two visits by one person have two ids, so they are two. This design counts views, not people.
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h2 id="flow">Close each hour from stored views</h2>
+
+A close job rewrites an hour's final counts from the stored views and records what they include.
+
+We close an hour 2 hours after it ends, again the next day, and whenever its `input_version` is above its `published_version`. The close runs by the clock, so an hour with no views is closed too.
+
+Every change to an hour's views, conflicts, lists, collector coverage or set-aside decisions adds 1 to its `input_version`, creating the hour's status row if it is absent, and sets it provisional, in the same transaction. A unique key on the hour makes a change and the close meet on that row. A missing id that cannot be placed in an hour keeps every hour it could belong to provisional.
+
+Before it starts, the close job makes sure the hour's status row exists, so an hour with no views has a row to close. Then it works in one `REPEATABLE READ` transaction, where all reads see one snapshot (one picture of the data). <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
+
+1. Read the status, the hour's raw views, the lists, the conflicts and the set-aside ids.
+2. Compare the raw ids with the lists. It needs every collector's list for each slot from the start of the hour to its cutoff (the latest arrival slot it checks).
+3. Leave out only ids a person set aside, with a reason.
+4. Delete the hour's counts and insert the new ones.
+5. Save the state, the cutoff, and the version it read as `published_version`. Commit.
+
+An hour stays provisional while a needed list is missing, the lists and raw views differ, or a conflict is open. **Final** means complete against the recorded cutoff and the accepted lists. It says nothing about phones that have yet to send.
+
+Delete and insert commit together, so readers never see half an hour. <Cite id="postgres--pg16-transaction-atomic" /> The dashboard takes state and rows in one query, because two separate queries can see different data. <Cite id="postgres--pg16-two-selects-differ" /> Once an hour has been closed it shows the closed count with its state; before that, the live count as provisional.
+
+**A change during a close.** If another transaction committed an update to the status row after the close began, the close's own update fails: the whole transaction is rolled back and the whole close is retried. <Cite id="postgres--pg16-repeatable-read-update-conflict postgres--pg16-repeatable-read-first-updater" /> A change that commits later reopens the hour. Only the close job writes final rows.
+
+<Reveal label="Show empty hours, excluded views and very old changes">
+
+**Missing is never zero.** An hour with every list present and empty is final with no rows: zero views. A page with no row in a provisional hour has no number yet. An hour whose views were all set aside can be final with zero eligible views, if every list is in, the exclusions are recorded and no conflict is open. Show the excluded count and reason beside it.
+
+A change to an hour more than 30 days old still turns it provisional and raises its version at once. Only the automatic recount may wait for a person, and the report shows that it is pending.
+
+</Reveal>
+
+</section>
+
+<h2 id="operate">Check it, watch it, grow it</h2>
+
+A number is only useful if you can show what it includes and notice when it stops being right.
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Checks</h3>
+
+Compare what you published with what you stored, per hour.
+
+- Final views of an hour equal its raw ids less the ids set aside.
+- No hour older than 2 days is still provisional without an alert.
+- The share of views in each delay band, per day.
+- The difference between the live and the final number, per day.
+
+To say how complete a live number was, divide it by the final number of the same hour. That is a share of the eligible stored views, and only a rough gauge: the live job may count a resend twice or a view that is later set aside, so the ratio can pass 1. Keep the first live answer and its time beside the row, because later answers overwrite the count.
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Observability</h3>
+
+Alert on the signs that a number will be wrong or late.
+
+- Late drops in the live job (`numLateRecordsDropped`). <Cite id="flink--late-records-dropped-metric" />
+- A collector's list missing for 15 minutes.
+- Refused views rising in a collector's rejects table.
+- The raw writer's lag behind the log.
+- An hour whose `published_version` stays below its `input_version` for over a day.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks, and restarts</h3>
+
+Each failure has a sign and a repair that goes back through the lists, the raw views and the close.
+
+<Faults />
+
+<Reveal label="Show how each job restarts">
+
+The raw writer saves to the database first and moves its offset (its place in the log) after. A crash between the two reads the view again; the unique `event_id` makes the second write do nothing, and the version does not move. <Cite id="kafka--consumer-commit-order-semantics" />
+
+A live job that restarts and reads again rewrites the same row for a page and hour. A close job that dies before its commit leaves the old counts and status, and the hour is still due.
+
+</Reveal>
+
+<Reveal label="Show the retention limit">
+
+The log keeps views only for a while; the default retention of a broker (a Kafka server) is 168 hours. <Cite id="kafka--retention-hours-default" /> Check what your topic uses.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">10 and 100 times the views</h3>
+
+Raw storage and recount size grow with the views, while live counts follow the number of pages.
+
+<Scale />
+
+At 100 times, keeping raw views in one PostgreSQL database is the first thing we would change, by moving them to a lake table (files with table metadata, such as Apache Iceberg). A close would pin one table snapshot, which gives it a consistent read. <Cite id="iceberg--readers-consistent-snapshot" /> That is not enough on its own. The move loses two things this design leans on, the unique `event_id` and a version that rises in the same transaction as the view, and both need a new answer first.
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. A site gets 2 million events a day. 90% arrive within 2 minutes of happening, 98% within 30 minutes, 99.5% within 6 hours. How many take longer than each delay?">
+
+200,000; 40,000; 10,000. This counts events by delay, and does not say how complete any one window is.
+
+</Reveal>
+
+<Reveal question="2. A close job replaces an hour's counts, and leaves out views a person set aside with a reason. The hour had counts yesterday; today every view is set aside as a bot. Every list is in and no conflict is open. What must the final table hold?">
+
+There are no rows for those pages: delete, then insert nothing. The state is final with zero eligible views, and the excluded count and reason show beside it. It does not mean no events were accepted.
+
+</Reveal>
+
+<Reveal question="3. A close job reads input_version 7 in a Repeatable Read transaction. A late view commits and raises it to 8 before the job updates the status row. What happens?">
+
+The job's update fails and the whole transaction is rolled back. It is retried, and the retry sees 8.
+
+</Reveal>
+
+<Reveal question="4. A writer saves event x to a table with unique ids, then crashes before moving its offset. What happens on restart?">
+
+x is read again. The unique id ignores it, and the version is not raised.
+
+</Reveal>
+
+<Reveal question="5. Each collector writes a list of accepted ids for every 5 minute slot of arrival time. One collector sent none for 10:20 to 10:25. Can the 10:00 to 11:00 hour be final?">
+
+No. An accepted view from that hour could be in that slot.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not wait a day before publishing?">
+
+Strong: product needs minutes, so publish provisional and correct it. Weak: "After a day it is all complete."
+
+</Reveal>
+
+<Reveal question="Follow-up: how complete is the number you show 5 minutes after the hour ends?">
+
+Strong: a measured share of each window's views present when it was published, with that label. A spread of delays alone does not give it. Weak: "100%, we use watermarks."
+
+</Reveal>
+
+<Reveal question="Follow-up: a late event arrives while you recount.">
+
+Strong: it raises the version, so the close's update fails and the close runs again. Weak: "Unlikely."
+
+</Reveal>
+
+<Reveal question="Follow-up: is exactly-once processing enough here?">
+
+Strong: no. Late events and resent events are separate problems, and each needs its own rule. Weak: "Yes."
+
+</Reveal>
+
+<Reveal question="Follow-up: would Spark behave the same?">
+
+Strong: its watermark promise runs one way, so an event beyond the delay may still be counted. Weak: "Same cut-off."
+
+</Reveal>
+
+</section>

@@ -1,0 +1,8 @@
+{
+  "files": {
+    "customers.csv": "ffcb0f5651c9e4c22da3b527fc6170ae4c22f42fb1319edc9a111da9c39d3da3",
+    "order_changes.csv": "f36934609f52cd231afdb80048c83d6ecb70386104ae84bc72bc66021e5bbe8e",
+    "orders.csv": "80ba07989418d43b677daa57cb3c0ab9e024460d767b0fc9deb1db0ce8a1bcb5",
+    "products.csv": "e510b1c27e542ea64950d756c98ef4197e3d026f9daa1e563721e000c8b57aaa"
+  }
+}

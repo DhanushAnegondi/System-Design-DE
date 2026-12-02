@@ -1,0 +1,269 @@
+<section data-section="need">
+
+## The problem
+
+Welcome: this lesson starts with two people who ask questions of the same table of bike rides, and one of them pays far more than the other.
+
+Our bike-share keeps every ride in one table, `rides`, in Snowflake. Maya's morning dashboard asks for one day. Sam, a support agent, asks for one rider's trips.
+
+The day question is cheap. The rider question reads far more than it gives back. The rows and the table are the same, so what differs is **where the rows sit**.
+
+We use the same assumed numbers all the way down: 2 TB of data measured before compression, 730 days loaded one day at a time in date order, and 500,000 riders.
+
+**What we want**
+
+- The dashboard reads one day without reading all the other days.
+- A rider lookup reads as little as we can afford.
+- Any extra cost is one we can see and can stop.
+
+By the end you can say how Snowflake skips parts of a table, and when a **clustering key** (explained below) pays for itself. This lesson is about Snowflake only.
+
+</section>
+
+<section data-section="flow">
+
+## How Snowflake skips parts of a table
+
+Snowflake keeps a short note about each block of rows, and uses the note to leave blocks unread.
+
+The block is called a **micro-partition**. Snowflake makes these by itself, and you do not define or maintain them. Each holds 50 to 500 MB of data before compression, stored column by column. <Cite id="snowflake--micro-partitioning-automatic snowflake--micro-partition-size snowflake--micro-partitions-no-definition" />
+
+Which rows share a block? Rows are grouped using the order in which they are inserted or loaded. We load one day after another, so a day's rides sit near each other. <Cite id="snowflake--partitioned-by-load-order" />
+
+The note is the **range** of each column in each micro-partition: its smallest to largest value. If your filter cannot match anything in that range, the micro-partition does not need to be read. Leaving it unread is called **pruning**. <Cite id="snowflake--micro-partition-value-ranges" />
+
+Ideally, a filter that picks 10% of a column's range of values scans only 10% of the micro-partitions. And only the columns your query names are scanned. <Cite id="snowflake--pruning-ideal-share snowflake--columnar-scans-referenced-columns" />
+
+One number to hold on to is **scanned of total**: the micro-partitions read, against all of them.
+
+<h3 className="mt-8 text-name">Why the rider question reads so much</h3>
+
+Ranges of different micro-partitions can **overlap**, which means they cover the same value. Suppose one micro-partition holds riders 1 to 50 and another holds riders 40 to 90. For a filter on rider 45, neither range can rule the rider out, so the check of smallest and largest values keeps both as candidates. A range does not say that rider 45 is really inside. <Cite id="snowflake--micro-partitions-overlap" />
+
+That is Sam's problem. In load order, the micro-partitions of every day can hold riders from the whole list. When they do, their rider ranges overlap, and few or none can be ruled out.
+
+## Choose a layout
+
+Start with the order you already load in, and add something only when a question you care about reads too much.
+
+Our order of choice, which is our judgement:
+
+- Keep the load order.
+- Then fix the load order or the filter.
+- Then add a clustering key for the main question.
+- Then, for a second question, consider search optimization or a materialized view.
+
+A **clustering key** is one or more columns you ask Snowflake to keep close together. It influences which rows share a micro-partition. It does not promise a fully sorted table.
+
+<Choices />
+
+<Cite id="snowflake--search-optimization-enterprise snowflake--search-access-path snowflake--search-path-build-time snowflake--search-optimization-storage snowflake--search-optimization-churn" />
+<Cite id="snowflake--materialized-view-enterprise snowflake--materialized-view-single-table snowflake--materialized-view-always-current snowflake--materialized-view-clustering-key snowflake--materialized-view-no-cost-estimate" />
+
+The **search optimization service** keeps a separate structure that records which values might be in each micro-partition. A Snowflake **materialized view** is a stored result of a query on one table that Snowflake keeps current for you.
+
+<h3 className="mt-8 text-name">When a key is worth it</h3>
+
+A clustering key is not necessary for most tables. Data is often loaded by date and asked for by date. Clustering a small table typically does not help much. <Cite id="snowflake--clustering-not-necessary-most snowflake--clustering-small-table" />
+
+<Reveal label="Show when Snowflake says to consider one, and the cost">
+
+Consider one when your load order does not match your most common question. Snowflake describes the fit: typically multiple terabytes, and queries that are selective or that sort, many of them on the same columns. <Cite id="snowflake--clustering-load-order-mismatch snowflake--clustering-multiple-terabytes snowflake--clustering-same-keys-most-queries" />
+
+Clustering is not meant for every table, because it costs compute. To keep the cost down, pick tables that are queried often and changed rarely. <Cite id="snowflake--clustering-not-for-all-tables snowflake--clustering-query-dml-ratio" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Which columns, in which order</h3>
+
+Choose the columns your selective filters use most; for many fact tables that is the date. Snowflake recommends at most 3 or 4. <Cite id="snowflake--clustering-columns-used-in-filters snowflake--clustering-three-or-four-columns" />
+
+As a general rule, order them from lowest to highest **cardinality**, the number of different values. A column with very high cardinality is typically not a good key as it stands. An expression that keeps the order, such as the date of a timestamp, can stand in. <Cite id="snowflake--clustering-low-to-high-cardinality snowflake--clustering-very-high-cardinality snowflake--clustering-expression-keeps-order" />
+
+For `rides` that gives the date first, then the rider:
+
+<CodeCard lang="sql" caption="Ask Snowflake to keep rides close by date, then rider">{`ALTER TABLE rides CLUSTER BY
+(TO_DATE(started_at), rider_id);`}</CodeCard>
+
+`rider_id` has very many values, so treat this key as something to test and measure.
+
+<h3 className="mt-8 text-name">What each layout reads</h3>
+
+One key does not serve the day and the rider equally well. **Ideal** here means perfectly sorted; tables in use are less tidy. A **boundary** micro-partition is one that holds the end of one day or rider and the start of the next.
+
+<Reads />
+
+These counts assume equal days. An empty or very small day breaks that assumption, so count again for your own data.
+
+<Reveal label="Show the arithmetic">
+
+- Assume an average micro-partition of 200 MB before compression: 2,000,000 MB / 200 = 10,000 micro-partitions.
+- One day: 10,000 / 730 = 13.7, so about 14.
+- One rider in load order, worst case: every micro-partition's rider range covers the rider, so up to 10,000.
+- By rider: 2,000,000 MB / 500,000 riders = 4 MB each, so 1 micro-partition, or 2 across a boundary. Each holds about 50 riders from all days, so a day filter can match them all.
+- Date, then rider: a day is about 13.7 micro-partitions ordered by rider. If no micro-partition mixed two days, about one a day would hold the rider: 730 in all. One that does mix two days holds the last riders of one day and the first of the next, so its rider range can cover almost any rider. These can add nearly as many candidates again. We assume each rider rides every day, evenly. The actual count depends on how the data is spread and how ranges overlap.
+
+</Reveal>
+
+Next door: [sorting and metadata pruning](/concepts/sorting-and-metadata-pruning/), [physical layout for models](/concepts/physical-layout-for-models/) and [partitioning and clustering](/concepts/iceberg-partition-evolution/).
+
+</section>
+
+<section data-section="size">
+
+## What it costs
+
+A clustering key is paid for in compute and storage, so look at how your table changes before you add one.
+
+Setting a key does not necessarily reorganise the rows at once. **Reclustering** is Snowflake rewriting rows into new micro-partitions to follow the key. It runs automatically and does not block DML (statements that change data). <Cite id="snowflake--reclustering-not-immediate snowflake--auto-clustering-non-blocking" />
+
+The old micro-partitions are kept for Time Travel and Fail-safe, Snowflake's ways of getting earlier data back, so storage can rise. <Cite id="snowflake--reclustering-new-micro-partitions" />
+
+<h3 className="mt-8 text-name">Two services, two bills</h3>
+
+Newly clustered tables use **Optima Clustering** from 1 September 2026. Tables clustered before that stay on **Clustering Classic**, and the two bill differently. <Cite id="snowflake--optima-clustering-newly-clustered" />
+
+<Reveal label="Show how each one bills, with a daily estimate">
+
+- **Optima** bills the gigabytes (GB) you load, measured before compression, times a rate, times an **overlap factor** from 0 to 1. Appends clustered by load time are typically near 0. Updates that change key values usually pay 1. <Cite id="snowflake--optima-cost-formula snowflake--optima-append-by-ingest-time snowflake--optima-key-updates-full-rate" />
+- Under Optima, changing the key has a one-time cost based on the size of the table. <Cite id="snowflake--optima-key-change-one-time" />
+- **Classic** bills compute, and more change means more of it. <Cite id="snowflake--classic-more-changes-cost-more" />
+
+The two also read long keys differently. Classic uses only the first 5 bytes of each key column, so ids such as `RIDER-000123` look the same to it. Optima allows up to 1 KB across the whole key. <Cite id="snowflake--clustering-classic-five-bytes snowflake--optima-key-1kb" />
+
+Estimated, assuming the 2 TB arrived evenly over 730 days, measured before compression: one day of new daily appends is 2,000 GB / 730 = 2.74 GB. Under Optima, the estimate for those appends is 2.74 GB × the billing rate × the overlap factor. That is only one part of the bill if there are also updates, a key change or a resume. The documentation gives no factor for a rider key on date-ordered loads, so we expect it to be above 0 and would measure it.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Watch the bill, and stop it</h3>
+
+Read the credits in the view `AUTOMATIC_CLUSTERING_HISTORY`, which can lag by 3 hours. A resource monitor (Snowflake's credit limiter) cannot cap this spend. <Cite id="snowflake--clustering-history-credits snowflake--clustering-history-latency snowflake--resource-monitors-not-clustering" />
+
+<Reveal label="Show how to stop reclustering">
+
+<CodeCard lang="sql" caption="Stop reclustering on a Clustering Classic table">{`ALTER TABLE rides SUSPEND RECLUSTER;`}</CodeCard>
+
+A suspended Classic table is not reclustered, and has no reclustering charges meanwhile. Under Optima, resuming adds a catch-up cost, so to stop for good, drop the key. Changing the key resumes clustering. <Cite id="snowflake--classic-suspend-no-charges snowflake--optima-resume-catch-up snowflake--key-change-resumes-clustering" />
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Judge a layout by scanned of total for your own questions, measured with saved results turned off.
+
+**Turn saved results off first.** A repeated query may be answered from a saved result without scanning, if among other conditions the data and micro-partitions are unchanged. Reuse is on by default. <Cite id="snowflake--result-reuse-conditions snowflake--result-reuse-default-on" />
+
+<CodeCard lang="sql" caption="Do not reuse saved results in this session">{`ALTER SESSION SET
+USE_CACHED_RESULT = FALSE;`}</CodeCard>
+
+- Do: run the day question and the rider question, and open each **Query Profile** (Snowflake's view of how a query ran). Expect: on the TableScan step, **Partitions scanned** against **Partitions total** shows scanned of total. Estimated, assuming our table in load order: the day about 14 of 10,000, the rider up to 10,000. <Cite id="snowflake--query-profile-pruning" />
+- Do: look above the TableScan for a Filter step. Expect: if it removes many rows while nothing was pruned, another organisation of the data might help. <Cite id="snowflake--filter-above-scan-signal" />
+
+<Reveal label="Show the clustering depth and QUERY_HISTORY checks">
+
+- Do: ask how well one column is clustered, with the statement below. Expect: a smaller average **clustering depth** (how many micro-partitions overlap at the same value) means better clustered. <Cite id="snowflake--clustering-depth-smaller-better snowflake--clustering-info-any-columns" />
+
+<CodeCard lang="sql" caption="Clustering information for the rider column">{`SELECT
+SYSTEM$CLUSTERING_INFORMATION(
+'rides', '(rider_id)');`}</CodeCard>
+
+That function works on any columns, with or without a key. Depth is a clue; query performance is the best judge. <Cite id="snowflake--clustering-info-any-columns snowflake--clustering-depth-not-absolute" />
+
+- Do: for many queries at once, read `partitions_scanned` and `partitions_total` in the account usage view `QUERY_HISTORY`. Expect: totals for the whole query, not for each table, up to 45 minutes behind. <Cite id="snowflake--query-history-partitions-scanned snowflake--query-history-partitions-total snowflake--query-history-latency" />
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Our production setup loads one closed day of rides at a time, and a check job watches scanned of total and clustering credits.
+
+**What grows first.** Estimated, assuming the same bytes every day: after 1,460 days the table has 20,000 micro-partitions. In load order one day is still about 14, while a rider lookup can reach 20,000.
+
+**When not to add a key:** the table is small, the load order already matches the filter, or the data changes so much that the cost beats the gain.
+
+<h3 className="mt-8 text-name">How it fails</h3>
+
+<Breaks />
+
+<Cite id="snowflake--auto-clustering-clone-suspended snowflake--auto-clustering-on-column snowflake--clustering-not-on-ctas snowflake--optima-resume-catch-up snowflake--clustering-classic-five-bytes snowflake--no-pruning-on-subquery snowflake--clustering-history-latency" />
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Give yourself 20 minutes, answer first, then open.
+
+Every question uses this table. `rides` is 2 TB uncompressed in 10,000 micro-partitions: 730 equal-sized days loaded in date order, and 500,000 riders of exactly 4 MB each who ride every day, evenly. "Ideal" means perfectly sorted.
+
+<Reveal question="1. In load order, about how many micro-partitions should a filter on one day scan, and on 30 days?">
+
+One day: about 14. Thirty days: 30 x 13.7 = 411, so about 410. Both assume no later change disturbed the load order.
+
+</Reveal>
+
+<Reveal question="2. The table is in load order by date. A rider lookup shows 9,800 of 10,000 scanned. Is the table broken?">
+
+The count alone cannot say. Load order is by date, so 9,800 scanned is consistent with most rider ranges covering this rider. It does not diagnose the cause, and it does not prove the table is healthy.
+
+</Reveal>
+
+<Reveal question="3. The team clusters the date-ordered table by rider_id alone to speed up rider lookups. What happens to the day dashboard?">
+
+In the ideal case the rider scans 1 or 2 and the day can scan up to 10,000. Reclustering costs credits, and the old micro-partitions stay for Time Travel and Fail-safe.
+
+Date first, then rider, keeps the day near 14 plus boundaries. If no micro-partition mixes two days, the rider matches about one a day, about 730. Ones that mix two days can add nearly as many again, and the actual count depends on how the data is spread and overlaps.
+
+</Reveal>
+
+<Reveal question="4. A colleague runs the same query twice and says the faster second run proves the new key works. What do you say?">
+
+The second answer may be a reused result. Turn reuse off, then compare scanned of total, not seconds alone.
+
+</Reveal>
+
+<Reveal question="5. Support runs rider lookups 200 a day and they must be fast. The dashboard matters more. What do you try?">
+
+Keep date order for the dashboard. For lookups, consider the search optimization service if the account is Enterprise Edition or higher, weighing its storage and upkeep cost, and test on your own lookups. A strong answer names the cost; "cluster by rider" alone does not.
+
+</Reveal>
+
+<Reveal question="Follow-up: do you partition a Snowflake table?">
+
+Strong: I do not define micro-partitions. I influence what lands together through load order or a clustering key. Weak: "Yes, by date."
+
+</Reveal>
+
+<Reveal question="Follow-up: when would you not add a clustering key?">
+
+Strong: a small table, a load order that already matches the filter, or heavy change, where cost beats benefit. Weak: "Always cluster big tables."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you prove it helped?">
+
+Strong: scanned of total for the queries that matter with reuse off, plus the clustering credits. Weak: "It felt faster."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not put both columns in the key in any order?">
+
+Strong: as a general rule the lower cardinality goes first, and the second column is only narrow inside the first. Weak: "Order does not matter."
+
+</Reveal>
+
+<Reveal question="Follow-up: the bill rose after clustering. What now?">
+
+Strong: read the clustering history by table, find what changes key values, then suspend (Classic) or drop the key. Weak: "Add a resource monitor."
+
+</Reveal>
+
+</section>

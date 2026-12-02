@@ -1,0 +1,43 @@
+title: 'A release changed one field and the loader stopped: recover it without discarding a record.'
+summary: 'Hold at the bad offset, read both shapes and park the rest, then prove that every offset was seen.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--same-key-same-partition
+- kafka--partition-read-order
+- kafka--adding-partitions-remaps-keys
+- kafka--committed-offset-next-message
+- kafka--retention-is-a-read-deadline
+- kafka--retention-hours-default
+- kafka--topic-config-add
+- kafka--committed-offsets-expire
+- kafka--offsets-retention-default-10080
+- kafka--auto-offset-reset-default-latest
+- kafka--consumer-enable-auto-commit
+- kafka--consumer-commit-order-semantics
+- kafka--reset-offsets-inactive
+- kafka--consumer-rewind-offset
+- kafka--connect-errors-tolerance
+- kafka--connect-dead-letter-queue-topic
+- kafka--connect-dlq-context-headers
+- postgres--on-conflict-update-where
+- postgres--on-conflict-update-atomic
+- postgres--pg16-on-conflict-do-nothing
+- postgres--pg16-returning-only-inserted-rows
+- kafka--consumer-groups-tool-shows-lag
+- kafka--markers-take-offsets
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/upstream-schema-change.png
+    alt: The seven offsets after the stuck record, each ending applied, parked or superseded
+architecture:
+  id: upstream-schema-change
+minutes: 20

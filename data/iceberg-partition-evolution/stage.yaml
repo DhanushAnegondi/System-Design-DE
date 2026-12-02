@@ -1,0 +1,10 @@
+﻿# A static comparison with no edges: the lines under each name are what chooses the destination.
+schema: sdde.architecture/1
+id: iceberg-partition-evolution
+nodes:
+  - {id: spark, label: Spark, logo: spark, role: 'DataFrame.repartition hashes the given expressions.', cards: [spark--dataframe-repartition-hash], concept: null, tables: ['hash of the', 'expressions'], stage: 0, lane: 0, evidence: docs}
+  - {id: kafka, label: Kafka, logo: kafka, role: 'The default producer hashes the record key to choose a partition.', cards: [kafka--producer-default-partitioner], concept: null, tables: ['hash of the', 'record key'], stage: 0, lane: 1, evidence: docs}
+  - {id: iceberg, label: Iceberg, logo: iceberg, role: 'A partition transform derives a value from a data column.', cards: [iceberg--hidden-partitioning-transforms], concept: null, tables: ['transform of', 'a column'], stage: 1, lane: 0, evidence: docs}
+  - {id: delta, label: Delta Lake, logo: delta, role: 'A table is partitioned by column values or uses liquid clustering.', cards: [delta--partition-data-predicates, delta--liquid-clustering-replaces-partitioning], concept: null, tables: ['column values', 'or clustering'], stage: 1, lane: 1, evidence: docs}
+edges: []
+variants: []

@@ -1,0 +1,162 @@
+<section data-section="need">
+
+## The problem
+
+A number you have already published can turn out to be wrong because a reading arrives late.
+
+On Wednesday you tell a store manager that the warmest fridge reading on Tuesday was 4 degrees. On Thursday a sensor that had been offline sends a 9 degree reading, taken on Tuesday.
+
+Our example is a cold-chain grocery. Fridge sensors send readings, and we publish one row per day: how many readings there were and the highest temperature.
+
+The day a reading was taken is its event day. The moment we receive it is its arrival. A day we have already published is closed, and a reading that arrives after that is late. A job that builds only today's day leaves Tuesday as it was.
+
+Decide the rule before the code: drop late readings and count them, reopen the day and replace its number, or publish a new revision beside the old one. The right one depends on who has already used the number.
+
+Group the table by event day, not by arrival day, so that one day's rows stay together whenever they arrive. Such a group is called a partition. Keep the arrival too, as a column.
+
+</section>
+
+<section data-section="flow">
+
+## Reopen the day
+
+Keep every reading in a raw table, and build the daily rows from it again for any day that changes.
+
+<Batches />
+
+For each batch the job does four things, in this order:
+
+- Append the readings it has not stored yet to the raw table. <Cite id="pyiceberg--append" />
+- Work out which event days the whole input batch touches.
+- Recompute each of those days from all its raw readings.
+- Replace only those partitions in the summary table.
+
+We use Apache Iceberg, a table format, through its Python library PyIceberg. Its dynamic partition overwrite replaces the partitions it finds in the data you give it. <Cite id="pyiceberg--dynamic-partition-overwrite" />
+
+Pick a rule and follow the same three batches through it:
+
+<RulePicker />
+
+<OnlyThoseDays />
+
+If a recomputed day ends with no rows, it names no partition. To empty it you need an explicit delete filter. <Cite id="pyiceberg--overwrite-filter" /> This example has no deletes.
+
+### The same reading again
+
+A reading id already stored with the same content is skipped. The same id with other content rejects the whole batch. Both are our rules.
+
+<Resends />
+
+Because each day is recomputed from raw, sending an old batch again does not bring an old total back. This holds with one writer at a time.
+
+### Two commits, and a crash between them
+
+The raw append and the summary write are two separate commits. Between them a reader sees the new raw rows and the old totals.
+
+So take the affected days from the whole input batch, not from the rows newly appended. After a crash the retry appends nothing, and only the first choice still knows which days to rebuild:
+
+<Crash />
+
+</section>
+
+<section data-section="checks">
+
+## Other rules and tools
+
+Reopening is one answer, and your tool may already pick another for you.
+
+### Look back a few days
+
+A lookback of N days recomputes the run's day and the N days before it, on every run. It needs no list of affected days, but a reading older than that is never picked up. In the picker above, 07-01 stays short under a one-day lookback. To catch this, count raw readings per day against the published counts.
+
+dbt's microbatch models have a `lookback` setting that processes earlier batches to capture late records, and each time batch can be replaced on its own. <Cite id="dbt--microbatch-lookback" /> <Cite id="dbt--microbatch-batch-replaceable" />
+
+### Keep revisions
+
+Never change a published row. Add a new row with a higher revision number when the day's values change. Readers take the highest revision, and an auditor can still see what was shown first.
+
+Iceberg can also read an older snapshot, a saved version of the table, by its id. <Cite id="pyiceberg--time-travel-snapshot-id" /> This works only until that snapshot is expired. <Cite id="iceberg--expired-snapshots-no-time-travel" />
+
+<FirstShown />
+
+### Stream engines and tools
+
+- **Spark.** In a windowed aggregation with a watermark, the delay is measured back from the greatest event time Spark has processed. Data less than the delay behind it is guaranteed to be aggregated. Older data may or may not be aggregated. <Cite id="spark--watermark-late-data-dropped spark--watermark-never-drops-within-delay spark--watermark-guarantee-one-direction" />
+- **Flink.** In an event-time window with the default allowed lateness of zero, an element is dropped when the watermark has already passed the end of that window. <Cite id="flink--late-elements-dropped-default flink--window-late-until-end-plus-lateness" /> A side output can collect it. <Cite id="flink--late-data-side-output" /> With allowed lateness, the default event-time trigger, `EventTimeTrigger`, can fire the window again. Treat that result as an update of the earlier one. <Cite id="flink--event-time-trigger-fires-late flink--late-firing-updates-result" />
+- **Snowflake.** An append-only stream on the raw table lists the rows added since the point it last read up to. <Cite id="snowflake--stream-append-only-type" /> Their event days are the days to recompute. Selecting from a stream does not move it, even inside a transaction; a DML statement (one that writes rows) has to use it. <Cite id="snowflake--stream-select-does-not-advance" /> In our design a procedure opens one explicit transaction, copies the stream's rows into a staging table created beforehand with `INSERT … SELECT`, and replaces the days those rows name. The commit then moves the stream to the transaction's start, so it moves only if the new totals are written, and an unhandled error rolls everything back. <Cite id="snowflake--stream-dml-consumes-all" /> <Cite id="snowflake--stream-explicit-transaction-same-records" /> <Cite id="snowflake--stream-advance-on-commit" /> <Cite id="snowflake--procedure-unhandled-error-rollback" />
+- **Airflow.** Clearing a past task instance runs that instance again. <Cite id="airflow--clear-task-to-rerun" /> It recomputes the same day if its code reads the day from the Dag run's data interval. It does not find which days got late data. <Cite id="airflow--data-interval" />
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+From here on the page is about cost, failures and limits.
+
+### What it costs
+
+<Estimate />
+
+### What changes downstream
+
+Restating a day changes everything built from it. In our design the summary job writes a pending row per batch and day, with the old and new values, before it publishes. It releases the row once the published snapshot holds the new values, so a retry can still send the notice. The "After a restatement" board shows who reads the released rows.
+
+Reopening keeps one simple table but changes numbers people have already seen. Revisions keep that history and make every reader filter for the latest.
+
+Adding late counts onto the old total looks cheaper than recomputing. A retry then counts them twice unless the addition is deduplicated. A highest value can be updated by comparing, but an average cannot be updated from the old average alone.
+
+### How you notice
+
+- Per day, compare distinct readings in raw with the published count.
+- For each batch, watch the age of the oldest late reading.
+- Count the days restated per run.
+
+### When not to reopen
+
+The number was already invoiced or filed. Publish a revision or an adjustment instead. This is our guidance.
+
+### Limits of this design
+
+- One writer at a time.
+- Readings are never updated or deleted.
+- The raw rows of a day must still exist when you reopen it.
+
+### Questions an interviewer asks next
+
+- **How late is too late?** Choose a cut-off with the readers of the number, and count what arrives after it instead of losing it silently.
+- **What happens to a monthly total?** Rebuild every month that holds a restated day, from all of that month's days.
+- **How do you rebuild 90 days without blocking today?** Run old days as separate, smaller runs, and keep one writer per table at a time.
+- **What if the sensor's clock is wrong?** The event day is only as good as the clock. Keep the arrival time and hold readings whose day is implausible.
+
+Related pages: [overwrite a partition or table](/concepts/overwrite-partition-or-table/) for the replace step, and [merge and stateful merge](/concepts/merge-and-stateful-merge/) when single rows change.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with the three batches above, run on 07-01, 07-02 and 07-03 in that order.
+
+<Reveal question="1. What is published for each day after B3 under: drop, a one-day lookback, and reopen?">
+
+<PracticeAnswer />
+
+Drop sets r6 and r7 aside. The lookback fixes 07-02 but leaves 07-01 wrong. r2 is a duplicate under every rule.
+
+</Reveal>
+
+<Reveal question="2. Under revision, which rows does the table hold after B3?">
+
+<PracticeRevisions />
+
+</Reveal>
+
+<Reveal question="3. Then batch B4 brings one reading: r8, sensor S2, taken 07-01, 10.0 degrees. What changes?">
+
+<PracticeNext />
+
+</Reveal>
+
+</section>

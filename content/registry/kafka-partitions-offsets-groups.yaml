@@ -1,0 +1,42 @@
+﻿title: 'Kafka partitions, offsets, and groups'
+summary: Trace key placement, consumption and restart.
+tool: kafka
+register: explainer
+dataset: orders
+traces: [kafka-group]
+cards:
+- kafka--topics-partitioned-for-scalability
+- kafka--consumer-group-one-consumer-per-partition
+- kafka--producer-default-partitioner
+- kafka--custom-partitioner
+- kafka--client-murmur2-random
+- kafka--partition-read-order
+- kafka--consumer-offset-position
+- kafka--consumer-groups-deliver-once-per-group
+- kafka--consumer-auto-offset-reset
+- kafka--consumer-position-next-record
+- kafka--consumer-commit-order-semantics
+- kafka--consumer-session-timeout
+- kafka--consumer-rebalance-max-poll-interval
+- kafka--consumer-session-timeout-protocol
+- kafka--delivery-semantics-definitions
+- kafka--consumer-commit-before-process
+- postgres--logical-decoding-wal
+- kafka--connect-sink-put-retriable
+- aws--msk-managed-kafka
+- kafka--same-key-same-partition
+- kafka--adding-partitions-remaps-keys
+- kafka--producer-idempotent-delivery
+- kafka--producer-transactions-atomic
+- kafka--consumer-offset-stored-with-output
+- kafka--transaction-offsets-with-output
+- kafka--consumer-isolation-level
+- kafka--consumer-revoke-callback
+components: [C3, C15, C16, C20]
+versions: {kafka: '4.4'}
+evidence: captured
+related: [iceberg-partition-evolution]
+listing:
+  media:
+    src: /stills/kafka-partitions-offsets-groups.png
+    alt: Orders in three Kafka partitions, read by a group of two consumers

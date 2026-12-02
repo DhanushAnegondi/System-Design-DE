@@ -1,0 +1,81 @@
+title: 'Encryption and envelope keys'
+summary: Protect data at rest and in transit.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--kms-envelope-encryption
+- aws--kms-encrypt-4096-bytes
+- aws--kms-generate-data-key-two-copies
+- aws--kms-remove-plaintext-key
+- aws--s3-single-key-atomic
+- aws--kms-does-not-track-data-keys
+- aws--kms-encryption-context-required
+- aws--kms-encryption-context-not-secret
+- postgres--pg16-storage-encryption-theft
+- postgres--pg16-storage-encryption-mounted
+- postgres--pg16-client-side-encryption
+- aws--s3-sse-s3-base-level
+- aws--s3-kms-download-needs-decrypt
+- aws--s3-aws-managed-key-no-cross-account
+- aws--kms-cross-account-both-policies
+- postgres--pg16-sslmode-default-prefer
+- postgres--pg16-default-no-cert-verify
+- postgres--pg16-sslmode-prefer-falls-back
+- postgres--pg16-require-with-root-file
+- postgres--pg16-verify-ca-chain
+- postgres--pg16-verify-full-hostname
+- postgres--pg16-root-cert-file
+- postgres--pg16-hostssl-record
+- postgres--pg16-hostssl-needs-ssl-on
+- postgres--pg16-host-matches-either
+- postgres--pg16-hba-first-match
+- aws--s3-secure-transport
+- aws--kms-shared-quota-throttles
+- aws--encryption-sdk-data-key-caching
+- aws--kms-s3-request-per-object
+- aws--s3-bucket-key-99-percent
+- postgres--pg16-stat-ssl-view
+- postgres--pg16-client-addr-null-socket
+- postgres--pg16-stats-restricted-to-own-sessions
+- aws--kms-rotated-key-decrypts-old
+- aws--kms-rotation-no-reencrypt
+- aws--kms-rotation-compromised-data-key
+- aws--kms-rotation-default-365
+- aws--kms-reencrypt-inside-kms
+- aws--kms-deletion-waiting-period
+- aws--kms-deletion-default-30
+- aws--kms-pending-deletion-no-crypto
+- aws--kms-deleted-key-data-unrecoverable
+- aws--kms-disable-instead-of-delete
+- aws--kms-alarm-pending-deletion
+- aws--s3-existing-objects-after-default-change
+- aws--s3-existing-objects-copy
+- aws--s3-bucket-key-context-bucket-arn
+- aws--s3-bucket-key-existing-copy
+- aws--kms-unusable-key-effect-delayed
+- aws--kms-cancel-deletion-leaves-disabled
+- postgres--pg16-hba-reload
+- aws--rds-encrypt-only-at-create
+- aws--rds-encrypted-snapshot-copy
+- aws--rds-restore-new-instance
+- aws--rds-blue-green-encrypt
+- aws--s3-versioned-copy-keeps-older
+- aws--s3-copy-sends-event
+- aws--s3-copy-5gb-limit
+- aws--s3-delete-version-by-id
+- aws--s3-lifecycle-noncurrent-expiration
+- postgres--transaction-all-or-nothing
+- postgres--unique-insert-waits-for-uncommitted
+- postgres--pg16-on-conflict-do-nothing
+- aws--lambda-web-api
+- aws--kms-calls-recorded-by-cloudtrail
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [idempotency-keys, source-target-reconciliation]
+listing:
+  media:
+    src: /stills/encryption-and-envelope-keys.png
+    alt: A data key encrypts a zone file and is itself wrapped by a key that stays in KMS

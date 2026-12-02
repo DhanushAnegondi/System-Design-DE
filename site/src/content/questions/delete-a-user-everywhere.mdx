@@ -1,0 +1,346 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+A rider emails support to delete everything we have about them, and in April an auditor will ask us to show that it is gone.
+
+Our bike-share has a rider, `u42`, who asks on 1 March at 10:00. Every time on this page is in UTC (Coordinated Universal Time). The rider app calls an API that writes PostgreSQL, with `riders` (the email), `rides` and `payments`. Ride events flow through Kafka to raw files on Amazon S3 and to Iceberg tables. The database's changes also flow into Snowflake as the change log `rides_changes`, as in [CDC to the lakehouse](/concepts/cdc-to-lakehouse/), and dbt (data build tool) builds tables from it. Around them sit a cache of rider profiles, a search index of riders for support, automated database backups, application logs, and files of rider data that finance sends to a partner.
+
+The idea to repeat: **deleting is hiding in the first copy and waiting for a clock in every other one, so the design is a register of copies, one rule and one check each, and a request that is complete only when every check has passed.**
+
+Hold first. Close the account to new writes, put the id on the deletion list, keep the evidence of the request and tell the owner of each copy. Correct state is back when every copy is verified.
+
+**Functional**
+
+- Find every copy of a rider's data.
+- Delete or hide it in each copy.
+- Keep what must be kept in a form that no longer points at the rider.
+- Prove that the rest is gone.
+
+**Non-functional**
+
+- Complete within 30 days of the request.
+- Every step safe to repeat.
+- Survives a restore from a backup.
+- One rider's request touches no other rider.
+
+These needs are assumed for the exercise; in an interview, ask for them first. The design makes no claim to meet any particular law.
+
+<Reveal label="Show the words used on this page">
+
+- A **copy** is one place where `u42`'s data, or the id that points to it, is stored. The **registry** is our list of copies, kept in version control.
+- **Hidden** means queries of the current data no longer return the row. **Removed** means no kept file holds it. **Verified** means a check on that copy found no row for the id after its clock ended.
+- A **clock** is how long a copy keeps data after its delete. An **exception** is a copy we cannot delete in time, with its end date and an owner written down.
+- The **deletion list** is our list of riders who asked to be deleted, read by every writer, as on [catalogs](/concepts/catalogs/). A request is **closed** when it is hidden in every copy the job deletes from at once (the app database, cache, search index, lake tables and Snowflake tables and their copies) and every load or backfill that started before it has committed or failed. Closed is not removed: raw files go on the next daily run, and Kafka, the database log, backups, snapshots and logs hold the data until their clocks end. It is **complete** when every copy is verified or an exception is recorded.
+- A **TTL** (time to live) is the number of seconds until a cache key expires. **Time Travel** and **Fail-safe** are the two periods for which Snowflake keeps changed data: Time Travel lets you query it, and only Snowflake can recover from Fail-safe. A **vacuum** is PostgreSQL's cleanup of dead row versions, and a **replication slot** marks how far a reader of its log has read.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">How big</h2>
+
+At 500 requests a month the work is the clocks, because each request keeps a copy open for 17 days.
+
+<Size />
+
+The registry holds 15 copies. 14 have a step and a check, and query history, the fifteenth, is an exception. A request stays open until its last deletable clock, the application logs, ends 17 days after it, so about 283 are open at once (500 x 17 / 30). The riders, the rate and the 30 day deadline are assumed; in an interview, ask for them.
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The copies</h2>
+
+Our design is a registry of 15 copies, each with a delete step, a clock and a check.
+
+Pick what to do with the data of a rider who asked by what the copy is for.
+
+<Reveal label="Show the three ways to treat a copy">
+
+<Choices />
+
+</Reveal>
+
+Only a copy we must keep is anonymised, and a copy that must outlive the deadline is the case for a key per rider. Everything else is deleted. Identity taken out of data is in [anonymize or pseudonymize](/concepts/anonymize-or-pseudonymize/), and deleting a key in [encryption and envelope keys](/concepts/encryption-and-envelope-keys/).
+
+The registry lists the copies in three groups of five. Each row is the rule for one copy: how `u42` is deleted, how long the copy keeps data afterwards, and the check that proves it.
+
+<Reveal label="Show the five copies next to the app">
+
+<AppCopies />
+
+</Reveal>
+
+<Reveal label="Show the five copies in the stream, the lake and the warehouse">
+
+<StreamCopies />
+
+</Reveal>
+
+<Reveal label="Show the five copies our pipeline makes, and the rest">
+
+<PipelineCopies />
+
+</Reveal>
+
+The lake's erasure is in [governance, access and retention](/concepts/governance-access-retention/): a delete is hidden at once and removed only when every layer that kept a copy has let go of it. The change log and its delete record are in [CDC to the lakehouse](/concepts/cdc-to-lakehouse/), and the log of the database in [CDC with the write-ahead log](/concepts/cdc-wal-debezium/).
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">The registry and the request</h3>
+
+The registry says what exists, and four tables say what happened to one rider.
+
+<Reveal label="Show the five tables">
+
+<Tables />
+
+</Reveal>
+
+The registry is a file in version control, so a store cannot be given rider ids without a row: the release check fails a change that adds a rider id column or a topic key and has no row. The inventory is never complete from memory. It is complete against the registry.
+
+The privacy web app, through its API, is the only writer of the request and of the deletion list. The erasure job is the only writer of `erasure_copies`. Each store has its own delete path, its owner runs the delete step that the job calls, and nobody deletes by hand without the job recording it.
+
+The job works from the registry as it stood when the request opened and reads it again each day. A store that appears later is checked in, and a request that opened before it was added gets that store's row added. Nothing is complete against a registry the job did not read.
+
+</section>
+
+<h2 id="flow">Deleting each copy</h2>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">The order, and a step for each copy</h3>
+
+The order is fixed: close the account, list the id, delete at the source, then every other copy, and wait for what started earlier.
+
+1. The rider's account is closed to new writes, so nothing new arrives.
+2. The id goes on the deletion list, which every load and backfill reads at the start of each batch.
+3. The app database delete runs. Deleting at the source means a rebuild from it cannot bring the rider back.
+4. The job fans out to the other copies.
+5. The request waits until every load and backfill that started before it has committed or failed, then the lake and warehouse delete runs once more.
+6. Each copy's clock runs.
+7. Checks run daily until the last clock and a margin have passed.
+
+Every step deletes by the rider's id, so a step run twice changes nothing the second time.
+
+For `u42` the clocks end on these dates.
+
+<Clocks />
+
+Query history is not in the table. It is an exception, shown for one year (our reading), and completion does not wait for it.
+
+<Reveal label="Show the app database and its log">
+
+A DELETE does not remove the old version of a row at once, and the standard VACUUM removes dead row versions and marks the space reusable. <Cite id="postgres--pg16-delete-keeps-old-version postgres--pg16-vacuum-removes-dead-versions" /> A row version is kept while it can still be visible to another transaction. <Cite id="postgres--pg16-version-kept-while-visible" /> So the row is hidden at commit, and our job runs the vacuum on the touched tables after every transaction open at the delete has ended, when the vacuum can remove the old version. The documentation says the space is marked available for reuse, not that the bytes are overwritten.
+
+A replication slot prevents removal of the log it needs even when nothing is connected to it, which consumes storage. <Cite id="postgres--replication-slot-retains-wal" /> A stalled slot is therefore a copy with no clock, so we alert on slot lag and treat the local log as removed when every slot has passed the delete. The copy that Amazon RDS uploads for point-in-time restore is on the backup clock. <Cite id="aws--rds-logs-every-five-minutes" />
+
+</Reveal>
+
+<Reveal label="Show Kafka">
+
+A topic keeps records for `log.retention.hours`, 168 by default, per log file, so an event leaves with its log file and not one by one. <Cite id="kafka--retention-hours-default" /> A log file is deleted only after it stops being written. The log rolls to a new segment at the latest `log.roll.hours` after the segment opened, 168 by default, then waits out retention, and the broker checks for deletable logs every 5 minutes and waits 1 minute before it deletes the file. <Cite id="kafka--segment-ms-forces-roll kafka--log-roll-hours-default kafka--retention-check-interval-5-min kafka--file-delete-delay-1-min" />
+
+For an event at 1 March 09:59 the clock is two periods of 168 hours plus the check and the delay, so it is removed by about 15 March 10:05 (our reading) and no earlier than 8 March 09:59. Our rule is that event topics carry the rider id and no email or name, are not compacted, and the erasure waits out retention.
+
+On a compacted topic a record with the key and a null payload is a delete. <Cite id="kafka--compaction-tombstone-delete" /> The delete marker is itself cleaned out after `delete.retention.ms`, 24 hours by default, and compaction runs in the background. <Cite id="kafka--compaction-tombstone-cleaned-later kafka--delete-retention-default-24h kafka--compaction-background-recopy" /> A consumer that is more than that behind can miss the marker, so a consumer lag alert is set under 24 hours. <Cite id="kafka--compaction-delete-markers-missed" />
+
+</Reveal>
+
+<Reveal label="Show the lake and the raw files">
+
+The lake tables' own erasure, snapshot expiry and old object versions are on the governance page linked above: for `u42` the table's files are removed after the 7 March 02:00 expiry. The raw files and the exports need one fact from it: in a versioned S3 bucket a delete adds a delete marker, so an old version goes only by a delete by version id. <Cite id="aws--s3-versioning-delete-marker aws--s3-delete-version-id-permanent" />
+
+Raw files hold many riders each. So on its first daily run after step 5, on 2 March, our job writes each raw file that holds the rider again without the rider's rows and deletes the old versions by version id. The lake's own clocks and its check are on the governance page, whose example rewrites them in its 7 March run, later than here.
+
+</Reveal>
+
+<Reveal label="Show the change log, Time Travel and Fail-safe">
+
+The change log follows [CDC to the lakehouse](/concepts/cdc-to-lakehouse/). A delete arrives with the key and its position and nothing else, the erasure runs after the control row has applied the delete, and the task skips later change rows for the erased key at or below that position. A managed connector keeps soft deleted rows and its journal tables, so an erasure needs a physical delete in each. <Cite id="snowflake--openflow-pg-soft-delete-retention snowflake--openflow-pg-journal-retained snowflake--append-only-deleted-before-offset" />
+
+A deleted row stays in Time Travel, 1 day by default and up to 90 with Enterprise Edition, and then in Fail-safe for 7 days. <Cite id="snowflake--time-travel-default-one-day snowflake--time-travel-enterprise-90-days snowflake--fail-safe-7-days snowflake--fail-safe-only-snowflake-recovers" /> A transient table has no Fail-safe. <Cite id="snowflake--transient-no-fail-safe" /> A long running Time Travel query delays moving data into Fail-safe until it completes. <Cite id="snowflake--long-query-delays-fail-safe" /> Shortening a table's Time Travel moves data older than the new setting into Fail-safe in the background, at a time Snowflake does not state, and data still within the new setting stays in Time Travel. <Cite id="snowflake--time-travel-decrease-moves-to-fail-safe snowflake--time-travel-decrease-within-stays snowflake--time-travel-decrease-background-no-time" /> The retention is set per object and starts when the data is changed or dropped. <Cite id="snowflake--time-travel-retention-per-object snowflake--dropped-data-retention-starts" /> For a row deleted on 1 March at 10:10, Fail-safe ends 8 days later, on 9 March at 10:10. With 90 days of Time Travel it would end 97 days later, on 6 June, past the deadline of 31 March.
+
+Snowflake's documentation states no moment of physical removal after Fail-safe, so the registry records Fail-safe's end as the clock. An account minimum, `MIN_DATA_RETENTION_TIME_IN_DAYS`, raises the effective period to the larger of the two settings, so the registry stores each table's effective period. <Cite id="snowflake--min-retention-effective-max" /> Snowflake Backups, if set up, are point-in-time snapshots that you control, so they are another copy. <Cite id="snowflake--backups-point-in-time-snapshots" /> Our rule is that tables with rider data keep the default, no account minimum is set and no Snowflake Backup covers rider tables. If one ever does, it is its own registry row.
+
+</Reveal>
+
+<Reveal label="Show dbt snapshots, the rollback schema and clones">
+
+dbt creates Snowflake tables as transient by default, with 1 day of Time Travel and no Fail-safe, so derived tables clear faster than raw ones. <Cite id="dbt--snowflake-transient-default dbt--snowflake-transient-time-travel" /> A dbt snapshot records changes to a mutable table over time, and its `hard_deletes` setting, which replaces the legacy `invalidate_hard_deletes`, defaults to `ignore`, which takes no action for deleted records. <Cite id="dbt--snapshot-records-changes dbt--snapshot-hard-deletes-options dbt--snapshot-hard-deletes-ignore-no-action" /> The value `invalidate` sets `dbt_valid_to` and `new_record` adds a row. <Cite id="dbt--snapshot-invalidate-keeps-row" /> In every case a snapshot of `riders` still holds the old rows of `u42`, so our job deletes them by key.
+
+Our warehouse build keeps the previous live schema for rollback, as in [Batch ELT](/concepts/batch-elt-warehouse/). That schema and any clone are independent copies, because a clone is writable and independent of its source. <Cite id="snowflake--clone-independent-of-source" /> Our job deletes the rider by key in them too, because a swap back would otherwise bring `u42` into the live schema. A build that cloned before the delete and swaps after it is a load that started before the request, so step 5 deletes again after its swap. An object the next build replaces stays in Time Travel from the time it is dropped.
+
+</Reveal>
+
+<Reveal label="Show query history and persisted results">
+
+Query history and persisted results are copies we cannot clean. The `query_text` column holds the SQL text, up to 100K characters, and the account usage views keep history for one year. <Cite id="snowflake--query-history-text-column snowflake--account-usage-retention-1-year" /> An email typed into a query is shown that long. The documentation states no time at which Snowflake removes it, so the end date of one year is our reading. A persisted query result computed before the delete expires after 24 hours and is reused only while the table data behind it has not changed. <Cite id="snowflake--persisted-results-24-hours snowflake--persisted-result-reuse-unchanged-data" /> The delete stops that reuse, so this copy is gone by 2 March at 10:10. Our rule is that the SQL we write filters by rider id and never by email, and the registry row says it is not deletable by us and is an exception with an owner.
+
+</Reveal>
+
+<Reveal label="Show the cache, the search index and the exports">
+
+A TTL is the number of seconds until a key expires, and a read of an expired key is treated as not found. <Cite id="aws--elasticache-ttl-expires-key aws--elasticache-expired-key-not-found" /> The job deletes `profile:u42` at once. A read that began before the delete can still fill the cache after it, so the job deletes the key again one TTL after the first delete, at 10:12. This holds because the app's request timeout is under 10 minutes, so a fill from a read that began before 10:02 cannot land after 10:12. A fill that did would expire one TTL after it was written, and the check would find it and reopen the request. The cache cluster keeps no backups (assumed), and ElastiCache backups would be another copy.
+
+Deleting from the search index is our own step. The support index is rebuilt from the app database on its normal schedule, the job deletes the rider's document by id, and the check searches the index by id. Our index runs on Amazon OpenSearch Service with an OpenSearch engine (assumed). All domains take automated snapshots, and on these it takes hourly snapshots and keeps up to 336 of them for 14 days, so the index has a backup copy. <Cite id="aws--opensearch-all-domains-automated-snapshots aws--opensearch-hourly-snapshots-14-days" /> The last snapshot before the delete, taken by 1 March at 11:00, ages out by 15 March at 11:00, and a restore of a snapshot is a restore, so the deletion list runs again.
+
+Every export of rider data is a row in an export registry with the file, the rider ids, the destination and a delete-by date. Files on our storage expire by that date, and a versioned bucket needs the delete by version id as in the lake. A recipient outside our systems is sent a deletion notice, and the copy is waiting, never verified, until they confirm.
+
+</Reveal>
+
+<Reveal label="Show the database backups and the logs">
+
+RDS saves automated backups for the retention period you set, and you can restore to any point in time in it. A restore creates a new instance, and manual snapshots are independent of automated backups. <Cite id="aws--rds-automated-backup-retention-period aws--rds-pitr-new-instance aws--rds-restore-new-instance aws--rds-snapshot-independent-of-automated" /> An automated backup is a storage volume snapshot of the whole instance, and RDS uploads the transaction logs to S3 every five minutes for point-in-time restore. <Cite id="aws--rds-backup-storage-volume-snapshot" /> So we do not edit a backup. It is a copy with a clock.
+
+With a retention of 14 days and one automated backup a day at 03:00, a point-in-time restore to a moment before the 10:02 delete stays possible until 15 March at 10:02, and that is the clock. Manual and final snapshots are not deleted with the instance, so the retention period does not end them. <Cite id="aws--rds-manual-snapshots-kept-on-delete" /> Each is its own registry row with a delete-by date, and none is kept past the deadline with rider data. After any restore the deletion list is run again.
+
+When a backup must outlive the deadline, encrypt each rider's personal values under a key of their own and delete the key. After a KMS (Key Management Service) key is deleted the data under it can no longer be decrypted, so disable it first if you are unsure. <Cite id="aws--kms-deleted-key-data-unrecoverable aws--kms-disable-instead-of-delete" /> KMS deletes a key only after a waiting period of 7 to 30 days, 30 by default, and the key cannot be used while it waits, so schedule the deletion inside the deadline. <Cite id="aws--kms-deletion-waiting-period aws--kms-deletion-default-30 aws--kms-pending-deletion-no-crypto" /> It costs a key lookup on every read of those values.
+
+CloudWatch Logs stores log data indefinitely unless a retention is set, and then deletes data older than it. Deletion typically takes up to 72 hours after the retention date, longer in rare cases. The retention of a log group is one of a listed set of days, including 14 and 30. <Cite id="aws--cloudwatch-logs-retention-indefinite aws--cloudwatch-logs-deletion-lag aws--cloudwatch-logs-retention-values" /> With 14 days, an event at 1 March 10:00 reaches its retention on 15 March at 10:00 and is deleted by 18 March at 10:00. With 30 days it reaches it on 31 March at 10:00 and is deleted by 3 April at 10:00, after the deadline. Our rule is that application logs carry the rider id and no email, with a retention of 14 days.
+
+</Reveal>
+
+What we keep, and how. Payments must be kept, assumed for 7 years. The kept row loses the name and email, its rider id is replaced by a random token, and the mapping row is deleted. The token is carried into the warehouse copies of `payments`, so the warehouse step swaps the id for the token there too. Aggregates computed before the request that no longer identify a rider are kept. Whether that is anonymous enough is a legal question this page does not claim.
+
+</section>
+
+<h2 id="operate">Proving it</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">One check for each copy</h3>
+
+Each copy has one check by rider id, and the request is complete only when every check has passed.
+
+A check runs at the hidden time and daily until the copy's clock and a margin have passed. A check that errors, times out or reads a stale replica is unverified, never no rows. One daily pass for each copy covers all open requests together with a list of ids, not one query for each request.
+
+The rider is told at closed that the data is hidden in every copy we delete from at once and when the last clock ends, and again at complete. The request is complete when every copy is verified or has an exception with an owner and an end date. The record kept holds the id, the dates and the outcome for each copy, and no personal data.
+
+<Reveal label="Show why the job's own log lines stay">
+
+The erasure job logs `u42` at 10:02, 10:12, 10:22 and in every daily check until about 18 March. Its log lines therefore live past the deadline: a line of 18 March reaches 14 days of retention on 1 April and is deleted by 4 April. They hold only the id and the outcomes, no data that the id points to. They are the kept record, not a copy to delete, which is why the check on application logs leaves out the job's own log group.
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">What the checks cannot see</h3>
+
+Three jobs watch for a clock that nobody is counting.
+
+- A slot lag alert, because a stalled replication slot holds the database log with no end.
+- A scheduled settings check that compares every effective setting, the account minimum included, with the registry, and fails on a clock longer than the deadline minus its lag.
+- An alert on any copy that is not verified after its clock and its margin have passed, so a failed check is seen and not read as no rows.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks, and what runs again</h3>
+
+Each failure has a sign and a repair that starts from the deletion list or the registry.
+
+<Faults />
+
+<Reveal label="Show the list, the crash points and the late changes">
+
+The list lives in the control tier's own store, not in the registry file or in a database it protects, so a restore cannot roll it back. Rider ids are never reused, so an old entry never deletes a later rider. A second email about the same id is attached to the open request. A legal hold stops the clock of the data it covers, and the request records it as an exception, never as removed.
+
+A crash after the app database and before the Kafka check is safe. The next run reads `erasure_copies`, sees which copies are recorded and continues at the first copy that is not. A crash after a store committed its delete and before the job recorded it repeats that delete, which changes nothing, because the record of a copy is written after its step commits and the two commits are in two stores.
+
+A load or backfill that started before the request can still commit the rider's rows after the delete, so the request stays open until each has committed or failed. Then the lake and warehouse delete runs again, and deleting rows that are already gone changes nothing. A late change reopens the request: a restore, a replay, a copy found later, or a hit in a daily check. After any restore the job deletes again every rider on the deletion list, open or closed, and the list keeps closed entries at least as long as the longest restore window and the longest backup retention.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">At 10 times</h2>
+
+At 10 times the requests the daily pass grows longer, not more frequent, and the first thing to break is a setting.
+
+At 5,000 requests a month about 2,833 ids are open in one pass, which is still 14 queries with a longer list of ids. The clock that can break is not volume but a setting: a table whose retention was raised, a log group left at 30 days, or a backup retention above the deadline.
+
+<Reveal label="Show the arithmetic at 10 times">
+
+<Scale />
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. A Snowflake table keeps the default Time Travel of 1 day, and the account sets no minimum retention. A row for rider u7 is deleted on 5 May at 14:20. When do Time Travel and Fail-safe end for it?">
+
+Time Travel ends on 6 May at 14:20, and Fail-safe runs 7 more days, to 13 May at 14:20. A long running Time Travel query can delay the move into Fail-safe.
+
+</Reveal>
+
+<Reveal question="2. Application logs have a retention of 30 days. A request opens on 1 March at 10:00, and the deadline is 31 March at 10:00. The last event is at 10:00. Will the log copy be removed in time?">
+
+No. The event reaches its retention on 31 March at 10:00, and CloudWatch typically deletes up to 72 hours later, by 3 April at 10:00. Set 14 days, or record an exception.
+
+</Reveal>
+
+<Reveal question="3. The request of u42 closed on 1 March. On 12 March the database is restored from the automated backup of 28 February at 03:00, with a retention of 14 days. What do you do before the app serves it?">
+
+The restored data holds `u42`. Delete again every rider on the deletion list, open and closed, in one delete. The entry is still there because the list is not stored in the database that was restored, and closed entries are kept at least as long as the longest backup retention.
+
+</Reveal>
+
+<Reveal question="4. The cache TTL is 10 minutes, and app requests time out in under 10 minutes. The key profile:u42 is deleted at 10:02. A read that started at 10:01 writes the old profile back at 10:03. What happens, and what does the job do?">
+
+The key is back from 10:03, and without a second delete it would stay until 10:13. The job deletes it again at 10:12, one TTL after the first delete, and the check at 10:22 finds no key.
+
+</Reveal>
+
+<Reveal question="5. The check for the riders snapshot table finds old rows of u42 after the delete in riders. The dbt setting hard_deletes is its default. Why, and what now?">
+
+A dbt snapshot records changes over time, and with the default `ignore` nothing happens to the rows of a deleted rider. The value `invalidate` would only set `dbt_valid_to`. Delete the rows by rider id from the snapshot table, then verify.
+
+</Reveal>
+
+<Reveal question="Follow-up: we deleted the row. Is the rider's data gone?">
+
+Strong: hidden in one copy; names the other copies, their clocks and the check that proves it. Weak: "Yes, the DELETE committed."
+
+</Reveal>
+
+<Reveal question="Follow-up: what about backups?">
+
+Strong: a row cannot be taken out of a backup, so let it expire inside the deadline, delete again after any restore, or encrypt per rider when a backup must live longer. Weak: "We restore it and edit it."
+
+</Reveal>
+
+<Reveal question="Follow-up: a replay brings the user back. How do you stop it?">
+
+Strong: writers read the deletion list at each batch start, and the list outlives the restore windows. Weak: "We do not replay."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not anonymise instead of delete?">
+
+Strong: for records that must stay, yes, with the mapping removed, and say that whether it is enough is a legal question; delete the rest. Weak: "Hash the email."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you know a check did not just fail?">
+
+Strong: a check that errors, times out or reads a stale replica is unverified, never no rows. Weak: "No output means no rows."
+
+</Reveal>
+
+</section>

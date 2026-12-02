@@ -1,0 +1,13 @@
+diff --git a/site/src/player/machine.ts b/site/src/player/machine.ts
+index 37ddb43..436cb19 100644
+--- a/site/src/player/machine.ts
++++ b/site/src/player/machine.ts
+@@ -34,7 +34,7 @@ export function transition(ctx: PlayerCtx, e: PlayerEvent): PlayerCtx {
+       return status === "playing" ? go("paused") : ctx;
+     case "TICK":
+       if (status !== "playing") return ctx;
+-      return hasNext ? go("playing", index + 1) : go("ended");
++      return go("playing", index + 1);
+     case "STEP_DONE":
+       return status === "stepping" ? go(ctx.resumeTo) : ctx;
+     case "NEXT":

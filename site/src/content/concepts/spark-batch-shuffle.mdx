@@ -1,0 +1,210 @@
+<section data-section="need">
+
+## One piece of work is still running
+
+On a night when our bike-share's report job also numbered each station's rides in time order, it took three times longer than usual, and the screen showed 199 pieces of work finished and one still running.
+
+Each night one job reads yesterday's ride files, assumed to be 40 GB, keeps completed rides, works out rides and revenue for each of 300 stations, and writes the day. This page compares that totals-only job with the numbering one; the stuck piece belongs to the numbering one.
+
+To fix that night we need three things:
+
+- To know which pieces the job is made of, so we can say which one is slow.
+- To tell a job that is slow all over from one oversized piece.
+- To run the day again without counting any ride twice.
+
+**Apache Spark** is the engine that runs this job by splitting it over several machines. Four words to start with:
+
+- **Driver**: the program that plans and hands out work.
+- **Executor**: a process on a worker machine that runs that work. <Cite id="spark--cluster-executors" />
+- **Partition**: one slice of the data.
+- **Task**: the work on one partition, sent to one executor. <Cite id="spark--task-unit-of-work spark--one-task-per-partition" />
+
+</section>
+
+<section data-section="flow">
+
+## From your code to jobs, stages and tasks
+
+Spark waits until you ask for a result, and then splits the work into a job, its stages and their tasks.
+
+The first picture at the top shows that shape for our report.
+
+<h3 className="mt-8 text-name">Nothing runs until an action</h3>
+
+Writing a filter computes nothing yet.
+
+Spark's DataFrames, and the transformations on its core datasets (resilient distributed datasets, or RDDs), are **lazy**: they run only when an **action**, a request that needs a result, asks for one. <Cite id="spark--dataframe-lazy spark--transformations-lazy" /> Writing the report is an action, and so is counting rows, so checking for input before the write adds work that the simple picture below leaves out.
+
+An action starts a **job**, a set of many tasks. <Cite id="spark--job-spawned-by-action" /> One program can start several jobs, so read the **Jobs tab** of Spark's web page for how many a run had.
+
+<h3 className="mt-8 text-name">Stages and tasks</h3>
+
+A job is divided into **stages**, groups of tasks, and stages depend on each other. <Cite id="spark--job-divided-into-stages" />
+
+The RDD guide, Spark's guide to its core datasets, describes stages as separated by shuffles. <Cite id="spark--stages-separated-by-shuffle" /> So here is a simple picture of our report before adaptive execution changes anything, assuming one exchange: one stage reads and filters, then grouping by station needs rows to move (an **exchange**), then a second stage totals each station. <Cite id="spark--explain-partial-sum-then-exchange" /> To see what a run really did, inspect its **physical plan** (the steps Spark chose) and the stage page.
+
+A stage normally schedules one task per input partition. A retry or a second copy of a slow task adds more attempts. <Cite id="spark--one-task-per-partition spark--task-max-failures-default spark--speculation-off-by-default" />
+
+<h3 className="mt-8 text-name">The shuffle: one station's rows must meet</h3>
+
+Rides of one station can sit in many partitions, and to be worked on together they have to be brought to one place.
+
+That move is the **shuffle**. It costs disk, serialisation (turning rows into bytes) and network. <Cite id="spark--shuffle-key-values-colocated spark--shuffle-expensive-io" />
+
+As the RDD guide describes it: repartitioning, most operations ending in `ByKey`, and joins can cause one. The tasks before the shuffle sort their output by target partition into files, and the tasks after it read their blocks. <Cite id="spark--join-and-bykey-shuffle spark--map-output-sorted-to-file" /> That is a description of RDDs, not a promise about every SQL plan.
+
+<h3 className="mt-8 text-name">How many partitions, so how many tasks</h3>
+
+Two settings give the first estimate of the task count, assuming large, splittable files packed ideally.
+
+- Reading files, `spark.sql.files.maxPartitionBytes` is the most bytes packed into one partition, 128 MB by default. Small files and the cost of opening each file change the count. <Cite id="spark--files-max-partition-bytes spark--files-open-cost" />
+- After a shuffle, `spark.sql.shuffle.partitions` gives 200 partitions by default. <Cite id="spark--shuffle-partitions-default" />
+
+**Adaptive query execution**, Spark changing the plan while it runs, is on by default and can merge small shuffle partitions. <Cite id="spark--aqe-enabled-default spark--aqe-coalesce-enabled-default" />
+
+Our advice: read the shuffle sizes of a run before touching the number. Then choose:
+
+- **Keep 200** when the partition sizes look reasonable.
+- **Raise it** when each shuffle partition is so big that tasks spill or run long.
+- **Let adaptive execution merge** when many partitions are tiny.
+
+<h3 className="mt-8 text-name">A result you use twice</h3>
+
+By default a transformed dataset may be computed again for each action, so a count followed by a write can read the input twice. <Cite id="spark--recompute-without-persist" />
+
+`persist` asks Spark to keep it. A kept piece can still be lost or evicted (pushed out to make room), and is then computed again. <Cite id="spark--lost-cached-partition-recomputed spark--cache-drops-lru" /> The guide says this of RDDs; we apply it to the report. Persist when the data is used again and building it again costs more than keeping it. Otherwise let it be computed again.
+
+</section>
+
+<section data-section="size">
+
+## How big is the work?
+
+With stated sizes you can estimate the task counts before anything runs.
+
+<Sizes />
+
+<ReadTime />
+
+One task far bigger than the rest holds its stage, and by our reading the stages that depend on it wait. <Cite id="spark--job-divided-into-stages" /> At ten times the data, when all rows must move, the first limit we expect is the size of each shuffle partition.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Four looks tell you what a run did.
+
+- **Jobs tab**: how many jobs your program started.
+- **Stage list**: bytes read, shuffle read and shuffle write, so you see which stage moved the data. <Cite id="spark--web-ui-stage-shuffle-columns" />
+- **Stage page**: in the summary of all tasks, compare the largest with the middle one for time, shuffle read and spill. <Cite id="spark--web-ui-task-summary spark--web-ui-shuffle-spill" />
+- **Physical plan**: look for a partial sum below the exchange. <Cite id="spark--explain-partial-sum-then-exchange" />
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows a scheduler starting the extract, waiting for its complete mark, then starting one job that replaces the day's report.
+
+<h3 className="mt-8 text-name">One task far bigger than the rest</h3>
+
+**Skew** means one slice of the data is far bigger than the others.
+
+Say one station holds 30% of the shuffled bytes, 12 GB of the 40. Some work needs all of a station's rows together, such as numbering its rides in time order. In our simple picture, built on the RDD guide's rule that a key's values are brought together, those rows land in one task. The other 28 GB averages about 140 MB over all 200 partitions, assuming it spreads evenly and shuffled bytes equal file bytes; the busy task may get other stations too. <Cite id="spark--shuffle-key-values-colocated" /> You notice it on the stage page: one task far above the middle one. <Cite id="spark--web-ui-task-summary" />
+
+For a **sum** or a **count** the busy station is much milder. A physical plan can show a partial sum in each read task before the exchange. <Cite id="spark--explain-partial-sum-then-exchange" /> If the inspected plan emits at most one partial row per station per read partition, at most `300 x 320 = 96,000` rows cross it, at most 320 for any one station; a task that handles several stations can receive more. See [local and distributed aggregation](/concepts/local-and-distributed-aggregation/).
+
+When all rows must meet, our order of repairs is:
+
+- Ask whether the key can be finer **without changing the answer**.
+- If not, carry only the columns you need into the shuffle.
+- Give that stage the memory and time it needs.
+
+Do not expect adaptive execution to fix it: its skew split is described for sort-merge joins, so we do not count on it for a hot grouping or window key. <Cite id="spark--aqe-skew-join-split" /> Skewed joins are on [Spark joins and adaptive execution](/concepts/spark-joins-and-aqe/).
+
+<h3 className="mt-8 text-name">Retries, and things that happen twice</h3>
+
+A failed task is tried again, so anything it does to the outside world can happen again.
+
+With default settings:
+
+- A task that fails 4 times in a row makes Spark give up the job (`spark.task.maxFailures`); a success resets its count. This is one limit, not the only way a job can fail. <Cite id="spark--task-max-failures-default spark--task-max-failures-value" />
+- A stage is aborted after 4 consecutive attempts (`spark.stage.maxConsecutiveAttempts`). <Cite id="spark--stage-max-attempts-default" />
+- Starting a second copy of a slow task (`spark.speculation`) is off. <Cite id="spark--speculation-off-by-default" />
+
+Spark warns that a counter update made by a task inside a transformation may be applied more than once if tasks or stages run again; for updates inside actions it applies each task's update once. <Cite id="spark--task-updates-may-apply-twice" /> Neither rule covers an outside service. Our reading: a call to an email or payment service from inside a task can also happen twice.
+
+Our repair: record durably what you intend to send, then send it with a stable key that the receiving service enforces. Committing and then sending still leaves a gap if the program dies between the send and noting it. If the service cannot enforce the key, duplicates remain possible. See [idempotency keys](/concepts/idempotency-keys/).
+
+<h3 className="mt-8 text-name">Running the whole day again</h3>
+
+A rerun must replace the day and never append to it.
+
+Our design: the report is an **Iceberg** table, a table format that commits changes as a whole, partitioned by ride day. The job writes with a static `INSERT OVERWRITE` that names the day in its `PARTITION` clause and selects only that day's rides. Without the clause, every partition is replaced. The overwrite is atomic (all or nothing), and static is Spark's default mode. <Cite id="iceberg--spark-insert-overwrite-atomic iceberg--spark-overwrite-default-static iceberg--spark-static-overwrite-filter iceberg--spark-static-overwrite-all" />
+
+- **Crash before the commit**: the earlier version of the day stays. Run the job again.
+- **Not sure whether it committed**: look at the table first.
+- **Two writers**: one writer per day, counting scheduled, manual and retry runs. A new attempt starts only after the earlier one is confirmed stopped. We compare no versions, so a late retry on older files can overwrite the newer report; after a correction, run the newest files last.
+- **Nothing arrived**: an empty result is expected to empty the day, so with no complete file set, or no input rows in it, we stop before writing and raise an alert. Rides with none of them completed are a valid empty result, and writing it clears the day on purpose.
+- **Input still arriving**: the scheduler starts the extract. Each extract writes a new set of files that is never changed and marks that set complete last. The scheduler starts the job only on that mark, and the job and its retries read that same set. See [readiness markers](/concepts/readiness-markers-and-triggers/).
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<FinePrint />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes; every question uses Spark 4.3 with default settings.
+
+<Reveal question="1. A job reads 8 GB of large splittable files, packed ideally, and groups them by zone. Estimate the read tasks and the planned grouping partitions.">
+
+About `8 x 1024 / 128 = 64` read tasks, and 200 grouping partitions before adaptive execution merges any. Both are estimates.
+
+</Reveal>
+
+<Reveal question="2. A job reads, filters, adds a column, groups by station and writes, as one action. Assume exactly one exchange, no other stage boundary and no adaptive changes. How many stages, and where is the cut?">
+
+Two stages in that simple picture, and the cut is the exchange for the grouping. For a run that happened, check the physical plan and the stage page.
+
+</Reveal>
+
+<Reveal question="3. A program calls count on a filtered dataset and then writes the same dataset, without persist. What may happen?">
+
+The read and the filter may run twice. Persist the dataset if building it again costs more than keeping it, knowing that lost or evicted pieces are still computed again.
+
+</Reveal>
+
+<Reveal question="4. One task fails three times and succeeds on the fourth try. Is the job lost?">
+
+No. Those three failures alone do not use up the default limit of four failures in a row, and the fourth try succeeded.
+
+</Reveal>
+
+<Reveal question="5. There are 500 stations and 100 read partitions, and the job sums fares per station. The inspected plan emits at most one partial row per station per read partition. Up to how many rows cross that exchange?">
+
+Up to `500 x 100 = 50,000` rows.
+
+</Reveal>
+
+<Reveal question="6. A step inside each task sends a discount email per row, and a task is retried. What can happen, and what do you change?">
+
+Emails can go out twice, if an attempt sent some before it failed. Write the list of emails as data first, then send from it with one key per email. Only a mail service that refuses a repeated key closes the gap. Without it, a crash after a send and before noting it can still send twice.
+
+</Reveal>
+
+</section>

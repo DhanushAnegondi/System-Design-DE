@@ -1,0 +1,40 @@
+/* Table detail sheet: side on a desktop, bottom on a phone. Imported by the sheet, which the worksheet opens too. */
+.td-sheet {
+  --surface: var(--plate);
+  --surface-2: color-mix(in srgb, var(--lo) 32%, var(--plate));
+  --text: var(--ink);
+  --text-2: color-mix(in srgb, var(--ink) 82%, var(--plate));
+  --bg: var(--ground);
+  --border: var(--lo);
+  --border-strong: var(--mid);
+  --accent-soft: var(--accent-tint);
+  --code-bg: color-mix(in srgb, var(--lo) 18%, var(--plate));
+  --font-body: var(--font-sans);
+  --font-head: var(--font-sans);
+}
+.sx-badge { flex: none; font: 600 12px/15px var(--font-mono); padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-2); background: var(--surface); }
+.sx-badge[data-k="PK"] { color: var(--accent); border-color: var(--accent); }
+.td-back { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--ink) 40%, transparent); }
+.td-sheet { position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; max-height: 85vh; display: flex; flex-direction: column; border-radius: 16px 16px 0 0; background: var(--surface); color: var(--text); font-family: var(--font-body); box-shadow: 0 -8px 40px color-mix(in srgb, var(--ink) 20%, transparent); }
+@media (min-width: 768px) { .td-sheet { left: auto; top: 0; width: min(560px, 100vw); max-height: none; border-radius: 0; } }
+.td-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
+.td-head > div:first-child { flex: 1; min-width: 0; }
+.td-title { margin: 0; font: 700 19px/1.3 var(--font-body); }
+.td-tech { font: 12px var(--font-mono); color: var(--muted); }
+.td-x { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; }
+.td-sheet :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.td-body { overflow: auto; flex: 1; padding: 0 20px 28px; overscroll-behavior: contain; }
+.td-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; margin: 16px 0 4px; }
+.td-wide { grid-column: 1 / -1; }
+.td-facts dt, .td-h { font: 600 12px var(--font-body); color: var(--muted); }
+.td-facts dd { margin: 4px 0 0; font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.td-h { margin: 24px 0 8px; }
+.td-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--border); border-radius: 8px; }
+.td-scroll table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.td-scroll th { text-align: left; padding: 8px 12px; background: var(--surface-2); font: 600 12px var(--font-mono); color: var(--muted); white-space: nowrap; }
+.td-scroll td { padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+.td-scroll code, .td-value, .td-type { font: 12px var(--font-mono); }
+.td-value { white-space: nowrap; }
+.td-type { color: var(--muted); }
+.td-link { display: block; font-size: 12px; color: var(--muted); }
+.td-scroll .sx-badge { margin-right: 4px; }

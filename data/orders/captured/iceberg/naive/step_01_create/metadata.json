@@ -1,0 +1,119 @@
+{
+  "location": "warehouse/naive/db/orders_naive",
+  "table-uuid": "92a763cf-3556-497e-8ad9-7814bb7f39c4",
+  "last-updated-ms": 1795669940081,
+  "last-column-id": 12,
+  "schemas": [
+    {
+      "type": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "order_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "customer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "sku",
+          "type": "string",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "quantity",
+          "type": "int",
+          "required": false
+        },
+        {
+          "id": 5,
+          "name": "unit_price",
+          "type": "decimal(10, 2)",
+          "required": false
+        },
+        {
+          "id": 6,
+          "name": "amount",
+          "type": "decimal(10, 2)",
+          "required": false
+        },
+        {
+          "id": 7,
+          "name": "currency",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 8,
+          "name": "status",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 9,
+          "name": "placed_at",
+          "type": "timestamptz",
+          "required": false
+        },
+        {
+          "id": 10,
+          "name": "updated_at",
+          "type": "timestamptz",
+          "required": false
+        },
+        {
+          "id": 11,
+          "name": "_load_id",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": 12,
+          "name": "_extracted_at",
+          "type": "timestamptz",
+          "required": false
+        }
+      ],
+      "schema-id": 0,
+      "identifier-field-ids": []
+    }
+  ],
+  "current-schema-id": 0,
+  "partition-specs": [
+    {
+      "spec-id": 0,
+      "fields": [
+        {
+          "source-id": 9,
+          "field-id": 1000,
+          "transform": "day",
+          "name": "placed_at_day"
+        }
+      ]
+    }
+  ],
+  "default-spec-id": 0,
+  "last-partition-id": 1000,
+  "properties": {},
+  "snapshots": [],
+  "snapshot-log": [],
+  "metadata-log": [],
+  "sort-orders": [
+    {
+      "order-id": 0,
+      "fields": []
+    }
+  ],
+  "default-sort-order-id": 0,
+  "refs": {},
+  "statistics": [],
+  "partition-statistics": [],
+  "format-version": 2,
+  "last-sequence-number": 0
+}

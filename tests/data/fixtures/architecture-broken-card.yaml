@@ -1,0 +1,17 @@
+# Defect: node card id does not resolve to a file under content/sources/.
+schema: sdde.architecture/1
+id: broken-card
+nodes:
+  - id: postgres
+    label: Postgres
+    logo: postgresql
+    role: "Holds the orders table."
+    cards: [postgres--no-such-card]
+    concept: null
+    tables: [public.orders]
+    stage: 0
+    lane: 0
+    evidence: captured
+edges: []
+variants:
+  - { axis: load, id: idempotent, label: idempotent load, trace: question-loads, active: [postgres], dimmed: [], hidden: [] }

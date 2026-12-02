@@ -1,0 +1,13 @@
+{
+  "010_totals": [
+    {
+      "row_count": 0,
+      "order_count": 0,
+      "amount": "0.00"
+    }
+  ],
+  "020_duplicate_keys": [],
+  "030_diff_source": [],
+  "040_by_day": [],
+  "050_extract_duplicates": []
+}

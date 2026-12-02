@@ -1,0 +1,67 @@
+{
+  "010_totals": [
+    {
+      "row_count": 154,
+      "order_count": 154,
+      "amount": "27330.18"
+    }
+  ],
+  "020_duplicate_keys": [],
+  "030_diff_source": [
+    {
+      "side": "missing_in_target",
+      "order_id": "ord_4830",
+      "status": "cancelled",
+      "amount": "69.26",
+      "updated_at": "2026-11-23T09:30:00Z"
+    },
+    {
+      "side": "missing_in_target",
+      "order_id": "ord_4851",
+      "status": "cancelled",
+      "amount": "212.02",
+      "updated_at": "2026-11-23T10:30:00Z"
+    },
+    {
+      "side": "missing_in_target",
+      "order_id": "ord_4872",
+      "status": "cancelled",
+      "amount": "399.66",
+      "updated_at": "2026-11-23T11:30:00Z"
+    },
+    {
+      "side": "missing_in_target",
+      "order_id": "ord_4893",
+      "status": "cancelled",
+      "amount": "53.49",
+      "updated_at": "2026-11-23T12:30:00Z"
+    },
+    {
+      "side": "missing_in_target",
+      "order_id": "ord_4914",
+      "status": "cancelled",
+      "amount": "57.66",
+      "updated_at": "2026-11-23T13:30:00Z"
+    },
+    {
+      "side": "missing_in_target",
+      "order_id": "ord_4935",
+      "status": "cancelled",
+      "amount": "108.68",
+      "updated_at": "2026-11-23T14:30:00Z"
+    }
+  ],
+  "040_by_day": [
+    {
+      "placed_day": "2026-11-23",
+      "row_count": 149,
+      "amount": "26575.79"
+    },
+    {
+      "placed_day": "2026-11-24",
+      "row_count": 5,
+      "amount": "754.39"
+    }
+  ],
+  "050_extract_duplicates": []
+}

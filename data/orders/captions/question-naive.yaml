@@ -1,0 +1,73 @@
+trace: question-naive
+phases:
+- id: initial
+  label: Initial loads
+- id: rerun
+  label: Rerun
+- id: backfill
+  label: Backfill
+steps:
+  create:
+    title: Create db.orders_naive
+    caption: PyIceberg creates db.orders_naive, partitioned by day of placed_at, and a local SQL catalog records where its first metadata file is.
+    cards:
+    - iceberg--catalog-tracks-current-metadata
+    - iceberg--transform-day
+    - pyiceberg--sql-catalog-sqlite-local
+  extract-load-0001:
+    title: Extract load_0001
+    caption: Postgres exports the 155 orders updated on 2026-11-23 to a CSV file, and the read cutoff moves to the window's end.
+    cards:
+    - postgres--copy-query-result
+    - postgres--copy-formats
+  load-0001:
+    title: Load load_0001
+    caption: The first load appends 155 rows to the empty table in one snapshot, and moving the catalog pointer makes them visible.
+    cards:
+    - pyiceberg--append
+    - iceberg--operation-append
+    - iceberg--commit-swaps-metadata-pointer
+    - iceberg--reader-uses-loaded-snapshot
+  extract-load-0002:
+    title: Extract load_0002
+    caption: Postgres exports the 7 rows with updated_at from 00:00 up to 01:00 on 2026-11-24, and the read cutoff moves to 01:00.
+    cards:
+    - postgres--copy-query-result
+    - postgres--copy-formats
+  load-0002:
+    title: Append load_0002
+    caption: Appending all 7 rows stores the 4 changed orders a second time, so the table holds 162 rows for 158 orders.
+    cards:
+    - pyiceberg--append
+    - iceberg--operation-append
+  extract-load-0003:
+    title: Extract load_0003 with an overlap
+    caption: Starting 10 minutes before the last cutoff, the extract catches a late refund; the replay repeats ord_5012, so the CSV has 9 rows.
+    cards:
+    - postgres--copy-query-result
+    - postgres--select-never-sees-uncommitted
+    - postgres--watermark-late-commit-not-stated
+  load-0003-run1:
+    title: Append load_0003
+    caption: The append adds all 9 rows, repeats included, so the table holds 171 rows for 160 orders.
+    cards:
+    - pyiceberg--append
+    - iceberg--operation-append
+  load-0003-run2:
+    title: Run load_0003 again
+    caption: Rerunning the same file appends its 9 rows once more, so the table grows to 180 rows for the same 160 orders.
+    cards:
+    - pyiceberg--append
+    - iceberg--operation-append
+  read:
+    title: Read one day
+    caption: A scan for orders placed on 2026-11-24 plans 3 data files and returns 11 rows, with repeated copies of orders included.
+    cards:
+    - pyiceberg--scan-plan-files
+    - iceberg--scan-skips-manifests-by-partition-range
+  backfill:
+    title: Backfill by appending
+    caption: Appending the 149 corrected rows leaves the old rows and cancellations in place, so the table has 329 rows for 160 orders.
+    cards:
+    - pyiceberg--append
+    - iceberg--operation-append

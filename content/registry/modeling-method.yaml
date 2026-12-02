@@ -1,0 +1,29 @@
+title: The modeling method
+summary: Apply eight steps to any business and test that the model answers its questions.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--star-schema-dimension-and-fact
+- azure--star-schema-consistent-grain
+- azure--star-schema-surrogate-key
+- azure--star-schema-scd-type-2
+- dbt--snapshots-scd2
+- postgres--merge-conditional-actions
+- azure--star-schema-time-based-key-lookup
+- postgres--foreign-key-must-match
+- postgres--foreign-key-null-not-checked
+- postgres--partition-pruning-where-clause
+- postgres--explain-shows-plan
+- azure--star-schema-snowflake-dimension
+- azure--star-schema-factless-fact
+- postgres--left-join-null-extended-row
+- postgres--count-skips-null-input
+components: [C1, C3]
+versions: {postgres: '16'}
+evidence: docs
+listing:
+  media:
+    src: /stills/modeling-method.png
+    alt: Eight steps of the data modeling method

@@ -1,0 +1,423 @@
+<section data-section="need">
+
+## The problem
+
+Tonight our bike-share has to reload 90 days of rides, and one station is already showing a bike count that is too high.
+
+Two jobs run each night. The **day load** replaces the rides of one day in the ride table. The **balance job** works out how many bikes each station has: yesterday's count plus today's arrivals and departures, which we call **movements**.
+
+Station `s1` ended day 1 with 8 bikes, and 4 more arrived, net, on day 2. The right answer is 12. Two copies of the job ran at the same moment, each added the 4, and the balance table said 16.
+
+A few words used on this page. A **run** is one execution for one day. A **runner** is a run that is active right now. A **limit** is how many runners may be active at once.
+
+**Requirements**
+
+- Reload the 90 days overnight. We assume a night window of 8 hours.
+- Keep the application's database usable while we do it.
+- Never count a day twice.
+
+</section>
+
+<section data-section="flow">
+
+## One runner or many
+
+Ask one question first: what do two runs share?
+
+| Runs share | How many | Here |
+| --- | --- | --- |
+| Nothing | Many | Rides of separate days |
+| Yesterday's result | One, in order | Balance job |
+| A limited resource | Many, up to what it holds | Database connections |
+| One table's commit | Many, with conflict handling | Lakehouse writers |
+
+This is our rule. A saved position, such as "processed up to here", counts like yesterday's result: one runner, in order.
+
+Several rows can be true at once. Day loads write separate days, so they may run side by side, but they share database connections, so only up to a cap.
+
+### A limit is not a guard
+
+A limit decides how many runs start. It is not our proof that a write is correct.
+
+A script on someone's laptop does not pass through the scheduler's limits. So we also check at the target, at the moment of writing, whether this write may land. We call that check the **guard**.
+
+### The guard for the balance job
+
+The balance job keeps one **state row**, with the last applied day and the code version, and for every applied day a **hash** (a short fingerprint) of the movements it used.
+
+One transaction does everything, so the changes commit together or not at all. <Cite id="postgres--transaction-all-or-nothing" /> We run it at Read Committed, PostgreSQL's default level, so each statement after the lock sees what was committed before that statement. <Cite id="postgres--read-committed-is-default" />
+
+<CodeCard lang="code" caption="The balance guard, in one transaction">{`BEGIN
+SELECT the state row FOR UPDATE
+a file is missing  -> not ready
+read the movements, hash them
+code older         -> stale
+code newer         -> rebuild first
+applied, same hash -> duplicate
+applied, new hash  -> conflict
+not the next day   -> out of order
+write counts and input hash
+set last_day = day
+COMMIT`}</CodeCard>
+
+`FOR UPDATE` locks the row it returns, so a second runner waits there until the first transaction ends. <Cite id="postgres--pg16-for-update-locks-rows" /> Every refusal writes nothing, and a crash before `COMMIT` leaves everything as it was. A run that dies after `COMMIT` is retried, finds the same day and hash, and answers `duplicate`.
+
+The task counts **applied** and **duplicate** as success. Any other answer fails the task, so a person hears about it. A **conflict** is held: the stored counts stay until someone has looked at the changed file, and then rebuilds from that day if the new file is right.
+
+Every station group sends a movement file each day, an empty one if nothing moved. An empty day is then applied and the counts stay, while a missing file is `not ready`.
+
+Follow station `s1` again, from 10 bikes before day 1. Its net movements are d1 -2, d2 +4, d3 -1 and d4 +2, where d1 means day 1.
+
+Day 1 runs twice. Days 2 and 3 load, then two runners start d4 together: one applies it while the other waits. Later someone changes the file for d1 from -2 to -1 and runs d1 again. A rebuild, explained below, puts it right: d1 to d4 become 9, 13, 12 and 14.
+
+<KeyRuns />
+
+### Changing a day that is already applied
+
+An ordinary run never rewrites an applied day. Our **rebuild** is the one way to do it: one transaction on the same state row, which every code fix goes through first.
+
+<Reveal label="Show how a rebuild transaction works">
+
+A rebuild is one transaction. It locks the same state row, then does this, in order:
+
+- Refuses a code version older than the stored one.
+- Only now reads `last_day`, so a day committed a moment earlier is included.
+- Checks that every movement file from the first bad day through `last_day` exists. If one is missing it stops as `not ready` and rolls back.
+- Starts from the day before the first bad day. For day 1 that is a fixed opening count we never overwrite.
+- Recomputes each day, replaces counts (removing rows that no longer exist) and hashes, stores the code version and commits.
+
+So keep the source files for as long as you may need to rebuild from them.
+
+A code fix goes through a rebuild first, even a fix that changes no applied day. Pass the first day the fix affects. For a day that failed and was never applied, pass that day: if `last_day` is still before it, there is nothing to recompute and only the code version moves up. If an old-code run slips in and commits that day first, the rebuild recomputes it.
+
+</Reveal>
+
+<Reveal label="Show a crash and a code upgrade">
+
+Back on `s1`: d5 (+1) crashes once. Later the code is upgraded from version 1 to 2, and d6 (+3) arrives.
+
+<AfterFix />
+
+</Reveal>
+
+### The guard for the day load
+
+A day load writes through 8 connections at once, and a transaction belongs to one connection, so those writes do not commit together. It writes to a staging area first, then publishes on one connection.
+
+Each try of a run is an **attempt** with its own id. Staging rows are keyed by ride day and attempt id, so a retry never adds to the half-written rows of an earlier try. The publish starts only after all 8 writes succeeded.
+
+Before writing, each attempt also adds its own row to an attempts table, marked **open**. A cleanup task may close an attempt it takes for dead, so the publish checks that row first.
+
+<CodeCard lang="code" caption="Publish one ride day, on one connection">{`BEGIN
+lock my attempt row
+    closed           -> stop
+INSERT the day's version row
+    ON CONFLICT DO NOTHING
+SELECT that row FOR UPDATE
+a version is older -> stale
+same, same hash    -> duplicate
+same, other hash   -> conflict
+otherwise          -> applied:
+    replace the day's rows,
+    store versions and hash
+after any of those four answers:
+    delete my staging rows
+    close my attempt row
+COMMIT`}</CodeCard>
+
+A crash before `COMMIT` keeps the old rows and leaves the attempt open for cleanup. As before, `applied` and `duplicate` are success; any other answer, `closed` included, fails the task.
+
+The **code version** goes up when we change the code, and the **input version** when the day's file changes. If the input file has not arrived, the run stops as `not ready` and the day keeps its rows. A file that arrived with zero rides is valid input, and it replaces the day with no rides.
+
+<Reveal label="Show a part sent twice, the first-writer lock and five attempts">
+
+Staging is also unique on attempt id and ride id, and each staging insert says `ON CONFLICT DO NOTHING`, so a part sent twice inside one attempt neither fails it nor doubles its rows. We assume a ride id appears once in a day's file, and check that before loading.
+
+The `INSERT` matters on a brand-new day. `FOR UPDATE` locks only rows it returns, so without a row to lock, two first writers would not wait for each other. <Cite id="postgres--pg16-for-update-locks-rows" /> The version table is unique on the ride day, and the publish runs at Read Committed too. A new row has no versions yet, so it reaches the last branch.
+
+Each answer here, for ride day 2026-11-01, follows from the two versions and the hash.
+
+<DayLoad />
+
+A higher code version with a lower input version is also stale. If two first writers race, the older one can be applied and then replaced, or refused as stale. The newer rows stay either way.
+
+</Reveal>
+
+<Reveal label="Show how crashed staging attempts are cleaned up">
+
+A run that dies hard cannot remove its own staging rows, so a separate **cleanup task** does it on a schedule.
+
+It never trusts age alone, because a slow attempt looks like a dead one. This is our design:
+
+- The cleanup task picks open attempts whose task the scheduler reports as ended, or that have passed the task's time limit.
+- In one transaction it locks the attempt's row, marks it closed and deletes its staging rows.
+- An attempt publishes only if its own row still says open, checked under the same lock.
+
+So the cleanup task does not need to be certain the attempt is dead. If it guessed wrong, the living attempt finds its row closed and publishes nothing: the cost is a rerun, not a half-loaded day. A closed attempt might still write some late staging rows, so each sweep also deletes the rows of attempts already closed.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## How many, and how long
+
+The day loads can go in parallel, so the database connections decide how far.
+
+<Backfill />
+
+Now the ceiling. PostgreSQL's `max_connections` is typically 100 by default and is set at server start. <Cite id="postgres--pg16-max-connections-default postgres--pg16-max-connections-restart" /> Estimated, assuming the server allows 100 and the application and others keep 60, the jobs get 40. We put 32 in a **pool**, a named set of slots that tasks take, and keep 8 spare for the balance job, the cleanup task, the checks and people. At up to 8 connections each, that is **4 day loads at once**; sixteen would not even fit in the server.
+
+Four at once finish inside our 8 hour (480 minute) night. The daily load shares the pool, so set the backfill to 3 at once: 90 days then take 30 rounds, 360 minutes, and one place stays free for the daily run. Both estimates assume 12 minutes a day.
+
+### When one run takes longer than its period
+
+An hourly job that takes 70 minutes falls 10 minutes further behind on each run, if the next starts as soon as one ends. So when a job runs behind, first ask how much of its time is fixed and how much grows with the data.
+
+<Reveal label="Show how bigger runs catch up">
+
+<Hourly />
+
+Two hours of data in one run keeps up exactly, and three gains ground, because the fixed 20 minutes are paid once. If each hour of data cost 60 minutes or more, no batch size would catch up: make the work faster, or split it by something the runs do not share.
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Check that the limits hold and, separately, that the numbers are right.
+
+- Watch active runs and open database connections against your budget.
+- Watch the delay between a day ending and its run finishing.
+- Look for conflicts and for staging attempts that stay open past their time limit.
+- Recount every station from the movements, day by day. The query below should return no rows; each row it does return is a count that is `changed`, `missing` or `extra`. Compare station by station: totals across stations can cancel out.
+
+<Reveal label="Show the recount query">
+
+<CodeCard lang="sql" caption="Stored counts against a recount, per station and day">{`WITH expected AS (
+  SELECT o.station_id, d.ride_day,
+    o.bikes + COALESCE((
+      SELECT SUM(m.net)
+      FROM movements m
+      WHERE m.station_id = o.station_id
+        AND m.ride_day <= d.ride_day
+    ), 0) AS bikes
+  FROM opening o
+  JOIN calendar d ON d.ride_day <=
+    (SELECT last_day FROM job_state)
+)
+SELECT
+  COALESCE(e.station_id, b.station_id)
+    AS station_id,
+  COALESCE(e.ride_day, b.ride_day)
+    AS ride_day,
+  b.bikes AS stored,
+  e.bikes AS expected,
+  CASE
+    WHEN b.station_id IS NULL
+      THEN 'missing'
+    WHEN e.station_id IS NULL
+      THEN 'extra'
+    ELSE 'changed'
+  END AS problem
+FROM expected e
+FULL JOIN balances b
+  ON b.station_id = e.station_id
+  AND b.ride_day = e.ride_day
+WHERE b.station_id IS NULL
+  OR e.station_id IS NULL
+  OR b.bikes IS DISTINCT FROM e.bikes
+ORDER BY 1, 2`}</CodeCard>
+
+Here `opening` holds each station's fixed starting count, `calendar` one row per day from day 1, `job_state` the state row, `movements` the net change per station and day, and `balances` one row per station and day, which is its key.
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Several limits apply to a task at once, and the smallest one that covers the shared thing decides.
+
+The "In production" board at the top shows both jobs, from the station files to the operations web app.
+
+### Where each limit sits
+
+A DAG (directed acyclic graph), which Airflow writes as Dag, is one workflow of tasks. These are Airflow's settings that cap what runs at once. <Cite id="airflow--parallelism-per-scheduler airflow--default-pool-128 airflow--max-active-runs-per-dag airflow--max-active-tasks-per-dag airflow--backfill-concurrency-control" />
+
+| Setting | What it caps | Default |
+| --- | --- | --- |
+| `parallelism` | Tasks running, per scheduler | 32 |
+| `default_pool` | Tasks given no pool | 128 slots |
+| `max_active_runs_per_dag` | Active runs of one Dag; `max_active_runs` sets one Dag | 16 |
+| `max_active_tasks_per_dag` | Tasks running in each Dag run | 16 |
+| Backfill `max_active_runs` | Runs of that backfill | Set per backfill |
+
+The backfill's limit is applied independently of the Dag's own `max_active_runs`. <Cite id="airflow--backfill-concurrency-control" />
+
+A **pool** limits any set of tasks you choose. A task takes one slot unless `pool_slots` says more, and each pool has a setting for whether deferred (paused and waiting) tasks count. <Cite id="airflow--pools-limit-task-sets airflow--pool-slots-per-task airflow--pool-deferred-option" /> A pool counts slots, not connections. It is only as true as each task's `pool_slots`: set it to the connections the task opens.
+
+<Reveal label="Show the limits outside Airflow">
+
+Outside Airflow, other limits apply:
+
+- A Spark JDBC (Java Database Connectivity) read or write uses up to `numPartitions` connections at once. <Cite id="spark--jdbc-numpartitions-connections" />
+- A Snowflake task graph runs one instance at a time by default (`OVERLAP_POLICY` is `NO_OVERLAP`), and a scheduled time that arrives while a scheduled task still runs is skipped. <Cite id="snowflake--task-graph-one-instance-default snowflake--task-overlap-policy-values snowflake--task-one-instance-skips" />
+
+A job that reads "the last hour" by the clock loses that hour when a run is skipped. A job that takes everything after its stored position does not.
+
+</Reveal>
+
+### One runner across every way in
+
+"Only one at a time" needs the scheduler's limit and the guard together.
+
+<Reveal label="Show what an advisory lock adds">
+
+A PostgreSQL advisory lock is a lock on a number your application chooses. The database does not enforce it: it keeps a second runner out only if every writer takes it. <Cite id="postgres--pg16-advisory-locks-not-enforced" /> `pg_try_advisory_xact_lock` takes it if it is free and keeps it for that transaction, so a second runner can leave early instead of doing the work twice. <Cite id="postgres--pg16-try-advisory-xact-lock" /> It saves wasted work. The guard is still what protects the data.
+
+A session-level advisory lock is held until it is released or the session ends. <Cite id="postgres--pg16-advisory-session-lock-held" /> You notice a hung holder by a lock that stays held with no progress. End its session; its open transaction does not commit.
+
+</Reveal>
+
+### Writers of one lakehouse table
+
+When two writers commit to the same table, the tool may refuse one of them.
+
+<Reveal label="Show what Delta Lake and Iceberg do">
+
+On Delta Lake a conflicting write fails with a concurrent modification exception. <Cite id="delta--conflicting-write-fails" /> `ConcurrentAppendException` means another operation added files in a partition yours reads, or anywhere in an unpartitioned table. Partitioning by the columns in your conditions can make the file sets separate. <Cite id="delta--concurrent-append-same-partition delta--disjoint-partition-conditions" />
+
+Apache Iceberg retries a commit 4 times by default before failing (`commit.retry.num-retries`). <Cite id="iceberg--commit-retry-num-retries" /> If two writers keep touching the same files, a higher retry count does not remove the conflict.
+
+</Reveal>
+
+### What breaks, and how you repair it
+
+- **The balance job overlapped with no guard.** The recount shows wrong stations. Stop the job and any hand-run script, and wait until no run is active. Add the guard, with a state row holding the last applied day and the code version. Make every writer use the guard, or take away its write permission. Delete any row dated after `last_day`: the job applies those days again. Rebuild from the first wrong day, check that the recount returns no rows, then restart: the job applies every day after `last_day` in order, and waits at a day whose files have not arrived.
+
+  Days before the first wrong day have no input hash stored, so an ordinary rerun of one is held as a conflict and changes nothing; if such reruns should answer duplicate, run the rebuild from day 1, which needs every file from day 1 and recomputes from the files as they are now.
+- **Connections run out.** Errors rise with the number of running tasks. Put the day loads, daily and backfill, in one pool with `pool_slots` equal to the connections each opens, and size it so that everything outside the pool still fits. Rerun the failed days: each retry stages under a new attempt id. A day that never committed published nothing, and one that did answers duplicate.
+- **Two writers keep conflicting on a table.** You see commit exceptions and retries. Make their files separate, or let them take turns, and rerun the failed writer from a fresh read.
+
+<Reveal label="Show three more failures: sensors, depends_on_past and backfill priority">
+
+- **Waiting sensors take the room.** Tasks sit queued behind checks for files. In `reschedule` mode a sensor takes a worker slot only while it checks; in `poke` mode it holds one the whole time. <Cite id="airflow--sensor-reschedule-frees-slot airflow--sensor-poke-holds-slot" /> Keep sensors out of the day loads' pool.
+- **One failed day holds every later day.** With `depends_on_past`, a task runs only if it succeeded in the previous Dag run, and our guard refuses a later day as out of order. <Cite id="airflow--depends-on-past" /> For a bad file, load a corrected one and rerun that day, then the later ones. If the bad file was already applied, rebuild from that day. For bad code, fix it, run the rebuild with the new code version from the failed day (or the earliest affected applied day), then rerun that day and the ones after it. Marking the task succeeded does not help: the next day is still out of order.
+- **The backfill makes the daily run late.** Lower the backfill's `max_active_runs`. Priority weights decide which queued task gets the next free slot, not which running task stops. <Cite id="airflow--pool-priority-weights" />
+
+</Reveal>
+### What it costs, and when one runner is enough
+
+The guard trades speed for certainty, so pay only where you need it.
+
+The balance job holds its lock while it reads the movement files, so slow storage means a long wait for the next run. A rebuild holds that lock for its whole length.
+
+If one runner finishes inside the window, stop there. More runners add connections, conflicts and states to reason about, to save time you do not need.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before you open each one.
+
+<Reveal question="Can this backfill run in parallel?">
+
+**Strong:** I first name what two runs share. Separate days: yes, up to the tightest ceiling, here database connections. Yesterday's result: no.
+
+**Weak:** "Yes, set it to 16."
+
+</Reveal>
+
+<Reveal question="max_active_runs=1 is set. Is the table safe?">
+
+**Strong:** not by itself. A backfill has its own limit and an outside writer is not counted, so the target needs a guard.
+
+**Weak:** "Yes, only one runs."
+
+</Reveal>
+
+<Reveal question="How do you size a pool?">
+
+**Strong:** from the resource. The connection budget divided by what one task opens, declared in `pool_slots`.
+
+**Weak:** "Start at 128 and watch."
+
+</Reveal>
+
+<Reveal question="An hourly job takes 70 minutes. What do you do?">
+
+**Strong:** split fixed time from per-row time, then take more periods in one run or split by an independent key. More runners only if nothing is shared.
+
+**Weak:** "Allow overlapping runs."
+
+</Reveal>
+
+<Reveal question="Two merges on one table keep failing. What now?">
+
+**Strong:** make the files they touch separate, or run them one after the other. A higher retry count does not remove a conflict that keeps happening.
+
+**Weak:** "Raise the retry count."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes; each question gives everything you need.
+
+<Reveal question="1. A 60-day backfill takes 5 minutes a day, one load task per run. Jobs may use 24 database connections and each run opens 6. How many runs at once, and how long, against one at a time?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. During that backfill (60 days, 5 minutes each, 24 connections, 6 per run), the daily load, also 6 connections, must run too. What do you set, and how long does the backfill take now?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. Pool and run limits are set. Someone reloads one of the backfill's days with a script on their laptop. Each day stores a code version, an input version and a content hash. What stops a wrong write?">
+
+Not the pool and not the run limits: the script does not pass through them.
+
+The day's guard does, if the script writes through it. Older versions are refused as stale, and the same versions with other content are held as a conflict. A script with a higher version is accepted, so control who may raise a version.
+
+A script that writes the table directly is not stopped. Take away its permission to write there.
+
+</Reveal>
+
+<Reveal question="4. A code fix, from version 1 to 2, changes the balance formula for the last 60 applied days. Each day takes 2 minutes to recompute. The job accepts only the next day in order. How do you apply it?">
+
+One rebuild with code 2 from the first affected day, not 60 daily reruns: with the new code those answer `rebuild first`. One transaction then holds the lock for about 60 × 2 = 120 minutes, and daily runs wait.
+
+If that is too long, build into a separate table without the lock. Record the balance of the day before the first built day, and each built day's input hash. Then, in one transaction:
+
+- Lock the state row, and check the stored code version is not newer than 2. Otherwise abort.
+- Check that every file from the first built day through `last_day` exists. If one is missing, roll back.
+- Check the starting balance still matches. If not, recompute from the first built day.
+- Compare each built day's input hash with the source, and recompute from the first day that differs.
+- Compute the days applied meanwhile, through `last_day`.
+- Replace balances and input hashes together, store code version 2 and commit.
+
+Old-code runs continue until the switch and are refused as stale after it.
+
+</Reveal>
+
+<Reveal question="5. An hourly Snowflake task reads 'the last hour' of data and takes 70 minutes. What happens at the next scheduled time?">
+
+It is skipped, because the earlier run is still going. <Cite id="snowflake--task-one-instance-skips" /> A task that reads "the last hour" by the clock then misses an hour.
+
+Read from a stored position instead, so nothing is missed. The task still falls behind until it processes data faster than the data arrives.
+
+</Reveal>
+
+</section>

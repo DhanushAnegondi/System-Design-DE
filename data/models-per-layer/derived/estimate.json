@@ -1,0 +1,35 @@
+{
+  "estimates": [
+    {
+      "id": "bronze_bytes_a_day",
+      "value": 600000000,
+      "unit": "bytes",
+      "formula": "rides * messages_per_ten_rides / ten * raw_message_bytes",
+      "inputs": {
+        "rides": 1000000,
+        "messages_per_ten_rides": 12,
+        "ten": 10,
+        "raw_message_bytes": 500
+      },
+      "label": "bronze growth a day"
+    },
+    {
+      "id": "silver_bytes_a_day",
+      "value": 200000000,
+      "unit": "bytes",
+      "formula": "rides * silver_row_bytes",
+      "inputs": {
+        "rides": 1000000,
+        "silver_row_bytes": 200
+      },
+      "label": "silver growth a day, one row per ride"
+    }
+  ],
+  "terms": {
+    "rides": "rides a day (assumed)",
+    "messages_per_ten_rides": "messages for every ten rides (assumed)",
+    "ten": "rides",
+    "raw_message_bytes": "per raw message, before compression (assumed)",
+    "silver_row_bytes": "per silver row, before compression (assumed)"
+  }
+}

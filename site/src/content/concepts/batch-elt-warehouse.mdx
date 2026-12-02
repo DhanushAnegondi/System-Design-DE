@@ -1,0 +1,284 @@
+<section data-section="need">
+
+## A dashboard that shows half of last night
+
+An operator opens the bike-share dashboard at 01:15 and sees last night's rides next to the revenue of the night before, because the nightly rebuild has replaced some tables and not yet the others.
+
+Our rider app calls an API, the service the app talks to, and the API writes each ride to a PostgreSQL database. Each night an export job writes the day's finished rides (`ride_id`, `station_id`, `fare_cents`, `updated_at`) as 24 hourly files in Amazon S3, an object store, and writes a manifest file last. Snowflake loads the files, dbt builds a `fct_rides` model and a `daily_revenue` model, and two readers use the result: an operations dashboard with rides and revenue per station, and a finance job with daily revenue. This is ELT, extract, load, transform: the files are loaded first and the transform runs inside the warehouse, in SQL, once a night. [Ingestion patterns](/concepts/ingestion-patterns/) covers how files reach a landing zone, and [full and incremental loads](/concepts/full-and-incremental-loads/) covers loading in general.
+
+- **Whole:** a reader sees the old batch or the new batch, never a mixture.
+- **Tested first:** nothing becomes visible until its tests have passed.
+- **Safe to repeat:** a repeated load, build or publish writes no row twice and publishes nothing twice.
+
+<Reveal label="Show the words used on this page">
+
+- A **batch** is the files of one landing, named by one manifest, such as `b-0129` for 29 November. The **manifest** is the file the exporter writes last, with each file's name and row count. **Raw** is the load tables: the rows as the files carry them, plus the file name and row number.
+- The **live schema**, `analytics`, is the one readers query. The **build schema**, `analytics_next`, is where dbt writes. To **publish** is one swap of the two schemas. The **as-of batch** is the batch a reader's numbers come from, stored in the table `batch_info` inside the schema.
+- **dbt** is a tool that runs SQL models in dependency order and tests them. A **model** is one SQL query that dbt builds as a table. A **warehouse** is a cluster of compute resources, and a **clone** is a writable copy of a schema.
+- A **task graph** is Snowflake's scheduled, ordered tasks, as on [CDC with the write-ahead log](/concepts/cdc-wal-debezium/). `batch_log` is our control table with one row per batch: its files, its rows and its state.
+
+</Reveal>
+
+One idea carries the page: **build the whole result off to the side, test it there, and make it visible in one step, so a reader sees the old batch or the new batch and never a mixture.**
+
+</section>
+
+<section data-section="flow">
+
+## From landed files to a published batch
+
+A night's batch moves through land, load, build and test, publish and read, and each step has one owner.
+
+<Steps />
+
+<h3 className="mt-8 text-name">Who writes what</h3>
+
+<Reveal label="Show the one writer of each store">
+
+- **The export job** writes the landing files and then the manifest, and nothing else.
+- **The load task** is the only writer of raw, and it inserts each batch's row in `batch_log`.
+- **The build task**, which runs dbt, writes only the build schema.
+- **The publish task** is the only writer of the live schema, and its only write is the swap.
+- **Readers** only read. Nobody edits the live schema by hand: a fix goes through the dbt project, because the next swap replaces it.
+
+</Reveal>
+
+<Reveal label="Show which task sets which state of a batch">
+
+- A batch's row in `batch_log` says `loaded`, `built`, `published`, `failed` or `replaced`, and a batch is visible to readers only when it is `published`.
+- Each task sets only its own states on that row: the load `loaded`, `failed` or `replaced`, the build `built` or `failed`, and the publish `published` or `failed`, the last for a rollback. The row also records which task set `failed`. On a rerun the load task sets a batch the load or the build failed back to `loaded`, and never one the publish task failed in a rollback.
+- One task graph run at a time, and a rollback only while no run is in progress, keep the writes in order.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Land and load</h3>
+
+The load reads a closed list of files, so a file that goes missing or lands late cannot change a batch unnoticed.
+
+Bulk loading copies batches of data from files already in cloud storage, and Snowflake's command for it is COPY INTO. <Cite id="snowflake--bulk-copy-from-files" /> The load task names exactly the files in the manifest with `FILES`, at most 1000 names. <Cite id="snowflake--copy-files-max-1000" /> The default `ON_ERROR = ABORT_STATEMENT` aborts the load if a named file cannot be found, instead of loading the rest. <Cite id="snowflake--copy-abort-missing-file snowflake--bulk-abort-default" /> So a missing file stops the load instead of leaving a short batch. After a COPY that loads the files, the load task compares the rows loaded with the manifest's count, and the manifest and that compare are ours.
+
+<Reveal label="Show what a file error, a late file and a missing manifest do">
+
+We keep the default for money rows: a file with an error stops the load, and readers keep the previous batch. A file that lands after the manifest is not part of this batch and waits for a manifest of its own. On a night when no manifest lands, there is no batch to load: the run should end at its first task and readers keep the previous batch, so the as-of batch on the dashboard grows older. The build reads raw only for batches up to its own batch id that `batch_log` shows as `loaded`, `built` or `published`. A `failed` or `replaced` batch's rows stay in raw and are never read, and staging keeps one row per `ride_id`, the one from the highest batch it may read.
+
+</Reveal>
+
+<Reveal label="Show why a rerun does not load twice, and what changes after 64 days">
+
+- For a file whose last-modified date is within 64 days, COPY can determine its load status for the table and prevent reloading it. <Cite id="snowflake--copy-load-status-prevents-reload" /> That load metadata expires after 64 days. <Cite id="snowflake--copy-load-metadata-64-days" /> Past 64 days the status stays known while the file's own load, or the table's first load, is within 64 days. <Cite id="snowflake--copy-status-known-recent-load" />
+- When all three are older, COPY cannot tell and skips the file by default. <Cite id="snowflake--copy-skips-uncertain-files" /> `FORCE` loads files regardless and may duplicate data. <Cite id="snowflake--copy-force-duplicates" /> A file changed and staged again under the same name gets a new checksum and is loaded again. <Cite id="snowflake--copy-changed-file-reloads" />
+- So within the window a rerun of the same, unchanged files does not reload them. Our rules: the exporter never rewrites a file it has written, a redo of a day is a new batch with new file names and its own manifest, past 64 days our check reads `batch_log` and refuses a rerun, and nobody uses `FORCE`.
+- Each raw row keeps its file name and row number, metadata columns queried by name, so a duplicate check is one row per file and row. <Cite id="snowflake--staged-file-row-number snowflake--staged-metadata-by-name-only" />
+
+</Reveal>
+
+<Reveal label="Show how Snowpipe differs from a COPY per batch">
+
+- Snowpipe applies when files drop into cloud storage throughout the day and you want continuous ingestion rather than scheduled batch loads. <Cite id="snowflake--snowpipe-continuous-file-drops" /> It is designed to load typically within a minute after it learns of a new file. <Cite id="snowflake--snowpipe-typically-a-minute" /> Its record of loaded files differs from the bulk load's. <Cite id="snowflake--bulk-load-metadata-separate" />
+- For batch files the guide is roughly 100 to 250 MB compressed or larger. <Cite id="snowflake--file-size-100-250mb" /> For Snowpipe, when 100 to 250 MB takes longer than a minute to accumulate, a new, possibly smaller file about once a minute is suggested. <Cite id="snowflake--snowpipe-once-per-minute" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Transform and test</h3>
+
+dbt turns raw into the tables readers use, in layers, and runs each test after the model it checks.
+
+<Reveal label="Show the dbt layers and where fct_rides and daily_revenue sit">
+
+dbt models are layered: a staging model maps one to one to a source with no aggregation, an intermediate layer prepares data for marts, and a mart is an entity at its grain. <Cite id="dbt--staging-one-to-one-with-source dbt--staging-no-aggregations dbt--intermediate-prepare-for-marts dbt--marts-entity-at-its-grain" /> Here `fct_rides` and `daily_revenue` are the marts. [Transformation layers](/concepts/transformation-layers/) and [models per layer](/concepts/models-per-layer/) cover the layers.
+
+</Reveal>
+
+<Reveal label="Show how dbt build orders models and tests, and what skips">
+
+`dbt build` runs models, tests, snapshots and seeds in dependency order. <Cite id="dbt--build-dag-order" /> A failing test on an upstream resource blocks the resources downstream of it, which skip entirely. <Cite id="dbt--build-test-failure-skips-downstream" /> A test whose severity is `warn` does not stop the build, and severity is `error` by default. <Cite id="dbt--build-warn-does-not-skip dbt--test-severity-options dbt--test-severity-error-first" /> The setting `threads` bounds how many models dbt works on at once, and more threads raise the load on the warehouse. <Cite id="dbt--threads-parallel-models dbt--threads-warehouse-load" />
+
+</Reveal>
+
+dbt ships four generic data tests: `unique`, `not_null`, `accepted_values` and `relationships`. <Cite id="dbt--data-tests-four-generic" /> A data test that returns zero failing rows passes, so an empty day passes `unique` and `not_null`. <Cite id="dbt--data-test-passes-on-zero-rows" /> Two tests are ours. The volume test compares the rows in raw for the batch with the manifest's count and fails on any difference, and also when the manifest says 0 for a day that never has 0. The revenue test, on the finished table, says `daily_revenue` has a row for each day the batch carries, and for a day the batch carries in full its revenue equals the sum of `fare_cents` in raw for that batch.
+
+<Reveal label="Show how fct_rides merges and what a new column does">
+
+- On Snowflake dbt refreshes an incremental model with a MERGE by default, a statement that updates matching rows and inserts the rest. <Cite id="dbt--snowflake-incremental-merge-default" /> With a `unique_key`, a row whose key is in both the new and old data replaces the old row. <Cite id="dbt--incremental-unique-key-updates" />
+- Ours: `fct_rides` is incremental with the key `ride_id` and a 3-day window, so a repeated build writes the same rows and a correction inside 3 days is merged. An older correction needs a rebuild of that model ([full and incremental loads](/concepts/full-and-incremental-loads/)).
+- A correction and its original can both fall inside the window, and by default a MERGE errors when several source rows match one target row. <Cite id="snowflake--merge-multiple-source-error" /> Staging's one row per `ride_id` from the newest batch prevents that.
+- A column added to an incremental model's query does not appear in its existing table by default, and none of the `on_schema_change` behaviours backfill old rows for a new column. <Cite id="dbt--on-schema-change-ignore-default dbt--on-schema-change-no-backfill" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Publish with one swap</h3>
+
+A reader should never see a build half done, so dbt builds in a copy of the live schema and one swap makes it live.
+
+<Reveal label="Show why building in place is not enough">
+
+Built in place, each table changes in one statement: CREATE OR REPLACE for a table model, one MERGE for `fct_rides`. A statement sees only data committed before it began, and CREATE OR REPLACE is atomic, so each table is whole. <Cite id="snowflake--create-or-replace-atomic snowflake--read-committed-statement-view" /> A reader can still read the new `fct_rides` next to the old `daily_revenue`, and a mart whose own test fails after its build is already visible, because only the models downstream of it are skipped.
+
+</Reveal>
+
+Our build runs in a clone, and a clone is writable and independent of its source. <Cite id="snowflake--clone-independent-of-source" /> After the build and the tests, the publish task checks the grants and swaps the two schemas. The swap exchanges the objects, the metadata and the access privileges as a single rename operation. <Cite id="snowflake--alter-schema-swap-with" /> The clone is taken when the build starts, and nothing else writes the live schema, so what the build did not rewrite still equals the live data at the swap. The cost is the storage for what the build rewrites, because unchanged data is shared with the source. <Cite id="snowflake--clone-shares-storage" />
+
+The table `batch_info` is built by dbt last, inside the build schema, and depends on every model. So a result and its as-of batch swap together, and a failing error-severity test anywhere upstream skips it. The build schema then keeps the previous batch id, and the guard does not swap. A dashboard shows "as of batch N" and "refreshing" while a newer batch is `loaded` or `built`.
+
+<Reveal label="Show why a repeated publish does nothing">
+
+The guard reads `batch_info` in the live schema. If it already holds the batch being published, the one `batch_log` shows as `built`, the guard writes `published` and does not swap, and it swaps only when the build schema's `batch_info` holds that batch. It never compares the two schemas, because right after a swap the build schema holds the previous batch and a second swap would publish it again.
+
+</Reveal>
+
+<Reveal label="Show what a crash at each point leaves">
+
+- The load committed and the build has not started: the next run sees `loaded` and goes on at the build.
+- The build finished and the swap has not happened: the build schema is complete but unpublished, and the next run repeats the tests, the grant check and the swap.
+- The swap committed and `batch_log` was not updated: the swap is a schema-changing statement (DDL) that commits on its own, so the two writes cannot share one transaction. <Cite id="snowflake--transaction-ddl-commits" /> The next run's guard finds the live `batch_info` equal to the `built` batch, writes `published` and does nothing else.
+- A crash inside the build leaves the live schema untouched.
+
+</Reveal>
+
+<Reveal label="Show the grants, the tables-only rule and the dashboard's tile check">
+
+- A schema clone inherits the grants on the clones of its child objects, not the grants on the schema itself. <Cite id="snowflake--schema-clone-child-grants" /> From dbt 1.13, when `copy_grants` is unset, dbt rebuilds a table or view with IGNORE GRANTS, so every rebuilt model loses the grants its clone carried. <Cite id="dbt--snowflake-copy-grants-default-ignore" /> The project therefore sets `grants` on every model readers query, <Cite id="dbt--snowflake-grants-config-applied" /> and the grant check covers USAGE on the build schema and SELECT on each of those models.
+- dbt's `ref` compiles to the full object name, and a swap is a rename that does not update objects that name the old schema. <Cite id="dbt--ref-full-object-name snowflake--rename-references-not-updated" /> A view in the build schema that selects from another model there would still read `analytics_next` after the swap, which by then holds the previous batch. So every model in the two schemas that readers or other models there read is a table, never a view.
+- A page of three queries can straddle the swap, because each statement sees only data committed before it began. Each tile query returns the batch id from `batch_info`, and the page reloads on a mismatch.
+
+</Reveal>
+
+<Reveal label="Show how a late file reopens a closed day">
+
+- A late or corrected file for an earlier day arrives as its own batch with its own manifest.
+- The build merges its rows inside the 3-day window, and older rows need a rebuild of that model.
+- A closed figure, the finance job's day, stores the as-of batch it read. A nightly check compares it with the live batch's number for that day, and a difference reopens the day.
+
+</Reveal>
+
+<Reveal label="Show how a published batch is rolled back">
+
+- Until the next build clones the live schema again, the previous live schema sits as the build schema.
+- The publish task, run on request, stays the only writer of the live schema. It first sets the batch to `failed`, so no later build reads its rows, and then swaps back only while the live `batch_info` still shows that batch. It runs only while no task graph run is in progress.
+- A crash between the two leaves the batch `failed` while the live `batch_info` still shows it, and the rollback runs again. No build starts while that holds.
+- The corrected day comes as a new batch. Once the next build has cloned, the way back is a rebuild from raw.
+- A copy kept for a rollback is a copy a deletion request must also reach, as in [delete a user everywhere](/questions/delete-a-user-everywhere/).
+
+</Reveal>
+
+<Reveal label="Show what each table keeps for a way back">
+
+- dbt creates Snowflake tables as transient by default. <Cite id="dbt--snowflake-transient-default" /> Transient tables have a 1-day Time Travel default and no Fail-safe. <Cite id="dbt--snowflake-transient-time-travel snowflake--transient-no-fail-safe" />
+- Raw tables are permanent, our choice, so beyond the rollback window the way back from a bad batch is a rebuild from raw. Standard Time Travel retention is one day, and after it Fail-safe may keep recoverable data for 7 more days. <Cite id="snowflake--time-travel-default-one-day snowflake--fail-safe-7-days" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Who runs each step</h3>
+
+Snowflake tasks run the load, the build and the publish in order, and each warehouse is separate, so a long build never queues a dashboard.
+
+<Reveal label="Show how tasks, warehouses and billing fit together">
+
+Snowflake tasks can schedule a dbt project run, and so can an outside orchestrator such as Airflow. <Cite id="snowflake--dbt-projects-schedule-tasks" /> By default one instance of a task graph runs at a time, so a start that falls inside a run is skipped, and a child task runs only when its predecessors succeed, so a failed load never reaches the build. <Cite id="snowflake--task-graph-one-instance-default snowflake--task-graph-failed-parent-stops" /> The statement `EXECUTE DBT PROJECT` returns a Success column and an exception message when it fails. <Cite id="snowflake--execute-dbt-project-result" /> Our publish task does not rely on the task's state: it checks the build's result and `batch_info` itself before it swaps.
+
+Load, transform and the dashboards each run on their own warehouse. A warehouse is a cluster of compute resources and shares no compute with other warehouses, so a long build does not queue dashboard queries. <Cite id="snowflake--virtual-warehouse-compute-cluster snowflake--warehouse-independent-compute" /> Billing is per second with a 60-second minimum each time a warehouse starts. <Cite id="snowflake--warehouse-per-second-60-minimum" /> With Airflow ([orchestration at platform scale](/concepts/orchestration-at-platform-scale/)) a missed day is run by hand, because catchup is off by default. <Cite id="airflow--catchup-off-by-default" />
+
+</Reveal>
+
+[Write, audit, publish](/concepts/pipeline-tests-write-audit-publish/) is the general pattern, and this page is its form in Snowflake.
+
+</section>
+
+<section data-section="size">
+
+## Sizing a night against the gap between runs
+
+The first limit is the build's length against the gap between runs, not the size of the files.
+
+<Sizes />
+
+At 3.3 MB a file, the number of files matters before their size. <Cite id="snowflake--file-size-100-250mb snowflake--copy-files-max-1000" /> A warehouse also bills while it waits to suspend, which is why the bill uses the auto-suspend wait. <Cite id="snowflake--warehouse-credits-per-size snowflake--warehouse-xsmall-one-credit snowflake--warehouse-auto-suspend-default snowflake--auto-suspend-default-600" /> A bill that doubled is traced in [warehouse bill doubled](/questions/warehouse-bill-doubled/).
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run each on a test copy of the pipeline.
+
+<Reveal label="Show the six checks">
+
+- Name a file in the manifest that is not in S3. Expect the load to abort, `batch_log` to show `failed`, and readers to keep the previous batch.
+- Run the load twice on the same files. Expect the second run to load no rows, and raw to hold one row for each file and row number.
+- Make a `daily_revenue` test fail. Expect `batch_info` in the build schema to keep the previous batch id, no swap, and the live schema unchanged.
+- Run the publish task twice after a good build. Expect the second run to do nothing.
+- Stop the publish task after the swap and before `batch_log` is updated. Expect the next run to write `published` and swap nothing.
+- Land an empty day. Expect every generic test to pass and the volume test to fail.
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A nightly batch fails in a few repeatable ways, and each one leaves a trace you can check.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Which choices, and when the other is right</h3>
+
+The table is our rule for choosing, and each row names the condition that makes the other option the right one.
+
+<Choices />
+
+A stream fits where the input is changes, as in [CDC to lakehouse](/concepts/cdc-to-lakehouse/), and not where it is a day of files. A dynamic table's refresh is applied atomically, so readers never see a partial refresh, and its target lag is a staleness target, not a refresh interval. <Cite id="snowflake--dynamic-table-refresh-atomic snowflake--dynamic-target-lag-staleness-target" /> It gives no single swap of a whole schema after a test gate, and our shape does. See [materialized datasets](/concepts/materialized-datasets/).
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">What it costs, and when not to use it</h3>
+
+Each extra part, the clone, the grant check and the swap, is one more thing that can fail or be skipped. A single model that readers read alone, with no test gate, can be built in place and skip all three. That is our judgement. [Versioned view swap](/concepts/versioned-view-swap/) is the same one-step switch done with views, and [medallion lakehouse](/concepts/medallion-lakehouse/) shows where raw, validated and curated data sit across a platform.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. A manifest lists 24 files and file 17 is missing from S3 at 01:00. What does the load do, and what do readers see?">
+
+`ON_ERROR = ABORT_STATEMENT` aborts the load, so the batch is `failed` and readers keep the previous batch. The exporter writes the file and the same load reruns, and the rerun loads every file not loaded yet.
+
+</Reveal>
+
+<Reveal question="2. The load task is rerun 70 days after the batch first loaded, and the table's first load was longer ago than that. What happens?">
+
+The load metadata lasts 64 days and has expired, and the table's first load is older than 64 days too, so COPY cannot tell whether the files were loaded and skips them by default. `FORCE` would load them twice. Our check finds the batch in `batch_log` and refuses, because the rows are already in raw. If the day must be loaded again, the exporter writes it as a new batch with new file names, and the old batch becomes `replaced` and is no longer read.
+
+</Reveal>
+
+<Reveal question="3. All 24 files load, raw holds the manifest's 200,000 rows, every generic test passes, and daily_revenue is empty after the build. Why, and what catches it?">
+
+A data test with zero failing rows passes, so an empty table passes `unique` and `not_null`. The volume test passes too, because raw matches the manifest. The fault is in the transform, so only a test on the mart catches it: our test that `daily_revenue` holds the batch's day, which `b-0129` carries in full, with revenue equal to the sum of `fare_cents` in raw for the batch. It fails, `batch_info` is skipped and the swap never runs.
+
+</Reveal>
+
+<Reveal question="4. The load runs 01:00 to 01:02, the build 01:02 to 01:22 on a Medium warehouse (4 credits an hour) and the publish ends at 01:24. The task graph starts at 01:00 and again every 20 minutes, a schedule for this question only. What happens at 01:20, and what does the build cost?">
+
+The start at 01:20 is skipped, because one instance of a task graph runs at a time. The build costs 4 x 20/60 = 1.33 credits, and the next start at 01:40 finds the batch published. On a 20-minute schedule in production each empty run would wake its warehouse and bill at least 60 seconds, so a run with no new manifest should end at the graph's first task.
+
+</Reveal>
+
+<Reveal question="5. The swap finished at 01:24 and at 01:25 the finance total is wrong. What are your options?">
+
+Run the publish task's rollback at once. It sets the batch to `failed`, so no later build reads its rows, and swaps back if the live schema still shows the batch. The previous live schema is the build schema until the next build clones again. A new batch then carries the corrected day. Once that clone has run, the rollback is gone and the model is rebuilt from raw, which is permanent.
+
+</Reveal>
+
+</section>

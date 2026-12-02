@@ -1,0 +1,31 @@
+{
+  "estimates": [
+    {
+      "id": "name_bytes_year",
+      "value": 200000000,
+      "unit": "bytes",
+      "formula": "rides_per_year * name_bytes",
+      "inputs": {
+        "rides_per_year": 10000000,
+        "name_bytes": 20
+      },
+      "label": "raw bytes of the copied start station name in a year, before overhead and compression"
+    },
+    {
+      "id": "rows_per_rename",
+      "value": 12500,
+      "unit": "rows",
+      "formula": "rides_per_year / start_stations",
+      "inputs": {
+        "rides_per_year": 10000000,
+        "start_stations": 800
+      },
+      "label": "flat sheet rows changed by renaming one start station, start-station copies only"
+    }
+  ],
+  "terms": {
+    "rides_per_year": "rides a year (assumed)",
+    "name_bytes": "of start station name on each ride (assumed)",
+    "start_stations": "equally busy start stations (assumed)"
+  }
+}

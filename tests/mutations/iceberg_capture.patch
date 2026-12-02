@@ -1,0 +1,13 @@
+diff --git a/tests/capture/test_iceberg_capture.py b/tests/capture/test_iceberg_capture.py
+index dce9729..9e2f00c 100644
+--- a/tests/capture/test_iceberg_capture.py
++++ b/tests/capture/test_iceberg_capture.py
+@@ -30,7 +30,7 @@ CAPTURED = ROOT / "data" / "orders" / "captured"
+ COMMITTED = Path(os.environ.get("ICEBERG_CAPTURE_DIR") or CAPTURED)
+ 
+ # The variant whose target must equal the source. The mutation points this at "naive".
+-EQUALITY_VARIANT = "idempotent"
++EQUALITY_VARIANT = "naive"
+ LOAD_STEPS = ["load_0001", "load_0002", "load_0003_run1", "load_0003_run2"]
+ STEPS = {
+     "idempotent": ["create", *LOAD_STEPS, "read", "time_travel", "backfill", "expire"],

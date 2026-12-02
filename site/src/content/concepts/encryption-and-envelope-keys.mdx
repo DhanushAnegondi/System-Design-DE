@@ -1,0 +1,321 @@
+<section data-section="need">
+
+## The problem
+
+Every night our bike-share writes 200 files, one for each zone, saying which rider rode when, and a partner company reads them.
+
+Someone could copy the storage, take a laptop with an export on it, or listen on the network between you and the partner. The names and times in what they get should be useless to them.
+
+**Encrypting** turns readable bytes into bytes that mean nothing without a **key**, a long secret value. There are two moments to protect:
+
+- **At rest:** bytes that are stored, on a disk, in a database or as a file.
+- **In transit:** bytes moving over a network.
+
+**Requirements**
+
+- A copy of the storage, or of the network traffic, cannot be read without a key.
+- The partner can open its own files and no other data of ours.
+- Access to a key can be withdrawn.
+
+</section>
+
+<section data-section="flow">
+
+## How the data is protected
+
+The files get two separate protections: one for the stored bytes and one for every connection they travel over.
+
+### A key for the file, a key for the key
+
+A zone file is encrypted with a **data key**, and the data key is then encrypted with a second key. This is called **envelope encryption**. <Cite id="aws--kms-envelope-encryption" />
+
+The second key, the **wrapping key**, stays inside AWS Key Management Service (**KMS**), Amazon's service for keeping keys. The encrypted copy of the data key is the **wrapped data key**. Think of a locked box with its small key sealed in an envelope that only the key office can open.
+
+Why not send the whole file to KMS? Its encrypt operation takes at most 4,096 bytes. <Cite id="aws--kms-encrypt-4096-bytes" /> So the job encrypts the file itself, and only the small key goes to KMS.
+
+When asked for a data key, KMS returns two copies: a plain one to use now and an encrypted one to store with the data. <Cite id="aws--kms-generate-data-key-two-copies" /> Our export job does this for each file:
+
+1. Ask KMS for a new data key, naming the zone and ride day as the **encryption context** (a label bound to the wrapped key).
+2. Encrypt the file with the plain copy, then remove that copy from memory as soon as possible. <Cite id="aws--kms-remove-plaintext-key" />
+3. Upload one object: the wrapped key and the wrapping key's name at the front, then the encrypted file. An update to one S3 object is atomic (all or nothing), so the two cannot arrive apart. <Cite id="aws--s3-single-key-atomic" />
+4. Record the object, its version, the wrapping key and the wrapped key in an **inventory** table. KMS does not keep track of your data keys, so this list is yours to keep. <Cite id="aws--kms-does-not-track-data-keys" />
+
+To read, the partner sends the wrapped key to KMS, gets the plain data key back if it is allowed to, and decrypts the file.
+
+The encryption context must be given again to decrypt. <Cite id="aws--kms-encryption-context-required" /> It is not secret, so never put a rider's name or id in it. <Cite id="aws--kms-encryption-context-not-secret" />
+
+<Reveal label="Show crashes, reruns, empty zones and the cipher library">
+
+What if the job dies or runs twice? These are the rules of our design:
+
+- **Dies before the upload:** nothing was stored. The rerun asks for a new data key.
+- **Dies after the upload, before the inventory row:** the object can still be read, because it carries its wrapped key. A daily check finds the version with no row and fills it from the front of the object.
+- **Runs twice:** we turn on S3 Versioning, so both uploads are kept. Each is a whole object with its own wrapped key and its own inventory row.
+- **A zone had no rides:** it still gets a file, so a missing file means a failed export and not an empty day.
+
+Use a maintained encryption library rather than your own cipher code. Check whether its file format lets you replace a wrapped key later: if the format seals the wrapped key to the file, changing it means encrypting the file again.
+
+</Reveal>
+
+### At rest: what each choice protects
+
+Encryption at rest answers a stolen copy of the storage, not a stolen login that is allowed to read.
+
+Encrypting a database's disk keeps data unreadable if the drives or the whole computer are stolen. <Cite id="postgres--pg16-storage-encryption-theft" /> It does not protect against attacks while the file system is mounted, that is, while the server is using it. <Cite id="postgres--pg16-storage-encryption-mounted" /> If you cannot trust the server's administrator, the client has to encrypt, so that unencrypted data never appears on the database server. <Cite id="postgres--pg16-client-side-encryption" /> The price, in our view: the database can no longer sort by values it cannot read, or search inside them.
+
+For files in Amazon S3, the object storage here, there are three choices. SSE below means server-side encryption: S3 encrypts the object for you.
+
+- **S3's own default (SSE-S3).** Since 5 January 2023 new uploads are encrypted automatically with keys S3 manages. <Cite id="aws--s3-sse-s3-base-level" /> Choose it when a lost drive is the only threat and read access to the bucket is control enough.
+- **A KMS key, applied by S3 (SSE-KMS).** S3 does the envelope steps for you, and a download also needs permission to decrypt with the key. <Cite id="aws--s3-kms-download-needs-decrypt" /> Choose it when who may decrypt must be granted or withheld on its own.
+- **Encrypt before upload (the stage on this page).** S3, and anyone who can only read the bucket, see encrypted bytes. Choose it when the storage side must never hold readable data. The price: the code, the inventory and the partner's decrypt step are yours.
+
+A partner in another AWS account changes the key you need. Objects under an **AWS managed key** (one a service creates for you) cannot be shared across accounts. <Cite id="aws--s3-aws-managed-key-no-cross-account" /> A **customer managed key** (one you create and control) can, with permission both in the key's own policy and in an IAM (AWS permissions) policy in the partner's account. <Cite id="aws--kms-cross-account-both-policies" /> Our rule: give the partner's files a wrapping key of their own, so that permission on it opens nothing else.
+
+### In transit: protect every connection
+
+**TLS** (Transport Layer Security) encrypts a connection, but only a client that also checks who it is talking to is safe from a server pretending to be yours.
+
+PostgreSQL clients use `sslmode=prefer` by default, and by default do not check the server's certificate (its signed identity document). <Cite id="postgres--pg16-sslmode-default-prefer" /> <Cite id="postgres--pg16-default-no-cert-verify" />
+
+<Reveal label="Show what each sslmode setting checks">
+
+| `sslmode` | Server offers no TLS | Checks on the server |
+|---|---|---|
+| `prefer` | connects without TLS | none by default |
+| `require` | refuses | who signed it, but only if a root certificate file exists |
+| `verify-ca` | refuses | who signed it |
+| `verify-full` | refuses | who signed it and the host name |
+
+<Cite id="postgres--pg16-sslmode-prefer-falls-back" /> <Cite id="postgres--pg16-require-with-root-file" /> <Cite id="postgres--pg16-verify-ca-chain" /> <Cite id="postgres--pg16-verify-full-hostname" />
+
+</Reveal>
+
+Use `verify-full`, and give the client the root certificate of whoever signed the server's. <Cite id="postgres--pg16-root-cert-file" />
+
+<Reveal label="Show how to make the PostgreSQL server insist on TLS">
+
+The client setting protects that one client. To make the server insist, use `hostssl` lines in `pg_hba.conf`, the file that says who may connect and how. A `hostssl` line matches only TLS connections and is ignored if SSL (PostgreSQL's name for TLS) is not switched on. <Cite id="postgres--pg16-hostssl-record" /> <Cite id="postgres--pg16-hostssl-needs-ssl-on" /> A plain `host` line matches with or without TLS, and the first matching line decides, so one leftover `host` line can let an unencrypted client in. <Cite id="postgres--pg16-host-matches-either" /> <Cite id="postgres--pg16-hba-first-match" />
+
+</Reveal>
+
+For S3, AWS recommends allowing only HTTPS (web traffic over TLS) with the `aws:SecureTransport` condition in the bucket's policy. <Cite id="aws--s3-secure-transport" /> Our policy denies the rest.
+
+<Reveal label="Show the bucket policy">
+
+<BucketPolicy />
+
+</Reveal>
+
+TLS to the first stop is not TLS to the end: check each connection on the production board.
+
+</section>
+
+<section data-section="size">
+
+## How many calls reach KMS
+
+Every wrapped key costs calls to KMS, and KMS limits how many it answers each second.
+
+By default the limit on cryptographic requests with symmetric keys (the ordinary kind, used here) is shared between operations such as making and decrypting data keys: 10,000, 20,000 or 100,000 requests a second, depending on the AWS Region. You can ask for more. Above the quota, KMS throttles (refuses the extra requests). <Cite id="aws--kms-shared-quota-throttles" />
+
+<KeyCalls />
+
+The first limit you hit is a key per record: at ten times the load it is above a 10,000 quota. One key per file stays tiny. **Data key caching** (reusing one data key for a while) also lowers cost and helps stay within limits. <Cite id="aws--encryption-sdk-data-key-caching" /> The price, in our view: one leaked key then opens more data.
+
+<Reveal label="Show the calls under SSE-KMS and the S3 Bucket Key">
+
+With SSE-KMS it is S3 that calls KMS: without a Bucket Key, on each upload and each download. <Cite id="aws--kms-s3-request-per-object" />
+
+<SseCalls />
+
+An **S3 Bucket Key** lets S3 work from a short-lived key for the bucket, which can cut KMS request costs by up to 99 percent. <Cite id="aws--s3-bucket-key-99-percent" /> It is part of SSE-KMS, so it does nothing for calls your own code makes.
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Encryption fails without an error, so test that the wrong request is refused, not only that the right one works.
+
+This lists database network connections that are open now without TLS. `pg_stat_ssl` has one row per connection. <Cite id="postgres--pg16-stat-ssl-view" /> Connections through a local Unix socket have no network address, so they are left out. <Cite id="postgres--pg16-client-addr-null-socket" />
+
+<PlainConnections />
+
+Run it as a superuser or a member of `pg_read_all_stats`. Other users see empty columns for sessions that are not theirs, and the query would look clean when it is not. <Cite id="postgres--pg16-stats-restricted-to-own-sessions" /> It sees only open connections, so run it while the nightly jobs are running too.
+
+<Reveal label="Show five more checks">
+
+- Connect a test client with `verify-full` to a server whose certificate it should not trust. It must fail.
+- Send one request to the bucket over plain HTTP. It must be denied.
+- Compare every stored version in the bucket with the inventory: each has a row, and each names the wrapping key you expect.
+- List KMS keys that are pending deletion. Each should be one you meant to delete.
+- On a test key, withdraw the reader's permission. Once the change has taken effect, its decrypt requests must be refused.
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board follows a ride from the rider's phone to the partner's job, with the key service beside the path.
+
+### Rotate, re-wrap, re-encrypt, delete
+
+These are four different operations, and only one of them changes the encrypted data.
+
+- **Rotate the KMS key:** the same key gets new key material (the secret inside it). Old wrapped keys still decrypt with the material that made them. <Cite id="aws--kms-rotated-key-decrypts-old" /> Rotation does not rotate data keys or re-encrypt data, and does not help against a leaked data key. <Cite id="aws--kms-rotation-no-reencrypt" /> <Cite id="aws--kms-rotation-compromised-data-key" /> With automatic rotation on, the default period is 365 days. <Cite id="aws--kms-rotation-default-365" />
+- **Re-wrap:** the `ReEncrypt` operation moves a data key to another wrapping key inside KMS. <Cite id="aws--kms-reencrypt-inside-kms" /> You must store the new wrapped key where readers look. Here that means writing the object again with a new front part, and updating the inventory. The old version still holds the old wrapped key.
+- **Re-encrypt:** a new data key, and the data is encrypted again. This is the answer to a leaked data key.
+- **Delete the KMS key:** KMS waits 7 to 30 days first, 30 by default. <Cite id="aws--kms-deletion-waiting-period" /> <Cite id="aws--kms-deletion-default-30" /> A key pending deletion cannot be used to encrypt or decrypt. <Cite id="aws--kms-pending-deletion-no-crypto" /> After deletion, data under it can no longer be decrypted. <Cite id="aws--kms-deleted-key-data-unrecoverable" />
+
+Retiring a wrapping key has a fixed order: readers get the new key first, and deletion comes last.
+
+<Reveal label="Show the order for retiring a wrapping key">
+
+1. Allow readers to decrypt with the new key, and keep their permission on the old one. For a partner in another account, that means both policies. Allow writers and the re-wrap job to use the new key, point every writer at it, and let running exports finish.
+2. Write every object under the old key again, with its data key re-wrapped under the new one. A stopped job is run again over the objects still under the old key. These are rewrites, so first read the rewritten-objects repair below.
+3. The older versions and the backups still carry the old wrapped key. Rewrite or delete them, or accept that they will become unreadable.
+4. Check the inventory against the bucket and the backups: nothing you still need is under the old key.
+5. Disable the old key and wait. Disabling can be undone; deleting cannot. <Cite id="aws--kms-disable-instead-of-delete" />
+6. Only then schedule deletion, with an alarm on any attempt to use the key. <Cite id="aws--kms-alarm-pending-deletion" />
+
+</Reveal>
+
+Withdrawing a reader's permission stops new decrypt requests. It cannot take back files already decrypted, or data keys the reader kept.
+
+### What breaks, and how you repair it
+
+Each of these can look fine until a reader or a job suddenly cannot get in.
+
+- **The partner is refused after you switch the bucket to SSE-KMS with the AWS managed key.** Reads are denied. Make a customer managed key, allow it in the key policy and the partner's IAM policy, and make it the bucket default. A new default leaves existing objects as they were, so copy those under the AWS managed key (rewritten-objects repair below first). <Cite id="aws--s3-existing-objects-after-default-change" /> <Cite id="aws--s3-existing-objects-copy" /> The partner also needs permission to read the object.
+- **KMS throttles an SSE-KMS bucket.** Uploads or downloads show throttling errors. First change any policy that names an object in the encryption context to name the bucket. <Cite id="aws--s3-bucket-key-context-bucket-arn" /> Then turn on the Bucket Key for new objects. Existing ones need a copy: pace it, as it calls KMS too. <Cite id="aws--s3-bucket-key-existing-copy" /> Read the rewritten-objects repair below first. A restarted copy skips only objects that have both the target KMS key and the Bucket Key setting. With your own client-side keys, use a key per file, not per record.
+- **A key is pending deletion and every job is still green.** No job has needed it yet: a KMS call with it would fail at once, and data already under its data keys is affected only when the key is used again. <Cite id="aws--kms-unusable-key-effect-delayed" /> The alarm or a list of pending keys finds it. Cancel the deletion, which leaves the key disabled, then enable it. <Cite id="aws--kms-cancel-deletion-leaves-disabled" /> Once the key is deleted there is no repair.
+
+<Reveal label="Show the repair: the database still accepts connections without TLS">
+
+The query above shows them. In order: switch SSL on at the server, with a server certificate; give every client the root certificate and `verify-full`, connecting by the name in the certificate; when the query stays empty, replace every line that could still admit a network connection without TLS (a `host` or `hostnossl` line that does not reject) with a `hostssl` line, or remove it, and reload. <Cite id="postgres--pg16-hba-reload" /> Then end sessions still open without TLS and check again. Only adding a `hostssl` line is not enough.
+
+</Reveal>
+
+<Reveal label="Show the repair: the database was created unencrypted">
+
+The instance settings show it. An Amazon RDS (managed database) instance can be encrypted only when it is created. <Cite id="aws--rds-encrypt-only-at-create" /> Stop writers, take a snapshot, copy it with encryption on, and restore a new instance. <Cite id="aws--rds-encrypted-snapshot-copy" /> <Cite id="aws--rds-restore-new-instance" /> Compare row counts and primary keys table by table, repoint clients, resume writers, then delete the old instance with its unencrypted snapshots and backups. If that stop is too long, read the limits of a blue/green deployment and plan one. <Cite id="aws--rds-blue-green-encrypt" />
+
+</Reveal>
+
+<Reveal label="Show the repair: you rewrote stored objects and the loaders ran again">
+
+This follows re-wrapping, re-encrypting or changing a bucket setting. In a versioned bucket each rewrite adds a version and the old one stays, and an S3 copy sends an object-created event. <Cite id="aws--s3-versioned-copy-keeps-older" /> <Cite id="aws--s3-copy-sends-event" />
+
+Before rewriting, make the loader keep a **receipt** for each file: the object name and a hash (fingerprint) of its readable content, unique on the name.
+
+- The receipt and the file's rows commit in one transaction, so a crash leaves both or neither. <Cite id="postgres--transaction-all-or-nothing" />
+- The loader inserts the receipt first, with `ON CONFLICT DO NOTHING`, and loads rows only if that added it. In PostgreSQL a second loader with the same name waits for the first one's transaction to end. <Cite id="postgres--unique-insert-waits-for-uncommitted postgres--pg16-on-conflict-do-nothing" />
+- A name already recorded is skipped when the hash matches. When it differs, nothing is loaded and a person looks.
+- Stop the old loader, add receipts for every file it had loaded (empty ones included), then start the new one and let it load what arrived meanwhile.
+- A target that cannot commit both together needs a write that is safe to repeat: the target enforces one row per object name and ride id (we assume a ride appears once in a file) and skips a repeated one. Rows loaded earlier need that key too.
+
+Then rewrite only closed nights that no job still writes. One copy call handles up to 5 GB. <Cite id="aws--s3-copy-5gb-limit" /> After checking each new object, delete the old version by its version ID, or by a rule for noncurrent versions, which also removes older ones you meant to keep. <Cite id="aws--s3-delete-version-by-id" /> <Cite id="aws--s3-lifecycle-noncurrent-expiration" />
+
+</Reveal>
+
+<Reveal label="Show the repair: a plain data key leaked">
+
+The leak is found in a log or a memory dump. Encrypt the data again under a new data key, update the inventory, and delete every old encrypted copy, versions and backups included. Neither rotating nor re-wrapping helps. What someone already copied stays readable to them.
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before you open each one.
+
+<Reveal question="Why two keys instead of one?">
+
+**Strong:** bulk data is encrypted where it is, only a small key goes to KMS, and permission on one wrapping key controls access to many data keys.
+
+**Weak:** "Two layers are twice as strong."
+
+</Reveal>
+
+<Reveal question="You rotated the key. Is the old data re-encrypted?">
+
+**Strong:** no. I name the threat, then pick: rotate, re-wrap or re-encrypt.
+
+**Weak:** "Yes, KMS handles that."
+
+</Reveal>
+
+<Reveal question="The disk is encrypted. Does that cover SQL injection?">
+
+**Strong:** no. The running database reads plain data, so whoever can query through it reads it too.
+
+**Weak:** "Yes, we are encrypted at rest."
+
+</Reveal>
+
+<Reveal question="Is sslmode=require, or the default, enough?">
+
+**Strong:** no. The default can fall back to clear text, and neither checks the host name. I use `verify-full` so a pretend server is rejected.
+
+**Weak:** "The traffic is encrypted, so yes."
+
+</Reveal>
+
+<Reveal question="Can you erase one rider by deleting a key?">
+
+**Strong:** only if that rider's data, and nobody else's, depends on that key, and no readable copy or kept data key exists elsewhere. A shared nightly file does not meet that.
+
+**Weak:** "Yes, delete the KMS key."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, and write each answer before you open it.
+
+<Reveal question="1. Today a bucket's default encryption moves from SSE-S3 to SSE-KMS with the AWS managed key. A partner in another AWS account must read the files written yesterday and the files written tomorrow. What do you change?">
+
+Yesterday's files were written before the switch and are still under SSE-S3, so the partner needs only permission to read them. <Cite id="aws--s3-existing-objects-after-default-change" />
+
+Tomorrow's would fall under the AWS managed key, which cannot be shared across accounts. Make a customer managed key the default, and allow decrypt with it in its key policy and in the partner's IAM policy. Copy any file already written under the AWS managed key.
+
+</Reveal>
+
+<Reveal question="2. Three months ago new files moved to a new KMS key. Five days ago someone scheduled the old key for deletion with a 7-day wait. Nothing failed until today, when a yearly report read files written before the move. Why only now, and what do you do?">
+
+A key pending deletion cannot decrypt, but nothing asked it to until today: the nightly writes and reads use the new key. Cancel the deletion, enable the key, and rerun the report. About two days of the wait were left. <Cite id="aws--kms-cancel-deletion-leaves-disabled" />
+
+Before trying to delete again, re-wrap everything still under the old key, and set the alarm.
+
+</Reveal>
+
+<Reveal question="3. In pg_hba.conf, the line 'hostssl all all 10.0.0.0/8 scram-sha-256' comes first and 'host all all 10.0.0.0/8 scram-sha-256' second. A client in that range connects with sslmode=disable. What happens?">
+
+The first line does not match a connection without TLS, so the second one does: the client logs in and its data crosses the network unencrypted. Removing the `host` line at once would lock this client out. First make sure SSL is on at the server, and give the client the root certificate and `sslmode=verify-full`, connecting by the name in the certificate. When the query for connections without TLS stays empty, nightly jobs included, remove the `host` line, reload, end sessions still open without TLS and check again.
+
+</Reveal>
+
+<Reveal question="4. You snapshot an unencrypted ride database at 02:00 and restore an encrypted copy at 03:00, while rides keep being recorded. Which rides are on the new instance?">
+
+Those committed up to the snapshot. Rides recorded after 02:00 exist only on the old instance. Stop writers before the snapshot, or use a method that carries later changes over, such as a blue/green deployment after reading its limits.
+
+</Reveal>
+
+<Reveal question="5. A system writes 4,000 SSE-KMS objects a second and each is read twice, with no S3 Bucket Key. Where does it stand against the KMS quota, and what do you check before turning the Bucket Key on?">
+
+Estimated at one call per upload and per download: 4,000 + 8,000 = 12,000 calls a second. That is above a 10,000 quota and below 20,000, so it depends on the Region, and other cryptographic calls count against the same quota.
+
+First look for policies that name single objects in the encryption context, and change them to name the bucket. Existing objects keep their old setting until copied, so reads of them still call KMS.
+
+</Reveal>
+
+</section>

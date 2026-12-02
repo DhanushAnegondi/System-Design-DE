@@ -1,0 +1,23 @@
+[
+  {
+    "id": "iceberg--fixture-quoted",
+    "tool": "iceberg",
+    "claim": "Fixture claim.",
+    "url": "https://iceberg.apache.org/spec/",
+    "version": "fixture",
+    "fetched": "2026-01-01",
+    "quote": "Fixture quote.",
+    "answers": ["IC-00"]
+  },
+  {
+    "id": "iceberg--fixture-silent",
+    "tool": "iceberg",
+    "claim": "Fixture claim.",
+    "url": "https://iceberg.apache.org/spec/",
+    "version": "fixture",
+    "fetched": "2026-01-01",
+    "quote": null,
+    "checked": "https://iceberg.apache.org/spec/",
+    "answers": ["IC-00"]
+  }
+]

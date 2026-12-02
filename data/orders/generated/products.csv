@@ -1,0 +1,25 @@
+sku,name,category,unit_price
+SKU-1001,"A4 copy paper, 5 reams",office,28.83
+SKU-1002,"Gel pens, box of 50",office,28.09
+SKU-1003,"Lever arch files, pack of 10",office,40.41
+SKU-1004,Whiteboard 120 x 90 cm,office,92.09
+SKU-1005,"Sticky notes, 24 pads",office,17.83
+SKU-1006,"Corrugated cartons, pack of 25",packaging,54.34
+SKU-1007,"Packing tape, 36 rolls",packaging,69.26
+SKU-1008,"Bubble wrap roll, 100 m",packaging,55.27
+SKU-1009,"Mailer bags, pack of 500",packaging,58.20
+SKU-1010,"Pallet stretch film, 6 rolls",packaging,75.15
+SKU-1011,Wireless barcode scanner,electronics,133.22
+SKU-1012,Thermal label printer,electronics,258.09
+SKU-1013,27 inch monitor,electronics,237.51
+SKU-1014,USB-C docking station,electronics,112.80
+SKU-1015,Conference speakerphone,electronics,204.96
+SKU-1016,"Surface disinfectant, 4 x 5 L",cleaning,45.01
+SKU-1017,"Paper hand towels, case of 16",cleaning,26.04
+SKU-1018,"Bin liners, 200 pack",cleaning,22.94
+SKU-1019,"Microfibre cloths, pack of 100",cleaning,50.16
+SKU-1020,Mop and bucket trolley,cleaning,106.01
+SKU-1021,Ergonomic task chair,furniture,251.09
+SKU-1022,Height-adjustable desk,furniture,381.90
+SKU-1023,Steel shelving unit,furniture,118.93
+SKU-1024,Three-drawer pedestal,furniture,193.12

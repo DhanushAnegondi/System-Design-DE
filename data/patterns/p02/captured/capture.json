@@ -1,0 +1,386 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-27T18:02:16+00:00",
+ "sql": {
+  "001_schema.sql": "-- One PostgreSQL stands for source and copy; the job uses separate connections.\nCREATE EXTENSION IF NOT EXISTS pgcrypto;\nDROP SCHEMA IF EXISTS p02_src CASCADE;\n-- The role's grants go with the schema, so the role can be dropped after it.\nDROP SCHEMA IF EXISTS p02_tgt CASCADE;\nDROP ROLE IF EXISTS p02_analyst;\nCREATE SCHEMA p02_src;\nCREATE SCHEMA p02_tgt;\n\nCREATE TABLE p02_src.riders (\n    rider_id text PRIMARY KEY,\n    full_name text NOT NULL,\n    email text,\n    phone text,\n    birth_date date,\n    home_zone text NOT NULL\n);\nCREATE TABLE p02_src.tickets (\n    ticket_id text PRIMARY KEY,\n    email text,\n    topic text NOT NULL\n);\n\n-- Made-up riders. u01 to u03 and the tickets are the page's practice values.\nINSERT INTO p02_src.riders VALUES\n    ('u01', 'Asha Rao', 'asha@example.com', '555-0101', '1990-03-14', 'north'),\n    ('u02', 'Ben Ode', 'Ben@Example.com', '555-0102', '1985-07-02', 'east'),\n    ('u03', 'Chen Wu', 'chen@example.com', NULL, '1998-11-23', 'south'),\n    ('u04', 'Dana Kim', 'dana@example.com', '555-0104', '1979-01-30', 'west'),\n    ('u05', 'Emil Berg', 'emil@example.com', '555-0105', '2001-05-09', 'north'),\n    ('u06', 'Fay Lund', 'fay@example.com', '555-0106', '1993-09-17', 'east');\nINSERT INTO p02_src.tickets VALUES\n    ('t1', 'ben@example.com', 'refund'),\n    ('t2', 'asha@example.com', 'lock stuck'),\n    ('t3', 'asha@example.com', 'billing'),\n    ('t4', 'nobody@example.com', 'refund');\n\nCREATE TABLE p02_tgt.riders_asis (LIKE p02_src.riders INCLUDING ALL);\nCREATE TABLE p02_tgt.riders_masked (\n    rider_id text PRIMARY KEY,\n    email_token text,\n    phone_last2 text,\n    birth_year integer,\n    home_zone text NOT NULL\n);\nCREATE TABLE p02_tgt.tickets_masked (\n    ticket_id text PRIMARY KEY,\n    email_token text,\n    topic text NOT NULL\n);\n\n-- Mask at read: the view is read with its owner's permissions.\nCREATE VIEW p02_tgt.riders_view AS\nSELECT rider_id, split_part(email, '@', 2) AS email_domain, right(phone, 2) AS phone_last2,\n    extract(year FROM birth_date)::integer AS birth_year, home_zone\nFROM p02_tgt.riders_asis;\nCREATE ROLE p02_analyst;\nGRANT USAGE ON SCHEMA p02_tgt TO p02_analyst;\nGRANT SELECT ON p02_tgt.riders_view TO p02_analyst;\n",
+  "load.sql": "-- The copy side. Each run replaces the tables inside one transaction.\n-- step: delete_riders\nDELETE FROM p02_tgt.riders_masked;\n-- step: delete_tickets\nDELETE FROM p02_tgt.tickets_masked;\n-- step: insert_rider\nINSERT INTO p02_tgt.riders_masked (rider_id, email_token, phone_last2, birth_year, home_zone)\nVALUES (%s, %s, %s, %s, %s);\n-- step: insert_ticket\nINSERT INTO p02_tgt.tickets_masked (ticket_id, email_token, topic) VALUES (%s, %s, %s);\n-- step: delete_asis\nDELETE FROM p02_tgt.riders_asis;\n-- No column list: a column added to the source makes this fail.\n-- step: copy_asis\nINSERT INTO p02_tgt.riders_asis SELECT * FROM p02_src.riders;\n-- step: read_asis\nSELECT * FROM p02_tgt.riders_asis ORDER BY rider_id;\n-- step: read_riders\nSELECT * FROM p02_tgt.riders_masked ORDER BY rider_id;\n-- step: read_tickets\nSELECT * FROM p02_tgt.tickets_masked ORDER BY ticket_id;\n-- step: join_tokens\nSELECT t.ticket_id, r.rider_id\nFROM p02_tgt.tickets_masked t\nJOIN p02_tgt.riders_masked r USING (email_token)\nORDER BY t.ticket_id;\n-- step: as_analyst\nSET ROLE p02_analyst;\n-- step: reset_role\nRESET ROLE;\n-- step: read_view\nSELECT * FROM p02_tgt.riders_view ORDER BY rider_id;\n-- step: read_table\nSELECT * FROM p02_tgt.riders_asis ORDER BY rider_id;\n",
+  "source.sql": "-- Reads on the source. Masking happens here, so real values never leave in the result.\n-- step: repeatable_read\nSET TRANSACTION ISOLATION LEVEL REPEATABLE READ;\n-- step: riders_masked\nSELECT rider_id,\n    encode(hmac(nullif(lower(btrim(email)), ''), %(key)s::text, 'sha256'), 'hex') AS email_token,\n    right(phone, 2) AS phone_last2,\n    extract(year FROM birth_date)::integer AS birth_year,\n    home_zone\nFROM p02_src.riders ORDER BY rider_id;\n-- step: tickets_masked\nSELECT ticket_id,\n    encode(hmac(nullif(lower(btrim(email)), ''), %(key)s::text, 'sha256'), 'hex') AS email_token,\n    topic\nFROM p02_src.tickets ORDER BY ticket_id;\n-- The same join without trimming and lower-casing.\n-- step: join_raw\nSELECT t.ticket_id, r.rider_id\nFROM p02_src.tickets t\nJOIN p02_src.riders r\n    ON hmac(t.email, %(key)s::text, 'sha256') = hmac(r.email, %(key)s::text, 'sha256')\nORDER BY t.ticket_id;\n-- Hash every candidate number; compare with an unkeyed and with a keyed hash of each stored phone.\n-- step: guess_phones\nWITH candidates AS (\n    SELECT '555-01' || lpad(n::text, 2, '0') AS phone FROM generate_series(0, 99) AS n\n), guesses AS (\n    SELECT sha256(convert_to(phone, 'UTF8')) AS digest FROM candidates\n)\nSELECT (SELECT count(*) FROM candidates) AS candidates,\n    count(*) AS stored_phones,\n    count(*) FILTER (\n        WHERE sha256(convert_to(phone, 'UTF8')) IN (SELECT digest FROM guesses)\n    ) AS found_unkeyed,\n    count(*) FILTER (\n        WHERE hmac(phone, %(key)s::text, 'sha256') IN (SELECT digest FROM guesses)\n    ) AS found_in_keyed\nFROM p02_src.riders WHERE phone IS NOT NULL;\n-- step: add_ticket\nINSERT INTO p02_src.tickets VALUES (%(ticket_id)s, %(email)s, %(topic)s);\n-- step: move_rider\nUPDATE p02_src.riders SET home_zone = %(home_zone)s WHERE rider_id = %(rider_id)s;\n-- step: add_column\nALTER TABLE p02_src.riders ADD COLUMN national_id text;\n"
+ },
+ "demo_keys": [
+  "demo-key-1",
+  "demo-key-2"
+ ],
+ "s1": {
+  "asis": {
+   "columns": [
+    "rider_id",
+    "full_name",
+    "email",
+    "phone",
+    "birth_date",
+    "home_zone"
+   ],
+   "rows": [
+    [
+     "u01",
+     "Asha Rao",
+     "asha@example.com",
+     "555-0101",
+     "1990-03-14",
+     "north"
+    ],
+    [
+     "u02",
+     "Ben Ode",
+     "Ben@Example.com",
+     "555-0102",
+     "1985-07-02",
+     "east"
+    ],
+    [
+     "u03",
+     "Chen Wu",
+     "chen@example.com",
+     null,
+     "1998-11-23",
+     "south"
+    ],
+    [
+     "u04",
+     "Dana Kim",
+     "dana@example.com",
+     "555-0104",
+     "1979-01-30",
+     "west"
+    ],
+    [
+     "u05",
+     "Emil Berg",
+     "emil@example.com",
+     "555-0105",
+     "2001-05-09",
+     "north"
+    ],
+    [
+     "u06",
+     "Fay Lund",
+     "fay@example.com",
+     "555-0106",
+     "1993-09-17",
+     "east"
+    ]
+   ],
+   "row_count": 6
+  },
+  "masked": {
+   "riders": {
+    "columns": [
+     "rider_id",
+     "email_token",
+     "phone_last2",
+     "birth_year",
+     "home_zone"
+    ],
+    "rows": [
+     [
+      "u01",
+      "862bea8c2e74f6c019ba33675700d66aebaa62a2c8e3467f5f9337a9a020279f",
+      "01",
+      1990,
+      "north"
+     ],
+     [
+      "u02",
+      "9be60302a53bdf76555c7b9b5c4338b43ccd8b923350396a6ccf7fc2fd22e88c",
+      "02",
+      1985,
+      "east"
+     ],
+     [
+      "u03",
+      "70ce00f3dead1d82352032e20dde64f6e933892416cd1b1602ea020a1dea4387",
+      null,
+      1998,
+      "south"
+     ],
+     [
+      "u04",
+      "23fc18f38509efb2a731c4086a25bde13346d4177f4b036c16372d8fbed1e05f",
+      "04",
+      1979,
+      "west"
+     ],
+     [
+      "u05",
+      "d8fcb6acf3b64b7684e97d37480d130d4355e2fcfe02a02c7ec0332dbeb40685",
+      "05",
+      2001,
+      "north"
+     ],
+     [
+      "u06",
+      "678e1d229abb8c6e18ce3da2fea373d305290c672ded3e63abe84683f8af6215",
+      "06",
+      1993,
+      "east"
+     ]
+    ],
+    "row_count": 6
+   },
+   "tickets": {
+    "columns": [
+     "ticket_id",
+     "email_token",
+     "topic"
+    ],
+    "rows": [
+     [
+      "t1",
+      "9be60302a53bdf76555c7b9b5c4338b43ccd8b923350396a6ccf7fc2fd22e88c",
+      "refund"
+     ],
+     [
+      "t2",
+      "862bea8c2e74f6c019ba33675700d66aebaa62a2c8e3467f5f9337a9a020279f",
+      "lock stuck"
+     ],
+     [
+      "t3",
+      "862bea8c2e74f6c019ba33675700d66aebaa62a2c8e3467f5f9337a9a020279f",
+      "billing"
+     ],
+     [
+      "t4",
+      "6d772944022c41a61a54f4db1f3f7750f30f7b70625e207b0c7a5bb2596a1f51",
+      "refund"
+     ]
+    ],
+    "row_count": 4
+   }
+  }
+ },
+ "s2": {
+  "matches": [
+   [
+    "t1",
+    "u02"
+   ],
+   [
+    "t2",
+    "u01"
+   ],
+   [
+    "t3",
+    "u01"
+   ]
+  ],
+  "without_lower_trim": [
+   [
+    "t2",
+    "u01"
+   ],
+   [
+    "t3",
+    "u01"
+   ]
+  ]
+ },
+ "s3": {
+  "candidates": 100,
+  "stored_phones": 5,
+  "found_unkeyed": 5,
+  "found_in_keyed": 0
+ },
+ "s4": {
+  "riders_new_key": [],
+  "tickets_too": [
+   [
+    "t1",
+    "u02"
+   ],
+   [
+    "t2",
+    "u01"
+   ],
+   [
+    "t3",
+    "u01"
+   ]
+  ]
+ },
+ "s5": {
+  "added": "t5",
+  "this_run": [
+   "t1",
+   "t2",
+   "t3",
+   "t4"
+  ],
+  "next_run": [
+   "t1",
+   "t2",
+   "t3",
+   "t4",
+   "t5"
+  ]
+ },
+ "s6": {
+  "before": {
+   "u01": "north",
+   "u02": "east",
+   "u03": "south",
+   "u04": "west",
+   "u05": "north",
+   "u06": "east"
+  },
+  "inside": {
+   "u01": "south",
+   "u02": "east",
+   "u03": "south",
+   "u04": "west",
+   "u05": "north",
+   "u06": "east"
+  },
+  "after_crash": {
+   "u01": "north",
+   "u02": "east",
+   "u03": "south",
+   "u04": "west",
+   "u05": "north",
+   "u06": "east"
+  },
+  "rerun": {
+   "u01": "south",
+   "u02": "east",
+   "u03": "south",
+   "u04": "west",
+   "u05": "north",
+   "u06": "east"
+  }
+ },
+ "s7": {
+  "asis": {
+   "sql": "INSERT INTO p02_tgt.riders_asis SELECT * FROM p02_src.riders;",
+   "sqlstate": "42601",
+   "column": null,
+   "constraint": null
+  },
+  "masked_columns": [
+   "rider_id",
+   "email_token",
+   "phone_last2",
+   "birth_year",
+   "home_zone"
+  ],
+  "masked_rows": [
+   [
+    "u01",
+    "862bea8c2e74f6c019ba33675700d66aebaa62a2c8e3467f5f9337a9a020279f",
+    "01",
+    1990,
+    "south"
+   ],
+   [
+    "u02",
+    "9be60302a53bdf76555c7b9b5c4338b43ccd8b923350396a6ccf7fc2fd22e88c",
+    "02",
+    1985,
+    "east"
+   ],
+   [
+    "u03",
+    "70ce00f3dead1d82352032e20dde64f6e933892416cd1b1602ea020a1dea4387",
+    null,
+    1998,
+    "south"
+   ],
+   [
+    "u04",
+    "23fc18f38509efb2a731c4086a25bde13346d4177f4b036c16372d8fbed1e05f",
+    "04",
+    1979,
+    "west"
+   ],
+   [
+    "u05",
+    "d8fcb6acf3b64b7684e97d37480d130d4355e2fcfe02a02c7ec0332dbeb40685",
+    "05",
+    2001,
+    "north"
+   ],
+   [
+    "u06",
+    "678e1d229abb8c6e18ce3da2fea373d305290c672ded3e63abe84683f8af6215",
+    "06",
+    1993,
+    "east"
+   ]
+  ]
+ },
+ "s8": {
+  "view": {
+   "columns": [
+    "rider_id",
+    "email_domain",
+    "phone_last2",
+    "birth_year",
+    "home_zone"
+   ],
+   "rows": [
+    [
+     "u01",
+     "example.com",
+     "01",
+     1990,
+     "north"
+    ],
+    [
+     "u02",
+     "Example.com",
+     "02",
+     1985,
+     "east"
+    ],
+    [
+     "u03",
+     "example.com",
+     null,
+     1998,
+     "south"
+    ],
+    [
+     "u04",
+     "example.com",
+     "04",
+     1979,
+     "west"
+    ],
+    [
+     "u05",
+     "example.com",
+     "05",
+     2001,
+     "north"
+    ],
+    [
+     "u06",
+     "example.com",
+     "06",
+     1993,
+     "east"
+    ]
+   ],
+   "row_count": 6
+  },
+  "table": {
+   "sql": "SELECT * FROM p02_tgt.riders_asis ORDER BY rider_id;",
+   "sqlstate": "42501",
+   "column": null,
+   "constraint": null
+  }
+ },
+ "estimate": {
+  "read_bytes": 200000000,
+  "token_bytes": 64000000
+ }
+}

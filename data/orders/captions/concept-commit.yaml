@@ -1,0 +1,71 @@
+trace: concept-commit
+phases:
+- id: write
+  label: Write
+- id: commit
+  label: Commit
+- id: read
+  label: Read
+- id: time-travel
+  label: Time travel
+- id: overwrite
+  label: Overwrite
+- id: expire
+  label: Expire
+steps:
+  create:
+    title: Create db.orders
+    caption: PyIceberg creates db.orders, partitioned by day of placed_at, and a local SQL catalog records where its first metadata file is.
+    cards:
+    - iceberg--catalog-tracks-current-metadata
+    - iceberg--transform-day
+    - pyiceberg--sql-catalog-sqlite-local
+  load-0001-data:
+    title: Write the data file
+    caption: The 155 rows of load_0001 go into one Parquet data file, which no reader sees yet because the table has not committed it.
+    cards:
+    - iceberg--data-file-definition
+    - iceberg--data-file-format
+    - iceberg--reader-uses-loaded-snapshot
+  load-0001-manifests:
+    title: Write the manifest
+    caption: A manifest lists the new data file with its partition value and column statistics. A later read can use them to skip files that cannot match.
+    cards:
+    - iceberg--manifest-lists-data-files
+    - iceberg--scan-skips-files-by-column-stats
+    - iceberg--manifest-entry-status
+  load-0001-manifest-list:
+    title: Write the manifest list
+    caption: The new snapshot gets its own manifest list, which names the manifests that make up that snapshot.
+    cards:
+    - iceberg--one-manifest-list-per-snapshot
+    - iceberg--manifest-list-lists-manifests
+  load-0001-metadata:
+    title: Write the new metadata file
+    caption: A new metadata file records the snapshot, but the catalog still points to the old file, so readers still see an empty table.
+    cards:
+    - iceberg--metadata-new-file-per-change
+    - iceberg--table-metadata-tracks-snapshots
+    - iceberg--reader-uses-loaded-snapshot
+  load-0001-commit:
+    title: Commit load_0001
+    caption: The catalog pointer moves to the new metadata file in one atomic step, and all 155 rows become visible together.
+    cards:
+    - iceberg--commit-atomic-replace
+    - iceberg--catalog-metadata-pointer
+    - iceberg--readers-consistent-snapshot
+  load-0002:
+    title: Merge load_0002
+    caption: An upsert on order_id updates 4 rows and inserts 3 by rewriting and adding files; this run made 3 snapshots and moved the catalog pointer once.
+    cards:
+    - pyiceberg--upsert
+    - pyiceberg--upsert-join-columns
+    - pyiceberg--overwrite-rewrites-files
+    - iceberg--commit-swaps-metadata-pointer
+  time-travel:
+    title: Time travel to load_0001
+    caption: A scan that names the load_0001 snapshot id reads that older state, 155 rows from one data file, despite the later commit.
+    cards:
+    - pyiceberg--time-travel-snapshot-id
+    - iceberg--snapshot-definition
+    - iceberg--files-immutable

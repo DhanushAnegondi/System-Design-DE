@@ -1,0 +1,350 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+Finance wants two years of orders restated under one new rule, and the shop's hourly load must keep running while you do it.
+
+New to this? Welcome. The [hourly orders load](/questions/idempotent-hourly-orders-load/) merges changes from PostgreSQL, the shop's database, into `db.orders`: an Apache Iceberg table (a table format built from files), with one row per `order_id`, partitioned (grouped) by the day the order was placed.
+
+The new rule: an order cancelled within an hour of placement does not count. Loading a past period again is called a **backfill**. These needs are assumed for the exercise; in an interview, ask for them first.
+
+**Functional**
+
+- Restate both years under the new rule.
+- Keep the hourly load running, and keep a way back to the old numbers.
+
+**Non-functional**
+
+- The result may take several days.
+- Finance never sees a report that mixes the two rules.
+- One read replica (a database copy that follows the main one) can spare 4 readers.
+
+**Assumed, so ask:** orders are never deleted, only change status; the source still holds both years, with each cancellation time (`cancelled_at`).
+
+<Reveal label="Show the words used on this page">
+
+- The **old table** is `db.orders`, what finance reads today. The **new table** is `db.orders_v2`.
+- The **bulk copy** fills the new table day by day from the source.
+- A **batch** is the file of changes one hourly extract keeps, one per window of time.
+- **Replay** merges kept batches into the new table, oldest first.
+- The **switch** points the finance view (a saved query with a name) at the new table.
+- A **row version** is a number the source raises each time a row changes.
+- A **snapshot** is the table as one commit (one saved change) left it.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">Sizing</h2>
+
+Do the arithmetic first: it says whether this takes minutes, hours or weeks.
+
+The assumptions: 500,000 orders a day for 730 days, 3 changes an order, and the busiest hour 3 times the average. One reader copies 5,000 rows a second, which is a guess: time one pilot day and replace it. MB is a million bytes, GB a billion and TB a thousand GB.
+
+<History />
+
+The copy size leaves out old snapshots and the overhead of small files.
+
+<Reading />
+
+Replay also redoes the 24 hours before the copy. It catches up only if a batch takes under an hour.
+
+<Reveal label="Show the batches replay must merge">
+
+<CatchUp />
+
+The 2 minutes is a guess, and window edges can add a batch. Measure that the loader keeps up.
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The design: build aside, then switch</h2>
+
+Build a corrected copy in a new table while finance keeps reading the old one, then point finance at the new table.
+
+Our rule for the whole design: **two jobs never write one table at the same time; give the backfill its own table and its own turn.**
+
+- **Build aside, then switch** (chosen here). Pick it when readers must change over at one point, or columns or partitioning change, and a second copy fits. It costs about 43.8 GB more and a second loader.
+- **Rewrite the live table day by day.** Pick it when readers can accept old and new rules side by side during the run and the columns do not change. The live and backfill writes then take turns on one writer, with the same version and counted rules; see [concurrency limits](/concepts/concurrency-limits/).
+
+Here finance may not see mixed rules, and we want a way back.
+
+<Reveal label="Show the third option: an Iceberg audit branch">
+
+An Iceberg audit branch (a named side line of table history) can hold writes for checking. <Cite id="iceberg--audit-branch-validate" /> The `fast_forward` procedure moves one branch to the latest snapshot of another. <Cite id="iceberg--spark-fast-forward-procedure" /> Cherry-pick, which copies one snapshot's change across, takes only append and dynamic overwrite snapshots. <Cite id="iceberg--spark-cherrypick-limits" />
+
+The live job keeps committing to `main`, the table's normal line, during a long backfill. Plan how the two histories meet before choosing a branch. We do not use one here.
+
+</Reveal>
+
+</section>
+
+<section data-section="model">
+
+<h2 id="model">Data model</h2>
+
+Give each row a version number and a counted mark, so a copy can tell newer from older.
+
+<Tables />
+
+Before anything else, add a trigger (code the database runs by itself) that raises `row_version` on every update of an order; existing rows start at 0. <Cite id="postgres--before-trigger-modifies-new" /> The hourly extract carries it from then on.
+
+The same change adds `cancelled_at`, set when status becomes `cancelled` and cleared if the order leaves it. `counted` is false when status is `cancelled` and `cancelled_at` is within one hour of `placed_at`. An order that is uncancelled counts again. Excluded orders stay as rows, marked, so an older copy cannot bring one back.
+
+<Reveal label="Show why not order by updated_at, and the missing cancellation time">
+
+We do not order by `updated_at` here. The usual PostgreSQL timestamp functions give the transaction's start time, so by themselves a later change can carry an earlier time. <Cite id="postgres--current-time-frozen-in-transaction" /> The hourly load's trigger corrects that for each row; the new table counts versions instead, which needs no clock.
+
+By default, a second update of one row waits for the first to commit or roll back. <Cite id="postgres--pg19-read-committed-updater-waits" /> So counting up from the stored value follows the order of changes.
+
+The rule does not use the last update time. A cancelled row with no `cancelled_at` is held (set aside for a person) and its day is not marked done. The source comparison and every loader of the new table use this one rule.
+
+We assume the source can give the cancellation time for both years. If it cannot, the rule cannot be rebuilt from current state and needs a status history.
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h2 id="flow">Three phases</h2>
+
+The work runs in three phases, one after another: bulk copy, replay, switch.
+
+<h3 className="mt-8 text-name">1. Bulk copy</h3>
+
+An Apache Spark job (Spark is an engine for large data) reads the replica and replaces one placed day at a time in the new table with a filtered overwrite: the matching rows are swapped for the new ones. There is one task per day, and by plan never two tasks for one day. The old table and its hourly job are untouched, and no other job of ours writes the new table in this phase.
+
+Before it starts, the new columns must be in every kept batch, and the replica must have caught up far enough.
+
+<Reveal label="Show what must be true before the copy starts">
+
+- The new columns exist, and every batch kept from the replay start carries them, with no window missing.
+- Replay starts from batches 24 hours older than the bulk copy's start.
+- A replica is only eventually the same as the primary (the main database). <Cite id="postgres--pg16-hot-standby-eventually-consistent" /> After that first batch's window is read, note the primary's position in its write-ahead log (WAL, its record of changes) with `pg_current_wal_lsn`. <Cite id="postgres--pg16-current-wal-lsn" /> Before each day is read, require the replica's `pg_last_wal_replay_lsn` to be at or past it, else pause. <Cite id="postgres--pg16-last-wal-replay-lsn" />
+- The hourly extract's overlap still assumes its write time limit and the source database's clock.
+
+</Reveal>
+
+**Each day**
+
+- In one `REPEATABLE READ` transaction (successive reads see the same data), the task counts the day's orders and copies them. <Cite id="postgres--pg16-repeatable-read-one-snapshot postgres--copy-query-result" />
+- It writes only if the copied count equals that count and is above zero, and marks the day done only after the commit. This shop sells every day, so zero is a failure for a person to check.
+- While still in this phase, a day not marked done is run again from the start. It replaces the same day, so a crash after the commit and before the mark leaves one copy.
+
+<Reveal label="Show the guard against a hung older attempt">
+
+By default, Spark's DataFrame overwrite checks nothing for conflicts. Each attempt sets `isolation-level` to `serializable` and `validate-from-snapshot-id` to the new table's snapshot taken before it reads. <Cite id="iceberg--spark-overwrite-isolation-level iceberg--spark-validate-from-snapshot" /> Its commit then fails if data was added to or deleted from that day since.
+
+This narrows the risk. It is not a lock, and we do not promise every late overwrite is refused. A rerun started by hand after another write passes it.
+
+A new table has no snapshot to name (a null id means the oldest known snapshot), so we do not rely on this check for the first write of a day. Give a day one attempt, and retry only after the earlier Spark application has ended. Confirm the behaviour on your Iceberg version.
+
+Day tasks commit to one table. A writer that loses the final swap retries on the new table state, after checking that its assumptions still hold. <Cite id="iceberg--concurrent-writer-retries iceberg--retry-validation" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">2. Replay</h3>
+
+Replay starts only when all 730 days are marked done and a person has confirmed that every bulk Spark application, retries included, has ended.
+
+A scheduler showing no running task is not enough. If one application cannot be confirmed ended, replay does not start.
+
+This is an operating step, not a lock. It does not stop someone who runs the bulk job later, and it must not be run: an overwrite after replay can erase newer rows. After phase 1, repairs use the merge only.
+
+One loader job, in Apache Airflow (a job scheduler), merges kept batches in window order. Set `max_active_runs` to 1 and start no run by hand beside it. <Cite id="airflow--max-active-runs-per-dag" /> It has its own bookmark (the last window done), moved only after the commit.
+
+Try order `ord_1` in the **Interactive** view at the top.
+
+<Reveal label="Show the merge rule for the new table">
+
+PyIceberg, the Python library for Iceberg, can upsert (update matching rows and insert new ones). <Cite id="pyiceberg--upsert" /> The checks around it are ours:
+
+1. Group the input by `order_id` and `row_version` first. Rows with the same version and different source columns are held and raise an alert, before any highest version is picked.
+2. Compare the highest version per order with the stored row. Higher replaces; lower is ignored; an unknown id is inserted.
+3. The same version with the same source columns changes nothing. The same version with different columns is held and raises an alert.
+4. `counted` is recomputed on each write. The bookmark does not pass an unresolved hold.
+
+</Reveal>
+
+<Reveal label="Show crashes, empty batches and rejected rows">
+
+- A replay that crashes merges the same batch again. Rows already there are not newer, so nothing changes.
+- After a failed commit, reload the table and redo the whole merge, not only the commit. We do not rely on commit retries to make two loader copies safe.
+- An empty, complete batch moves the bookmark and writes nothing. A missing or incomplete one stops replay at the gap.
+- Any rejected row, in part of a batch or all of it, is first recorded durably with its batch and order. The bookmark does not move past that batch, a person is alerted, and after repair the whole batch is merged again. No switch while a reject is unresolved.
+- We keep batches 14 days. That must cover the 24-hour lookback, the copy, replay and the gate, or retention is raised first.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Switch</h3>
+
+After the gate below passes, pause the old hourly load after a known window and replay through it. With both loads paused and no report running, `CREATE OR REPLACE` points the finance view at the new table, keeping `counted` rows. <Cite id="iceberg--spark-view-replace" />
+
+Check the view's definition and one query, then resume loading. If the process dies in between, read the view's definition to see which table it names, finish or undo the replace, then resume.
+
+We assume a query engine that supports Iceberg views. Confirm how it resolves a view during a replace.
+
+</section>
+
+<h2 id="operate">Check it, watch it, grow it</h2>
+
+A backfill is only done when you can show it is right and know how to go back.
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">The gate before the switch</h3>
+
+Switch only after every day has matched its own saved read of the source.
+
+This shows each day matched at its read, not that all days match at one moment.
+
+<Reveal label="Show how each day is checked">
+
+The replay loader checks one placed day in its own turn, with no batch in between:
+
+1. Note `pg_current_wal_lsn`, wait until the replica has replayed it, and save that position.
+2. Read the day in one `REPEATABLE READ` transaction and save it.
+3. The loader merges that read by row version. Compare the same read with the new table: ids, status, amount, `counted` and counted revenue. Resolve holds and rejects.
+
+A higher version does not excuse a difference: an update may have been missed. Equal totals alone do not prove equal rows.
+
+One 20-hour read could hold back vacuum, or the replica could cancel it. <Cite id="postgres--pg19-open-transaction-blocks-vacuum postgres--pg16-standby-conflict-cancel" /> If a short read is cancelled, read that day again.
+
+A day whose excluded share is far from the others waits for a person, including a day with nothing counted.
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Observability</h3>
+
+Four signals tell you whether the backfill is healthy.
+
+- Days marked done, out of 730.
+- Replica lag and the shop's response time. Use 4 readers and an index on `placed_at`, and stop the day tasks if either passes your limit.
+- The bookmark's age: if it grows, replay is slower than new batches.
+- Holds and rejects not yet resolved.
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">What breaks, and the way back</h3>
+
+Each failure has a way to notice it and a repair, and the old table is the way back.
+
+<EarlyFaults />
+
+<Reveal label="Show faults at the gate and after the switch">
+
+<LateFaults />
+
+</Reveal>
+
+**Rollback.** The old table, its hourly job and the batches it needs stay for 14 days. Before pointing the view back, pause at a known window and check that the old table has caught up through it and passes the comparison under its old rule.
+
+An unchecked switch back is not promised to give current numbers: the old table can still lack a change whose write broke the time limit. Drop the old table only after the 14 days.
+
+<Reveal label="Show the daily check after the switch, and old snapshots">
+
+The new table keeps the hourly design's overlap and write time limit. Its daily source comparison repairs by merging the source's current row and its `row_version` under the same merge rule. An equal version with different content is held for a person, a failed write is redone whole, and the checkpoint waits for unresolved errors. A source row that changes during the comparison has a higher version and arrives with a later batch or the next comparison.
+
+The run makes at least 730 day commits plus replay. Iceberg's expiry procedure removes snapshots older than 5 days unless told otherwise. <Cite id="iceberg--expire-default-five-days" /> If audits need older versions, set the cutoff.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">10 and 100 times the orders</h3>
+
+Reading the source grows with the history, and at 100 times it outlasts the batches we keep.
+
+<Scale />
+
+That is 3.65 billion rows at 10 times and 36.5 billion at 100 times. At 10 times, this arithmetic does not say which limit comes first. Measure the source, network, storage and replay rates.
+
+<Reveal label="Show what changes at 100 times">
+
+About 507 hours is about 21 days with 4 readers. With the 24-hour lookback, replay and the gate on top, that outlasts the 14 days batches are kept. Read history from a stored copy, or raise readers only as far as the source allows, and set batch retention from the pilot day's timing.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. 200,000 orders a day for one year (365 days), 120 bytes a row. 5 readers, each copying 4,000 rows a second, and the source holds that rate. Rows, size of one copy, hours of reading?">
+
+73,000,000 rows; 8.76 GB; 5 readers copy 20,000 rows a second, so 3,650 seconds, about 1 hour.
+
+</Reveal>
+
+<Reveal question="2. A merge replaces a row only with a higher version; the same version with the same content changes nothing. The table holds order ord_9 at version 4. Batches deliver versions 3, 4 (same content), 5, then 5 again (same content). What is stored after each?">
+
+4 (ignored); 4 (no change); 5; 5. A version 5 with other content would be held, not written.
+
+</Reveal>
+
+<Reveal question="3. A backfill task writes a day only if the copied count equals the source count and is above zero. It counts 0 orders at the source and copies 0. This shop sells every day. What happens?">
+
+No write, day not done, and a person checks. The gate before the switch stays closed.
+
+</Reveal>
+
+<Reveal question="4. A replay merges a batch by row version and moves its bookmark only after the commit. It dies after the commit and before moving the bookmark. Lost or doubled?">
+
+Neither, if the commit completed without a held conflict. The batch is merged again, nothing is newer, and the bookmark then moves.
+
+</Reveal>
+
+<Reveal question="5. Each day overwrite checks for changes in that day since a snapshot taken at the attempt's own start. Replay has already updated some of that day's rows. Someone now reruns the day by hand. Why is that unsafe even with the check?">
+
+The check starts from the rerun's own snapshot, so it does not see replay's earlier changes. A lagging replica could overwrite newer rows. Repair with the merge instead.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not just run the backfill into the live table at night?">
+
+Strong: the hourly job also updates old days (a refund on an old order), so a day overwrite can erase a newer row. Either take turns with a version check, or build aside. Weak: "Old partitions do not change."
+
+</Reveal>
+
+<Reveal question="Follow-up: is rerunning it safe?">
+
+Strong: answer per phase. A day replaces itself while copying; replay ignores what is not newer; a hand overwrite after replay is not safe. Weak: "Yes, it is idempotent" (meaning a rerun changes nothing).
+
+</Reveal>
+
+<Reveal question="Follow-up: how long will it take?">
+
+Strong: time one pilot day, multiply, and name the limit. Weak: "Add workers."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not use a table branch?">
+
+Strong: the live job keeps committing to `main`, cherry-pick takes only some snapshot kinds, so say how the histories meet first. Weak: "Branches merge like Git."
+
+</Reveal>
+
+<Reveal question="Follow-up: what if the source no longer has two years?">
+
+Strong: restate from stored raw files or the old table, and say what cannot be rebuilt. Weak: "Replay Kafka."
+
+</Reveal>
+
+</section>

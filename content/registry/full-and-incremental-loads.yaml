@@ -1,0 +1,35 @@
+title: 'Full and incremental loads'
+summary: Load only what changed with a watermark, and catch what it misses.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-repeatable-read-one-snapshot
+- postgres--pg16-transaction-atomic
+- postgres--pg16-truncate-rolls-back
+- postgres--pg16-truncate-access-exclusive
+- postgres--pg16-truncate-not-mvcc-safe
+- postgres--pg16-delete-for-concurrent-access
+- postgres--pg16-update-keeps-old-row-version
+- azure--adf-watermark-incremental-load
+- postgres--on-conflict-update-where
+- postgres--pg16-for-update-locks-rows
+- postgres--pg16-current-time-frozen-in-transaction
+- postgres--pg16-row-comparison-left-to-right
+- postgres--pg16-trigger-stamps-current-timestamp
+- postgres--pg16-hot-standby-eventually-consistent
+- dbt--incremental-is-incremental-conditions
+- dbt--incremental-no-unique-key-appends
+- dbt--incremental-full-refresh-rebuilds
+- dbt--full-refresh-config-overrides-flag
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3, C16]
+versions: {postgres: '16'}
+evidence: docs
+related: [cdc-wal-debezium, source-target-reconciliation, idempotent-hourly-orders-load]
+listing:
+  media:
+    src: /stills/full-and-incremental-loads.png
+    alt: Three states of one late ride, with and without an overlap

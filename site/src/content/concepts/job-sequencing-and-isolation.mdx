@@ -1,0 +1,259 @@
+<section data-section="need">
+
+## The problem
+
+Every night our bike-share has to turn yesterday's rides into a money report for the finance team, and sometimes the work breaks halfway.
+
+Think of cooking a meal in stages. If the sauce burns, you remake the sauce. You do not go shopping again, and you certainly do not serve the starter twice.
+
+Our night has five stages, and we call each one a **step**: pull the rides, load them, build one fact row per ride, count rides per station, and email the report. The **ride day** is the date whose rides we are processing, here 2026-11-26.
+
+Written as one script, a failure near the end repeats everything before it. If the email had already left, running again can send it twice.
+
+**Requirements**
+
+- Finish and send the report by 07:00.
+- After a failure, repeat as little as possible.
+- Send finance one report for each version of the numbers.
+
+</section>
+
+<section data-section="flow">
+
+## Order, hand-off and rerun
+
+Three habits keep a failure small: run steps in order, store what each one produces, and make running a step again harmless.
+
+### Order first
+
+A step that depends on another should start only after that one has worked.
+
+The step you wait for is called **upstream**, and the step that waits is **downstream**. In Airflow, a popular scheduler that calls each step a **task** and the whole set a **Dag**, a task runs by default only when all its direct upstream tasks have succeeded. <Cite id="airflow--default-waits-for-all-upstream" />
+
+### Cut where a result is saved
+
+Draw the line between two steps wherever the work so far is stored and can be read again.
+
+That way a failed step has something solid to start from. This is our cut for the five steps:
+
+<Steps />
+
+Each stored result also carries a version of its own, raised only when its rows change. The next step records that number as its input version.
+
+Pass the location of the data, not the data. Airflow's built-in message passing between tasks, called XComs, is for small amounts; larger data belongs in remote storage, with the task passing its path. <Cite id="airflow--xcom-small-only airflow--pass-large-data-by-path" />
+
+Name the ride day in every read. Airflow advises against reading "the latest data", because someone may change the input between two tries. <Cite id="airflow--never-read-latest" />
+
+Here is what the cut buys you:
+
+<Failures />
+
+### Make running a step again harmless
+
+A retried step must leave the same result as a step that ran once.
+
+Airflow asks for this because a task can be retried. <Cite id="airflow--task-idempotent-rerun" /> A scheduler running a task again does not remove the rows the first try wrote, so the step has to handle that itself.
+
+One run of a step is an **attempt**. Our rule for each attempt, for one step and one ride day:
+
+- **First**, take the next attempt number and save it on its own, before reading any input.
+- **Then** read the input, and note its version.
+- **Last**, in one transaction, lock the day's record, check it, and replace both the day's rows and the record. A transaction makes them change together or not at all. <Cite id="postgres--pg16-transaction-atomic" />
+
+The check is short. A lower attempt number or a lower input version is refused. The same version with the same rows changes nothing. The same version with different rows is held for a person, unless that person has raised the fix number, described below.
+
+Take a small ride day. Input 1 has three rides, two from station A and one from B. Input 2 adds a fourth ride, at B.
+
+<Published />
+
+If a try dies before the commit, the old rows are still there. If it dies after the commit, before the scheduler hears of the success, the next try finds a duplicate.
+
+<Refused />
+
+### The email cannot be taken back
+
+You cannot undo an email, so we give each one a name that a retry will repeat.
+
+That name, or **key**, is the report, the ride day and the report version. We save the version beside the station totals, and raise it only when the numbers change. The mail service must refuse a key it has already seen, and we assume it remembers keys for longer than we retry.
+
+<Mails />
+
+We also write each send in a **sent log**. The log only knows what was recorded: if the task dies between sending and recording, only the mail service's check stops a second email. Changed numbers go out once more, marked as a correction.
+
+### After a fix, clear downstream
+
+**Clearing** a task in Airflow makes it run again, and you can include its downstream tasks in the same Dag, so we clear the fixed step and everything after it. <Cite id="airflow--clear-resets-task airflow--clear-option-downstream" />
+
+There is one catch with our own safety rule. Fixed code reads the same input and writes different rows, which looks exactly like a conflict.
+
+So each step also has a **fix number** for each ride day, 0 until a person raises it. Deploy the fixed code, raise the number for the affected days, then clear. An attempt reads the number once, when it starts, and every later run of that step and day carries it.
+
+The check now compares the input version and the fix number, and refuses a lower value of either. Only a higher fix number lets the same input publish other rows. Nothing is deleted: the old result stays published until the new one commits, so a rerun that dies leaves it in place.
+
+In this example the old code had counted the fourth ride at station A.
+
+<FixRerun />
+
+Changed fact rows get the next result version, so totals publish them and the report goes out again as a correction. Rows that come out the same keep their version: totals find a duplicate and no email is sent.
+
+### Three engines, three buttons
+
+Each engine can pick up after a failure, with its own limits.
+
+- **Airflow:** clear the failed task, with Downstream when later results must be rebuilt.
+- **Snowflake task graphs:** `EXECUTE TASK nightly_root RETRY LAST` retries from the last failed task. `TASK_AUTO_RETRY_ATTEMPTS` on the first (root) task can retry the whole graph after a child fails. With advanced branching, both start at the failed tasks that have no failed ancestor and check later conditions again. By default a child is not scheduled when a task before it fails. <Cite id="snowflake--task-graph-retry-last snowflake--task-graph-auto-retry-whole snowflake--retry-advanced-branching snowflake--task-graph-failed-parent-stops" />
+- **AWS Step Functions:** a **redrive** restarts a failed Standard Workflow from the step that failed, aborted or timed out, within 14 days. <Cite id="aws--sfn-redrive-from-failed-step aws--sfn-redrive-14-days" />
+
+A whole-graph retry runs finished steps again, so use it only when every step passes the rule above.
+
+</section>
+
+<section data-section="size">
+
+## Will a rerun still be on time?
+
+As data grows, you lose the room to rerun long before the first run itself is late.
+
+<Sizes />
+
+At 5 times the data, the first run still fits, but a facts step that fails near the end cannot be redone before 07:00. That is the first limit you hit. Make that step faster, or start earlier, while you still have time to choose.
+
+Retries are off unless you ask. Airflow's `default_task_retries` is 0 and `default_task_retry_delay` is 300 seconds; both can be set on a Dag or a task. <Cite id="airflow--default-task-retries-zero airflow--default-retry-delay-300" />
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Five small checks catch the usual ways this goes wrong.
+
+- Keep one line for each attempt, saved when it reads, with the input version. Compare the attempts for one ride day: a version you did not expect means a step read something else.
+- Count rows per ride ID in the day's facts. Expect one.
+- Count the day's facts per station and compare with the station totals, station by station.
+- Where another Dag reads your totals, compare the totals version it recorded with the current one.
+- Each morning, check that yesterday's ride day finished.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Start by deciding how far apart the pieces really need to be.
+
+The "In production" board at the top follows the rides from the app database to the finance team's email and web app.
+
+### How far to separate
+
+Pick the smallest split that lets you retry, own and size each piece the way you need.
+
+- **One task:** the work is short, has one effect, and is cheap to run again.
+- **A chain of tasks:** steps can be retried on their own and each leaves a stored result. This is our choice here.
+- **Separate Dags:** another team or another schedule owns the next step. Each side deploys on its own, and pays with waiting and clearing across Dags.
+
+A **TaskGroup** only tidies tasks inside one Dag, which keeps its settings and pools, so we do not count it as isolation. <Cite id="airflow--taskgroup-same-dag" />
+
+Across Dags, the second one can wait with an `ExternalTaskSensor`, or be triggered when an **asset** (a named piece of data) is updated. <Cite id="airflow--external-task-sensor-waits airflow--asset-and-condition" /> With an `ExternalTaskMarker` linking two tasks, clearing the first can also clear the second when Recursive is selected. <Cite id="airflow--external-task-marker-clear" />
+
+### What breaks, and how you repair it
+
+Every one of these has a calm, repeatable repair.
+
+- **A step read the wrong file.** Fix the read, raise that step's fix number for the day, then clear it and what follows. If the wrong file carried a higher version than the right one, it is still refused: publish the right file again as a newer version.
+- **A retried insert doubled the rows.** Change the step to replace the day, raise its fix number, clear it and what follows.
+- **Facts were rebuilt, totals were not.** Clear totals and report. Changed numbers get a new report version and go out as a correction. The web app can show old totals for about 15 minutes more, our assumed cache time.
+- **Another Dag was not cleared.** Clear it too, and add an `ExternalTaskMarker` so a later clear with Recursive includes it.
+- **One bad day holds the rest.** With `depends_on_past`, a task runs only if its previous run succeeded. <Cite id="airflow--depends-on-past" /> Fix and rerun the failed day first. A Snowflake task graph is, by default, suspended after 10 failures in a row. <Cite id="snowflake--task-graph-suspend-after-10" />
+
+### When not to split
+
+Keep steps together when they share an open transaction or a large result held in memory, or when they take only seconds.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before you open each one.
+
+<Reveal question="Where do you cut tasks?">
+
+**Strong:** where a result is stored and can be read again, and where retry, owner or resource needs differ.
+
+**Weak:** "One task per function."
+
+</Reveal>
+
+<Reveal question="The facts task is retried. What stops double rows?">
+
+**Strong:** it replaces the ride day in one transaction after checking attempt number and input version, and I can walk through the stale and conflict cases.
+
+**Weak:** "The scheduler only runs it once."
+
+</Reveal>
+
+<Reveal question="You fixed a bug in load. What do you rerun?">
+
+**Strong:** load and everything downstream for the affected days, after raising the fix number for those days. The email step sends a marked correction, or nothing, by a stated rule.
+
+**Weak:** "Just load."
+
+</Reveal>
+
+<Reveal question="Two teams, one pipeline. What do you do?">
+
+**Strong:** separate Dags, a published table as the agreement between them, an asset or sensor to start the second, and a deadline alert on the side that waits.
+
+**Weak:** "One big Dag, so the dependencies are visible."
+
+</Reveal>
+
+<Reveal question="Why not set depends_on_past everywhere?">
+
+**Strong:** it orders days, but one failure holds back every later day. I use it only where today needs yesterday's result.
+
+**Weak:** "It makes the pipeline safer."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with a new run that starts at 02:00 and is due at 03:30.
+
+Each task may retry once, 5 minutes later. Step C fails at the very end of its first try and works on the second.
+
+<PracticeSteps />
+
+<Reveal question="1. As five tasks, when does the run finish?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. As one task with the same retry, when does it finish?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. After the run you find a bug in B. What do you do, and what protects the customers?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. E dies after sending invoice 40 of 100 and before recording number 40. What happens on retry?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+<Reveal question="5. C's first try was only cut off, not dead, and writes its old result after the second try committed. What do you need?">
+
+<PracticeAnswer only={5} />
+
+</Reveal>
+
+</section>

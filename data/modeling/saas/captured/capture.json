@@ -1,0 +1,2023 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-27T08:53:41+00:00",
+ "rollback": {
+  "identity_seen_by_other_session": {
+   "load_batch": 0,
+   "registry": 0,
+   "key_map": 0
+  },
+  "identity_rerun_outcomes": 37,
+  "lost_reply": {
+   "unchanged": true,
+   "returned_stored": true,
+   "outcomes_per_input": 1
+  },
+  "fact_seen_by_other_session": {
+   "load_batch": 0,
+   "registry": 21,
+   "key_map": 37
+  }
+ },
+ "identity": {
+  "rerun": {
+   "unchanged": true,
+   "outcomes_returned": 37,
+   "outcomes_stored": 37
+  },
+  "same_input_new_batch": {
+   "outcomes": [
+    "duplicate"
+   ],
+   "unchanged": true
+  },
+  "conflicts": {
+   "other_account": {
+    "outcome": "conflict",
+    "link_kept": true,
+    "held": 1
+   },
+   "batch_reused": {
+    "outcome": "batch_rejected",
+    "unchanged": true
+   },
+   "higher_revision": {
+    "outcome": "applied",
+    "revision": 3
+   },
+   "stale": {
+    "outcome": "stale",
+    "revision_kept": true
+   },
+   "same_revision": {
+    "outcome": "conflict",
+    "revision_kept": true
+   },
+   "delete": {
+    "outcome": "applied",
+    "deleted_at_set": true,
+    "versions_kept": true
+   },
+   "delete_replay": "duplicate",
+   "older_after_delete": "stale",
+   "older_upsert": {
+    "outcome": "after_delete",
+    "still_deleted": true
+   },
+   "unmapped_delete": {
+    "outcome": "unknown_key",
+    "unchanged": true
+   }
+  }
+ },
+ "inferred": {
+  "same_period": {
+   "fact_key_before": 47,
+   "fact_key_after": 47,
+   "filled_key": 47,
+   "versions": [
+    [
+     "0001-01-01 00:00:00",
+     "2026-07-10 00:00:00",
+     true,
+     null
+    ],
+    [
+     "2026-07-10 00:00:00",
+     "9999-12-31 00:00:00",
+     false,
+     "Quill Labs"
+    ]
+   ]
+  },
+  "late_before": {
+   "account_key": 48,
+   "inferred": true,
+   "name": null
+  },
+  "later_profile": {
+   "versions": [
+    [
+     "0001-01-01 00:00:00",
+     "2026-08-01 00:00:00",
+     true,
+     null
+    ],
+    [
+     "2026-08-01 00:00:00",
+     "9999-12-31 00:00:00",
+     false,
+     "Later Co"
+    ]
+   ],
+   "fact_on_inferred": true
+  },
+  "both_sides": {
+   "outcome": "late_change",
+   "versions": 1
+  }
+ },
+ "time_lookup": {
+  "version_keys": [
+   25,
+   43
+  ],
+  "late_old": {
+   "outcome": "accepted",
+   "account_key": 25
+  },
+  "boundary": {
+   "outcome": "accepted",
+   "account_key": 43
+  },
+  "gap": {
+   "outcome": "no_version",
+   "account_key": null
+  },
+  "overlap": {
+   "outcome": "overlap",
+   "account_key": null
+  }
+ },
+ "refused_new_link": {
+  "no_version": {
+   "outcome": "no_version",
+   "unchanged": true
+  },
+  "overlap": {
+   "outcome": "overlap",
+   "unchanged": true
+  },
+  "inactive_link": {
+   "outcome": "inactive_link",
+   "unchanged": true
+  }
+ },
+ "source_delete": {
+  "after": "inactive_link",
+  "before": "accepted",
+  "same_account": true
+ },
+ "mrr_build": {
+  "rebuild": "unchanged",
+  "differing": "failed",
+  "rows_unchanged": true
+ },
+ "mrr_first_build": [
+  "built",
+  "built",
+  "built"
+ ],
+ "closed_inputs": {
+  "seat": "closed_month",
+  "plan": "closed_month",
+  "before_window": "out_of_window",
+  "after_window": "out_of_window",
+  "profile": "late_change",
+  "rebuild": [
+   "unchanged",
+   "unchanged",
+   "unchanged"
+  ],
+  "rows_identical": true
+ },
+ "tie": "8.34",
+ "negative_seats": "failed",
+ "fact_replay": {
+  "same_invoice": {
+   "outcome": "duplicate",
+   "unchanged": true
+  },
+  "other_key": {
+   "outcome": "conflict",
+   "unchanged": true,
+   "original_batch_outcome": "accepted"
+  },
+  "closed_month": {
+   "outcome": "closed_month",
+   "unchanged": true
+  }
+ },
+ "queries": {
+  "source_clash": {
+   "sql": "SELECT source_system, source_key, account_durable_id FROM saas.key_map\nWHERE source_key = '1001' ORDER BY source_system;",
+   "columns": [
+    "source_system",
+    "source_key",
+    "account_durable_id"
+   ],
+   "rows": [
+    [
+     "app",
+     "1001",
+     22
+    ],
+    [
+     "billing",
+     "1001",
+     42
+    ]
+   ],
+   "row_count": 2
+  },
+  "unknown_count": {
+   "sql": "SELECT o.batch_id, count(*) AS unknown_facts\nFROM saas.load_outcome AS o\nINNER JOIN saas.fct_invoice AS f ON o.source_id = f.invoice_no\nWHERE o.outcome = 'accepted' AND f.account_key = 0\nGROUP BY o.batch_id ORDER BY o.batch_id;",
+   "columns": [
+    "batch_id",
+    "unknown_facts"
+   ],
+   "rows": [
+    [
+     "F-1",
+     1
+    ]
+   ],
+   "row_count": 1
+  },
+  "reconcile": {
+   "sql": "SELECT b.batch_id, b.input_count, count(o.input_no) AS outcomes\nFROM saas.load_batch AS b LEFT JOIN saas.load_outcome AS o ON b.batch_id = o.batch_id\nGROUP BY b.batch_id HAVING b.input_count <> count(o.input_no);",
+   "columns": [
+    "batch_id",
+    "input_count",
+    "outcomes"
+   ],
+   "rows": [],
+   "row_count": 0
+  },
+  "bus_matrix": {
+   "sql": "SELECT f.relname AS fact_table, a.attname AS fk_column, t.relname AS target_table,\n    ta.attname AS target_column,\n    replace(col_description(f.oid, a.attnum), 'role: ', '') AS role\nFROM pg_constraint AS c\nINNER JOIN pg_class AS f ON c.conrelid = f.oid\nINNER JOIN pg_class AS t ON c.confrelid = t.oid\nINNER JOIN pg_attribute AS a ON a.attrelid = f.oid AND a.attnum = c.conkey[1]\nINNER JOIN pg_attribute AS ta ON ta.attrelid = t.oid AND ta.attnum = c.confkey[1]\nWHERE c.contype = 'f' AND f.relnamespace = 'saas'::regnamespace\n    AND f.relname LIKE 'fct%' AND t.relname LIKE 'dim%'\nORDER BY 1, 2;",
+   "columns": [
+    "fact_table",
+    "fk_column",
+    "target_table",
+    "target_column",
+    "role"
+   ],
+   "rows": [
+    [
+     "fct_invoice",
+     "account_key",
+     "dim_account",
+     "account_key",
+     "account"
+    ],
+    [
+     "fct_invoice",
+     "date_key",
+     "dim_date",
+     "date_key",
+     "date"
+    ],
+    [
+     "fct_invoice",
+     "month_end_key",
+     "dim_date",
+     "date_key",
+     "month_end"
+    ],
+    [
+     "fct_invoice",
+     "plan_key",
+     "dim_plan",
+     "plan_key",
+     "plan"
+    ],
+    [
+     "fct_mrr_month",
+     "account_key",
+     "dim_account",
+     "account_key",
+     "account"
+    ],
+    [
+     "fct_mrr_month",
+     "month_end_key",
+     "dim_date",
+     "date_key",
+     "month_end"
+    ],
+    [
+     "fct_mrr_month",
+     "plan_key",
+     "dim_plan",
+     "plan_key",
+     "plan"
+    ],
+    [
+     "fct_plan_change",
+     "account_key",
+     "dim_account",
+     "account_key",
+     "account"
+    ],
+    [
+     "fct_plan_change",
+     "date_key",
+     "dim_date",
+     "date_key",
+     "date"
+    ],
+    [
+     "fct_plan_change",
+     "new_plan_key",
+     "dim_plan",
+     "plan_key",
+     "new_plan"
+    ],
+    [
+     "fct_plan_change",
+     "previous_plan_key",
+     "dim_plan",
+     "plan_key",
+     "previous_plan"
+    ],
+    [
+     "fct_seat_change",
+     "account_key",
+     "dim_account",
+     "account_key",
+     "account"
+    ],
+    [
+     "fct_seat_change",
+     "date_key",
+     "dim_date",
+     "date_key",
+     "date"
+    ]
+   ],
+   "row_count": 13
+  },
+  "mrr": {
+   "sql": "WITH app AS (\n    SELECT account_durable_id, source_key AS app_id FROM saas.key_map WHERE source_system = 'app'\n)\nSELECT app.app_id, m.month_end_key, m.active_seats, m.mrr_eur, p.plan_code, p.seat_price_eur,\n    m.account_key\nFROM saas.fct_mrr_month AS m\nINNER JOIN app ON m.account_durable_id = app.account_durable_id\nINNER JOIN saas.dim_plan AS p ON m.plan_key = p.plan_key\nORDER BY app.app_id, m.month_end_key;",
+   "columns": [
+    "app_id",
+    "month_end_key",
+    "active_seats",
+    "mrr_eur",
+    "plan_code",
+    "seat_price_eur",
+    "account_key"
+   ],
+   "rows": [
+    [
+     "1001",
+     20260731,
+     12,
+     "180.00",
+     "team",
+     "15.00",
+     22
+    ],
+    [
+     "1001",
+     20260831,
+     15,
+     "225.00",
+     "team",
+     "15.00",
+     22
+    ],
+    [
+     "1001",
+     20260930,
+     15,
+     "225.00",
+     "team",
+     "15.00",
+     22
+    ],
+    [
+     "1002",
+     20260731,
+     10,
+     "83.33",
+     "annual",
+     "100.00",
+     23
+    ],
+    [
+     "1002",
+     20260831,
+     10,
+     "83.33",
+     "annual",
+     "100.00",
+     23
+    ],
+    [
+     "1002",
+     20260930,
+     10,
+     "83.33",
+     "annual",
+     "100.00",
+     23
+    ],
+    [
+     "1003",
+     20260731,
+     0,
+     "0.00",
+     "team",
+     "15.00",
+     24
+    ],
+    [
+     "1003",
+     20260831,
+     0,
+     "0.00",
+     "team",
+     "15.00",
+     24
+    ],
+    [
+     "1003",
+     20260930,
+     0,
+     "0.00",
+     "team",
+     "15.00",
+     24
+    ],
+    [
+     "1004",
+     20260731,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     43
+    ],
+    [
+     "1004",
+     20260831,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     43
+    ],
+    [
+     "1004",
+     20260930,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     43
+    ],
+    [
+     "1005",
+     20260731,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     26
+    ],
+    [
+     "1005",
+     20260831,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     44
+    ],
+    [
+     "1005",
+     20260930,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     44
+    ],
+    [
+     "1006",
+     20260731,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     27
+    ],
+    [
+     "1006",
+     20260831,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     27
+    ],
+    [
+     "1006",
+     20260930,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     45
+    ],
+    [
+     "1007",
+     20260731,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     28
+    ],
+    [
+     "1007",
+     20260831,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     28
+    ],
+    [
+     "1007",
+     20260930,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     28
+    ],
+    [
+     "1008",
+     20260731,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     29
+    ],
+    [
+     "1008",
+     20260831,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     29
+    ],
+    [
+     "1008",
+     20260930,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     29
+    ],
+    [
+     "1009",
+     20260731,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     30
+    ],
+    [
+     "1009",
+     20260831,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     30
+    ],
+    [
+     "1009",
+     20260930,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     30
+    ],
+    [
+     "1010",
+     20260731,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     31
+    ],
+    [
+     "1010",
+     20260831,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     31
+    ],
+    [
+     "1010",
+     20260930,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     31
+    ],
+    [
+     "1011",
+     20260731,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     32
+    ],
+    [
+     "1011",
+     20260831,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     32
+    ],
+    [
+     "1011",
+     20260930,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     32
+    ],
+    [
+     "1012",
+     20260731,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     33
+    ],
+    [
+     "1012",
+     20260831,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     33
+    ],
+    [
+     "1012",
+     20260930,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     33
+    ],
+    [
+     "1013",
+     20260731,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     34
+    ],
+    [
+     "1013",
+     20260831,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     34
+    ],
+    [
+     "1013",
+     20260930,
+     7,
+     "56.00",
+     "starter",
+     "8.00",
+     34
+    ],
+    [
+     "1014",
+     20260731,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     35
+    ],
+    [
+     "1014",
+     20260831,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     35
+    ],
+    [
+     "1014",
+     20260930,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     35
+    ],
+    [
+     "1015",
+     20260731,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     36
+    ],
+    [
+     "1015",
+     20260831,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     36
+    ],
+    [
+     "1015",
+     20260930,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     36
+    ],
+    [
+     "1016",
+     20260731,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     37
+    ],
+    [
+     "1016",
+     20260831,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     37
+    ],
+    [
+     "1016",
+     20260930,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     37
+    ],
+    [
+     "1017",
+     20260731,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     38
+    ],
+    [
+     "1017",
+     20260831,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     38
+    ],
+    [
+     "1017",
+     20260930,
+     7,
+     "105.00",
+     "team",
+     "15.00",
+     38
+    ],
+    [
+     "1018",
+     20260731,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     39
+    ],
+    [
+     "1018",
+     20260831,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     39
+    ],
+    [
+     "1018",
+     20260930,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     39
+    ],
+    [
+     "1019",
+     20260731,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     40
+    ],
+    [
+     "1019",
+     20260831,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     40
+    ],
+    [
+     "1019",
+     20260930,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     40
+    ],
+    [
+     "1020",
+     20260731,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     41
+    ],
+    [
+     "1020",
+     20260831,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     41
+    ],
+    [
+     "1020",
+     20260930,
+     5,
+     "40.00",
+     "starter",
+     "8.00",
+     41
+    ]
+   ],
+   "row_count": 60
+  },
+  "mrr_sum_wrong": {
+   "sql": "WITH app AS (\n    SELECT account_durable_id, source_key AS app_id FROM saas.key_map WHERE source_system = 'app'\n)\nSELECT app.app_id, sum(m.mrr_eur) AS summed_over_months\nFROM saas.fct_mrr_month AS m\nINNER JOIN app ON m.account_durable_id = app.account_durable_id\nGROUP BY app.app_id ORDER BY app.app_id;",
+   "columns": [
+    "app_id",
+    "summed_over_months"
+   ],
+   "rows": [
+    [
+     "1001",
+     "630.00"
+    ],
+    [
+     "1002",
+     "249.99"
+    ],
+    [
+     "1003",
+     "0.00"
+    ],
+    [
+     "1004",
+     "315.00"
+    ],
+    [
+     "1005",
+     "315.00"
+    ],
+    [
+     "1006",
+     "217.00"
+    ],
+    [
+     "1007",
+     "168.00"
+    ],
+    [
+     "1008",
+     "168.00"
+    ],
+    [
+     "1009",
+     "168.00"
+    ],
+    [
+     "1010",
+     "168.00"
+    ],
+    [
+     "1011",
+     "168.00"
+    ],
+    [
+     "1012",
+     "168.00"
+    ],
+    [
+     "1013",
+     "168.00"
+    ],
+    [
+     "1014",
+     "315.00"
+    ],
+    [
+     "1015",
+     "315.00"
+    ],
+    [
+     "1016",
+     "315.00"
+    ],
+    [
+     "1017",
+     "315.00"
+    ],
+    [
+     "1018",
+     "120.00"
+    ],
+    [
+     "1019",
+     "120.00"
+    ],
+    [
+     "1020",
+     "120.00"
+    ]
+   ],
+   "row_count": 20
+  },
+  "drill_across": {
+   "sql": "WITH app AS (\n    SELECT account_durable_id, source_key AS app_id FROM saas.key_map WHERE source_system = 'app'\n),\nbilled AS (\n    SELECT d.account_durable_id, f.month_end_key, sum(f.amount_eur) AS billed_eur\n    FROM saas.fct_invoice AS f\n    INNER JOIN saas.dim_account AS d ON f.account_key = d.account_key\n    GROUP BY d.account_durable_id, f.month_end_key\n),\nseats AS (\n    SELECT account_durable_id, month_end_key, active_seats FROM saas.fct_mrr_month\n),\njoined AS (\n    SELECT coalesce(b.account_durable_id, s.account_durable_id) AS account_durable_id,\n        coalesce(b.month_end_key, s.month_end_key) AS month_end_key,\n        b.billed_eur, s.active_seats,\n        CASE\n            WHEN b.month_end_key IS NULL THEN 'seats_only'\n            WHEN s.month_end_key IS NULL THEN 'billed_only'\n            ELSE 'both'\n        END AS status\n    FROM billed AS b\n    FULL JOIN seats AS s\n        ON b.account_durable_id = s.account_durable_id AND b.month_end_key = s.month_end_key\n)\nSELECT app.app_id, j.month_end_key, j.billed_eur, j.active_seats, j.status,\n    round(j.billed_eur / nullif(j.active_seats, 0), 2) AS billed_per_seat, j.account_durable_id\nFROM joined AS j LEFT JOIN app ON j.account_durable_id = app.account_durable_id\nORDER BY app.app_id, j.month_end_key, j.billed_eur;",
+   "columns": [
+    "app_id",
+    "month_end_key",
+    "billed_eur",
+    "active_seats",
+    "status",
+    "billed_per_seat",
+    "account_durable_id"
+   ],
+   "rows": [
+    [
+     "1001",
+     20260731,
+     "180.00",
+     12,
+     "both",
+     "15.00",
+     22
+    ],
+    [
+     "1001",
+     20260831,
+     "225.00",
+     15,
+     "both",
+     "15.00",
+     22
+    ],
+    [
+     "1001",
+     20260930,
+     null,
+     15,
+     "seats_only",
+     null,
+     22
+    ],
+    [
+     "1002",
+     20260731,
+     "1000.00",
+     10,
+     "both",
+     "100.00",
+     23
+    ],
+    [
+     "1002",
+     20260831,
+     null,
+     10,
+     "seats_only",
+     null,
+     23
+    ],
+    [
+     "1002",
+     20260930,
+     null,
+     10,
+     "seats_only",
+     null,
+     23
+    ],
+    [
+     "1003",
+     20260731,
+     "15.00",
+     0,
+     "both",
+     null,
+     24
+    ],
+    [
+     "1003",
+     20260831,
+     null,
+     0,
+     "seats_only",
+     null,
+     24
+    ],
+    [
+     "1003",
+     20260930,
+     null,
+     0,
+     "seats_only",
+     null,
+     24
+    ],
+    [
+     "1004",
+     20260731,
+     "120.00",
+     7,
+     "both",
+     "17.14",
+     25
+    ],
+    [
+     "1004",
+     20260831,
+     null,
+     7,
+     "seats_only",
+     null,
+     25
+    ],
+    [
+     "1004",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     25
+    ],
+    [
+     "1005",
+     20260731,
+     "0.00",
+     7,
+     "both",
+     "0.00",
+     26
+    ],
+    [
+     "1005",
+     20260831,
+     null,
+     7,
+     "seats_only",
+     null,
+     26
+    ],
+    [
+     "1005",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     26
+    ],
+    [
+     "1006",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     27
+    ],
+    [
+     "1006",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     27
+    ],
+    [
+     "1006",
+     20260930,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     27
+    ],
+    [
+     "1007",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     28
+    ],
+    [
+     "1007",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     28
+    ],
+    [
+     "1007",
+     20260930,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     28
+    ],
+    [
+     "1008",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     29
+    ],
+    [
+     "1008",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     29
+    ],
+    [
+     "1008",
+     20260930,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     29
+    ],
+    [
+     "1009",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     30
+    ],
+    [
+     "1009",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     30
+    ],
+    [
+     "1009",
+     20260930,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     30
+    ],
+    [
+     "1010",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     31
+    ],
+    [
+     "1010",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     31
+    ],
+    [
+     "1010",
+     20260930,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     31
+    ],
+    [
+     "1011",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     32
+    ],
+    [
+     "1011",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     32
+    ],
+    [
+     "1011",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     32
+    ],
+    [
+     "1012",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     33
+    ],
+    [
+     "1012",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     33
+    ],
+    [
+     "1012",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     33
+    ],
+    [
+     "1013",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     34
+    ],
+    [
+     "1013",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     34
+    ],
+    [
+     "1013",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     34
+    ],
+    [
+     "1014",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     35
+    ],
+    [
+     "1014",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     35
+    ],
+    [
+     "1014",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     35
+    ],
+    [
+     "1015",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     36
+    ],
+    [
+     "1015",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     36
+    ],
+    [
+     "1015",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     36
+    ],
+    [
+     "1016",
+     20260731,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     37
+    ],
+    [
+     "1016",
+     20260831,
+     "75.00",
+     7,
+     "both",
+     "10.71",
+     37
+    ],
+    [
+     "1016",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     37
+    ],
+    [
+     "1017",
+     20260731,
+     null,
+     7,
+     "seats_only",
+     null,
+     38
+    ],
+    [
+     "1017",
+     20260831,
+     null,
+     7,
+     "seats_only",
+     null,
+     38
+    ],
+    [
+     "1017",
+     20260930,
+     null,
+     7,
+     "seats_only",
+     null,
+     38
+    ],
+    [
+     "1018",
+     20260731,
+     null,
+     5,
+     "seats_only",
+     null,
+     39
+    ],
+    [
+     "1018",
+     20260831,
+     null,
+     5,
+     "seats_only",
+     null,
+     39
+    ],
+    [
+     "1018",
+     20260930,
+     null,
+     5,
+     "seats_only",
+     null,
+     39
+    ],
+    [
+     "1019",
+     20260731,
+     null,
+     5,
+     "seats_only",
+     null,
+     40
+    ],
+    [
+     "1019",
+     20260831,
+     null,
+     5,
+     "seats_only",
+     null,
+     40
+    ],
+    [
+     "1019",
+     20260930,
+     null,
+     5,
+     "seats_only",
+     null,
+     40
+    ],
+    [
+     "1020",
+     20260731,
+     null,
+     5,
+     "seats_only",
+     null,
+     41
+    ],
+    [
+     "1020",
+     20260831,
+     null,
+     5,
+     "seats_only",
+     null,
+     41
+    ],
+    [
+     "1020",
+     20260930,
+     null,
+     5,
+     "seats_only",
+     null,
+     41
+    ],
+    [
+     null,
+     20260731,
+     "12.00",
+     null,
+     "billed_only",
+     null,
+     null
+    ],
+    [
+     null,
+     20260731,
+     "40.00",
+     null,
+     "billed_only",
+     null,
+     42
+    ],
+    [
+     null,
+     20260731,
+     "56.00",
+     null,
+     "billed_only",
+     null,
+     44
+    ]
+   ],
+   "row_count": 63
+  },
+  "matching": {
+   "pairs": [
+    [
+     "1001",
+     "7001",
+     true
+    ],
+    [
+     "1002",
+     "7002",
+     true
+    ],
+    [
+     "1003",
+     "7003",
+     true
+    ],
+    [
+     "1004",
+     "7004",
+     true
+    ],
+    [
+     "1005",
+     "7005",
+     true
+    ],
+    [
+     "1006",
+     "7006",
+     true
+    ],
+    [
+     "1007",
+     "7007",
+     true
+    ],
+    [
+     "1008",
+     "7008",
+     true
+    ],
+    [
+     "1009",
+     "7009",
+     true
+    ],
+    [
+     "1010",
+     "7010",
+     true
+    ],
+    [
+     "1011",
+     "7011",
+     true
+    ],
+    [
+     "1012",
+     "7012",
+     true
+    ],
+    [
+     "1013",
+     "7013",
+     true
+    ],
+    [
+     "1014",
+     "7014",
+     true
+    ],
+    [
+     "1015",
+     "7015",
+     true
+    ],
+    [
+     "1016",
+     "7016",
+     true
+    ]
+   ],
+   "review": [
+    [
+     "app",
+     "1017",
+     "domain_candidate"
+    ],
+    [
+     "app",
+     "1018",
+     "shared_mail_domain"
+    ],
+    [
+     "app",
+     "1019",
+     "no_domain"
+    ],
+    [
+     "billing",
+     "1001",
+     "domain_candidate"
+    ],
+    [
+     "billing",
+     "7018",
+     "shared_mail_domain"
+    ]
+   ],
+   "distinct_ids": 22
+  },
+  "drill_across_broken": {
+   "per_invoice": [
+    [
+     "1004",
+     "INV-0004",
+     2,
+     "210.00"
+    ],
+    [
+     "1004",
+     "INV-0005",
+     2,
+     "30.00"
+    ],
+    [
+     "1005",
+     "INV-0006",
+     2,
+     "180.00"
+    ],
+    [
+     "1005",
+     "INV-0007",
+     2,
+     "-180.00"
+    ]
+   ],
+   "per_account": [
+    [
+     "1004",
+     4,
+     "240.00"
+    ],
+    [
+     "1005",
+     4,
+     "0.00"
+    ]
+   ]
+  },
+  "dim_versions": {
+   "sql": "SELECT d.account_key, k.source_key, d.valid_from::text, d.valid_to::text, d.country\nFROM saas.dim_account AS d\nINNER JOIN saas.key_map AS k\n    ON d.account_durable_id = k.account_durable_id AND k.source_system = 'app'\nORDER BY k.source_key, d.valid_from;",
+   "columns": [
+    "account_key",
+    "source_key",
+    "valid_from",
+    "valid_to",
+    "country"
+   ],
+   "rows": [
+    [
+     22,
+     "1001",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     23,
+     "1002",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     24,
+     "1003",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     25,
+     "1004",
+     "2026-06-01 00:00:00",
+     "2026-07-15 00:00:00",
+     "DE"
+    ],
+    [
+     43,
+     "1004",
+     "2026-07-15 00:00:00",
+     "9999-12-31 00:00:00",
+     "AT"
+    ],
+    [
+     26,
+     "1005",
+     "2026-06-01 00:00:00",
+     "2026-08-10 00:00:00",
+     "DE"
+    ],
+    [
+     44,
+     "1005",
+     "2026-08-10 00:00:00",
+     "9999-12-31 00:00:00",
+     "NL"
+    ],
+    [
+     27,
+     "1006",
+     "2026-06-01 00:00:00",
+     "2026-09-05 00:00:00",
+     "DE"
+    ],
+    [
+     45,
+     "1006",
+     "2026-09-05 00:00:00",
+     "9999-12-31 00:00:00",
+     "FR"
+    ],
+    [
+     28,
+     "1007",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     29,
+     "1008",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     30,
+     "1009",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     31,
+     "1010",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     32,
+     "1011",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     33,
+     "1012",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     34,
+     "1013",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     35,
+     "1014",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     36,
+     "1015",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     37,
+     "1016",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     38,
+     "1017",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     39,
+     "1018",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     40,
+     "1019",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ],
+    [
+     41,
+     "1020",
+     "2026-06-01 00:00:00",
+     "9999-12-31 00:00:00",
+     "DE"
+    ]
+   ],
+   "row_count": 23
+  },
+  "bus_matrix_swapped": {
+   "sql": "SELECT f.relname AS fact_table, a.attname AS fk_column, t.relname AS target_table,\n    ta.attname AS target_column,\n    replace(col_description(f.oid, a.attnum), 'role: ', '') AS role\nFROM pg_constraint AS c\nINNER JOIN pg_class AS f ON c.conrelid = f.oid\nINNER JOIN pg_class AS t ON c.confrelid = t.oid\nINNER JOIN pg_attribute AS a ON a.attrelid = f.oid AND a.attnum = c.conkey[1]\nINNER JOIN pg_attribute AS ta ON ta.attrelid = t.oid AND ta.attnum = c.confkey[1]\nWHERE c.contype = 'f' AND f.relnamespace = 'saas'::regnamespace\n    AND f.relname LIKE 'fct%' AND t.relname LIKE 'dim%'\nORDER BY 1, 2;",
+   "columns": [
+    "fact_table",
+    "fk_column",
+    "target_table",
+    "target_column",
+    "role"
+   ],
+   "rows": [
+    [
+     "fct_invoice",
+     "account_key",
+     "dim_account",
+     "account_key",
+     "account"
+    ],
+    [
+     "fct_invoice",
+     "date_key",
+     "dim_date",
+     "date_key",
+     "date"
+    ],
+    [
+     "fct_invoice",
+     "month_end_key",
+     "dim_date",
+     "date_key",
+     "month_end"
+    ],
+    [
+     "fct_invoice",
+     "plan_key",
+     "dim_plan",
+     "plan_key",
+     "plan"
+    ],
+    [
+     "fct_mrr_month",
+     "account_key",
+     "dim_account",
+     "account_key",
+     "account"
+    ],
+    [
+     "fct_mrr_month",
+     "month_end_key",
+     "dim_date",
+     "date_key",
+     "month_end"
+    ],
+    [
+     "fct_mrr_month",
+     "plan_key",
+     "dim_plan",
+     "plan_key",
+     "plan"
+    ],
+    [
+     "fct_plan_change",
+     "account_key",
+     "dim_account",
+     "account_key",
+     "account"
+    ],
+    [
+     "fct_plan_change",
+     "date_key",
+     "dim_date",
+     "date_key",
+     "date"
+    ],
+    [
+     "fct_plan_change",
+     "new_plan_key",
+     "dim_plan",
+     "plan_key",
+     "previous_plan"
+    ],
+    [
+     "fct_plan_change",
+     "previous_plan_key",
+     "dim_plan",
+     "plan_key",
+     "new_plan"
+    ],
+    [
+     "fct_seat_change",
+     "account_key",
+     "dim_account",
+     "account_key",
+     "account"
+    ],
+    [
+     "fct_seat_change",
+     "date_key",
+     "dim_date",
+     "date_key",
+     "date"
+    ]
+   ],
+   "row_count": 13
+  }
+ },
+ "row_counts": {
+  "app_account": 20,
+  "billing_customer": 18,
+  "approved_match": 16,
+  "dim_plan": 3,
+  "account_registry": 22,
+  "key_map": 38,
+  "dim_account": 27,
+  "dim_date": 92,
+  "fct_plan_change": 8,
+  "fct_seat_change": 30,
+  "fct_invoice": 40,
+  "fct_mrr_month": 60
+ }
+}

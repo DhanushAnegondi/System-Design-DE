@@ -1,0 +1,240 @@
+<section data-section="need">
+
+## The problem
+
+A bike-share company saves finished rides every minute, and a month later its dashboard is slower, although one day of rides is small.
+
+Welcome, this one is very fixable. Rides land in a table split by ride day, and the table keeps its rows in **data files**. A **live file** is one the current version of the table reads. A **small file** is one far under the size the table aims for.
+
+Each nonempty write adds data files. Rewriting many files into fewer, with the same rows, is called **compaction**. Deleting the files it replaced is a separate step, here called **cleanup**.
+
+**Requirements**
+
+- A reader of one day opens few files.
+- Rows stay the same while files are rewritten.
+- Old files are deleted only when nobody needs them.
+
+</section>
+
+<section data-section="flow">
+
+## Why files pile up
+
+Each nonempty write leaves new data files behind, so many small writes leave many small files.
+
+In our example, 30 appends of 10 rides each left 30 live files, 10 for each of 3 days. Streaming jobs typically write small batches, which can leave a table tracking many small files. <Cite id="iceberg--streaming-makes-small-files" />
+
+When Spark writes an Iceberg table, a file cannot be larger than what its task wrote, and it cannot span a partition. <Cite id="iceberg--file-not-larger-than-task" /> So many tasks or many partitions mean many files, and raising the target file size alone does not make them larger. How to choose partitions is a lesson of its own: [partitioning and bucketing](/concepts/partitioning-and-bucketing/) and [choosing a table layout](/concepts/iceberg-partition-evolution/).
+
+More files mean more metadata, the table's own records about its files, and each file adds an open cost when read. <Cite id="iceberg--small-files-metadata-and-open-cost delta--many-small-files-hurt" />
+
+<Reveal label="Show what Athena adds">
+
+Athena, a query service from AWS, loads one bigger file faster than the same records in many smaller ones. <Cite id="aws--athena-many-small-files-slower" /> With many thousands of files its requests can exceed the S3 storage request quota, <Cite id="aws--athena-small-files-request-quota" /> and in small columnar files the format's overhead outweighs its benefit. <Cite id="aws--athena-small-columnar-files" />
+
+</Reveal>
+
+Here are the same 300 rides kept three ways, counting live files and their bytes.
+
+<Sizes />
+
+For one day, the 30-append table has 10 eligible files and the written-once table has 1.
+
+### How to see it
+
+Count files and their sizes in each partition that your queries read, before you change anything.
+
+In Iceberg, the `files` metadata table shows data file sizes and helps decide when to compact a partition. <Cite id="iceberg--files-table-shows-sizes" /> Our test for a problem: many files far below target in partitions that queries read.
+
+For a Delta table, here is a look with delta-rs 1.7.0, a library whose Python package is `deltalake`. `DeltaTable` comes from that package and `path` is your table folder. The third line compacts, so it changes the table. The last one only lists what cleanup would delete.
+
+<Printed />
+
+## What compaction does
+
+Compaction gives readers fewer files to open and leaves the rows as they were.
+
+Delta Lake's `OPTIMIZE` joins small files into larger ones. <Cite id="delta--optimize-coalesces-small-files" /> It makes no data change, so a read before and after returns the same results, <Cite id="delta--optimize-no-data-change" /> and Delta readers are not interrupted by it. <Cite id="delta--optimize-readers-not-interrupted" /> Iceberg records a compaction as files added and removed without changing table data. <Cite id="iceberg--compact-data-files iceberg--operation-replace" />
+
+It does not remove duplicate rows. Our table held 300 rows with 290 different ride ids before compaction, and the same after.
+
+With delta-rs 1.7.0, compaction replaced the 30 live files with 3. Each commit entry for those files was marked as no data change, and every row matched. Running it again added and removed nothing, and so did compacting a day that does not exist. For Delta Lake's own bin-packing, which is this kind of joining, a second run on the same data has no effect. <Cite id="delta--binpack-idempotent" />
+
+Sorting rows inside files, so that readers skip more of them, is a different job: see [sorting and metadata pruning](/concepts/sorting-and-metadata-pruning/).
+
+<Reveal label="Show Iceberg's rewrite defaults">
+
+Iceberg's `rewrite_data_files` procedure uses `binpack` by default <Cite id="iceberg--rewrite-strategy-binpack-default" /> and targets 512 MiB, which is 536,870,912 bytes. <Cite id="iceberg--target-file-size-512mb" /> Files under 75% of the target, 384 MiB, are candidates, <Cite id="iceberg--rewrite-min-file-size" /> and a group of 5 or more files is rewritten. <Cite id="iceberg--rewrite-min-input-files-5" /> A `where` filter selects every file that may contain matching data. <Cite id="iceberg--rewrite-where-selects-files" />
+
+With `partial-progress.enabled`, off by default, Iceberg can commit file groups before the whole rewrite finishes. <Cite id="iceberg--rewrite-partial-progress" /> If the procedure returns a result, read `failed_data_files_count`. If it throws, we check the current snapshot, the table's latest version, to see which groups committed before retrying.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What it costs
+
+Small files cost you when you read them, and compaction costs you when you rewrite them.
+
+Spark counts an estimated cost to open each file, 4 MB by default (`spark.sql.files.openCostInBytes`), <Cite id="spark--files-open-cost" /> when it packs files into read partitions of at most 128 MB (`spark.sql.files.maxPartitionBytes`). <Cite id="spark--files-max-partition-bytes" />
+
+<Estimate />
+
+Compacting a day again rewrites its rows. With delta-rs 1.7.0, 10 new rides on a compacted day meant 110 rows rewritten.
+
+<Rewrite />
+
+The two storage lines are rough: they leave out hourly runs, metadata and changes in compression. In our judgement, listing, planning and request counts become the first limit long before stored bytes do.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Four quick looks tell you whether compaction is needed and whether it worked.
+
+- Count live files for each day, and watch the number over a week.
+- Compare bytes on storage with the live bytes of the table.
+- Run a dry run of cleanup and read the list before deleting anything.
+- Read the compaction job's result counts: files added and files removed.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Make fewer files at the source where you can, then compact what is left on a schedule.
+
+<Choose />
+
+<Reveal label="Show the settings that write fewer files">
+
+Iceberg recommends a streaming trigger interval of at least 1 minute. <Cite id="iceberg--streaming-commit-rate" /> Delta Lake 3.1.0 and later offers **optimized writes**: fewer, larger files, with possibly more write latency. <Cite id="delta--optimized-write-latency" /> From Iceberg 1.2.0, ordinary unsorted Spark writes ask by default for a `hash` shuffle before writing, <Cite id="iceberg--write-distribution-hash iceberg--write-distribution-hash-since-120" /> and a table created with a sort order defaults to `range`. <Cite id="iceberg--write-distribution-range-sorted" />
+
+When enabled in Delta Lake 3.1.0 or later, **auto compaction** runs on the writing cluster after a successful write, once enough small files exist. The write waits for it, and it targets 128 MB by default. <Cite id="delta--auto-compaction-synchronous delta--auto-compaction-min-files delta--auto-compaction-128mb" />
+
+</Reveal>
+
+Our production design uses Spark with Delta Lake: open the board at the top of the page.
+
+### What happens when jobs collide
+
+A compaction can lose to another change on the same files, and then it fails instead of committing.
+
+Delta Lake's Spark conflict table covers compaction marked as changing no data, `dataChange=false`. In it, that compaction does not conflict with a plain insert. An update, delete, merge or another compaction can conflict when both work on the same files, <Cite id="delta--conflict-matrix-datachange-false delta--conflict-disjoint-files delta--compaction-conflict-same-files" /> and a conflicting commit fails. <Cite id="delta--conflicting-write-fails" /> In Iceberg, a compaction commits only while all its source files are still in the table, and a commit swaps the table's metadata in one atomic step. <Cite id="iceberg--compaction-commit-validation iceberg--commit-atomic-replace" />
+
+<Reveal label="Show what an older handle did">
+
+With delta-rs 1.7.0, one call after another: open a handle on the table, change the table another way, then compact from the older handle.
+
+<Stale />
+
+The failed compaction in the second row left 3 new files on storage that no version referenced. Failed jobs can leave such files, and snapshot expiry may not catch them, so Iceberg has a separate action, `deleteOrphanFiles`. <Cite id="iceberg--orphan-files-causes iceberg--orphan-files-spark-action" />
+
+</Reveal>
+
+### Cleaning up the old files
+
+Storage drops only when cleanup deletes the old files, because older versions still use them. <Cite id="iceberg--compaction-keeps-old-files" />
+
+An Iceberg **snapshot** is one saved version of the table, and removing old ones is called expiry. **Iceberg's default expiry age is five days.** <Cite id="iceberg--expire-default-five-days" /> `expire_snapshots` also keeps the minimum retained history and snapshots that branches or tags point to. <Cite id="iceberg--expire-min-snapshots-to-keep iceberg--expire-keeps-referenced-snapshots" /> It removes eligible snapshots and the files no surviving snapshot needs. <Cite id="iceberg--expire-snapshots-keeps-needed-files" />
+
+**Delta Lake's `VACUUM`** is separate from compaction, is not automatic and keeps 7 days by default. <Cite id="delta--vacuum-default-retention" />
+
+After cleanup, you can no longer time travel, read an older version, where it needed a removed file. <Cite id="iceberg--expired-snapshots-no-time-travel delta--vacuum-ends-time-travel" />
+
+Our safety rule: cleanup that removes files still in use can fail readers or corrupt a table. Set Delta retention longer than your longest concurrent transaction and your largest stream lag behind the latest update. <Cite id="delta--vacuum-short-retention-danger" /> Iceberg's orphan file retention must exceed the expected write duration. <Cite id="iceberg--orphan-removal-retention-warning" />
+
+### What breaks, and how you repair it
+
+Each of these leaves a clue you can watch for.
+
+<Breaks />
+
+### Follow-up questions an interviewer asks
+
+Say your answer aloud first, then compare. A rough first try is fine.
+
+<Reveal question="How do you know small files are the problem?">
+
+**Strong:** file counts and sizes in the partitions queries read, then the files one slow query reads, then a before and after on one partition.
+
+**Weak:** "The query is slow, so compact."
+
+</Reveal>
+
+<Reveal question="Does compaction change results or remove duplicates?">
+
+**Strong:** the rows stay the same, and so do duplicates.
+
+**Weak:** "It cleans the data."
+
+</Reveal>
+
+<Reveal question="Why did the storage bill not drop after compaction?">
+
+**Strong:** the old files stay until expiry or `VACUUM` removes them.
+
+**Weak:** "The compaction failed."
+
+</Reveal>
+
+<Reveal question="Compact inside the write, or in a separate job?">
+
+**Strong:** auto compaction makes the write wait. A separate job needs a schedule and a plan for conflicts.
+
+**Weak:** "Auto compaction is free."
+
+</Reveal>
+
+<Reveal question="Is it safe to rerun a compaction after a crash?">
+
+**Strong:** in Delta Lake, bin-packing the same data again has no effect. In Iceberg, check what committed first, especially with partial progress: the failed file count, or the current snapshot if the call threw.
+
+**Weak:** "Every compaction is idempotent."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes: everything you need is in the question, and a first guess is a good way to start.
+
+<Reveal question="1. A Spark job writes an Iceberg table every minute with 4 files per write. How many files in a day, and what are two ways to have fewer without compaction?">
+
+1,440 minutes x 4 = 5,760 files. Use a longer trigger, if the delay is acceptable. Or have fewer write tasks per partition, through the write distribution or a repartition. How tasks are spread and how much data reaches each partition decide how many files land. Raising the target file size alone does not help: a file cannot be larger than what its task wrote.
+
+</Reveal>
+
+<Reveal question="2. A Delta table has default settings. After OPTIMIZE, bytes on storage went up. Is something wrong?">
+
+No. The new files and the old ones are both stored. `VACUUM` is not automatic. When you run it, it removes files the table no longer references once they pass 7 days, and versions that needed them can no longer be read. Running it with zero hours is the wrong fix.
+
+</Reveal>
+
+<Reveal question="3. A nightly Delta compaction and a MERGE of corrections run at the same time on one unpartitioned table. What can happen, and what do you change?">
+
+If they use the same files, they can conflict and one fails. Refresh the snapshot and rerun the failed one. Then run them one after the other, or partition the table and have each job name target files the other does not. If only plain inserts ran beside a compaction written with `dataChange=false`, the Delta conflict table says they cannot conflict. "Delta locks the table" is not the answer.
+
+</Reveal>
+
+<Reveal question="4. 200 MB of data arrives evenly through a day. Every hour a job rewrites all of today's files, with a 512 MiB target. How many MB does compaction write that day, against one run after midnight?">
+
+200 / 24 x (1 + 2 + ... + 24) = 2,500 MB, against 200 MB. All files stay candidates, since the whole day is smaller than the target. Choose hourly only if today's readers gain enough.
+
+</Reveal>
+
+<Reveal question="5. A partition holds 3 files of 450 MB. You run Iceberg's rewrite_data_files with default settings. Do the file count rule or the small file rule pick them?">
+
+Neither. There are fewer than 5 files, and 450 MB is above 384 MiB, 75% of the 512 MiB target. Other rules, such as those for delete files or `rewrite-all`, are separate.
+
+</Reveal>
+
+</section>

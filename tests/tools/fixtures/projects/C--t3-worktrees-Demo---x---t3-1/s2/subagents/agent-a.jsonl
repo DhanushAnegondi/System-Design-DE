@@ -1,0 +1,2 @@
+{"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "SECRET no context"}]}}
+{"type": "assistant", "message": {"id": "m4", "model": "claude-haiku-5-5", "content": [{"type": "text", "text": "SECRET"}], "usage": {"input_tokens": 5, "output_tokens": 6, "cache_read_input_tokens": 700, "cache_creation_input_tokens": 8}}}

@@ -1,0 +1,342 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+You run 500 pipelines owned by 20 teams, and one stopped load should tell you which pipeline to fix, who owns it and what it blocks.
+
+Our bike-share has grown into a platform of 400 hourly and 100 daily pipelines. A **pipeline** is a named job with an owner, and a **period** is the span of data one run covers, an hour or a day. Overnight the load `rides_raw` stops, having last delivered the 22:00 to 23:00 hour. Twelve hourly pipelines read from it, and the daily finance revenue table, due at 06:00, reads one of those twelve. Every hourly period is due 20 minutes after it ends (assumed). At 05:30 the six hours that started at 23:00, 00:00, 01:00, 02:00, 03:00 and 04:00 are late for `rides_raw` and for each of the twelve: 13 pipelines times 6 hours is 78 late periods. The finance table for the day before reads the 23:00 hour, so it will be late at 06:00. The on-call person has 78 "late" notices and cannot tell which one to act on.
+
+The idea to repeat: **write what you expect before it happens, alert on the cause, and rank it by who is blocked.**
+
+**Functional**
+
+- Know every pipeline that is late, including one that never ran.
+- Name the cause and its owner.
+- Page only for what matters, and open a ticket for the rest.
+- Report whether each pipeline is meeting its objective.
+
+**Non-functional**
+
+- Detect a late period within 2 minutes of its deadline, with one pass every 60 seconds.
+- Survive the failure of the monitoring itself.
+- Adding a pipeline is a small change to a file.
+
+These needs are assumed for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- A **tier** ranks a pipeline from 1 (most important) to 3 (least).
+- An **expectation** is a row written ahead of time: this pipeline owes this period by this time. A period is **delivered** the first time a run publishes it, **on time** if that is by the due time, and **late** if it is due and not delivered. A period not yet due is neither.
+- A **root** is a late pipeline with no late pipeline directly upstream for the same span. The **page tier** of a pipeline is the best tier among it and everything downstream of it.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">How big</h2>
+
+At 500 pipelines the rows are modest, and the limit is the people who read the notices.
+
+<Size />
+
+<Reveal label="Show what the shares mean for the notices">
+
+The shares are assumed; in an interview, ask for them. Without grouping, every late period is a notice a person reads. With page tiers, only what blocks a tier 1 table pages, and the rest become tickets.
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Design</h2>
+
+Write what each pipeline owes before it is due, and judge only what is already due.
+
+Pick where the alerts come from by how many tools and teams share consumers.
+
+<Choices />
+
+<Reveal label="Show why a tool's own report is not enough">
+
+An orchestrator reports what it executed, so work that never ran leaves no report. The three cases are in [observability and lineage](/concepts/pipeline-observability-lineage/), and why an Airflow deadline alert watches a run and not a data period is in [reliability and recovery](/concepts/reliability-and-recovery/). Without a row written ahead, a pipeline that never ran leaves nothing to query, as [freshness and volume checks](/concepts/freshness-volume-anomaly-checks/) shows for one feed.
+
+</Reveal>
+
+We use central tables, in five parts that are our design.
+
+- **Registry.** Kept in version control: each pipeline's team, tier, period, due offset and active flag, and each dependency as an upstream and a downstream. An edge means the downstream reads the upstream's same span. This design supports same-span edges only, and a pipeline that reads yesterday's data would need an offset on the edge.
+
+  <Reveal label="Show what runs before a registry change merges, and on merge">
+
+  Before a change merges, a check runs the cycle query and the deadline rule on the proposed registry and rejects the change on any row. On merge, a deploy job loads both tables and writes each page tier, in one transaction.
+
+  </Reveal>
+- **Generator.** Reads each pipeline's period and due offset and writes an expectation for every period, always reaching at least 48 hours ahead. It inserts with `ON CONFLICT DO NOTHING`, which avoids inserting a row that would conflict, <Cite id="postgres--pg16-on-conflict-do-nothing duckdb--on-conflict-do-nothing" /> so a rerun adds only missing rows and never touches a delivered one. A pipeline added or set active during a day owes that day's earlier periods from the next run.
+- **Delivery mark.** A run publishes its data in its own store, then finishes its run row and marks the expectation delivered in one transaction in the run database. All these tables are in one PostgreSQL database (our choice).
+- **Evaluator.** One evaluator, one pass at a time, writes the alerts and its own heartbeat. An outside alarm reads the heartbeat and treats missing data as breaching, set as in observability and lineage.
+- **Routing.** A root is the first late pipeline in a chain, and its page tier is the best tier of anything downstream of it. Page tier 1 pages the root's team. Page tiers 2 and 3 open a ticket for that team.
+
+<Reveal label="Show why a tier 3 load can page">
+
+We page by everything that depends on a pipeline. A tier 3 load that feeds a tier 1 table pages when it misses its own due time, and the registry keeps that due time no later than the tier 1 deadline, so the page comes before or at that deadline, in the example hours before 06:00.
+
+</Reveal>
+
+<RoutingChoices />
+
+<Reveal label="Show the two registry checks">
+
+A recursive walk over a graph with cycles must guard against endless loops. <Cite id="duckdb--recursive-cte-cycles" /> Both walks here use `UNION`, and in the run a cycle in the registry still ended, each member listed once. A cycle of late pipelines has no root and would alert nobody, so the registry rejects cycles before a change merges.
+
+<CyclesSql />
+
+The deadline rule: no downstream period may be due before an upstream period it reads, and equal due times pass. It runs on a scratch copy of the expectations that the generator filled from the proposed registry.
+
+<DeadlineSql />
+
+</Reveal>
+
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">Tables</h3>
+
+Keep what is owed, what happened and what is open in five tables.
+
+<Tables />
+
+<Reveal label="Show the keys and the index">
+
+A period is owed once, because the expectation key is the pipeline and the period start. An open alert is one row per pipeline. On PostgreSQL a primary key requires its values to be unique and not null, <Cite id="postgres--primary-key-unique-not-null" /> so an overlapping pass cannot open a second row for a pipeline; a store that does not enforce keys is covered in observability and lineage. No alert history is kept in this table, because a reopen overwrites the closed row, and its close reason says recovered, merged or retired.
+
+A partial index over the undelivered rows holds only those rows, which reduces its size. <Cite id="postgres--pg16-partial-index-smaller" /> The search for late periods reads only undelivered rows.
+
+</Reveal>
+
+<Reveal label="Show the table definitions and the index">
+
+The SQL below uses `$name` for a value the caller supplies (PostgreSQL itself numbers placeholders `$1`). DuckDB 2.0.1 cannot build a partial index, so that index is printed as PostgreSQL DDL.
+
+<SchemaSql />
+
+<PartialIndexSql />
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="flow" className="mt-8 text-name">Expectations and delivery</h3>
+
+A period is owed from the moment the generator writes it, and delivered when its run publishes it. A crash between publish and mark shows the period late: a false alarm, never a silent miss.
+
+<Reveal label="Show why a failed gate marks nothing">
+
+The quality gate runs before publish ([tests and publish gates](/concepts/pipeline-tests-write-audit-publish/)), so a run that fails it publishes nothing and marks nothing. Delivered means published.
+
+</Reveal>
+
+<Reveal label="Show the double delivery and the crash between publish and mark">
+
+Two runs of one period can both succeed. The mark changes the row only while it is empty, so the first delivery time stays. Under PostgreSQL's default isolation level, Read Committed, <Cite id="postgres--read-committed-is-default" /> a second updater of the same row waits for the first transaction to commit or roll back, <Cite id="postgres--pg19-read-committed-updater-waits" /> then re-checks its condition against the updated row, which no longer matches. <Cite id="postgres--pg19-read-committed-recheck-where" />
+
+Publish and mark are two commits in two stores, so a crash between them leaves the period published but unmarked. The rerun republishes the period and marks it with its own finish time, so the recorded delivery can be later than the publish itself. The run row and the mark commit together or neither does.
+
+</Reveal>
+
+<Reveal label="Show the generator and the mark">
+
+<GenerateSql />
+
+<DeliverSql />
+
+</Reveal>
+
+</section>
+
+<h2 id="operate">Alerts and objectives</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Find the root</h3>
+
+Group the late periods to the first late pipeline in each chain, then rank each by what it blocks.
+
+<Reveal label="Show when a late period is explained">
+
+A late period is explained when a pipeline it reads is late over the same span, so a late hourly input explains a late daily output whose span it overlaps. It is also explained for 30 minutes after that input delivers late (assumed). Only a late pipeline with no explanation is a root.
+
+</Reveal>
+
+<RootsRow />
+
+<Reveal label="Show the hold and when an alert closes">
+
+After the root delivers late, its dependents are held for 30 minutes, so they do not all become roots at once.
+
+<Hold />
+
+A period before its due time is neither late nor on time. An alert stays open until its pipeline is no longer a root, and closes as recovered, merged (an upstream is now late) or retired (set inactive). If the page tier of an open alert gets better, the sent time is cleared and it pages again.
+
+</Reveal>
+
+<Reveal label="Show the page tier and the roots">
+
+The page tier walk skips inactive pipelines, so a retired pipeline in the middle does not lift its upstream's tier.
+
+<PageTierSql />
+
+<RootsSql />
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Report the objectives</h3>
+
+The indicator is the share of due periods delivered by their due time, and the objective is set per tier.
+
+<Slo />
+
+<Reveal label="Show the daily window, the error budget and what on time does not prove">
+
+A daily pipeline has too few periods for 99%, so set 29 of 30 or a longer window.
+
+The allowance of late periods is the error budget. The definitions of an objective and an error budget, and the fast and slow burn alerts, are in [reliability and recovery](/concepts/reliability-and-recovery/).
+
+On time is not correct: a run can deliver wrong numbers by its deadline. Correctness is checked by [quality dimension checks](/concepts/quality-dimension-checks/) and [the revenue quality gate](/questions/revenue-table-quality-gate/).
+
+</Reveal>
+
+<Reveal label="Show the objective report">
+
+<SloSql />
+
+</Reveal>
+
+</section>
+
+<section data-section="resilience">
+
+<h2 id="resilience">When the monitoring fails</h2>
+
+A pass judges only expectations due before its own time, and it never invents a period.
+
+A run that never started leaves its expectation undelivered, so it is late. A pipeline with no expectation more than 12 hours ahead is losing its watch, and a query lists it. Each failure below has a sign and a repair that starts from the expectations.
+
+<Faults />
+
+<Reveal label="Show a withdrawn delivery">
+
+Data found wrong after delivery is withdrawn by hand. Its delivered time is set back to empty with a recorded reason and the person who did it, for the period and for the downstream periods built from it. It then counts as late until a corrected run delivers, and the new root alert can page the owning team at once. Monthly reports keep the number and the date they were computed.
+
+</Reveal>
+
+<Reveal label="Show the unwatched query">
+
+A healthy generator always leaves an expectation more than 12 hours ahead: 48 hours written ahead, minus the longest period of 24 hours, minus a 12 hour margin.
+
+<UnwatchedSql />
+
+</Reveal>
+
+<Reveal label="Show the edge cases of the run">
+
+<Cases />
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">At 10 times</h2>
+
+At 5,000 pipelines the rows are still modest, and the limit is ownership and noise.
+
+<Scale />
+
+<Reveal label="Show what to change at 5,000">
+
+Partition the expectation and run tables by month and drop old months. Keeping the registry right and the notices few is the work, and a bigger database does not do it.
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. A feeds B feeds C, all hourly, all late for 14:00. A is tier 3 and C is tier 1. What opens, and how?">
+
+One alert, for A, with page tier 1, so it pages. B and C are explained by A.
+
+</Reveal>
+
+<Reveal question="2. Same chain. A is late and C is late, but B delivered on time. What opens?">
+
+A and C are both roots: C's direct upstream is not late, so A does not explain it. B delivered while A was late, so B may have been built on missing input, and its data needs a check too.
+
+</Reveal>
+
+<Reveal question="3. A daily tier 1 pipeline delivered on time 29 of the last 30 days. Is 99% met? Is 29 of 30 met?">
+
+29 of 30 is 96.7%, so 99% is not met, and an objective of 29 of 30 is.
+
+</Reveal>
+
+<Reveal question="4. The generator keeps expectations 48 hours ahead. It stopped 40 hours ago, when every pipeline's last expectation was due 48 hours ahead. The late list is empty. Is that healthy?">
+
+Not healthy. For 8 more hours lateness still shows, because expectations exist that far ahead. The unwatched query has listed every active pipeline since 36 hours after the stop, so restart the generator now.
+
+</Reveal>
+
+<Reveal question="5. Two attempts of one period both succeed, at 05:50 and 06:10. It is due at 06:00. When was it delivered? Later the data of both proves wrong, so you withdraw the mark, and a third, corrected run delivers at 09:00. What changes?">
+
+It was delivered at 05:50, on time. The 06:10 attempt changed nothing, because the mark was already set. After the withdrawal the period is late until 09:00, then delivered 3 hours past its due time, so it does not count as on time.
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you find a job that never ran?">
+
+Strong: an expectation written ahead, so the missing delivery is a row to query. Weak: "Search the logs for errors."
+
+</Reveal>
+
+<Reveal question="Follow-up: with 500 pipelines, who gets paged?">
+
+Strong: the owner of the root, ranked by page tier. Weak: "The data team."
+
+</Reveal>
+
+<Reveal question="Follow-up: what is your SLO?">
+
+Strong: the share of periods on time per tier over a stated window, with the count it allows. Weak: "99.9%."
+
+</Reveal>
+
+<Reveal question="Follow-up: who watches the monitoring?">
+
+Strong: an outside heartbeat alarm and the unwatched query. Weak: "It is reliable."
+
+</Reveal>
+
+<Reveal question="Follow-up: scale it to 5,000.">
+
+Strong: the rows are modest, so partition and drop old months, and the limit is ownership and noise. Weak: "Add a bigger database."
+
+</Reveal>
+
+</section>
+
+

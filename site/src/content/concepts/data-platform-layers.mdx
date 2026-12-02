@@ -1,0 +1,167 @@
+<section data-section="need">
+
+## A green task and 0 rides
+
+One morning an analyst at our bike-share opens the dashboard, sees 0 rides for yesterday and finds that the job that loads them shows success.
+
+Each night the ride files for one ride day land in object storage, a job builds the `daily_rides` table (one row per ride day: day, rides, input version, mark), analysts query it, and a scheduler starts the job. We want:
+
+- a day with no row to read "not loaded", never 0
+- a retry or an old rerun never to damage a correction
+- each part to have one job, so we know which part decides what the table is
+
+One idea carries the page: **only the commit changes what the table is; a file written or a green task does not.**
+
+<Reveal label="Show the words used on this page">
+
+- **Storage** keeps the bytes. A **table format** is the metadata that says which files are the table. A **catalog** knows each table name and its current metadata.
+- **Compute** reads and writes. The **orchestrator** decides when work starts and records how it ended.
+- A **commit** moves the catalog's pointer to new metadata. A **snapshot** is one committed state of the table.
+- An **input list** is the source's versioned list of the files that make up one ride day. Iceberg's own manifest files are something else.
+
+</Reveal>
+
+</section>
+
+<section data-section="flow">
+
+## Four jobs and the one boundary
+
+A data platform splits into four jobs (keeping bytes, naming tables and their current state, computing, and deciding when), with a table format between storage and catalog.
+
+<h3 className="mt-8 text-name">1. What each layer owns</h3>
+
+<Layers />
+
+In Amazon S3 an update to a single key is atomic, and it offers no atomic update across keys. <Cite id="aws--s3-single-key-atomic aws--s3-no-atomic-across-keys" /> So many new files do not by themselves become one table change. What object storage guarantees is in [object, block and local storage](/concepts/object-block-local-storage/), and choosing a store is in [storage choices](/concepts/storage-choices/).
+
+A catalog's main job is tracking each table's current metadata. <Cite id="iceberg--catalog-tracks-current-metadata" /> Several kinds of engine can share data through one Iceberg catalog. <Cite id="iceberg--catalog-shared-by-engines" /> Names, permissions and commit retry settings are on [catalogs](/concepts/catalogs/), engine choice is on [lake query engines](/concepts/query-engines-over-the-lake/), and formats are compared in [table formats compared](/concepts/table-formats-compared/).
+
+Airflow is a platform for developing, scheduling and monitoring workflows. Its scheduler triggers them and submits tasks, and its metadata database stores the state of tasks. <Cite id="airflow--platform-schedules-workflows airflow--scheduler-submits-tasks airflow--metadata-database-state" /> Schedules are in [Airflow DAG run](/concepts/airflow-dag-run/), and ordering jobs is in [job sequencing and isolation](/concepts/job-sequencing-and-isolation/).
+
+<h3 className="mt-8 text-name">2. The boundary is the commit</h3>
+
+A writer commits by swapping the table's metadata file pointer from the base version to the new one. <Cite id="iceberg--commit-swaps-metadata-pointer" /> Readers use the snapshot that was current when they loaded the metadata, until they refresh. <Cite id="iceberg--reader-uses-loaded-snapshot" /> What one commit writes is in [inside an Iceberg table](/concepts/iceberg-one-commit/).
+
+Task state is Airflow's record, not the table's. So a green task does not show that the right rows are published, and a red one does not show that nothing was.
+
+A failed job can leave files that no table metadata references, and they are not part of the table. <Cite id="iceberg--orphan-files-causes" />
+
+Airflow can retry a task, so a task should produce the same outcome on every re-run, and it should not read the latest available data. <Cite id="airflow--task-idempotent-rerun airflow--never-read-latest" /> Airflow's XCom (short for cross-communication) lets tasks hand each other values, but it is only designed for small amounts of data, so larger data goes through remote storage and the task passes its path. <Cite id="airflow--xcom-lets-tasks-talk airflow--xcom-small-only airflow--pass-large-data-by-path" />
+
+<h3 className="mt-8 text-name">3. How our job publishes a day</h3>
+
+Our rule is short, and every part of it can be checked on the table.
+
+1. **Read a closed input.** When a run is created it fixes the newest input list version for its day. The run and every retry read only the files that version names, never the folder. Completeness markers are in [readiness markers and triggers](/concepts/readiness-markers-and-triggers/).
+2. **Missing is not zero.** With no list, publish nothing. A complete list that names no files publishes a row with 0 rides, built from the list and the count of rows read. A listed file that cannot be read fails the run.
+3. **Mark it provisional** until the source marks its list complete. It does that with a new version holding the same files, never by editing one.
+4. **Write one day.** `daily_rides` is partitioned by ride day, so the job overwrites that day only, at the cost of one small file per day. The filter overwrite is in [overwrite a partition or table](/concepts/overwrite-partition-or-table/).
+5. **Reopen.** A late file makes the source write the next version. Each night's run looks at the last 7 days and, for each day that has a list, starts a run if the day has no row or an older stored version. A day with no list stays unpublished and is alerted. Older days that fall behind are alerted too, and a person reruns them.
+
+The overwrite carries two Iceberg write options. Setting `isolation-level` to `serializable` checks for concurrent inserts or deletes in the destination partitions, counted from `validate-from-snapshot-id`, which is the snapshot taken before any read. With no isolation level set there are no checks. <Cite id="iceberg--spark-overwrite-isolation-level iceberg--spark-validate-from-snapshot" />
+
+An update based on a snapshot that is no longer current must be retried on the new one, and it is safe to apply again only if the writer's assumptions still hold. <Cite id="iceberg--commit-retry-on-stale-base iceberg--retry-validation" /> Our assumption is the day's row as read, so when validation fails our job rereads the row at the new snapshot and applies its rule again, at most 3 times, then the task fails. Airflow's task retries are a separate thing.
+
+<Reveal label="Show the cases of the rule">
+
+<GuardCases />
+
+Our table already holds earlier days, so a snapshot exists to validate from. Before a table's first load there may be none, and the job then leaves `validate-from-snapshot-id` unset, which means the oldest known snapshot. <Cite id="iceberg--spark-validate-from-snapshot" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">4. Assemble the layers or buy them together</h3>
+
+Snowflake is one service with three layers: database storage, compute in virtual warehouses (a cluster of compute resources each) and a cloud services layer that coordinates activities across it. <Cite id="snowflake--three-key-layers snowflake--virtual-warehouse-compute-cluster snowflake--cloud-services-coordinates" />
+
+<Choices />
+
+The line is not hard, because Snowflake's Iceberg tables keep their data and metadata files in external cloud storage that is not part of Snowflake. <Cite id="snowflake--iceberg-external-storage" /> Reading those beside other engines is on [lake query engines](/concepts/query-engines-over-the-lake/). The choosing conditions are our judgement.
+
+</section>
+
+<section data-section="size">
+
+## What 500 loads hit first
+
+At 500 table loads, the first limit you meet is the orchestrator's cap on tasks running at once.
+
+<Sizes />
+
+<Cite id="airflow--max-active-tasks-per-dag airflow--parallelism-per-scheduler airflow--default-pool-128" />The settings are explained on [one runner or many](/concepts/concurrency-limits/). Loads that all wrote one table would instead contend on its commits, which [catalogs](/concepts/catalogs/) covers.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these on a test copy before you trust a boundary.
+
+- Rerun the same day and version, and expect no new snapshot.
+- Rerun an older version after a newer one, and expect no write and a successful task that logs "stale version".
+- Stop a job after it writes files and before its commit, and expect readers to see the old table.
+- Make a task fail after its commit and let it retry (with retries set above 0), and expect unchanged rows.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design, with the commit as the only point where readers see a change.
+
+A task gets 0 retries unless the Dag or the task sets them (`default_task_retries`), and ours sets 2. <Cite id="airflow--default-task-retries-zero" /> If a job dies after its commit and before success is recorded, the task is marked failed, or retried if it has retries left. <Cite id="airflow--heartbeat-timeout-fails-or-retries" />
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+The retention warning for orphan removal is on [inside an Iceberg table](/concepts/iceberg-one-commit/).
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">When not to split the layers</h3>
+
+If one database holds the data and serves its readers, a separate catalog, table format and engine add parts to run without adding a boundary you need. That is our judgement.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+Every case uses this rule: a lower version writes nothing and succeeds with a "stale version" log, an equal version with the same result writes nothing and succeeds, an equal version with a different result alerts and fails, and a higher version or no row publishes. When a commit fails validation, the job rereads the row and decides again, at most 3 times.
+
+<Reveal question="1. The day holds version 2, 940 rides. A rerun brings version 1, 900 rides. What changes?">
+
+Nothing. The stored row stays, and the task succeeds with a "stale version" log.
+
+</Reveal>
+
+<Reveal question="2. The task has 2 retries. It commits version 3, then its machine dies before reporting success. What happens, and what if the task had 0 retries?">
+
+Airflow retries the task. The retry finds version 3 stored with the same result, writes nothing and succeeds. With 0 retries the task stays failed while version 3 is published.
+
+</Reveal>
+
+<Reveal question="3. The source's versioned list for one day names no files and is marked complete. What is published?">
+
+A row with 0 rides, final. The row comes from the list, not from grouping the files, which would give no row. With no list at all, nothing is published.
+
+</Reveal>
+
+<Reveal question="4. Two runs, for versions 3 and 4, both read the row at version 2. What happens in each commit order?">
+
+If 3 commits first, 4 fails validation, rereads version 3, sees it is higher and publishes. If 4 commits first, 3 fails validation, rereads version 4 and writes nothing, succeeding with the "stale version" log.
+
+</Reveal>
+
+</section>

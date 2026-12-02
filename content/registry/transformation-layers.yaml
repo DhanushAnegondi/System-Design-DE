@@ -1,0 +1,29 @@
+title: 'Transformation steps'
+summary: Check, clean, join and add up messy rows, with a check after every step.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-input-is-valid
+- postgres--pg16-case-forces-order
+- postgres--pg16-numeric-nan-greater
+- postgres--pg16-numeric-scale-rounds
+- postgres--pg16-distinct-on-first-row
+- postgres--pg16-distinct-on-unpredictable
+- postgres--pg16-left-join-null-extended
+- postgres--pg16-work-mem-default
+- postgres--pg16-hash-memory-limit
+- postgres--pg16-transaction-atomic
+- postgres--pg16-advisory-xact-lock
+- postgres--pg16-read-committed-statement-snapshot
+- postgres--pg16-aggregates-null-on-no-rows
+- postgres--pg16-check-passes-on-null
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [models-per-layer, errors-and-replay, late-data-into-closed-partitions]
+listing:
+  media:
+    src: /stills/transformation-layers.png
+    alt: Eight raw rows and the row count after each of the four steps

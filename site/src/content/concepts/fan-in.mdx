@@ -1,0 +1,230 @@
+<section data-section="need">
+
+## The problem
+
+Our bike-share company has four zones, north, south, east and west, and one city report that adds up their rides each morning.
+
+The report for 26 November is due at 07:00 the next morning, and the west zone is late. If the report just adds what it has, it shows 90 rides where there were 100. Nothing fails, so it looks like a slow day, and someone may act on it.
+
+You have met this at dinner. Three friends are at the table and the fourth is stuck in traffic. Do you wait, start and save them a plate, or begin as soon as the first one sits down? Each answer is right on some evening.
+
+When several things must come together into one step, we call it **fan-in**. The step that combines them is the **join**. It is not a SQL join, because no columns are matched here.
+
+<Arrivals />
+
+Five words mean the same thing all the way down this page:
+
+- **Input:** one zone's delivery for a ride day.
+- **Complete:** every expected input is in.
+- **Partial:** published with some inputs missing, and labelled so.
+- **Deadline:** when readers need an answer.
+- **Late input:** one that arrives after the join has run.
+
+Here is your job:
+
+- Give the city a number by 07:00.
+- Never show a partial number as if it were complete.
+- Take in the late zone when it arrives.
+
+</section>
+
+<section data-section="flow">
+
+## Four ways to wait
+
+Choose by asking what a reader loses if one input is missing.
+
+<Rules />
+
+The first four are Airflow trigger rules, settings that say when a task may run after the tasks before it. <Cite id="airflow--default-waits-for-all-upstream airflow--trigger-rule-all-done airflow--trigger-rule-one-success airflow--trigger-rule-one-failed" />
+
+The last row is ours. Those trigger rules do not count "3 of 4" or look at a clock, so our deadline join runs when the inputs are in or the time comes, counts what arrived and decides.
+
+Airflow can also start a whole pipeline (a Dag) from data being updated: with `&` it waits for all the listed datasets (assets), and with `|` any one of them is enough. <Cite id="airflow--asset-and-condition airflow--asset-or-condition" />
+
+Pick the rule for each reader of the number, not once for the whole pipeline. Finance should wait for every zone, an operations map can use a labelled estimate, and an on-call person should hear about the first failure.
+
+Two warnings are worth keeping. Use "first success" only for two copies of the same data; with two different sources, one is silently dropped. And waiting for all has no end if an input never arrives, so give the wait a time limit: an Airflow sensor, for example, fails if it times out. <Cite id="airflow--sensor-succeeds-or-times-out" />
+
+### Publishing a partial number safely
+
+Publishing twice is normal here, and the danger is an old attempt landing after a newer one.
+
+At 07:00 the report says 90 rides, and at 07:40 it says 100. If the 07:00 run is retried at 07:45 and simply writes again, the report goes back to 90. So every published day records which zones are inside, and `complete` is false while any is missing.
+
+Our publish rule has three parts:
+
+- Each attempt first takes the next attempt number, and saves it on its own, before it reads any input.
+- Rows and zone list are replaced in one transaction, so both change or neither does.
+- A lock on that day, or an "only if nothing changed since I read it" check, stops two writers from both winning.
+
+Inside that step the new result is checked against the stored one, in this order:
+
+- An older attempt number, or a zone set that is only part of the stored one: **stale**, refused.
+- Each side holds a zone the other lacks, whatever the sizes: **conflict**, held for a person.
+- An older version of any zone is stale; the same version with other content is a conflict.
+- The same zones and versions: **duplicate**, nothing changes. Anything else is **applied**.
+
+Try it. A run that dies before it commits leaves the old result in place.
+
+<PublishCases />
+
+<Race />
+
+### What three engines wait for
+
+Every tool has its own idea of what a step should wait for.
+
+<Engines />
+
+<Cite id="airflow--default-waits-for-all-upstream snowflake--task-graph-waits-all-parents snowflake--task-graph-failed-parent-stops snowflake--task-graph-limits snowflake--predecessors-state-waits snowflake--advanced-branching-preview aws--sfn-parallel-waits-all aws--sfn-parallel-one-failure-stops aws--sfn-parallel-lambda-keeps-running aws--sfn-redrive-parallel-failed-only aws--sfn-redrive-parallel-data-limit aws--sfn-map-tolerated-default-zero flink--watermark-min-of-inputs flink--source-idle-timeout flink--source-idle-timeout-off" />
+
+A **watermark** is Flink's running estimate of how far time has got in a stream. A **redrive** restarts a failed Step Functions run from where it stopped.
+
+</section>
+
+<section data-section="size">
+
+## More inputs, more late days
+
+The more inputs you wait for, the more often one of them is late.
+
+<Estimate />
+
+At 100 inputs, everything is on time only about one day in three, so a join that waits for all is late on most days. Before you build a join over hundreds of inputs, ask whether readers really need all of them at once.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Five small checks tell you whether your join can be trusted.
+
+- Just after the deadline, compare the zones inside the published day with the zone list kept for that day. They must match whenever `complete` is true.
+- Look for a publish record for the day. If there is none after the deadline, either the join has stopped or no zone was ready, which is an input problem.
+- In a test, publish partial, then full, then replay the partial attempt. The number must stay at the full one.
+- Stop a run before it commits. The old result must still be there.
+- Open a new zone in the list with a date. Older days must keep their old expected count.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Start with who reads the number and what they can do with a partial one.
+
+The "In production" board at the top is our answer for an operations screen. A join task runs every 5 minutes. Before 07:00 it waits for every zone on the list, and from 07:00 it publishes what is ready, and labels it partial if a zone is missing. The list of expected zones is data, with the date each zone opened or closed, not a number typed into code.
+
+A day's expected zones are frozen when it is first published. Closing or opening a zone applies to future, unpublished days, and nothing is rebuilt backwards. So if a zone closes on the day it fails to deliver, and that day is already published, the day stays partial with that zone named as missing, unless its data does arrive.
+
+The publication keeps each zone's version and outcome. The join picks up a newer ready version even for a zone already included. Alerting compares what was published with the latest ready versions, after an assumed 10 minutes for the join to catch up.
+
+### What breaks, and how you repair it
+
+Each of these can pass for a normal day until someone looks.
+
+<Breaks />
+
+### Traps inside the engines
+
+If your join lives inside an orchestrator or a stream engine, it has its own traps.
+
+<EngineTraps />
+
+<Cite id="airflow--skip-cascades airflow--join-after-branch-rule airflow--trigger-rule-none-failed-min-one airflow--upstream-failed-state airflow--dag-run-leaf-state airflow--success-leaf-can-hide-failure snowflake--suspended-child-counts-as-success aws--sfn-parallel-lambda-keeps-running flink--source-idle-timeout" />
+
+The Snowflake trap is for an ordinary task graph; the public preview branching function judges suspended tasks differently.
+
+### When not to wait at all
+
+If each zone's number is useful by itself, publish each zone on its own, and a late zone then delays only itself.
+
+You also need no join when one source already delivers the whole day in one piece. And the trade is plain: waiting longer gives completeness, publishing sooner gives speed, and you cannot get more of one without giving up some of the other.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before you open each one.
+
+<Reveal question="One of 20 sources is late. What happens?">
+
+**Strong:** it depends on the reader. Block, or publish a labelled partial and rebuild later. I name the deadline, who owns the source and what triggers the rebuild.
+
+**Weak:** "We wait for all."
+
+</Reveal>
+
+<Reveal question="How do you know everything arrived?">
+
+**Strong:** I compare a list of expected inputs with arrival records or markers.
+
+**Weak:** "The folder has files."
+
+</Reveal>
+
+<Reveal question="How does the late rebuild avoid going backwards?">
+
+**Strong:** the write checks the set of inputs and their versions, so an older attempt is refused.
+
+**Weak:** "The last write wins."
+
+</Reveal>
+
+<Reveal question="How would you join 300 upstream tasks?">
+
+**Strong:** a tree of joins under the engine limits, after asking whether readers need all 300 together.
+
+**Weak:** "One join task depends on all of them."
+
+</Reveal>
+
+<Reveal question="The run is green but west is missing. How?">
+
+**Strong:** a rule that only waits for tasks to finish, plus a successful last task, can hide a failure. I check the inputs in that last task.
+
+**Weak:** "The scheduler would have failed it."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with five zones: the join is due at 02:00.
+
+<PracticeInputs />
+
+<Reveal question="1. When does a join with all_success run?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. When can one_success, one_failed and all_done run, and what does each have?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. Our deadline join publishes what at 02:00, and what happens at 02:40?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. The 02:00 attempt is retried at 02:50. What is the result?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+<Reveal question="5. Central is delivered again at 03:00 and succeeds. And if instead the zone had closed for good?">
+
+<PracticeAnswer only={5} />
+
+</Reveal>
+
+</section>

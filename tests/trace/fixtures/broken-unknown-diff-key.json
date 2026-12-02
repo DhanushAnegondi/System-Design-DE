@@ -1,0 +1,22 @@
+{
+  "schema": "sdde.trace/1",
+  "id": "concept-commit",
+  "case": "orders",
+  "title": "One commit",
+  "engine": [{"name": "pyiceberg", "version": "0.0.0"}],
+  "captured": {"at": "2026-11-25T00:00:00Z", "script": "scripts/x.py", "command": "make x", "inputs": [], "sha256": {}},
+  "phases": [{"id": "write", "label": "Write"}],
+  "initial": {"files": {}, "pointers": {}, "rows": {}},
+  "steps": [
+    {
+      "id": "append-write-data-files",
+      "index": 0,
+      "phase": "write",
+      "title": "Write data files",
+      "caption": "A data file is written.",
+      "cards": ["iceberg--files-immutable"],
+      "diff": {"files": [], "pointers": [], "rows": [], "layout": []}
+    }
+  ],
+  "final": {"files": {}, "pointers": {}, "rows": {}}
+}

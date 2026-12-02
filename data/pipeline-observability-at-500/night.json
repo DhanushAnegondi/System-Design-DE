@@ -1,0 +1,433 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "sql": {
+  "schema": "CREATE TABLE pipelines (\n    pipeline_id VARCHAR PRIMARY KEY,\n    team VARCHAR NOT NULL,\n    tier INTEGER NOT NULL CHECK (tier IN (1, 2, 3)),\n    period INTERVAL NOT NULL,\n    due_after INTERVAL NOT NULL,\n    active BOOLEAN NOT NULL,\n    page_tier INTEGER\n);\n\nCREATE TABLE dependencies (\n    upstream_id VARCHAR NOT NULL,\n    downstream_id VARCHAR NOT NULL,\n    PRIMARY KEY (upstream_id, downstream_id)\n);\n\nCREATE TABLE expectations (\n    pipeline_id VARCHAR NOT NULL,\n    period_start TIMESTAMP NOT NULL,\n    period_end TIMESTAMP NOT NULL,\n    due_at TIMESTAMP NOT NULL,\n    delivered_at TIMESTAMP,\n    PRIMARY KEY (pipeline_id, period_start)\n);\n\nCREATE TABLE alerts (\n    pipeline_id VARCHAR PRIMARY KEY,\n    page_tier INTEGER NOT NULL,\n    since TIMESTAMP NOT NULL,\n    opened_at TIMESTAMP NOT NULL,\n    notified_at TIMESTAMP,\n    closed_at TIMESTAMP,\n    close_reason VARCHAR\n);\n",
+  "partial_index_pg": "CREATE INDEX expectations_undelivered ON expectations (due_at) WHERE delivered_at IS NULL;\n",
+  "deliver": "UPDATE expectations SET delivered_at = $finished_at\nWHERE pipeline_id = $pipeline_id AND period_start = $period_start AND delivered_at IS NULL;\n",
+  "generate": "INSERT INTO expectations (pipeline_id, period_start, period_end, due_at)\nSELECT p.pipeline_id, s.period_start, s.period_start + p.period, s.period_start + p.period + p.due_after\nFROM pipelines p,\n     LATERAL generate_series(CAST(date_trunc('day', $from_day) AS TIMESTAMP),\n                             $as_of + INTERVAL '48 hours', p.period) AS s(period_start)\nWHERE p.active\nON CONFLICT (pipeline_id, period_start) DO NOTHING;\n",
+  "page_tier": "WITH RECURSIVE reach(pipeline_id, downstream_id) AS (\n  SELECT pipeline_id, pipeline_id FROM pipelines WHERE active\n  UNION\n  SELECT r.pipeline_id, d.downstream_id\n  FROM reach r\n  JOIN dependencies d ON d.upstream_id = r.downstream_id\n  JOIN pipelines q ON q.pipeline_id = d.downstream_id AND q.active\n),\ntiers AS (\n  SELECT r.pipeline_id, min(p.tier) AS page_tier\n  FROM reach r JOIN pipelines p ON p.pipeline_id = r.downstream_id\n  GROUP BY r.pipeline_id\n)\nUPDATE pipelines SET page_tier = t.page_tier\nFROM tiers t\nWHERE pipelines.pipeline_id = t.pipeline_id;\n",
+  "roots": "WITH late AS (\n  SELECT e.pipeline_id, e.period_start, e.period_end\n  FROM expectations e JOIN pipelines p ON p.pipeline_id = e.pipeline_id\n  WHERE p.active AND e.delivered_at IS NULL AND e.due_at < $as_of\n)\nSELECT l.pipeline_id, p.team, p.page_tier, min(l.period_start) AS since, count(*) AS late_periods\nFROM late l JOIN pipelines p ON p.pipeline_id = l.pipeline_id\nWHERE NOT EXISTS (\n  SELECT 1 FROM dependencies d\n  JOIN expectations u ON u.pipeline_id = d.upstream_id\n  JOIN pipelines q ON q.pipeline_id = u.pipeline_id\n  WHERE d.downstream_id = l.pipeline_id AND q.active AND u.due_at < $as_of\n    AND u.period_start < l.period_end AND u.period_end > l.period_start\n    AND (u.delivered_at IS NULL\n         OR (u.delivered_at > u.due_at AND u.delivered_at > $as_of - INTERVAL '30 minutes')))\nGROUP BY l.pipeline_id, p.team, p.page_tier\nORDER BY p.page_tier, l.pipeline_id;\n",
+  "slo": "SELECT p.pipeline_id, p.tier, count(*) AS periods,\n       count(*) FILTER (WHERE e.delivered_at <= e.due_at) AS on_time\nFROM expectations e JOIN pipelines p ON p.pipeline_id = e.pipeline_id\nWHERE p.active AND e.due_at > $as_of - INTERVAL '30 days' AND e.due_at <= $as_of\nGROUP BY p.pipeline_id, p.tier\nORDER BY p.pipeline_id;\n",
+  "unwatched": "SELECT p.pipeline_id FROM pipelines p\nWHERE p.active AND NOT EXISTS (SELECT 1 FROM expectations e\n                               WHERE e.pipeline_id = p.pipeline_id\n                                 AND e.due_at > $as_of + INTERVAL '12 hours')\nORDER BY p.pipeline_id;\n",
+  "cycles": "WITH RECURSIVE walk(start_id, at_id) AS (\n  SELECT upstream_id, downstream_id FROM dependencies\n  UNION\n  SELECT w.start_id, d.downstream_id FROM walk w JOIN dependencies d ON d.upstream_id = w.at_id\n)\nSELECT start_id FROM walk WHERE start_id = at_id ORDER BY start_id;\n",
+  "deadlines": "SELECT DISTINCT d.upstream_id, d.downstream_id\nFROM dependencies d\nJOIN expectations l ON l.pipeline_id = d.downstream_id\nJOIN expectations u ON u.pipeline_id = d.upstream_id\nWHERE u.period_start < l.period_end AND u.period_end > l.period_start AND l.due_at < u.due_at\nORDER BY d.upstream_id, d.downstream_id;\n"
+ },
+ "pipelines": [
+  {
+   "pipeline_id": "rides_raw",
+   "team": "ingest",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "trips_clean",
+   "team": "ride-data",
+   "tier": 2,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "trip_durations",
+   "team": "ride-data",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "station_usage",
+   "team": "ops",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "bike_availability",
+   "team": "ops",
+   "tier": 2,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "rebalancing",
+   "team": "ops",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "battery_health",
+   "team": "fleet",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "rider_sessions",
+   "team": "growth",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "rider_cohorts",
+   "team": "growth",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "promo_usage",
+   "team": "growth",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "zone_demand",
+   "team": "planning",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "weather_join",
+   "team": "planning",
+   "tier": 3,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "fares_hourly",
+   "team": "finance",
+   "tier": 2,
+   "period": "1:00:00",
+   "due_after": "0:20:00"
+  },
+  {
+   "pipeline_id": "finance_revenue",
+   "team": "finance",
+   "tier": 1,
+   "period": "1 day, 0:00:00",
+   "due_after": "6:00:00"
+  }
+ ],
+ "edges": [
+  [
+   "rides_raw",
+   "trips_clean"
+  ],
+  [
+   "rides_raw",
+   "trip_durations"
+  ],
+  [
+   "rides_raw",
+   "station_usage"
+  ],
+  [
+   "rides_raw",
+   "bike_availability"
+  ],
+  [
+   "rides_raw",
+   "rebalancing"
+  ],
+  [
+   "rides_raw",
+   "battery_health"
+  ],
+  [
+   "rides_raw",
+   "rider_sessions"
+  ],
+  [
+   "rides_raw",
+   "rider_cohorts"
+  ],
+  [
+   "rides_raw",
+   "promo_usage"
+  ],
+  [
+   "rides_raw",
+   "zone_demand"
+  ],
+  [
+   "rides_raw",
+   "weather_join"
+  ],
+  [
+   "rides_raw",
+   "fares_hourly"
+  ],
+  [
+   "fares_hourly",
+   "finance_revenue"
+  ]
+ ],
+ "rows": {
+  "pipelines": 14,
+  "dependencies": 13,
+  "expectations": 158
+ },
+ "page_tiers": {
+  "battery_health": 3,
+  "bike_availability": 2,
+  "fares_hourly": 1,
+  "finance_revenue": 1,
+  "promo_usage": 3,
+  "rebalancing": 3,
+  "rider_cohorts": 3,
+  "rider_sessions": 3,
+  "rides_raw": 1,
+  "station_usage": 3,
+  "trip_durations": 3,
+  "trips_clean": 2,
+  "weather_join": 3,
+  "zone_demand": 3
+ },
+ "timeline": [
+  {
+   "as_of": "2026-11-29 00:30:00",
+   "late_periods": 13,
+   "late_pipelines": 13,
+   "roots": [
+    "rides_raw"
+   ],
+   "alerts_opened": [
+    "rides_raw"
+   ],
+   "alerts_closed": [],
+   "notify": [
+    [
+     "rides_raw",
+     "ingest",
+     1,
+     "page"
+    ]
+   ]
+  },
+  {
+   "as_of": "2026-11-29 01:30:00",
+   "late_periods": 26,
+   "late_pipelines": 13,
+   "roots": [
+    "rides_raw"
+   ],
+   "alerts_opened": [],
+   "alerts_closed": [],
+   "notify": []
+  },
+  {
+   "as_of": "2026-11-29 02:30:00",
+   "late_periods": 39,
+   "late_pipelines": 13,
+   "roots": [
+    "rides_raw"
+   ],
+   "alerts_opened": [],
+   "alerts_closed": [],
+   "notify": []
+  },
+  {
+   "as_of": "2026-11-29 03:30:00",
+   "late_periods": 52,
+   "late_pipelines": 13,
+   "roots": [
+    "rides_raw"
+   ],
+   "alerts_opened": [],
+   "alerts_closed": [],
+   "notify": []
+  },
+  {
+   "as_of": "2026-11-29 04:30:00",
+   "late_periods": 65,
+   "late_pipelines": 13,
+   "roots": [
+    "rides_raw"
+   ],
+   "alerts_opened": [],
+   "alerts_closed": [],
+   "notify": []
+  },
+  {
+   "as_of": "2026-11-29 05:30:00",
+   "late_periods": 78,
+   "late_pipelines": 13,
+   "roots": [
+    "rides_raw"
+   ],
+   "alerts_opened": [],
+   "alerts_closed": [],
+   "notify": []
+  }
+ ],
+ "at_0530": {
+  "late_periods": 78,
+  "late_pipelines": 13,
+  "roots": [
+   {
+    "pipeline_id": "rides_raw",
+    "team": "ingest",
+    "page_tier": 1,
+    "since": "2026-11-28 23:00:00",
+    "late_periods": 6
+   }
+  ],
+  "alerts_open": 1,
+  "first_notification": [
+   [
+    "rides_raw",
+    "ingest",
+    1,
+    "page"
+   ]
+  ]
+ },
+ "recovery": {
+  "delivered_at": "2026-11-29 05:40:00",
+  "passes": [
+   {
+    "as_of": "2026-11-29 05:41:00",
+    "late_periods": 72,
+    "late_pipelines": 12,
+    "roots": [],
+    "alerts_opened": [],
+    "alerts_closed": [
+     [
+      "rides_raw",
+      "recovered"
+     ]
+    ],
+    "notify": []
+   },
+   {
+    "as_of": "2026-11-29 06:09:00",
+    "late_periods": 73,
+    "late_pipelines": 13,
+    "roots": [],
+    "alerts_opened": [],
+    "alerts_closed": [],
+    "notify": []
+   },
+   {
+    "as_of": "2026-11-29 06:11:00",
+    "late_periods": 73,
+    "late_pipelines": 13,
+    "roots": [
+     "fares_hourly",
+     "bike_availability",
+     "trips_clean",
+     "battery_health",
+     "promo_usage",
+     "rebalancing",
+     "rider_cohorts",
+     "rider_sessions",
+     "station_usage",
+     "trip_durations",
+     "weather_join",
+     "zone_demand"
+    ],
+    "alerts_opened": [
+     "battery_health",
+     "bike_availability",
+     "fares_hourly",
+     "promo_usage",
+     "rebalancing",
+     "rider_cohorts",
+     "rider_sessions",
+     "station_usage",
+     "trip_durations",
+     "trips_clean",
+     "weather_join",
+     "zone_demand"
+    ],
+    "alerts_closed": [],
+    "notify": [
+     [
+      "fares_hourly",
+      "finance",
+      1,
+      "page"
+     ],
+     [
+      "bike_availability",
+      "ops",
+      2,
+      "ticket"
+     ],
+     [
+      "trips_clean",
+      "ride-data",
+      2,
+      "ticket"
+     ],
+     [
+      "battery_health",
+      "fleet",
+      3,
+      "ticket"
+     ],
+     [
+      "promo_usage",
+      "growth",
+      3,
+      "ticket"
+     ],
+     [
+      "rebalancing",
+      "ops",
+      3,
+      "ticket"
+     ],
+     [
+      "rider_cohorts",
+      "growth",
+      3,
+      "ticket"
+     ],
+     [
+      "rider_sessions",
+      "growth",
+      3,
+      "ticket"
+     ],
+     [
+      "station_usage",
+      "ops",
+      3,
+      "ticket"
+     ],
+     [
+      "trip_durations",
+      "ride-data",
+      3,
+      "ticket"
+     ],
+     [
+      "weather_join",
+      "planning",
+      3,
+      "ticket"
+     ],
+     [
+      "zone_demand",
+      "planning",
+      3,
+      "ticket"
+     ]
+    ]
+   }
+  ],
+  "without_hold_roots": 12
+ },
+ "finance_0630": {
+  "late_periods": 92,
+  "roots": [
+   "rides_raw"
+  ]
+ }
+}

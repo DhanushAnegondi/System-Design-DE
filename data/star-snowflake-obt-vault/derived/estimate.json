@@ -1,0 +1,57 @@
+{
+  "estimates": [
+    {
+      "id": "attribute_bytes_one_big_table",
+      "value": 10000000000,
+      "unit": "bytes",
+      "formula": "invoices * attribute_bytes",
+      "inputs": {
+        "invoices": 100000000,
+        "attribute_bytes": 100
+      },
+      "label": "account attributes copied onto every invoice"
+    },
+    {
+      "id": "attribute_bytes_dimension",
+      "value": 100000000,
+      "unit": "bytes",
+      "formula": "accounts * attribute_bytes",
+      "inputs": {
+        "accounts": 1000000,
+        "attribute_bytes": 100
+      },
+      "label": "account attributes held once per account"
+    },
+    {
+      "id": "rows_rewritten_star",
+      "value": 50000,
+      "unit": "rows",
+      "formula": "accounts * moved_percent / hundred",
+      "inputs": {
+        "accounts": 1000000,
+        "moved_percent": 5,
+        "hundred": 100
+      },
+      "label": "moving one country in a star, one dimension row per account"
+    },
+    {
+      "id": "rows_rewritten_one_big_table",
+      "value": 5000000,
+      "unit": "rows",
+      "formula": "invoices * moved_percent / hundred",
+      "inputs": {
+        "invoices": 100000000,
+        "moved_percent": 5,
+        "hundred": 100
+      },
+      "label": "moving one country in one big table"
+    }
+  ],
+  "terms": {
+    "invoices": "invoices (assumed)",
+    "accounts": "accounts (assumed)",
+    "attribute_bytes": "of account attributes, before compression (assumed)",
+    "moved_percent": "percent of accounts and of invoices in the moved country (assumed)",
+    "hundred": "for a percentage"
+  }
+}

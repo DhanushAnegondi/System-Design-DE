@@ -1,0 +1,182 @@
+<section data-section="need">
+
+## A new analyst, a deletion and a running load
+
+A new analyst at our bike-share needs ride totals but must not see rider emails, while a load job and a deletion job both write the same table.
+
+The table is `rides`. A load job adds to it, and since last week a second job deletes a rider's rows on request. Emails live in a second table, `riders`. A folder of files answers none of three questions:
+
+- **Find it:** which table is called `rides`, and what do its columns mean?
+- **Allow it:** may this analyst see the table, and read its files?
+- **Commit it:** when two jobs write at once, which version is current?
+
+<Reveal label="Show the words used on this page">
+
+- A **catalog** names tables and holds the pointer to each table's current metadata. **Discovery** is finding a table and what it means.
+- A **metadata permission** says who may see or change the table entry. **Data access** says who may read the files.
+- A **commit** moves the pointer. We number the committed states as versions (7, 8, 9), and each data commit also adds a snapshot, which is where a batch id is kept. The **version ID** is Glue's number for the table entry's current version.
+- The **deletion list** is our list of riders who asked to be deleted. Every writer reads it.
+- A **backfill** is a load that runs again for past dates.
+
+</Reveal>
+
+One idea carries the page: **the commit boundary is one table's pointer, and finding a table and being allowed to read its files are two other questions.**
+
+</section>
+
+<section data-section="flow">
+
+## Find, allow, commit
+
+Our catalog is the AWS Glue Data Catalog holding Iceberg tables, with Lake Formation for permissions.
+
+<h3 className="mt-8 text-name">1. Find the table</h3>
+
+A catalog manages tables, usually grouped into namespaces, and in Iceberg its most important job is tracking each table's current metadata. <Cite id="iceberg--catalog-manages-table-names iceberg--catalog-tracks-current-metadata" /> What that metadata holds is in [one Iceberg commit](/concepts/iceberg-one-commit/).
+
+The Glue Data Catalog records technical metadata such as location and schema, and a Glue crawler can populate it with databases and tables. <Cite id="aws--glue-catalog-metadata-hub aws--glue-crawler-populates-catalog" /> It holds what a column means only if you define it. <Cite id="aws--glue-business-context" /> We also give each table an owner.
+
+Our crawler makes entries for raw folders only. It stays away from the Iceberg tables, because their writers own the table entry and its pointer.
+
+<h3 className="mt-8 text-name">2. Who may read it</h3>
+
+Glue integrates with Lake Formation for fine-grained access control of catalog resources. <Cite id="aws--glue-integrates-lake-formation" /> Limiting rows and columns is in [row and column access](/concepts/row-and-column-access/).
+
+The trap is the starting point: by default Lake Formation permissions are not in effect, so IAM (AWS Identity and Access Management) policies alone decide. For backward compatibility, the `IAMAllowedPrincipals` group holds `Super` on existing catalog resources, and new ones are set to "Use only IAM access control". <Cite id="aws--lf-default-super-grant aws--lf-default-iam-only" />
+
+When Lake Formation does manage a table, the catalog checks permissions before it returns metadata to an engine, and for a registered location the engine gets temporary data access. For a table it does not manage, the engine goes to S3, and the bucket and IAM policies decide. <Cite id="aws--lf-checks-before-metadata aws--lf-temporary-data-access aws--lf-unmanaged-goes-to-s3" />
+
+We move our two tables in the order the Lake Formation upgrade guide gives:
+
+1. Grant in Lake Formation: the analyst on `rides` only, with no grant on `riders`, and each job's role on the tables it reads and writes.
+2. Give the analyst and the jobs the IAM permissions too: an operation needs both Lake Formation and IAM permissions.
+3. Remove `IAMAllowedPrincipals` from both tables.
+4. Register both tables' S3 locations with Lake Formation, test every reader and job, then remove the analyst's direct permission on the bucket.
+
+<Cite id="aws--lf-grant-and-register aws--lf-needs-iam-too aws--lf-upgrade-order" />
+
+The new analyst should then see ride totals and be refused `riders`. A role that already reads the bucket directly is not stopped by a catalog grant it never asks for, so test that path and remove it.
+
+Stay with IAM only if everyone who may read the bucket may read every table in it. Move to Lake Formation when a person may read one table and not its neighbour, as here. How the jobs connect without stored keys is in [secrets and keyless access](/concepts/secrets-and-keyless-connections/).
+
+<h3 className="mt-8 text-name">3. Where a commit happens</h3>
+
+The pointer swap ([platform layers](/concepts/data-platform-layers/)) is a check-and-put in a metastore or database, and of two commits based on the same version only one succeeds. <Cite id="iceberg--commit-swaps-metadata-pointer iceberg--catalog-metadata-pointer iceberg--commit-replaces-metadata-path iceberg--concurrent-commits-one-wins" />
+
+The Iceberg Glue catalog uses Glue optimistic locking by default: an update succeeds only while the table's version ID is unchanged. <Cite id="iceberg--glue-optimistic-locking" /> The loser retries on the new current version after checking its assumptions, and `commit.retry.num-retries` is 4 by default. <Cite id="iceberg--commit-retry-on-stale-base iceberg--retry-validation iceberg--commit-retry-num-retries" />
+
+Watch the library version. With an AWS SDK below 2.17.131 only an in-memory lock is used, and a DynamoDB lock manager is then needed to ensure an atomic transaction. <Cite id="iceberg--glue-old-sdk-in-memory-lock" /> Athena supports only Glue optimistic locking, and using it to modify a table that has another lock can lose data and break transactions. <Cite id="aws--athena-iceberg-glue-lock-only aws--athena-iceberg-other-lock-data-loss" /> So we upgrade the SDK instead of adding that lock.
+
+A lost connection at commit is not proof of failure. Iceberg checks whether the commit succeeded before it reports an unknown state, and an unknown commit may have landed, so look before rewriting. <Cite id="iceberg--commit-status-check-retries" />
+
+<Reveal label="Show the status check, delete and archive settings">
+
+- `commit.status-check.num-retries` is how many times that check runs, 3 by default. <Cite id="iceberg--commit-status-check-retries" />
+- `write.delete.isolation-level` is serializable by default for delete commands. <Cite id="iceberg--delete-isolation-serializable-default" />
+- `glue.skip-archive`: by default the Iceberg Glue catalog skips archiving older table versions. Change it only if you want old Glue entry versions for audit; Iceberg snapshots are separate. <Cite id="iceberg--glue-skip-archive-default" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">4. Two tables, one rider</h3>
+
+The swap covers one table, and we assume no transaction across `rides` and `riders`. These rules are our design:
+
+- The load and delete jobs write `rides`, and the nightly sign-up sync job is the only writer of `riders`. The load job runs one batch at a time. A backfill of past days is a separate run of that job with its own batch id, and it can run beside the daily load.
+- New riders go to `riders` first: the load job holds rides of a rider not yet in `riders` for a later batch, so those rides appear after the nightly sync.
+- A deletion goes the other way, `rides` first and then `riders`.
+- Between two commits the join is **provisional**: a reader can see one table updated and not the other.
+
+Each writer works from a stated batch (a batch id and a file list) and writes the batch id into the commit's snapshot summary. The load and sync jobs use the Spark write option `snapshot-property.batch_id`, and the delete job's SQL delete uses Spark's `CommitMetadata`. <Cite id="iceberg--spark-snapshot-property iceberg--spark-commit-metadata" /> Publishing a whole batch or none of it is in [transactional writes](/concepts/transactional-writes/).
+
+- **Unknown outcome or crash:** for each table in publish order, look for the batch id in its snapshots, skip the tables that have it and write only the rest. Look before snapshots expire: `expire_snapshots` removes those older than 5 days by default. <Cite id="iceberg--expire-default-five-days" /> The delete job is safe to rerun, since deleting rows already deleted changes nothing.
+- **A deletion request:** the load job drops rows of riders on the deletion list it reads at the start of each batch. A load or backfill that started before the request can still commit them, so the request stays open until every load and backfill that started before the request has committed or failed. Then the delete job looks again at the current `rides` and deletes any of the rider's rows found there (deleting rows already gone changes nothing).
+- **Reopen:** late data is a new batch id and a new commit.
+- **Closing:** once the request is closed, the sync job's next run removes the rider from `riders`, and it never adds back a rider on the deletion list.
+- **Finished:** closed means gone from the current version. Older snapshots still hold the rows and can be read by time travel until they expire, and expiry removes the files no snapshot still needs, so the deletion from the tables is complete only then. <Cite id="iceberg--expired-snapshots-no-time-travel iceberg--expire-snapshots-keeps-needed-files" /> The other copies and their clocks are in [security and governance](/concepts/governance-access-retention/).
+
+<h3 className="mt-8 text-name">5. Which catalog</h3>
+
+A REST catalog keeps its implementation on a catalog server, so clients speak one API. <Cite id="iceberg--catalog-rest-server-side" />
+
+<Catalogs />
+
+This page assumes Iceberg. For the choice of format see [table formats compared](/concepts/table-formats-compared/), and for how Delta records a commit see [Delta transaction log](/concepts/delta-log-same-commit/). Where the catalog sits among storage, compute and scheduling is in [platform layers](/concepts/data-platform-layers/), and choosing an engine is in [lake query engines](/concepts/query-engines-over-the-lake/).
+
+</section>
+
+<section data-section="size">
+
+## How often writers collide
+
+Every writer added to one table raises the chance that a commit has to be retried.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these on a test table before you trust the setup.
+
+- Sign in as a user with no grant, and expect the table and its files to be refused.
+- With that user, read the files from storage directly, and expect a refusal.
+- Run two writers from one version, and expect one retry with both batches present.
+- Cut the connection at commit, and expect the writer to look for its batch id before it writes.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Permission and lock mistakes can look like success until someone reads a row they should not, or misses one they should.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">What it costs, and when not to use it</h3>
+
+Lake Formation is a second layer to grant and test beside IAM, and a REST catalog is one more service to keep up. A private folder that one job writes and one team reads may need neither fine-grained grants nor a shared server. That is our judgement.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. rides is at version 7. The load job and the delete job both read version 7, and the load commits first, giving version 8. The delete runs with write.delete.isolation-level = serializable, the default for delete commands. What happens to the delete?">
+
+Its swap from 7 is refused. It checks its assumptions against version 8: if they are met it applies the delete again and commits as 9, and otherwise the commit fails. The job does not rely on what that check covers. After a commit, or after a failure, it looks for that rider's rows in the current version and deletes again from there if it finds any, for example in files the load added in version 8.
+
+</Reveal>
+
+<Reveal question="2. Each writer puts its batch id in the commit's snapshot summary. An append's commit returns unknown, and no snapshot has expired. What do you do?">
+
+Search the snapshots for the batch id. Found: you are done. Not found, and the writer can no longer still be committing: write again. Never delete the data files on an unknown outcome.
+
+</Reveal>
+
+<Reveal question="3. A new analyst has no Lake Formation grant, and the default settings have never been changed. Their IAM policy allows Athena, the Glue table and reads on the bucket. Do they get rows?">
+
+Yes. With the initial settings Lake Formation permissions are not in effect, so IAM alone decides, and it allows the read.
+
+</Reveal>
+
+<Reveal question="4. 5 writers each commit once a minute, each commit window lasts 2 seconds, and starts are independent and spread evenly. Estimate the chance that another window overlaps yours.">
+
+Two 2-second windows overlap when their starts are within 2 seconds on either side, which is 4 of 60 seconds. With 4 other writers the chance is 1 - (56/60)^4, about 24%.
+
+</Reveal>
+
+</section>

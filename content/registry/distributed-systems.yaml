@@ -1,0 +1,61 @@
+title: 'Distributed systems'
+summary: Decide where a record lives, when a write is safe and what a timeout means.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--same-key-same-partition
+- aws--dynamodb-partition-hash
+- azure--hot-partition-definition
+- aws--dynamodb-partition-maximum
+- aws--dynamodb-unit-sizes
+- aws--dynamodb-write-sharding
+- aws--dynamodb-sharding-read-all
+- aws--dynamodb-atomic-counter-not-idempotent
+- kafka--adding-partitions-remaps-keys
+- kafka--replication-factor-three-common
+- kafka--producer-acks-one-can-lose
+- kafka--committed-when-isr-applied
+- kafka--consumers-only-committed
+- kafka--acks-all-in-sync-guarantee
+- kafka--min-insync-replicas-acks-all
+- kafka--not-enough-replicas-error
+- kafka--no-visibility-below-min-isr
+- postgres--pg16-standby-small-delay
+- postgres--pg16-async-failover-data-loss
+- postgres--pg16-sync-commit-waits
+- postgres--pg16-sync-adds-round-trip
+- postgres--pg16-sync-standby-crash-blocks
+- postgres--pg16-sync-any-quorum
+- postgres--pg16-hot-standby-eventually-consistent
+- postgres--pg16-remote-apply-visible
+- aws--dynamodb-consistentread-latest
+- aws--dynamodb-gsi-eventual
+- kafka--controller-elects-from-isr
+- kafka--waits-for-in-sync-leader-by-default
+- kafka--unclean-leader-election-setting
+- kafka--kraft-controller-majority
+- postgres--pg16-no-failover-software
+- postgres--pg16-old-primary-must-be-told
+- aws--dynamodb-optimistic-locking
+- aws--dynamodb-attribute-not-exists
+- aws--dynamodb-global-tables-last-writer-wins
+- kafka--publish-network-error-unknown
+- aws--dynamodb-500-outcome-unknown
+- kafka--producer-idempotent-delivery
+- kafka--producer-app-resends-not-deduplicated
+- kafka--consumer-group-one-consumer-per-partition
+- aws--dynamodb-write-throttle-events
+- postgres--pg16-replay-lag
+- postgres--pg16-config-reread-on-reload
+- kafka--metric-under-replicated-partitions
+- aws--lambda-web-api
+components: [C2, C3]
+versions: {kafka: '4.4', postgres: '16'}
+evidence: docs
+related: [kafka-partition-sizing, idempotency-keys]
+listing:
+  media:
+    src: /stills/distributed-systems.png
+    alt: One partition copied three times, under two producer settings

@@ -1,0 +1,106 @@
+title: 'Our payment service must answer approve, review or decline for each card payment within half a second, before the shop''s checkout gives up, from what the card and shop did recently. How much memory does that take, what is each step''s budget, and what if one is missed?'
+summary: 'Size the keyed state behind the score, give each step its own line of the 500 milliseconds, and record every fallback when a stored answer is missing or old.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--dynamodb-atomic-counter-not-idempotent
+- aws--dynamodb-backoff-example-waits
+- aws--dynamodb-batch-no-conditions
+- aws--dynamodb-batch-not-atomic
+- aws--dynamodb-batch-same-item-rejected
+- aws--dynamodb-consistentread-latest
+- aws--dynamodb-eventual-default
+- aws--dynamodb-eventual-half-cost
+- aws--dynamodb-eventual-may-miss-recent-write
+- aws--dynamodb-item-max-400kb
+- aws--dynamodb-partition-maximum
+- aws--dynamodb-putitem-replaces
+- aws--dynamodb-sdk-automatic-retry
+- aws--dynamodb-sharding-read-all
+- aws--dynamodb-single-digit-ms
+- aws--dynamodb-unit-sizes
+- aws--dynamodb-write-key-range-throttle
+- aws--dynamodb-write-sharding
+- aws--outbox-duplicates-idempotent
+- aws--outbox-same-transaction
+- flink--allowed-lateness-default-zero
+- flink--buffer-timeout-default-100ms
+- flink--buffer-timeout-zero-minimizes-latency
+- flink--checkpoint-full-size
+- flink--checkpoint-interval-tradeoff
+- flink--checkpoints-not-retained-by-default
+- flink--default-restart-exponential-delay
+- flink--default-state-backend-hashmap
+- flink--delete-event-time-timer
+- flink--dynamodb-fail-on-error-default-false
+- flink--dynamodb-max-in-flight-requests
+- flink--dynamodb-max-time-in-buffer
+- flink--dynamodb-overwrite-by-partition-keys
+- flink--dynamodb-overwrite-default-empty
+- flink--dynamodb-sink-batchwriteitem
+- flink--event-time-replayable
+- flink--event-time-timer-fires-at-watermark
+- flink--generated-operator-ids-fragile
+- flink--hashmap-state-on-heap
+- flink--idle-input-holds-watermark
+- flink--kafka-sink-at-least-once
+- flink--kafka-sink-exactly-once-transaction
+- flink--kafka-sink-visibility-delay
+- flink--kafka-source-record-timestamp-default
+- flink--kafka-source-start-from-timestamp
+- flink--key-groups-max-parallelism
+- flink--late-elements-dropped-default
+- flink--lookup-join-at-processing-time
+- flink--max-parallelism-cannot-change
+- flink--metric-current-input-watermark
+- flink--metric-last-checkpoint-duration
+- flink--process-function-state-and-timers
+- flink--recovery-latest-completed-checkpoint
+- flink--recovery-restores-and-replays
+- flink--rocksdb-incremental-checkpoints
+- flink--rocksdb-lower-throughput
+- flink--rocksdb-serialized-and-disk-bound
+- flink--savepoint-user-triggered
+- flink--sliding-windows-overlap
+- flink--slow-checkpoints-run-back-to-back
+- flink--source-must-rewind
+- flink--source-watermark-lag
+- flink--state-ttl-processing-time-only
+- flink--temporal-join-version-at-time
+- flink--timer-coalescing
+- flink--timer-dedup-per-key-timestamp
+- flink--timers-add-checkpoint-time
+- flink--timers-checkpointed-with-state
+- flink--watermark-is-max-minus-bound
+- flink--window-copy-per-window
+- flink--window-state-size-by-function
+- flink--with-idleness
+- kafka--cannot-reduce-partitions
+- kafka--linger-waits-or-batch-full
+- kafka--message-timestamp-create-or-append
+- kafka--partition-count-consumer-parallelism
+- kafka--producer-app-resends-not-deduplicated
+- kafka--records-lag-max-current-offset
+- kafka--retention-hours-default
+- kafka--same-key-same-partition
+- snowflake--auto-refresh-default-30s
+- snowflake--interactive-5-second-limit
+- snowflake--interactive-low-latency-high-concurrency
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/payment-fraud-signals.png
+    alt: One payment p7001 moving through six steps against the 500 millisecond budget, then the same payment when the store is slow and the decision is a recorded fallback
+architecture:
+  id: payment-fraud-signals
+prompt_type: Design from scratch
+pattern: Real-time scoring
+format: Deep dive
+minutes: 25

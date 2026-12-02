@@ -1,0 +1,50 @@
+title: 'Design hourly page-view counts when some phones send views hours late.'
+summary: 'Choose between dropping late views, allowing lateness and repairing from stored views, and say how complete each number is.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- flink--event-time-on-producing-device
+- flink--processing-time-no-determinism
+- flink--watermark-declares-time-reached
+- flink--late-element-definition
+- flink--watermark-is-max-minus-bound
+- flink--allowed-lateness-default-zero
+- flink--late-window-dropped-by-default
+- flink--window-late-until-end-plus-lateness
+- flink--event-time-trigger-fires-late
+- flink--late-firing-updates-result
+- flink--window-state-kept-until-lateness
+- flink--event-time-determinism-limit
+- flink--idle-input-holds-watermark
+- flink--with-idleness
+- flink--late-data-side-output
+- flink--late-records-dropped-metric
+- spark--ss-watermark-set-per-trigger
+- spark--watermark-never-drops-within-delay
+- spark--watermark-guarantee-one-direction
+- postgres--pg16-repeatable-read-one-snapshot
+- postgres--pg16-repeatable-read-update-conflict
+- postgres--pg16-repeatable-read-first-updater
+- postgres--pg16-transaction-atomic
+- postgres--pg16-two-selects-differ
+- kafka--consumer-commit-order-semantics
+- kafka--retention-hours-default
+- iceberg--readers-consistent-snapshot
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/late-clickstream-events.png
+    alt: Six views of one page and hour, with what readers see under a repair policy
+architecture:
+  id: late-clickstream-events
+prompt_type: Design from scratch
+pattern: Streaming ingestion
+format: Deep dive
+minutes: 35

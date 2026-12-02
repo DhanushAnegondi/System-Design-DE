@@ -1,0 +1,854 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T04:41:20+00:00",
+ "sql": {
+  "001_schema.sql": "DROP SCHEMA IF EXISTS visits CASCADE;\nCREATE SCHEMA visits;\n\n-- One row per event ID: a second delivery of an ID never adds a row.\nCREATE TABLE visits.events (\n    event_id text PRIMARY KEY,\n    rider_id text NOT NULL,\n    event_at timestamptz NOT NULL\n);\nCREATE INDEX ON visits.events (rider_id, event_at);\n\n-- Deliveries waiting for a run; the run takes them out.\nCREATE TABLE visits.new_events (\n    event_id text NOT NULL,\n    rider_id text NOT NULL,\n    event_at timestamptz NOT NULL\n);\n\nCREATE TABLE visits.sessions (\n    rider_id text NOT NULL,\n    session_start timestamptz NOT NULL,\n    session_end timestamptz NOT NULL,\n    events int NOT NULL,\n    PRIMARY KEY (rider_id, session_start)\n);\n\n-- A known event ID that arrived with another rider or time, kept for a person.\nCREATE TABLE visits.held_events (\n    event_id text NOT NULL,\n    rider_id text NOT NULL,\n    event_at timestamptz NOT NULL,\n    PRIMARY KEY (event_id, rider_id, event_at)\n);\n",
+  "steps.sql": "-- step: deliver\nINSERT INTO visits.new_events (event_id, rider_id, event_at)\nVALUES (%(event_id)s, %(rider_id)s, %(event_at)s)\n-- step: batch_table\n-- A run is one transaction: batch_table, take_batch, changed_table, add_events, hold_conflicts,\n-- windows, delete_sessions, insert_sessions. One run at a time.\nCREATE TEMP TABLE batch (LIKE visits.new_events) ON COMMIT DROP\n-- step: take_batch\n-- Takes exactly the deliveries it applies: one that lands during the run waits for the next run,\n-- and a rollback puts these back.\nWITH taken AS (\n    DELETE FROM visits.new_events\n    RETURNING event_id, rider_id, event_at\n)\nINSERT INTO batch\nSELECT event_id, rider_id, event_at FROM taken\n-- step: changed_table\nCREATE TEMP TABLE changed (rider_id text, event_at timestamptz) ON COMMIT DROP\n-- step: add_events\n-- Only events that were not stored yet count as changes.\nWITH added AS (\n    INSERT INTO visits.events (event_id, rider_id, event_at)\n    SELECT event_id, rider_id, event_at\n    FROM batch\n    ORDER BY event_id, event_at\n    ON CONFLICT (event_id) DO NOTHING\n    RETURNING rider_id, event_at\n)\nINSERT INTO changed\nSELECT rider_id, event_at FROM added\n-- step: hold_conflicts\nINSERT INTO visits.held_events (event_id, rider_id, event_at)\nSELECT n.event_id, n.rider_id, n.event_at\nFROM batch AS n\nINNER JOIN visits.events AS e ON n.event_id = e.event_id\nWHERE (n.rider_id, n.event_at) IS DISTINCT FROM (e.rider_id, e.event_at)\nON CONFLICT DO NOTHING\n-- step: erase_event\n-- An erasure is a change at the erased time: run it instead of add_events and hold_conflicts.\nWITH erased AS (\n    DELETE FROM visits.events\n    WHERE event_id = %(event_id)s\n    RETURNING rider_id, event_at\n)\nINSERT INTO changed\nSELECT rider_id, event_at FROM erased\n-- step: windows\n-- Per rider: the sessions that end after (first change - 10 minutes) and start before\n-- (last change + 10 minutes), stretched to cover the changes themselves.\nCREATE TEMP TABLE windows ON COMMIT DROP AS\nWITH span AS (\n    SELECT rider_id, min(event_at) AS first_at, max(event_at) AS last_at\n    FROM changed\n    GROUP BY rider_id\n)\nSELECT\n    c.rider_id,\n    least(c.first_at, min(s.session_start)) AS from_at,\n    greatest(c.last_at, max(s.session_end)) AS to_at\nFROM span AS c\nLEFT JOIN visits.sessions AS s\n    ON c.rider_id = s.rider_id\n    AND s.session_end > c.first_at - interval '10 minutes'\n    AND s.session_start < c.last_at + interval '10 minutes'\nGROUP BY c.rider_id, c.first_at, c.last_at\n-- step: delete_sessions\nDELETE FROM visits.sessions AS s\nUSING windows AS w\nWHERE s.rider_id = w.rider_id AND s.session_start BETWEEN w.from_at AND w.to_at\nRETURNING s.rider_id, to_char(s.session_start, 'HH24:MI')\n-- step: insert_sessions\nINSERT INTO visits.sessions (rider_id, session_start, session_end, events)\nWITH with_previous AS (\n    SELECT\n        e.rider_id,\n        e.event_id,\n        e.event_at,\n        lag(e.event_at) OVER (PARTITION BY e.rider_id ORDER BY e.event_at, e.event_id) AS previous_at\n    FROM visits.events AS e\n    INNER JOIN windows AS w\n        ON e.rider_id = w.rider_id AND e.event_at BETWEEN w.from_at AND w.to_at\n),\n\nmarked AS (\n    SELECT\n        rider_id,\n        event_id,\n        event_at,\n        CASE\n            WHEN previous_at IS NULL OR event_at - previous_at >= interval '10 minutes' THEN 1\n            ELSE 0\n        END AS starts_session\n    FROM with_previous\n),\n\nnumbered AS (\n    SELECT\n        rider_id,\n        event_at,\n        sum(starts_session) OVER (PARTITION BY rider_id ORDER BY event_at, event_id) AS session_no\n    FROM marked\n)\n\nSELECT rider_id, min(event_at), max(event_at), count(*)\nFROM numbered\nGROUP BY rider_id, session_no\n-- step: upsert_only\n-- The wrong way, for comparison: append to insert_sessions and leave delete_sessions out.\nON CONFLICT (rider_id, session_start) DO UPDATE\nSET session_end = excluded.session_end, events = excluded.events\n-- step: new_only_windows\n-- The wrong way, for comparison: look at the new events alone.\nCREATE TEMP TABLE windows ON COMMIT DROP AS\nSELECT rider_id, min(event_at) AS from_at, max(event_at) AS to_at\nFROM changed\nGROUP BY rider_id\n-- step: three_steps\n-- The same three steps over every event, with each step as a column.\nWITH with_previous AS (\n    SELECT\n        rider_id,\n        event_id,\n        event_at,\n        lag(event_at) OVER (PARTITION BY rider_id ORDER BY event_at, event_id) AS previous_at\n    FROM visits.events\n),\n\nmarked AS (\n    SELECT\n        rider_id,\n        event_id,\n        event_at,\n        previous_at,\n        CASE\n            WHEN previous_at IS NULL OR event_at - previous_at >= interval '10 minutes' THEN 1\n            ELSE 0\n        END AS starts_session\n    FROM with_previous\n)\n\nSELECT\n    rider_id,\n    event_id,\n    to_char(event_at, 'HH24:MI'),\n    to_char(previous_at, 'HH24:MI'),\n    starts_session,\n    sum(starts_session) OVER (PARTITION BY rider_id ORDER BY event_at, event_id)::int AS session_no\nFROM marked\nORDER BY rider_id, event_at, event_id\n-- step: session_rows\nSELECT rider_id, to_char(session_start, 'HH24:MI'), to_char(session_end, 'HH24:MI'), events\nFROM visits.sessions\nORDER BY rider_id, session_start\n-- step: held_rows\nSELECT event_id, rider_id, to_char(event_at, 'HH24:MI')\nFROM visits.held_events\nORDER BY event_id, event_at\n-- step: event_count\nSELECT count(*) FROM visits.events WHERE rider_id = %(rider_id)s\n"
+ },
+ "s1": {
+  "sessions": [
+   [
+    "u1",
+    "09:00",
+    "09:04",
+    2
+   ],
+   [
+    "u1",
+    "09:22",
+    "09:28",
+    2
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "held": []
+ },
+ "s2": {
+  "sessions": [
+   [
+    "u1",
+    "09:00",
+    "09:28",
+    5
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "held": []
+ },
+ "s3": {
+  "sessions": [
+   [
+    "u1",
+    "09:00",
+    "09:28",
+    5
+   ],
+   [
+    "u1",
+    "09:22",
+    "09:28",
+    2
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "held": [],
+  "u1_events_stored": 5
+ },
+ "s4": {
+  "sessions": [
+   [
+    "u1",
+    "09:00",
+    "09:04",
+    2
+   ],
+   [
+    "u1",
+    "09:13",
+    "09:13",
+    1
+   ],
+   [
+    "u1",
+    "09:22",
+    "09:28",
+    2
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "held": []
+ },
+ "s5": {
+  "batch_two_twice": [
+   [
+    "u1",
+    "09:00",
+    "09:28",
+    5
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "e5_delivered_again": [
+   [
+    "u1",
+    "09:00",
+    "09:28",
+    5
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ]
+ },
+ "s6": {
+  "sessions": [
+   [
+    "u1",
+    "09:00",
+    "09:28",
+    5
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "held": [
+   [
+    "e5",
+    "u1",
+    "09:17"
+   ]
+  ]
+ },
+ "s7": {
+  "sessions": [
+   [
+    "u1",
+    "09:00",
+    "09:04",
+    2
+   ],
+   [
+    "u1",
+    "09:22",
+    "09:28",
+    2
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "held": []
+ },
+ "s8": {
+  "sessions_after_failure": [
+   [
+    "u1",
+    "09:00",
+    "09:04",
+    2
+   ],
+   [
+    "u1",
+    "09:22",
+    "09:28",
+    2
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "events_after_failure": 6,
+  "sessions_after_rerun": [
+   [
+    "u1",
+    "09:00",
+    "09:28",
+    5
+   ],
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ]
+ },
+ "s9": {
+  "ten_or_more_starts_new": [
+   [
+    "u2",
+    "10:00",
+    "10:00",
+    1
+   ],
+   [
+    "u2",
+    "10:10",
+    "10:10",
+    1
+   ]
+  ],
+  "more_than_ten_starts_new": [
+   [
+    "u2",
+    "10:00",
+    "10:10",
+    2
+   ]
+  ]
+ },
+ "repeats_in_one_batch": {
+  "sessions": [
+   [
+    "u1",
+    "09:00",
+    "09:05",
+    2
+   ]
+  ],
+  "held": [
+   [
+    "e2",
+    "u1",
+    "09:07"
+   ]
+  ]
+ },
+ "practice": {
+  "batch_1": [
+   [
+    "u9",
+    "12:00",
+    "12:08",
+    2
+   ],
+   [
+    "u9",
+    "12:30",
+    "12:35",
+    2
+   ]
+  ],
+  "batch_2": [
+   [
+    "u9",
+    "12:00",
+    "12:08",
+    2
+   ],
+   [
+    "u9",
+    "12:19",
+    "12:19",
+    1
+   ],
+   [
+    "u9",
+    "12:30",
+    "12:35",
+    2
+   ]
+  ],
+  "batch_3_deleted": [
+   [
+    "u9",
+    "12:00"
+   ],
+   [
+    "u9",
+    "12:19"
+   ]
+  ],
+  "batch_3": [
+   [
+    "u9",
+    "12:00",
+    "12:19",
+    4
+   ],
+   [
+    "u9",
+    "12:30",
+    "12:35",
+    2
+   ]
+  ],
+  "erased": [
+   [
+    "u9",
+    "12:00",
+    "12:08",
+    2
+   ],
+   [
+    "u9",
+    "12:19",
+    "12:19",
+    1
+   ],
+   [
+    "u9",
+    "12:30",
+    "12:35",
+    2
+   ]
+  ]
+ },
+ "three_steps": [
+  [
+   "u1",
+   "e1",
+   "09:00",
+   null,
+   1,
+   1
+  ],
+  [
+   "u1",
+   "e2",
+   "09:04",
+   "09:00",
+   0,
+   1
+  ],
+  [
+   "u1",
+   "e5",
+   "09:13",
+   "09:04",
+   0,
+   1
+  ],
+  [
+   "u1",
+   "e3",
+   "09:22",
+   "09:13",
+   0,
+   1
+  ],
+  [
+   "u1",
+   "e4",
+   "09:28",
+   "09:22",
+   0,
+   1
+  ],
+  [
+   "u2",
+   "e6",
+   "10:00",
+   null,
+   1,
+   1
+  ],
+  [
+   "u2",
+   "e7",
+   "10:10",
+   "10:00",
+   1,
+   2
+  ]
+ ],
+ "simulation": {
+  "captured": false,
+  "s1": {
+   "sessions": [
+    [
+     "u1",
+     "09:00",
+     "09:04",
+     2
+    ],
+    [
+     "u1",
+     "09:22",
+     "09:28",
+     2
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "held": []
+  },
+  "s2": {
+   "sessions": [
+    [
+     "u1",
+     "09:00",
+     "09:28",
+     5
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "held": []
+  },
+  "s3": {
+   "sessions": [
+    [
+     "u1",
+     "09:00",
+     "09:28",
+     5
+    ],
+    [
+     "u1",
+     "09:22",
+     "09:28",
+     2
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "held": [],
+   "u1_events_stored": 5
+  },
+  "s4": {
+   "sessions": [
+    [
+     "u1",
+     "09:00",
+     "09:04",
+     2
+    ],
+    [
+     "u1",
+     "09:13",
+     "09:13",
+     1
+    ],
+    [
+     "u1",
+     "09:22",
+     "09:28",
+     2
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "held": []
+  },
+  "s5": {
+   "batch_two_twice": [
+    [
+     "u1",
+     "09:00",
+     "09:28",
+     5
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "e5_delivered_again": [
+    [
+     "u1",
+     "09:00",
+     "09:28",
+     5
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ]
+  },
+  "s6": {
+   "sessions": [
+    [
+     "u1",
+     "09:00",
+     "09:28",
+     5
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "held": [
+    [
+     "e5",
+     "u1",
+     "09:17"
+    ]
+   ]
+  },
+  "s7": {
+   "sessions": [
+    [
+     "u1",
+     "09:00",
+     "09:04",
+     2
+    ],
+    [
+     "u1",
+     "09:22",
+     "09:28",
+     2
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "held": []
+  },
+  "s8": {
+   "sessions_after_failure": [
+    [
+     "u1",
+     "09:00",
+     "09:04",
+     2
+    ],
+    [
+     "u1",
+     "09:22",
+     "09:28",
+     2
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "events_after_failure": 6,
+   "sessions_after_rerun": [
+    [
+     "u1",
+     "09:00",
+     "09:28",
+     5
+    ],
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ]
+  },
+  "s9": {
+   "ten_or_more_starts_new": [
+    [
+     "u2",
+     "10:00",
+     "10:00",
+     1
+    ],
+    [
+     "u2",
+     "10:10",
+     "10:10",
+     1
+    ]
+   ],
+   "more_than_ten_starts_new": [
+    [
+     "u2",
+     "10:00",
+     "10:10",
+     2
+    ]
+   ]
+  },
+  "repeats_in_one_batch": {
+   "sessions": [
+    [
+     "u1",
+     "09:00",
+     "09:05",
+     2
+    ]
+   ],
+   "held": [
+    [
+     "e2",
+     "u1",
+     "09:07"
+    ]
+   ]
+  },
+  "practice": {
+   "batch_1": [
+    [
+     "u9",
+     "12:00",
+     "12:08",
+     2
+    ],
+    [
+     "u9",
+     "12:30",
+     "12:35",
+     2
+    ]
+   ],
+   "batch_2": [
+    [
+     "u9",
+     "12:00",
+     "12:08",
+     2
+    ],
+    [
+     "u9",
+     "12:19",
+     "12:19",
+     1
+    ],
+    [
+     "u9",
+     "12:30",
+     "12:35",
+     2
+    ]
+   ],
+   "batch_3_deleted": [
+    [
+     "u9",
+     "12:00"
+    ],
+    [
+     "u9",
+     "12:19"
+    ]
+   ],
+   "batch_3": [
+    [
+     "u9",
+     "12:00",
+     "12:19",
+     4
+    ],
+    [
+     "u9",
+     "12:30",
+     "12:35",
+     2
+    ]
+   ],
+   "erased": [
+    [
+     "u9",
+     "12:00",
+     "12:08",
+     2
+    ],
+    [
+     "u9",
+     "12:19",
+     "12:19",
+     1
+    ],
+    [
+     "u9",
+     "12:30",
+     "12:35",
+     2
+    ]
+   ]
+  },
+  "heartbeat": {
+   "every_minutes": 5,
+   "events": 288,
+   "sessions": 1
+  },
+  "estimate": {
+   "raw_bytes": 240000000,
+   "running_bytes": 10000000,
+   "ten_times_raw_bytes": 2400000000,
+   "ten_times_running_bytes": 100000000
+  }
+ }
+}

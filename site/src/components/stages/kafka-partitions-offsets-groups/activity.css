@@ -1,0 +1,37 @@
+/* An element's own transform is where it is; `--from` is where it was. Delay and duration come inline. */
+.k-move {
+  animation: k-move 0ms var(--ease-hl) both;
+}
+/* A record on its way: it moves, and stays hidden until it starts. */
+.k-pack {
+  animation:
+    k-move 0ms var(--ease-hl) both,
+    k-hide 1ms steps(1, end) backwards;
+}
+.k-late {
+  animation: k-hide 1ms steps(1, end) backwards;
+}
+/* Shown for the inline duration only: what something looks like until it changes. */
+.k-until {
+  opacity: 0;
+  animation: k-show 1ms backwards;
+}
+.k-fade {
+  animation: k-hide var(--d-fast) both;
+}
+@keyframes k-move {
+  from {
+    transform: var(--from);
+  }
+}
+@keyframes k-hide {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes k-show {
+  from,
+  to {
+    opacity: 1;
+  }
+}

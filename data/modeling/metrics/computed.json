@@ -1,0 +1,245 @@
+{
+ "label": "computed from the M3 capture; dbt not run",
+ "source": "data/modeling/saas/captured/capture.json",
+ "source_captured_at": "2026-11-27T08:53:41+00:00",
+ "source_server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "rows_read": 60,
+ "months": {
+  "20260731": {
+   "total": {
+    "accounts": 20,
+    "paying": 19,
+    "seats": 135,
+    "mrr": "1510.33",
+    "per_paying_account": "79.49",
+    "per_account": "75.52",
+    "per_seat": "11.19"
+   },
+   "plans": {
+    "annual": {
+     "accounts": 1,
+     "paying": 1,
+     "seats": 10,
+     "mrr": "83.33",
+     "per_paying_account": "83.33",
+     "per_account": "83.33",
+     "per_seat": "8.33"
+    },
+    "starter": {
+     "accounts": 10,
+     "paying": 10,
+     "seats": 64,
+     "mrr": "512.00",
+     "per_paying_account": "51.20",
+     "per_account": "51.20",
+     "per_seat": "8.00"
+    },
+    "team": {
+     "accounts": 9,
+     "paying": 8,
+     "seats": 61,
+     "mrr": "915.00",
+     "per_paying_account": "114.38",
+     "per_account": "101.67",
+     "per_seat": "15.00"
+    }
+   },
+   "average_of_plan_ratios": "82.97"
+  },
+  "20260831": {
+   "total": {
+    "accounts": 20,
+    "paying": 19,
+    "seats": 138,
+    "mrr": "1506.33",
+    "per_paying_account": "79.28",
+    "per_account": "75.32",
+    "per_seat": "10.92"
+   },
+   "plans": {
+    "annual": {
+     "accounts": 1,
+     "paying": 1,
+     "seats": 10,
+     "mrr": "83.33",
+     "per_paying_account": "83.33",
+     "per_account": "83.33",
+     "per_seat": "8.33"
+    },
+    "starter": {
+     "accounts": 11,
+     "paying": 11,
+     "seats": 71,
+     "mrr": "568.00",
+     "per_paying_account": "51.64",
+     "per_account": "51.64",
+     "per_seat": "8.00"
+    },
+    "team": {
+     "accounts": 8,
+     "paying": 7,
+     "seats": 57,
+     "mrr": "855.00",
+     "per_paying_account": "122.14",
+     "per_account": "106.88",
+     "per_seat": "15.00"
+    }
+   },
+   "average_of_plan_ratios": "85.70"
+  },
+  "20260930": {
+   "total": {
+    "accounts": 20,
+    "paying": 19,
+    "seats": 138,
+    "mrr": "1506.33",
+    "per_paying_account": "79.28",
+    "per_account": "75.32",
+    "per_seat": "10.92"
+   },
+   "plans": {
+    "annual": {
+     "accounts": 1,
+     "paying": 1,
+     "seats": 10,
+     "mrr": "83.33",
+     "per_paying_account": "83.33",
+     "per_account": "83.33",
+     "per_seat": "8.33"
+    },
+    "starter": {
+     "accounts": 11,
+     "paying": 11,
+     "seats": 71,
+     "mrr": "568.00",
+     "per_paying_account": "51.64",
+     "per_account": "51.64",
+     "per_seat": "8.00"
+    },
+    "team": {
+     "accounts": 8,
+     "paying": 7,
+     "seats": 57,
+     "mrr": "855.00",
+     "per_paying_account": "122.14",
+     "per_account": "106.88",
+     "per_seat": "15.00"
+    }
+   },
+   "average_of_plan_ratios": "85.70"
+  }
+ },
+ "across_time": {
+  "all": {
+   "sum": "4522.99",
+   "closing": "1506.33",
+   "average": "1507.66"
+  },
+  "accounts": {
+   "1001": {
+    "sum": "630.00",
+    "closing": "225.00",
+    "average": "210.00"
+   },
+   "1002": {
+    "sum": "249.99",
+    "closing": "83.33",
+    "average": "83.33"
+   },
+   "1003": {
+    "sum": "0.00",
+    "closing": "0.00",
+    "average": "0.00"
+   },
+   "1004": {
+    "sum": "315.00",
+    "closing": "105.00",
+    "average": "105.00"
+   },
+   "1005": {
+    "sum": "315.00",
+    "closing": "105.00",
+    "average": "105.00"
+   },
+   "1006": {
+    "sum": "217.00",
+    "closing": "56.00",
+    "average": "72.33"
+   },
+   "1007": {
+    "sum": "168.00",
+    "closing": "56.00",
+    "average": "56.00"
+   },
+   "1008": {
+    "sum": "168.00",
+    "closing": "56.00",
+    "average": "56.00"
+   },
+   "1009": {
+    "sum": "168.00",
+    "closing": "56.00",
+    "average": "56.00"
+   },
+   "1010": {
+    "sum": "168.00",
+    "closing": "56.00",
+    "average": "56.00"
+   },
+   "1011": {
+    "sum": "168.00",
+    "closing": "56.00",
+    "average": "56.00"
+   },
+   "1012": {
+    "sum": "168.00",
+    "closing": "56.00",
+    "average": "56.00"
+   },
+   "1013": {
+    "sum": "168.00",
+    "closing": "56.00",
+    "average": "56.00"
+   },
+   "1014": {
+    "sum": "315.00",
+    "closing": "105.00",
+    "average": "105.00"
+   },
+   "1015": {
+    "sum": "315.00",
+    "closing": "105.00",
+    "average": "105.00"
+   },
+   "1016": {
+    "sum": "315.00",
+    "closing": "105.00",
+    "average": "105.00"
+   },
+   "1017": {
+    "sum": "315.00",
+    "closing": "105.00",
+    "average": "105.00"
+   },
+   "1018": {
+    "sum": "120.00",
+    "closing": "40.00",
+    "average": "40.00"
+   },
+   "1019": {
+    "sum": "120.00",
+    "closing": "40.00",
+    "average": "40.00"
+   },
+   "1020": {
+    "sum": "120.00",
+    "closing": "40.00",
+    "average": "40.00"
+   }
+  }
+ },
+ "estimate": {
+  "snapshot_rows": 3600000,
+  "overstated_times": 36
+ }
+}

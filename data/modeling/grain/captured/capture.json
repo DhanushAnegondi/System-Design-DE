@@ -1,0 +1,1601 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-27T08:53:19+00:00",
+ "row_counts": {
+  "fct_ride": 180,
+  "fct_station_day": 112,
+  "fct_bike_repair": 15,
+  "fct_dock_turnaway": 30,
+  "station_night_load": 112
+ },
+ "queries": {
+  "grain_check": {
+   "sql": "SELECT 'fct_station_day' AS fact, f.date_key || ' ' || s.station_id AS grain_key, count(*) AS rows\nFROM bikeshare.fct_station_day AS f\nINNER JOIN bikeshare.dim_station AS s ON f.station_key = s.station_key\nGROUP BY f.date_key, s.station_id HAVING count(*) > 1\nUNION ALL\nSELECT 'fct_ride', ride_id, count(*) FROM bikeshare.fct_ride GROUP BY ride_id HAVING count(*) > 1\nUNION ALL\nSELECT 'fct_bike_repair', repair_id, count(*) FROM bikeshare.fct_bike_repair\nGROUP BY repair_id HAVING count(*) > 1\nUNION ALL\nSELECT 'fct_dock_turnaway', turnaway_id, count(*) FROM grain.fct_dock_turnaway\nGROUP BY turnaway_id HAVING count(*) > 1;",
+   "columns": [
+    "fact",
+    "grain_key",
+    "rows"
+   ],
+   "rows": [],
+   "row_count": 0
+  },
+  "transaction_sample": {
+   "sql": "SELECT ride_id, start_date_key, member_key, start_station_key, started_at, fare_amount\nFROM bikeshare.fct_ride ORDER BY ride_id LIMIT 5;",
+   "columns": [
+    "ride_id",
+    "start_date_key",
+    "member_key",
+    "start_station_key",
+    "started_at",
+    "fare_amount"
+   ],
+   "rows": [
+    [
+     "R-0001",
+     20260901,
+     2,
+     11,
+     "2026-09-01 06:15:00",
+     "2.35"
+    ],
+    [
+     "R-0002",
+     20260901,
+     6,
+     4,
+     "2026-09-01 11:26:00",
+     "0.95"
+    ],
+    [
+     "R-0003",
+     20260901,
+     23,
+     9,
+     "2026-09-01 14:37:00",
+     "2.90"
+    ],
+    [
+     "R-0004",
+     20260901,
+     20,
+     10,
+     "2026-09-01 17:54:00",
+     "2.60"
+    ],
+    [
+     "R-0005",
+     20260901,
+     36,
+     1,
+     "2026-09-01 18:54:00",
+     "6.10"
+    ]
+   ],
+   "row_count": 5
+  },
+  "turnaway_count": {
+   "sql": "SELECT s.station_id, count(*) AS attempts, count(DISTINCT m.member_id) AS members\nFROM grain.fct_dock_turnaway AS t\nINNER JOIN bikeshare.dim_station AS s ON t.station_key = s.station_key\nINNER JOIN bikeshare.dim_member AS m ON t.member_key = m.member_key\nGROUP BY s.station_id ORDER BY s.station_id;",
+   "columns": [
+    "station_id",
+    "attempts",
+    "members"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     6,
+     5
+    ],
+    [
+     "ST-02",
+     4,
+     4
+    ],
+    [
+     "ST-03",
+     4,
+     4
+    ],
+    [
+     "ST-04",
+     4,
+     4
+    ],
+    [
+     "ST-05",
+     3,
+     3
+    ],
+    [
+     "ST-06",
+     3,
+     3
+    ],
+    [
+     "ST-07",
+     3,
+     3
+    ],
+    [
+     "ST-08",
+     3,
+     2
+    ]
+   ],
+   "row_count": 8
+  },
+  "snapshot_avg": {
+   "sql": "WITH expected AS (\n    SELECT to_char(d, 'YYYYMMDD')::integer AS date_key, 'ST-0' || n AS station_id\n    FROM generate_series(date '2026-09-17', date '2026-09-30', interval '1 day') AS d\n    CROSS JOIN generate_series(1, 8) AS n\n),\nactual AS (\n    SELECT f.date_key, s.station_id, f.bikes_available\n    FROM bikeshare.fct_station_day AS f\n    INNER JOIN bikeshare.dim_station AS s ON f.station_key = s.station_key\n)\nSELECT e.station_id, count(a.bikes_available) AS observed, count(*) AS expected_nights,\n    round(avg(a.bikes_available), 2) AS average_bikes, sum(a.bikes_available) AS readings_sum\nFROM expected AS e LEFT JOIN actual AS a USING (date_key, station_id)\nGROUP BY e.station_id ORDER BY e.station_id;",
+   "columns": [
+    "station_id",
+    "observed",
+    "expected_nights",
+    "average_bikes",
+    "readings_sum"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     14,
+     14,
+     "4.36",
+     61
+    ],
+    [
+     "ST-02",
+     14,
+     14,
+     "2.64",
+     37
+    ],
+    [
+     "ST-03",
+     14,
+     14,
+     "3.00",
+     42
+    ],
+    [
+     "ST-04",
+     14,
+     14,
+     "4.21",
+     59
+    ],
+    [
+     "ST-05",
+     14,
+     14,
+     "3.36",
+     47
+    ],
+    [
+     "ST-06",
+     14,
+     14,
+     "3.64",
+     51
+    ],
+    [
+     "ST-07",
+     14,
+     14,
+     "0.36",
+     5
+    ],
+    [
+     "ST-08",
+     14,
+     14,
+     "2.50",
+     35
+    ]
+   ],
+   "row_count": 8
+  },
+  "snapshot_sum_wrong": {
+   "sql": "SELECT s.station_id, sum(f.bikes_available) AS bike_observations\nFROM bikeshare.fct_station_day AS f\nINNER JOIN bikeshare.dim_station AS s ON f.station_key = s.station_key\nGROUP BY s.station_id ORDER BY s.station_id;",
+   "columns": [
+    "station_id",
+    "bike_observations"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     61
+    ],
+    [
+     "ST-02",
+     37
+    ],
+    [
+     "ST-03",
+     42
+    ],
+    [
+     "ST-04",
+     59
+    ],
+    [
+     "ST-05",
+     47
+    ],
+    [
+     "ST-06",
+     51
+    ],
+    [
+     "ST-07",
+     5
+    ],
+    [
+     "ST-08",
+     35
+    ]
+   ],
+   "row_count": 8
+  },
+  "mixed_grain_fanout": {
+   "sql": "WITH rides AS (\n    SELECT bike_key, array_agg(ride_id ORDER BY ride_id) AS ids, count(*) AS n,\n        sum(fare_amount) AS fare\n    FROM bikeshare.fct_ride GROUP BY bike_key\n),\njoined AS (\n    SELECT r.bike_key, array_agg(r.ride_id ORDER BY r.ride_id) AS ids, count(*) AS n,\n        sum(r.fare_amount) AS fare\n    FROM bikeshare.fct_ride AS r\n    INNER JOIN bikeshare.fct_bike_repair AS b ON r.bike_key = b.bike_key\n    GROUP BY r.bike_key\n)\nSELECT a.bike_key, a.ids, a.n, a.fare, j.ids AS joined_ids, coalesce(j.n, 0) AS joined_rows,\n    j.fare AS joined_fare\nFROM rides AS a LEFT JOIN joined AS j ON a.bike_key = j.bike_key\nORDER BY a.bike_key;",
+   "columns": [
+    "bike_key",
+    "ids",
+    "n",
+    "fare",
+    "joined_ids",
+    "joined_rows",
+    "joined_fare"
+   ],
+   "rows": [
+    [
+     1,
+     [
+      "R-0009",
+      "R-0028",
+      "R-0050",
+      "R-0051",
+      "R-0164",
+      "R-0169",
+      "R-0172",
+      "R-0177"
+     ],
+     8,
+     "19.87",
+     null,
+     0,
+     null
+    ],
+    [
+     2,
+     [
+      "R-0003",
+      "R-0006",
+      "R-0049",
+      "R-0057",
+      "R-0092",
+      "R-0103",
+      "R-0119",
+      "R-0137",
+      "R-0141",
+      "R-0167",
+      "R-0168",
+      "R-0179"
+     ],
+     12,
+     "26.04",
+     [
+      "R-0003",
+      "R-0006",
+      "R-0049",
+      "R-0057",
+      "R-0092",
+      "R-0103",
+      "R-0119",
+      "R-0137",
+      "R-0141",
+      "R-0167",
+      "R-0168",
+      "R-0179"
+     ],
+     12,
+     "26.04"
+    ],
+    [
+     3,
+     [
+      "R-0008",
+      "R-0015",
+      "R-0019",
+      "R-0027",
+      "R-0031",
+      "R-0058",
+      "R-0086",
+      "R-0123",
+      "R-0131",
+      "R-0145",
+      "R-0157"
+     ],
+     11,
+     "31.26",
+     null,
+     0,
+     null
+    ],
+    [
+     4,
+     [
+      "R-0011",
+      "R-0035",
+      "R-0044",
+      "R-0055",
+      "R-0094",
+      "R-0115",
+      "R-0176"
+     ],
+     7,
+     "26.89",
+     [
+      "R-0011",
+      "R-0035",
+      "R-0044",
+      "R-0055",
+      "R-0094",
+      "R-0115",
+      "R-0176"
+     ],
+     7,
+     "26.89"
+    ],
+    [
+     5,
+     [
+      "R-0002",
+      "R-0054",
+      "R-0101",
+      "R-0117",
+      "R-0118",
+      "R-0121"
+     ],
+     6,
+     "23.50",
+     null,
+     0,
+     null
+    ],
+    [
+     6,
+     [
+      "R-0016",
+      "R-0033",
+      "R-0040",
+      "R-0066",
+      "R-0075",
+      "R-0104",
+      "R-0109",
+      "R-0127",
+      "R-0158",
+      "R-0171",
+      "R-0178"
+     ],
+     11,
+     "38.04",
+     null,
+     0,
+     null
+    ],
+    [
+     7,
+     [
+      "R-0029",
+      "R-0053",
+      "R-0085",
+      "R-0099",
+      "R-0130",
+      "R-0132",
+      "R-0144",
+      "R-0175"
+     ],
+     8,
+     "19.76",
+     null,
+     0,
+     null
+    ],
+    [
+     8,
+     [
+      "R-0020",
+      "R-0026",
+      "R-0032",
+      "R-0039",
+      "R-0048",
+      "R-0061",
+      "R-0076",
+      "R-0110",
+      "R-0124",
+      "R-0143",
+      "R-0152"
+     ],
+     11,
+     "45.01",
+     [
+      "R-0020",
+      "R-0026",
+      "R-0032",
+      "R-0039",
+      "R-0048",
+      "R-0061",
+      "R-0076",
+      "R-0110",
+      "R-0124",
+      "R-0143",
+      "R-0152"
+     ],
+     11,
+     "45.01"
+    ],
+    [
+     9,
+     [
+      "R-0012",
+      "R-0056",
+      "R-0072",
+      "R-0090",
+      "R-0091",
+      "R-0166"
+     ],
+     6,
+     "14.06",
+     [
+      "R-0012",
+      "R-0056",
+      "R-0072",
+      "R-0090",
+      "R-0091",
+      "R-0166"
+     ],
+     6,
+     "14.06"
+    ],
+    [
+     10,
+     [
+      "R-0043",
+      "R-0046",
+      "R-0070",
+      "R-0113",
+      "R-0120",
+      "R-0122",
+      "R-0161"
+     ],
+     7,
+     "32.90",
+     [
+      "R-0043",
+      "R-0046",
+      "R-0070",
+      "R-0113",
+      "R-0120",
+      "R-0122",
+      "R-0161"
+     ],
+     7,
+     "32.90"
+    ],
+    [
+     11,
+     [
+      "R-0022",
+      "R-0087",
+      "R-0116",
+      "R-0134",
+      "R-0135",
+      "R-0154"
+     ],
+     6,
+     "21.84",
+     [
+      "R-0022",
+      "R-0087",
+      "R-0116",
+      "R-0134",
+      "R-0135",
+      "R-0154"
+     ],
+     6,
+     "21.84"
+    ],
+    [
+     12,
+     [
+      "R-0001",
+      "R-0014",
+      "R-0067",
+      "R-0079",
+      "R-0084",
+      "R-0088",
+      "R-0112",
+      "R-0142",
+      "R-0151"
+     ],
+     9,
+     "30.50",
+     null,
+     0,
+     null
+    ],
+    [
+     13,
+     [
+      "R-0062",
+      "R-0068",
+      "R-0089",
+      "R-0125",
+      "R-0133"
+     ],
+     5,
+     "8.94",
+     [
+      "R-0062",
+      "R-0068",
+      "R-0089",
+      "R-0125",
+      "R-0133"
+     ],
+     5,
+     "8.94"
+    ],
+    [
+     14,
+     [
+      "R-0013",
+      "R-0018",
+      "R-0082",
+      "R-0095",
+      "R-0148",
+      "R-0155",
+      "R-0160"
+     ],
+     7,
+     "20.06",
+     null,
+     0,
+     null
+    ],
+    [
+     15,
+     [
+      "R-0025",
+      "R-0083",
+      "R-0105",
+      "R-0149",
+      "R-0170"
+     ],
+     5,
+     "12.01",
+     [
+      "R-0025",
+      "R-0083",
+      "R-0105",
+      "R-0149",
+      "R-0170"
+     ],
+     5,
+     "12.01"
+    ],
+    [
+     16,
+     [
+      "R-0047",
+      "R-0129",
+      "R-0153"
+     ],
+     3,
+     "13.80",
+     null,
+     0,
+     null
+    ],
+    [
+     17,
+     [
+      "R-0024",
+      "R-0081",
+      "R-0096",
+      "R-0107",
+      "R-0138",
+      "R-0140",
+      "R-0159",
+      "R-0163"
+     ],
+     8,
+     "16.82",
+     null,
+     0,
+     null
+    ],
+    [
+     18,
+     [
+      "R-0007",
+      "R-0021",
+      "R-0059",
+      "R-0065",
+      "R-0097",
+      "R-0146"
+     ],
+     6,
+     "19.26",
+     [
+      "R-0007",
+      "R-0007",
+      "R-0021",
+      "R-0021",
+      "R-0059",
+      "R-0059",
+      "R-0065",
+      "R-0065",
+      "R-0097",
+      "R-0097",
+      "R-0146",
+      "R-0146"
+     ],
+     12,
+     "38.52"
+    ],
+    [
+     19,
+     [
+      "R-0080",
+      "R-0093",
+      "R-0111"
+     ],
+     3,
+     "10.86",
+     null,
+     0,
+     null
+    ],
+    [
+     20,
+     [
+      "R-0023",
+      "R-0030",
+      "R-0041",
+      "R-0071",
+      "R-0074",
+      "R-0077",
+      "R-0098",
+      "R-0100",
+      "R-0102",
+      "R-0136"
+     ],
+     10,
+     "31.32",
+     [
+      "R-0023",
+      "R-0030",
+      "R-0041",
+      "R-0071",
+      "R-0074",
+      "R-0077",
+      "R-0098",
+      "R-0100",
+      "R-0102",
+      "R-0136"
+     ],
+     10,
+     "31.32"
+    ],
+    [
+     21,
+     [
+      "R-0005",
+      "R-0010",
+      "R-0034",
+      "R-0045",
+      "R-0108",
+      "R-0139",
+      "R-0156"
+     ],
+     7,
+     "29.93",
+     [
+      "R-0005",
+      "R-0005",
+      "R-0010",
+      "R-0010",
+      "R-0034",
+      "R-0034",
+      "R-0045",
+      "R-0045",
+      "R-0108",
+      "R-0108",
+      "R-0139",
+      "R-0139",
+      "R-0156",
+      "R-0156"
+     ],
+     14,
+     "59.86"
+    ],
+    [
+     22,
+     [
+      "R-0036",
+      "R-0037",
+      "R-0052",
+      "R-0060",
+      "R-0106",
+      "R-0128",
+      "R-0174"
+     ],
+     7,
+     "24.98",
+     null,
+     0,
+     null
+    ],
+    [
+     23,
+     [
+      "R-0042",
+      "R-0063",
+      "R-0064",
+      "R-0073",
+      "R-0126",
+      "R-0173"
+     ],
+     6,
+     "11.08",
+     [
+      "R-0042",
+      "R-0042",
+      "R-0063",
+      "R-0063",
+      "R-0064",
+      "R-0064",
+      "R-0073",
+      "R-0073",
+      "R-0126",
+      "R-0126",
+      "R-0173",
+      "R-0173"
+     ],
+     12,
+     "22.16"
+    ],
+    [
+     24,
+     [
+      "R-0004",
+      "R-0038",
+      "R-0078",
+      "R-0114",
+      "R-0150",
+      "R-0162",
+      "R-0180"
+     ],
+     7,
+     "22.82",
+     null,
+     0,
+     null
+    ],
+    [
+     25,
+     [
+      "R-0017",
+      "R-0069",
+      "R-0147",
+      "R-0165"
+     ],
+     4,
+     "18.90",
+     null,
+     0,
+     null
+    ]
+   ],
+   "row_count": 25
+  },
+  "same_member_two_versions": {
+   "sql": "SELECT count(*) AS attempts, count(DISTINCT t.member_key) AS member_keys,\n    count(DISTINCT m.member_id) AS people\nFROM grain.fct_dock_turnaway AS t\nINNER JOIN bikeshare.dim_member AS m ON t.member_key = m.member_key\nWHERE t.turnaway_id IN ('TA-001', 'TA-002');",
+   "columns": [
+    "attempts",
+    "member_keys",
+    "people"
+   ],
+   "rows": [
+    [
+     2,
+     2,
+     1
+    ]
+   ],
+   "row_count": 1
+  },
+  "snapshot_gaps": {
+   "expected_pairs": 112,
+   "baseline": [],
+   "st02_last_night_removed": {
+    "problems": [
+     [
+      "missing",
+      20260930,
+      "ST-02"
+     ]
+    ],
+    "average": [
+     [
+      "ST-01",
+      14,
+      14,
+      "4.36",
+      61
+     ],
+     [
+      "ST-02",
+      13,
+      14,
+      "2.54",
+      33
+     ],
+     [
+      "ST-03",
+      14,
+      14,
+      "3.00",
+      42
+     ],
+     [
+      "ST-04",
+      14,
+      14,
+      "4.21",
+      59
+     ],
+     [
+      "ST-05",
+      14,
+      14,
+      "3.36",
+      47
+     ],
+     [
+      "ST-06",
+      14,
+      14,
+      "3.64",
+      51
+     ],
+     [
+      "ST-07",
+      14,
+      14,
+      "0.36",
+      5
+     ],
+     [
+      "ST-08",
+      14,
+      14,
+      "2.50",
+      35
+     ]
+    ]
+   },
+   "one_night_removed": {
+    "problems": [
+     [
+      "missing",
+      20260923,
+      "ST-05"
+     ]
+    ],
+    "average": [
+     [
+      "ST-01",
+      14,
+      14,
+      "4.36",
+      61
+     ],
+     [
+      "ST-02",
+      14,
+      14,
+      "2.64",
+      37
+     ],
+     [
+      "ST-03",
+      14,
+      14,
+      "3.00",
+      42
+     ],
+     [
+      "ST-04",
+      14,
+      14,
+      "4.21",
+      59
+     ],
+     [
+      "ST-05",
+      13,
+      14,
+      "3.31",
+      43
+     ],
+     [
+      "ST-06",
+      14,
+      14,
+      "3.64",
+      51
+     ],
+     [
+      "ST-07",
+      14,
+      14,
+      "0.36",
+      5
+     ],
+     [
+      "ST-08",
+      14,
+      14,
+      "2.50",
+      35
+     ]
+    ]
+   },
+   "station_removed": {
+    "problems": [
+     [
+      "missing",
+      20260917,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260918,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260919,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260920,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260921,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260922,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260923,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260924,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260925,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260926,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260927,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260928,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260929,
+      "ST-05"
+     ],
+     [
+      "missing",
+      20260930,
+      "ST-05"
+     ]
+    ],
+    "average": [
+     [
+      "ST-01",
+      14,
+      14,
+      "4.36",
+      61
+     ],
+     [
+      "ST-02",
+      14,
+      14,
+      "2.64",
+      37
+     ],
+     [
+      "ST-03",
+      14,
+      14,
+      "3.00",
+      42
+     ],
+     [
+      "ST-04",
+      14,
+      14,
+      "4.21",
+      59
+     ],
+     [
+      "ST-05",
+      0,
+      14,
+      null,
+      null
+     ],
+     [
+      "ST-06",
+      14,
+      14,
+      "3.64",
+      51
+     ],
+     [
+      "ST-07",
+      14,
+      14,
+      "0.36",
+      5
+     ],
+     [
+      "ST-08",
+      14,
+      14,
+      "2.50",
+      35
+     ]
+    ]
+   }
+  },
+  "snapshot_duplicate": {
+   "same_version": {
+    "sql": "INSERT INTO bikeshare.fct_station_day VALUES (20260923, 3, 1);",
+    "sqlstate": "23505",
+    "column": null,
+    "constraint": "fct_station_day_pkey"
+   },
+   "other_version": {
+    "sql": "INSERT INTO bikeshare.fct_station_day VALUES (20260923, 2, 1);",
+    "row_count": 1
+   },
+   "grain_check": {
+    "sql": "SELECT 'fct_station_day' AS fact, f.date_key || ' ' || s.station_id AS grain_key, count(*) AS rows\nFROM bikeshare.fct_station_day AS f\nINNER JOIN bikeshare.dim_station AS s ON f.station_key = s.station_key\nGROUP BY f.date_key, s.station_id HAVING count(*) > 1\nUNION ALL\nSELECT 'fct_ride', ride_id, count(*) FROM bikeshare.fct_ride GROUP BY ride_id HAVING count(*) > 1\nUNION ALL\nSELECT 'fct_bike_repair', repair_id, count(*) FROM bikeshare.fct_bike_repair\nGROUP BY repair_id HAVING count(*) > 1\nUNION ALL\nSELECT 'fct_dock_turnaway', turnaway_id, count(*) FROM grain.fct_dock_turnaway\nGROUP BY turnaway_id HAVING count(*) > 1;",
+    "columns": [
+     "fact",
+     "grain_key",
+     "rows"
+    ],
+    "rows": [
+     [
+      "fct_station_day",
+      "20260923 ST-02",
+      2
+     ]
+    ],
+    "row_count": 1
+   }
+  },
+  "batch_duplicates": {
+   "one_statement": {
+    "sql": "INSERT INTO bikeshare.fct_station_day VALUES (20260930, 3, 7), (20260930, 3, 8)\nON CONFLICT (date_key, station_key) DO UPDATE SET bikes_available = excluded.bikes_available;",
+    "sqlstate": "21000",
+    "column": null,
+    "constraint": null
+   },
+   "count_unchanged": true,
+   "exact_pair": {
+    "results": [
+     [
+      1,
+      6,
+      "applied"
+     ]
+    ],
+    "rows": 1,
+    "rejected": []
+   },
+   "contradictory_pair": {
+    "results": [
+     [
+      1,
+      6,
+      "conflict"
+     ],
+     [
+      1,
+      9,
+      "conflict"
+     ]
+    ],
+    "rows": 0,
+    "rejected": [
+     [
+      1,
+      6,
+      "conflict"
+     ],
+     [
+      1,
+      9,
+      "conflict"
+     ]
+    ]
+   }
+  },
+  "check_null_gap": {
+   "original_accepts": {
+    "sql": "INSERT INTO bikeshare.fct_bike_repair (repair_id, bike_key, station_key, reported_at, repaired_at)\nVALUES ('RP-901', 1, 1, '2026-09-20 09:00', '2026-09-20 15:00');",
+    "row_count": 1
+   },
+   "no_pickup": {
+    "sql": "INSERT INTO bikeshare.fct_bike_repair (repair_id, bike_key, station_key, reported_at, repaired_at)\nVALUES ('RP-901', 1, 1, '2026-09-20 09:00', '2026-09-20 15:00');",
+    "sqlstate": "23514",
+    "column": null,
+    "constraint": "repaired_needs_pickup"
+   },
+   "before_pickup": {
+    "sql": "INSERT INTO bikeshare.fct_bike_repair\n    (repair_id, bike_key, station_key, reported_at, picked_up_at, repaired_at)\nVALUES ('RP-902', 1, 1, '2026-09-20 09:00', '2026-09-20 12:00', '2026-09-20 11:00');",
+    "sqlstate": "23514",
+    "column": null,
+    "constraint": "fct_bike_repair_check1"
+   },
+   "valid": {
+    "sql": "INSERT INTO bikeshare.fct_bike_repair\n    (repair_id, bike_key, station_key, reported_at, picked_up_at, repaired_at)\nVALUES ('RP-903', 1, 1, '2026-09-20 09:00', '2026-09-20 11:00', '2026-09-20 15:00');",
+    "row_count": 1
+   }
+  }
+ },
+ "turnaway_load": {
+  "rerun": {
+   "outcomes": [
+    "duplicate"
+   ],
+   "rows": 30,
+   "conflicts": 0
+  },
+  "other_content": {
+   "outcomes": [
+    "conflict"
+   ],
+   "rows": 30,
+   "conflicts": 1
+  },
+  "conflict_again": {
+   "outcomes": [
+    "conflict"
+   ],
+   "rows": 30,
+   "conflicts": 1
+  },
+  "first_row_kept": true,
+  "same_batch_rivals": {
+   "outcomes": [
+    "conflict",
+    "conflict"
+   ],
+   "rows": 30,
+   "conflicts": 2
+  }
+ },
+ "milestones": {
+  "before_report": {
+   "returned": [],
+   "result": "before_report",
+   "stored": null
+  },
+  "first": {
+   "returned": [
+    [
+     "RP-900",
+     "2026-09-20 11:00:00"
+    ]
+   ],
+   "result": "set",
+   "stored": "2026-09-20 11:00:00"
+  },
+  "rerun": {
+   "returned": [],
+   "result": "duplicate",
+   "stored": "2026-09-20 11:00:00"
+  },
+  "older": {
+   "returned": [],
+   "result": "conflict",
+   "stored": "2026-09-20 11:00:00"
+  },
+  "later": {
+   "returned": [],
+   "result": "conflict",
+   "stored": "2026-09-20 11:00:00"
+  },
+  "null_time": {
+   "returned": [],
+   "result": "missing_time",
+   "stored": "2026-09-20 11:00:00"
+  },
+  "unknown_repair": {
+   "returned": [],
+   "result": "missing_repair",
+   "stored": null
+  },
+  "after_repair": {
+   "returned": [],
+   "result": "after_repair",
+   "stored": null
+  },
+  "conflicts": [
+   [
+    "2026-09-20 10:00:00"
+   ],
+   [
+    "2026-09-20 12:00:00"
+   ]
+  ]
+ },
+ "reload": {
+  "rev1": {
+   "results": [
+    [
+     1,
+     4,
+     "applied"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     4,
+     1
+    ]
+   ],
+   "rows": 1,
+   "fact": [
+    [
+     3,
+     4
+    ]
+   ],
+   "rejected": []
+  },
+  "rev1_again": {
+   "results": [
+    [
+     1,
+     4,
+     "duplicate"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     4,
+     1
+    ]
+   ],
+   "rows": 1,
+   "fact": [
+    [
+     3,
+     4
+    ]
+   ],
+   "rejected": []
+  },
+  "rev2": {
+   "results": [
+    [
+     2,
+     6,
+     "applied"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     6,
+     2
+    ]
+   ],
+   "rows": 1,
+   "fact": [
+    [
+     3,
+     6
+    ]
+   ],
+   "rejected": []
+  },
+  "rev1_late": {
+   "results": [
+    [
+     1,
+     4,
+     "stale"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     6,
+     2
+    ]
+   ],
+   "rows": 1,
+   "fact": [
+    [
+     3,
+     6
+    ]
+   ],
+   "rejected": [
+    [
+     1,
+     4,
+     "stale"
+    ]
+   ]
+  },
+  "rev2_other": {
+   "results": [
+    [
+     2,
+     7,
+     "conflict"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     6,
+     2
+    ]
+   ],
+   "rows": 1,
+   "fact": [
+    [
+     3,
+     6
+    ]
+   ],
+   "rejected": [
+    [
+     1,
+     4,
+     "stale"
+    ],
+    [
+     2,
+     7,
+     "conflict"
+    ]
+   ]
+  },
+  "rev3": {
+   "results": [
+    [
+     3,
+     9,
+     "applied"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     9,
+     3
+    ]
+   ],
+   "rows": 1,
+   "fact": [
+    [
+     3,
+     9
+    ]
+   ],
+   "rejected": [
+    [
+     1,
+     4,
+     "stale"
+    ],
+    [
+     2,
+     7,
+     "conflict"
+    ]
+   ]
+  },
+  "rev2_other_after_rev3": {
+   "results": [
+    [
+     2,
+     7,
+     "stale"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     9,
+     3
+    ]
+   ],
+   "rows": 1,
+   "fact": [
+    [
+     3,
+     9
+    ]
+   ],
+   "rejected": [
+    [
+     1,
+     4,
+     "stale"
+    ],
+    [
+     2,
+     7,
+     "conflict"
+    ],
+    [
+     2,
+     7,
+     "stale"
+    ]
+   ]
+  },
+  "rev2_other_repeated": {
+   "results": [
+    [
+     2,
+     7,
+     "stale"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     9,
+     3
+    ]
+   ],
+   "rows": 1,
+   "fact": [
+    [
+     3,
+     9
+    ]
+   ],
+   "rejected": [
+    [
+     1,
+     4,
+     "stale"
+    ],
+    [
+     2,
+     7,
+     "conflict"
+    ],
+    [
+     2,
+     7,
+     "stale"
+    ]
+   ]
+  }
+ },
+ "unconditional_upsert": {
+  "before": [
+   [
+    3,
+    9
+   ]
+  ],
+  "after": [
+   [
+    3,
+    4
+   ]
+  ]
+ },
+ "reload_baseline_restored": true,
+ "disconnects": {
+  "snapshot": {
+   "after_cut": [
+    [],
+    []
+   ],
+   "retry": [
+    [
+     1,
+     6,
+     "applied"
+    ]
+   ],
+   "replay": [
+    [
+     1,
+     6,
+     "duplicate"
+    ]
+   ],
+   "stored": [
+    [
+     3,
+     6,
+     1
+    ]
+   ]
+  },
+  "turnaway": {
+   "after_cut": 30,
+   "retry": [
+    "accepted"
+   ],
+   "replay": [
+    "duplicate"
+   ],
+   "rows": 31
+  },
+  "pickup_accept": {
+   "after_cut": {
+    "stored": null,
+    "conflicts": 0
+   },
+   "retry": "set",
+   "replay": "duplicate",
+   "stored": "2026-09-20 11:00:00",
+   "conflicts": 0
+  },
+  "pickup_conflict": {
+   "after_cut": {
+    "stored": "2026-09-20 11:00:00",
+    "conflicts": 0
+   },
+   "retry": "conflict",
+   "replay": "conflict",
+   "stored": "2026-09-20 11:00:00",
+   "conflicts": 1
+  }
+ }
+}

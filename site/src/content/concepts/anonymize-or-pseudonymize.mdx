@@ -1,0 +1,317 @@
+<section data-section="need">
+
+## The problem
+
+An analyst gets a file of bike rides with no names in it, and still finds a neighbour: the home zone and birth year fit only one person.
+
+Our bike-share holds each rider's email, home zone and birth year. Analysts need the rides, not the people.
+
+**Requirements**
+
+- Inside the company, one rider's trips stay linked.
+- A released report singles nobody out.
+- A rider can be erased, and stays erased.
+
+</section>
+
+<section data-section="flow">
+
+## Two different promises
+
+Taking the name away does not take the person away, so first decide whether any way back should remain.
+
+A person is **identifiable** when they can be identified, directly or indirectly. <Cite id="azure--gdpr-identifiable-person" /> We use two words this way:
+
+- **Pseudonymize:** replace the identifier, but keep a way back (a table or a key), apart and under control. One person's rows still join.
+- **Anonymize:** give up per-person rows so that no way back is kept, then check what the result still reveals.
+
+Pseudonymized data can still be personal data if the pseudonym can be linked to a particular person. <Cite id="azure--gdpr-pseudonymized-can-be-personal" />
+
+An email is a **direct identifier**. Zone and birth year are **quasi-identifiers**: alone they identify nobody, but combined with other data they can. <Cite id="snowflake--quasi-identifiers-combined" />
+
+### Which one to use
+
+Pick by what must still be possible afterwards.
+
+| You need | Use | The risk that stays |
+|---|---|---|
+| to get back to a person | random token and mapping table | whoever holds the table |
+| one token from many loaders | keyed hash | whoever holds the key |
+| a different view for each role | masking at query time | the stored value is still clear |
+| counts only | groups with a minimum size | comparing two releases |
+| open queries by outsiders | differential privacy | answers carry noise |
+
+**Masking** hides a value while a query runs <Cite id="snowflake--dynamic-masking-at-query-time" /> and leaves what is stored as it was.
+
+### Why a plain hash is not enough
+
+A **hash** is a fingerprint computed from a value, and anyone can compute SHA-256, a common one. <Cite id="postgres--pg16-sha256-function" /> So an outsider hashes a list of likely emails and compares.
+
+An **HMAC** is a keyed hash: it can only be recalculated by someone who knows the secret key. <Cite id="postgres--pg16-hmac-needs-key" /> We use it as the token. Whoever has the key can still compute the token of any email, so the token hides riders only from people without the key.
+
+Lower-case and trim the email before hashing. `'Asha@Example.com '` and `'asha@example.com'` give two tokens as typed, and one after that cleaning.
+
+The SQL here runs in PostgreSQL 16 through `psql`: set `:name` values first; `:'name'` goes in as a quoted value. <Cite id="postgres--pg16-psql-literal-variable" />
+
+<Reveal label="Show the tables the SQL uses">
+
+<SchemaSql />
+
+</Reveal>
+
+<TokenQuery />
+
+### A random token instead
+
+A random token is computed from nothing: `gen_random_uuid` makes one, <Cite id="postgres--uuid-v4-random" /> and a **mapping table** with a unique email remembers it. Without that table the token by itself leads to nobody.
+
+Each loader inserts, then reads, as two statements:
+
+<MappingQuery />
+
+Adding `RETURNING` to the insert would not be enough: when the email already exists, nothing is inserted and nothing comes back. <Cite id="postgres--on-conflict-do-nothing" /> <Cite id="postgres--returning-only-inserted-rows" /> A second loader with the same new email waits for the first one's transaction to end, <Cite id="postgres--unique-insert-waits-for-uncommitted" /> then reads the stored token. This relies on Read Committed, the default, where a later statement sees newer commits. <Cite id="postgres--read-committed-is-default" /> <Cite id="postgres--pg16-two-selects-differ" />
+
+</section>
+
+<section data-section="size">
+
+## How small are the groups
+
+A count protects a person only when enough other people are counted with them.
+
+Our release rule: counts only, with no email and no token; every published group has at least 5 riders; a total is the sum of the published groups. Zone `z1` has 23 riders:
+
+<ZoneCells />
+
+The rule assumes each rider falls in one group per release. A larger minimum makes it less likely that one record can be deduced; <Cite id="snowflake--aggregation-minimum-group-size" /> 5 is our choice. Snowflake can enforce a minimum itself, putting smaller groups together into a remainder group. <Cite id="snowflake--aggregation-remainder-group" />
+
+<ManyTrips />
+
+### Every column multiplies the groups
+
+More columns mean more groups and fewer riders in each, so small groups are the first limit you hit.
+
+<CellSizes />
+
+Riders are not spread evenly, so measure the smallest group rather than trusting an average.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Each of these should come back empty or zero.
+
+- Published groups with fewer than 5 riders.
+- Rows still on the old key after a key change.
+- Matches between a hashed list of emails you already know and your token column, using a plain hash.
+- Rows belonging to an erased rider:
+
+<BlockedCheck />
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board follows an email from the account database to a released count.
+
+### Erase a rider, and keep them erased
+
+Deleting rows is not enough, because the next load, or a replay of old raw files, can write them again.
+
+For the keyed hash, our erasure is one transaction at Read Committed:
+
+1. Take one pipeline-wide lock, exclusively and as its own statement. It waits if needed. <Cite id="postgres--pg16-advisory-xact-lock-waits" />
+2. Add the rider's token to a **block list**.
+3. Delete the rider's rows in every table.
+
+A loader takes the same lock in shared mode, so loaders do not stop each other, and only then inserts, skipping blocked tokens.
+
+<Reveal label="Show the erasure and loader SQL">
+
+<ErasureAndLoad />
+
+Both transactions name Read Committed. Under Repeatable Read the snapshot is taken as the lock statement starts, before it waits, so the second one would miss what the first committed. <Cite id="postgres--pg16-repeatable-read-snapshot-first-statement" />
+
+A crash before the commit changes nothing, so keep the request queued until the commit succeeds; running it twice is harmless. The database does not force anyone to take this lock: <Cite id="postgres--pg16-advisory-locks-not-enforced" /> every load path, replay included, must. Keep load transactions short, because an erasure waits for them.
+
+</Reveal>
+
+Whichever goes first, no row of the rider remains: erasure deletes what an earlier load wrote, and a later load reads the new block entry. The lock must come in its own statement, because a statement sees only what was committed before it began. <Cite id="postgres--select-never-sees-uncommitted" />
+
+<Reveal label="Show how erasure changes with a mapping table">
+
+With a **mapping table**, delete the rider's rows by token and then the mapping row, in one transaction under the same lock; removing only the mapping row would leave trips with zone and birth year. Also block a keyed hash of the email, even when no mapping row exists yet. The loader then takes the lock, checks that block, gets the token and writes, all in one transaction; otherwise a late event creates a new token. Changing this block list's key needs the steps below too.
+
+</Reveal>
+
+<Reveal label="Show what a delete leaves behind">
+
+The block list is pseudonymous data too, so guard it like the mapping table. A rider who signs up again with that email stays blocked until you decide how to lift it without letting old rows back.
+
+A `DELETE` does not immediately remove the old row version, <Cite id="postgres--pg16-delete-keeps-old-version" /> and raw files, exports and backups are further copies: remove the rider from each on its retention schedule. Hiding the values instead of deleting is the other way to remove a record; <Cite id="databricks--deletion-preferable-to-obfuscation" /> we delete.
+
+</Reveal>
+
+### Change the key without raw emails
+
+Build the new token on top of the old one: `new = HMAC(old token, key 2)`. Loaders compute `HMAC(HMAC(email, key 1), key 2)`, so key 1 stays in the secret store. Every row records its `key_version`.
+
+1. Make erasure block and delete both forms, and let erasures that began with the old setting finish.
+2. Add the new form of every blocked token, keeping the old entries.
+3. Switch the loaders to the new form.
+4. Convert the old rows, and repeat until none is left and every old loader has stopped.
+5. Only then remove the old block entries.
+
+<Reveal label="Show the rotation SQL and concurrency edge cases">
+
+<ExpandBlockList />
+
+<ConvertRows />
+
+The shared lock matters: it keeps an erasure from running while rows are changing token, which could let a row slip past its delete. Convert a large table in batches, because an erasure waits for each one.
+
+A table with one row per token needs one extra care: pause its loaders, switch them, convert it, then resume, or a rider gets two rows.
+
+The order of steps 1 and 2 matters. Done the other way round, an erasure that arrives in between blocks only the old token, and the new loader brings the rider back under the new one.
+
+</Reveal>
+
+### The release waits for the change to end
+
+<MixedVersions />
+
+The release job learns this from the rows themselves, not from a flag someone must remember to set. One statement counts the groups, counts the key versions among the same rows and writes only when there is one version. Being one statement, it cannot check one state of the table and count another. This relies on every loader using the same key and email cleaning for a version number.
+
+<Reveal label="Show the single-query release check SQL">
+
+<ReleaseQuery />
+
+The job releases a period only after its loads have finished. The same statement writes the period's name to a table of released periods, where it is unique, and its groups to the release table, so a rerun or a second runner cannot publish the period again. A held period, one with no rows or one with no group of 5 writes nothing, and the next run tries again. Readers keep seeing the earlier periods.
+
+</Reveal>
+
+### What breaks, and how you repair it
+
+Most of these leave every job green.
+
+- **A plain hash was used as the token.** Your known-email test finds matches. If emails were cleaned before hashing, convert as above with `new = HMAC(old hash, key 2)`, and have loaders and erasure compute `HMAC(SHA-256(clean email), key 2)`. If not, rebuild as below. Copies already exported keep the old values.
+- **A file with no names still has a group of 2.** Counting riders for each combination of its columns shows it. Widen the bands; leave a zone that still has fewer than 5 out of the groups and totals.
+- **An erased rider returns after a replay.** The blocked-token check finds rows. Make the replay use the same lock and block list, then erase again.
+
+<Reveal label="Show the rebuild for hashes of uncleaned emails">
+
+Converting cannot repair these: one rider can hold two tokens, is counted twice, and an erasure misses one. A block entry made from one spelling does not match the cleaned one either.
+
+1. Stop every loader, replay and the release job.
+2. Switch erasure to `HMAC(SHA-256(clean email), key 2)`, and let erasures already running finish.
+3. Carry old block entries over as `HMAC(old entry, key 2)`. That covers only emails typed cleanly, so also block the new form of every email in an authorized record of erasure requests. Reload only raw files whose erased riders that record covers.
+4. Give the new loader a key version no old row has, and delete only rows of older versions. A retry after a crash then keeps what is already reloaded.
+5. Reload those raw files under the same lock and block list, then resume loaders and releases. Rows you cannot reload stay deleted.
+
+</Reveal>
+
+<Reveal label="Show two more: a leaking total and a changed key">
+
+- **A total gives a hidden group away.** Compare the total with the published groups. Merge bands, or print only the published sum: 21 when the 40-49 group of `z1` is left out. Another report with the full total still reveals it.
+- **A key leaked or is being changed, and returning riders look new.** Old-version rows remain; finish the five steps. Whoever has key 1 can still link copies made earlier. Without key 2 they cannot compute new tokens, though other columns, such as a trip id, can still match old copies to new rows.
+
+</Reveal>
+### What this does not protect against
+
+The minimum group size checks one release. Someone who compares two releases, with other bands or dates, can still isolate a person. Even Snowflake's policies do not guarantee that deliberate queries obtain nothing sensitive; <Cite id="snowflake--aggregation-not-guaranteed" /> differential privacy adds noise that protects against such differencing. <Cite id="snowflake--differential-privacy-differencing" />
+
+<Reveal label="Show three more limits">
+
+- If everyone in a group shares a sensitive fact, the count tells it about each of them.
+- Times, places and free text can identify someone even with no name, zone or birth year.
+- Copies given to two teams can be joined on the token. A different key for each team removes that join, though other shared columns may still allow one.
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before you open each one.
+
+<Reveal question="We hashed the emails. Is the data anonymous?">
+
+**Strong:** no. Likely emails can be hashed and matched, and even a keyed hash is a pseudonym.
+
+**Weak:** "Yes, hashes are one way."
+
+</Reveal>
+
+<Reveal question="What happens when the key rotates?">
+
+**Strong:** joins break unless old rows are converted. I layer the new key, keep a version on each row, and switch erasure first.
+
+**Weak:** "Generate a new key."
+
+</Reveal>
+
+<Reveal question="Is a minimum group size of 5 safe?">
+
+**Strong:** it lowers the chance. Comparing releases and groups that are all alike remain.
+
+**Weak:** "Yes, five is the standard."
+
+</Reveal>
+
+<Reveal question="How do you erase one person?">
+
+**Strong:** I list every copy, block the token, delete under a lock the loaders share, and make replay obey the block.
+
+**Weak:** "Delete the row."
+
+</Reveal>
+
+<Reveal question="Masking or tokenizing?">
+
+**Strong:** masking changes what a query shows; tokenizing changes what is stored.
+
+**Weak:** "They are the same."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, and write each answer before you open it.
+
+<Reveal question="1. An export has no email. It holds zone, birth year, gender and the start time of every ride. What do you check before calling it safe to share?">
+
+First the number of riders sharing each zone, birth year and gender. Then the ride times, which can single a rider out even inside a large group. Make times coarser or drop them, and do not promise it is anonymous.
+
+</Reveal>
+
+<Reveal question="2. Two teams load rides and support tickets separately and must join them by rider, with no shared table. What do you build, and what does a leaked key allow?">
+
+Both loaders clean the email the same way and compute the same keyed hash with one key. Whoever holds a leaked key can test whether any email appears in either set, and join that person's rows.
+
+</Reveal>
+
+<Reveal question="3. A zone's age groups hold 14, 8 and 3 riders, 25 in total. The minimum is 5. What may you publish?">
+
+Not 14, 8 and a total of 25, because 25 - 14 - 8 = 3. If the groups of 8 and 3 are neighbouring ages, publish 14 and 11. Otherwise publish 14 and 8 with their own sum, 22, knowing that another source of 25 still reveals the 3.
+
+</Reveal>
+
+<Reveal question="4. The job that converts tokens to a new key is started twice by mistake. What happens with and without a version column?">
+
+With it, the second run finds no old-version row and changes nothing. Without it, tokens are hashed with key 2 twice and no longer match what the loaders compute.
+
+</Reveal>
+
+<Reveal question="5. A rider asks to be erased while today's trips are loading. What makes the result correct?">
+
+Erasure and loader take the same lock and hold it until they commit. If the load goes first, erasure then sees and deletes its rows. If erasure goes first, the load's insert sees the block entry and skips the rider. Both run at Read Committed.
+
+</Reveal>
+
+</section>

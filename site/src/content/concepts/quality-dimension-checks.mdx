@@ -1,0 +1,235 @@
+<section data-section="need">
+
+## 300 expected, 300 loaded, still wrong
+
+Our bike-share's nightly load reports 300 rides for 28 November, and the count looks right even though some rides are missing and some are wrong.
+
+Each night the ride app sends the rides of one day to the warehouse, a database built for analysis. For 28 November it says there are 300 rides, `R001` to `R300`. The load shows 300 rows. Yet 3 listed rides are missing and 3 rides are stored twice.
+
+We want three things:
+
+- a check for each of five questions, saying what it counted
+- no check that read nothing reported as a pass
+- a verdict that says whether the day may be published
+
+A few words, used the same way all the way down:
+
+- A **batch** is one day's rides in one revision. A **revision** is 1 for the first send and higher for a correction, which holds the whole day again.
+- The **manifest** is the source's list of what it sent: day, revision, ride ids and row count.
+- The **load record** is written once, when every row of a batch is stored.
+- A **check** counts failing rows. Its **verdict** is `pass`, `fail`, `not_evaluated` or `waiting`.
+
+One idea carries the whole page: **a check that saw nothing has not passed.**
+
+</section>
+
+<section data-section="flow">
+
+## Five questions, one query each
+
+A batch gets five checks, one for each question, and each check counts the rows that fail.
+
+The five names are our grouping, not a standard. The queries are written for DuckDB 2.0.1 (an in-process SQL database), and `$day` and `$revision` stand for the batch's day and revision.
+
+<Tables />
+
+These rules are ours. Checks run only when the batch's manifest and its load record both exist. One transaction writes the rows and the load record, and a batch's rows are never changed after that. A correction is a new revision.
+
+<h3 className="mt-8 text-name">1. Completeness: is every listed ride stored?</h3>
+
+Completeness compares keys, not totals: it counts the listed rides that are not stored.
+
+<Sql of="completeness" />
+
+It returns 3: `R101`, `R102` and `R103`. The manifest lists 300 rides and 300 rows are stored, so the totals match only because 3 rides are stored twice, as the next check shows. The reverse count, rides stored but not listed, is 0 here.
+
+<h3 className="mt-8 text-name">2. Uniqueness: is any ride stored twice?</h3>
+
+Group by the ride id and keep the ids that appear more than once.
+
+<Sql of="uniqueness" />
+
+It returns 3: `R001`, `R002` and `R003`, each stored twice. The 300 rows hold 297 different ids.
+
+<h3 className="mt-8 text-name">3. Validity: does every row follow the rules?</h3>
+
+A row is valid when it has a ride id, a fare of 0 or more, an end no earlier than its start, and a status of `completed` or `cancelled`, and the check counts the rows where that is false or unknown.
+
+<Sql of="validity" />
+
+In DuckDB, a comparison with `NULL` returns `NULL`, not false. <Cite id="duckdb--comparison-with-null" /> A row with an empty fare is therefore unknown, and `WHERE` keeps only true. Written as `(rule) IS NOT TRUE`, the check counts false and unknown alike. The 6 are 2 negative fares and 4 empty ones.
+
+<Validity />
+
+Counting skips empty values too: `count(*)` is 300 and `count(fare_cents)` is 296. DuckDB's general aggregates, apart from `list`, `first` and `last`, skip `NULL`. <Cite id="duckdb--aggregates-ignore-null" />
+
+<h3 className="mt-8 text-name">4. Consistency: does every ride's station exist?</h3>
+
+Look each ride's station up in the station list, and count the rides with no match.
+
+<Sql of="consistency" />
+
+It returns 5: rides `R201` to `R205` name `S99`, which is not in `stations`. An inner join to `stations` would return 295 rows and drop those 5 without a word.
+
+<h3 className="mt-8 text-name">5. Freshness: how old is the newest ride when it is loaded?</h3>
+
+Freshness is the minutes from the end of the newest ride to the load.
+
+<Sql of="freshness" />
+
+The newest ride ended at 23:50 on 28 November and the batch was loaded at 02:00 the next day: 130 minutes. Our limit is 180 minutes, so it passes. A negative age, a ride that ends after its load, is a clock fault and fails.
+
+<Reveal label="Show how this differs from other freshness checks">
+
+Ours measures the lag between the newest ride and the load, so a rerun gives the same answer. Other tools ask a different question. dbt checks a source with a query on a loaded-at column against `warn_after` and `error_after` ages, and with neither set it does not check freshness, which must not be read as fresh. <Cite id="dbt--source-freshness-loaded-at dbt--freshness-neither-not-checked" /> Snowflake's `FRESHNESS` function compares the time it runs with the largest value of a timestamp column, so one recent row hides a station that stopped sending. <Cite id="snowflake--freshness-dmf-last-dml-or-column" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">6. When there is nothing to check</h3>
+
+A query over no rows counts 0, and 0 looks like a pass.
+
+On an empty batch the uniqueness, validity and consistency queries each count 0, and the freshness age is empty. Aggregates do the same: `max` and `sum` return `NULL`, not 0, while `count(*)` returns 0. <Cite id="duckdb--empty-group-returns-null" /> A dbt data test passes when it returns no failing rows, so it needs the same care. <Cite id="dbt--data-test-passes-on-zero-rows" />
+
+So we judge completeness first, and a check with nothing to look at gets `not_evaluated` or `waiting`, never `pass`.
+
+<Missing />
+
+A manifest that itself lists zero rides is a different case: completeness passes, and the day is publishable only after a person confirms it.
+
+<h3 className="mt-8 text-name">7. The verdict for the day</h3>
+
+A day is publishable when all five checks pass, so on our batch it is not, and a passing freshness check does not change that.
+
+A day stays provisional while its highest manifest revision has no complete set of verdicts.
+
+<Reveal label="Show what a correction does">
+
+A revision 2 manifest makes the day provisional again, and revision 1's verdicts stay, marked superseded. A late retry of revision 1 changes nothing and never replaces revision 2's verdicts. Say revision 2 arrives two days later and passes all five checks: the day becomes publishable. Its freshness age is 3,010 minutes: from revision 2 on, the age is recorded and the 180 minute limit does not apply.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What the checks read each night
+
+Each check that scans the batch on its own reads every ride again, so the rows read grow with the number of checks.
+
+<Sizes />
+
+<Reveal label="Show how folding saves reads">
+
+Validity and freshness can fold into one query with conditional counts, and the batch is read once. Uniqueness still groups by key, and completeness and consistency still look keys up, so they stay separate. No engine speed is claimed: the saving is rows read.
+
+</Reveal>
+
+Checking a year of history each night instead of the new batch multiplies the reads by 365. By our judgement that is the first limit you meet, so check the new batch nightly and history less often.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a clean copy of the batch, where every count is 0, break one thing at a time and expect the matching check to react.
+
+- Delete one ride: expect completeness 1.
+- Insert a second copy of one ride: expect uniqueness 1.
+- Set one fare to empty: expect validity 1.
+- Load an empty batch: expect completeness to fail and the other four to read `not_evaluated`, never `pass`.
+- Run with no manifest: expect `waiting` and an empty count, not 0.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: a loader writes each batch and its load record, a checker writes the verdicts, and an alert and a dashboard read them.
+
+The checker reads the rides and the manifest's ride ids from the warehouse and writes one row for each day, revision and check, all five in one transaction. It reads no clock, so a rerun gives the same rows. We run one checker per batch. A load that never ran leaves no load record, so no check runs for it, and a deadline alert (no load record by an agreed time) covers that case.
+
+<h3 className="mt-8 text-name">Block or warn?</h3>
+
+Block a check when a wrong number would reach a bill or a decision, and warn when a person can act later.
+
+<BlockOrWarn />
+
+<Reveal label="Show the dbt settings and built-in tests">
+
+In dbt, a test's severity is `error` or `warn`, and `error` is the default. <Cite id="dbt--test-severity-options" /> With `error`, dbt checks `error_if` first, and it defaults to `!=0`, so one failing row is an error. <Cite id="dbt--test-severity-error-first dbt--test-error-if-default" /> The `store_failures` setting keeps the failing rows so someone can look at them. <Cite id="dbt--data-test-store-failures" />
+
+dbt ships `unique`, `not_null`, `accepted_values` and `relationships`. <Cite id="dbt--data-tests-four-generic" /> They cover parts of four of our questions.
+
+<DbtTests />
+
+Looking only at the rides table, none of the four can say that a ride which should exist is absent. That needs a list or a count from the source.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">A constraint or a query after the load?</h3>
+
+Use a constraint where the database enforces it, and a query for everything it cannot see.
+
+- **A constraint at write** refuses a bad row before anyone reads it, where the database enforces it.
+- **A query after the load** works in any warehouse and can compare with the manifest, which a constraint cannot. It runs after the rows exist, so something must hold the day back until it passes.
+
+On standard Snowflake tables a primary key is not enforced, so uniqueness there is a query. <Cite id="snowflake--constraints-not-enforced" /> A `CHECK` that evaluates to `NULL` lets the row in, so an empty fare passes `CHECK (fare_cents >= 0)`; add `NOT NULL`. <Cite id="snowflake--check-null-passes snowflake--not-null-and-check-enforced" />
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">When not to use it</h3>
+
+Skip the full set of five when nothing is published from a day's rides yet. Even then keep one completeness check against the manifest, because a row count cannot tell you that a listed ride is missing. That is our judgement. To compare two systems rather than a batch and its manifest, use [source and target reconciliation](/concepts/source-target-reconciliation/), which compares counts, sums and keys between systems.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+Our rules: a check with no rows to look at is `not_evaluated`, a missing manifest is `waiting` with an empty count, never 0, and a count over no rows is shown but not judged.
+
+<Reveal question="1. The source lists 200 rides. The table has 200 rows with 198 different ids, all of them listed. Which checks fire, and by how much?">
+
+Completeness finds 2 listed rides that are not stored, because only 198 different ids are stored. Uniqueness fires too: the 2 extra rows are either 1 id stored three times or 2 ids stored twice, and a group by shows which.
+
+</Reveal>
+
+<Reveal question="2. Fares are 5, NULL, -1 and 0. How many rows do WHERE NOT (fare >= 0) and WHERE (fare >= 0) IS NOT TRUE each count?">
+
+1 and 2. `NOT (fare >= 0)` counts only the -1. `IS NOT TRUE` counts the -1 and the `NULL`.
+
+</Reveal>
+
+<Reveal question="3. A day arrives with zero rows and the manifest lists 500 rides. The duplicate query returns 0. What are the verdicts?">
+
+Completeness fails with 500. Uniqueness is `not_evaluated`, because its 0 counted nothing, and so are validity, consistency and freshness.
+
+</Reveal>
+
+<Reveal question="4. No manifest has arrived by the deadline. What does the report show?">
+
+`waiting` with an empty count, and an alert. It does not show 0 rows and it does not show a pass.
+
+</Reveal>
+
+<Reveal question="5. Revision 1 of a day passed all five checks. Two days later revision 2 arrives. What changes?">
+
+The day is provisional until revision 2's verdicts exist. Revision 1's verdicts stay, marked superseded, and anyone who read the day is told.
+
+</Reveal>
+
+</section>

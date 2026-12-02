@@ -1,0 +1,50 @@
+title: 'Build one customer view from systems that each know the customer by a different id.'
+summary: 'Join records on exact shared identifiers, keep a customer id that survives merges and splits, and publish one profile to support.'
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--entity-resolution-matching-techniques
+- aws--entity-resolution-ml-confidence
+- aws--entity-resolution-20-inputs
+- snowflake--constraints-not-enforced
+- snowflake--stream-records-dml-changes
+- snowflake--stream-append-only-type
+- snowflake--task-explicit-transaction
+- snowflake--stream-explicit-transaction-same-records
+- snowflake--stream-dml-consumes-all
+- snowflake--stream-advance-on-commit
+- snowflake--transaction-failed-statement-stays-open
+- snowflake--ddl-commits-active-transaction
+- snowflake--task-one-instance-skips
+- snowflake--alter-task-suspend-finishes-current-run
+- snowflake--row-number-unique-in-partition
+- snowflake--merge-multiple-source-error
+- aws--dynamodb-putitem-replaces
+- aws--dynamodb-attribute-not-exists
+- aws--dynamodb-comparator-less-than
+- aws--dynamodb-consistentread-latest
+- snowflake--dynamic-masking-at-query-time
+- snowflake--masking-enterprise
+- snowflake--task-suspend-after-failures
+- snowflake--stream-stale-unconsumed-lost
+- snowflake--stream-offset-initial-point
+- snowflake--time-travel-enterprise-90-days
+- snowflake--fail-safe-7-days
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/customer-360.png
+    alt: Sam Lee's four source records, the first of them given customer id C1
+architecture:
+  id: customer-360
+prompt_type: Design from scratch
+pattern: Record matching
+format: Deep dive
+minutes: 25

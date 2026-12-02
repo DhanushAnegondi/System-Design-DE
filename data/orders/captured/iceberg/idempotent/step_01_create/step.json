@@ -1,0 +1,12 @@
+{
+  "variant": "idempotent",
+  "index": 1,
+  "id": "create",
+  "load_id": null,
+  "run_no": null,
+  "extract_rows": null,
+  "rows_updated": 0,
+  "rows_inserted": 0,
+  "new_snapshot_ids": [],
+  "operations": []
+}

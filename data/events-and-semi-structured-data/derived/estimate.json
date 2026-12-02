@@ -1,0 +1,45 @@
+{
+  "estimates": [
+    {
+      "id": "messages_a_day",
+      "value": 28800000,
+      "unit": "messages",
+      "formula": "fridges * minutes_a_day",
+      "inputs": {
+        "fridges": 20000,
+        "minutes_a_day": 1440
+      },
+      "label": "messages a day"
+    },
+    {
+      "id": "raw_bytes_a_day",
+      "value": 11520000000,
+      "unit": "bytes",
+      "formula": "fridges * minutes_a_day * message_bytes",
+      "inputs": {
+        "fridges": 20000,
+        "minutes_a_day": 1440,
+        "message_bytes": 400
+      },
+      "label": "raw text a day"
+    },
+    {
+      "id": "reading_rows_a_day",
+      "value": 57600000,
+      "unit": "rows",
+      "formula": "fridges * minutes_a_day * readings_a_message",
+      "inputs": {
+        "fridges": 20000,
+        "minutes_a_day": 1440,
+        "readings_a_message": 2
+      },
+      "label": "reading rows a day"
+    }
+  ],
+  "terms": {
+    "fridges": "fridges (assumed)",
+    "minutes_a_day": "minutes a day, one message each (assumed)",
+    "message_bytes": "per message, before compression (assumed)",
+    "readings_a_message": "readings in a message (assumed)"
+  }
+}

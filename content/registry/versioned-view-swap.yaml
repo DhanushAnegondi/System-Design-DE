@@ -1,0 +1,30 @@
+title: 'Versioned view swap'
+summary: Switch readers to a new version without rewriting the old one.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-view-not-materialized
+- postgres--pg16-create-or-replace-view
+- postgres--pg16-transaction-atomic
+- postgres--pg16-view-same-columns
+- postgres--pg16-where-reevaluated
+- postgres--pg16-lock-held-to-end
+- postgres--pg16-lock-timeout
+- postgres--pg16-view-owner-permissions
+- postgres--primary-key-unique-not-null
+- postgres--pg16-select-privilege
+- postgres--pg16-schema-usage
+- postgres--pg16-drop-depended-refused
+- snowflake--alter-table-swap-with
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [overwrite-partition-or-table, idempotency-keys]
+listing:
+  media:
+    src: /stills/versioned-view-swap.png
+    alt: A view pointed from one version of a price list to the next

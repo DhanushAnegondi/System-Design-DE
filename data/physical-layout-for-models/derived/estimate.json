@@ -1,0 +1,69 @@
+{
+  "estimates": [
+    {
+      "id": "bytes_a_day",
+      "value": 200000000,
+      "unit": "bytes",
+      "formula": "rides * row_bytes",
+      "inputs": {
+        "rides": 1000000,
+        "row_bytes": 200
+      },
+      "label": "ride rows a day"
+    },
+    {
+      "id": "bytes_a_month",
+      "value": 6000000000,
+      "unit": "bytes",
+      "formula": "rides * row_bytes * month_days",
+      "inputs": {
+        "rides": 1000000,
+        "row_bytes": 200,
+        "month_days": 30
+      },
+      "label": "one monthly partition"
+    },
+    {
+      "id": "bytes_a_year",
+      "value": 73000000000,
+      "unit": "bytes",
+      "formula": "rides * row_bytes * year_days",
+      "inputs": {
+        "rides": 1000000,
+        "row_bytes": 200,
+        "year_days": 365
+      },
+      "label": "one year of rides"
+    },
+    {
+      "id": "station_partitions_a_year",
+      "value": 182500,
+      "unit": "partitions",
+      "formula": "stations * year_days",
+      "inputs": {
+        "stations": 500,
+        "year_days": 365
+      },
+      "label": "daily partitions per station, in a year"
+    },
+    {
+      "id": "bytes_a_station_partition",
+      "value": 400000,
+      "unit": "bytes",
+      "formula": "rides * row_bytes / stations",
+      "inputs": {
+        "rides": 1000000,
+        "row_bytes": 200,
+        "stations": 500
+      },
+      "label": "size of one daily partition per station"
+    }
+  ],
+  "terms": {
+    "rides": "rides a day (assumed)",
+    "row_bytes": "a row, before compression and indexes (assumed)",
+    "month_days": "days in the month (assumed)",
+    "year_days": "days in a year",
+    "stations": "stations (assumed)"
+  }
+}

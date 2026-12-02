@@ -1,0 +1,33 @@
+title: 'Overwrite a partition or table'
+summary: Rerun a load by replacing exactly what it wrote.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- pyiceberg--append
+- pyiceberg--overwrite-filter
+- pyiceberg--overwrite-snapshot-count
+- iceberg--commit-atomic-replace
+- iceberg--readers-consistent-snapshot
+- pyiceberg--dynamic-partition-overwrite
+- iceberg--spark-overwrite-default-static
+- iceberg--spark-static-overwrite-all
+- iceberg--spark-insert-overwrite-atomic
+- iceberg--spark-dynamic-overwrite
+- iceberg--spark-dynamic-overwrite-partitioning-changes
+- delta--replacewhere-atomic
+- delta--replacewhere-validates
+- delta--dynamic-partition-overwrite
+- iceberg--orphan-files-causes
+- airflow--data-interval
+- airflow--task-idempotent-rerun
+- aws--msk-managed-kafka
+components: [C2, C3, C16]
+versions: {pyiceberg: '0.12.0', deltalake: '1.7.0'}
+evidence: docs
+related: [idempotency-keys, idempotent-hourly-orders-load]
+listing:
+  media:
+    src: /stills/overwrite-partition-or-table.png
+    alt: The catalog pointer moved from the old table version to the corrected one

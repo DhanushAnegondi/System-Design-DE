@@ -1,0 +1,65 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../styles/tokens.css";
+@import "../styles/theme.css";
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Product marks and role icons are in colour at rest; a topic's concept glyph takes the accent when pointed at. */
+.brand-icon { color: var(--brand, inherit); transition: color 150ms ease; }
+.brand-icon-glyph { color: inherit; }
+.brand-icon-glyph:hover,
+.group:hover .brand-icon-glyph,
+.group:focus-visible .brand-icon-glyph,
+[data-brand="on"] .brand-icon-glyph { color: var(--accent); }
+/* Apache Kafka's mark is near black; on the dark ground it takes the ink. */
+[data-theme="dark"] .brand-icon[data-icon="kafka"] { --brand: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .brand-icon { transition: none; } }
+
+/* The header is sticky: anchors and focus must not land under it. 72px stuck on a phone, three rows to lg, one from lg. */
+html { scroll-padding-top: 5rem; }
+@media (min-width: 640px) { html { scroll-padding-top: 8.5rem; } }
+@media (min-width: 1024px) { html { scroll-padding-top: 6rem; } }
+/* The header's progress count and next title enter once when they change (HD-3). */
+@keyframes next-in { from { opacity: 0; transform: translateX(8px); } }
+/* A stage's control bar sticks to the bottom: focus must not land under it either. */
+@media (min-height: 32rem) { :is([data-section="walk"], [data-section="arch"], [data-stage-phases]) * { scroll-margin-bottom: 14rem; } }
+
+/* Header glass (DL-NAV1): opaque unless backdrop-filter works and the reader accepts transparency.
+   70% ground keeps ink at 85% above 4.5:1 over solid black or white (e2e/section-nav-glass.spec.ts). */
+.glass-bar { background: var(--ground); }
+@supports (backdrop-filter: blur(1px)) {
+  .glass-bar { background: color-mix(in srgb, var(--ground) 70%, transparent); backdrop-filter: blur(12px) saturate(1.8); }
+}
+/* The capsule is a lens: a lit top edge and a soft shadow, no outline. */
+.glass-capsule {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-capsule-lit), inset 0 -1px 2px color-mix(in srgb, var(--s-ink) 8%, transparent), 0 4px 14px color-mix(in srgb, var(--s-ink) 10%, transparent);
+}
+.glass-highlight {
+  background: color-mix(in srgb, var(--ground) 85%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight-lit), inset 0 -1px 1px color-mix(in srgb, var(--s-ink) 10%, transparent), 0 2px 8px color-mix(in srgb, var(--s-ink) 18%, transparent);
+}
+[data-theme="dark"] .glass-capsule { box-shadow: inset 0 1px 0 var(--glass-capsule-lit), 0 4px 14px var(--glass-capsule-drop); }
+[data-theme="dark"] .glass-highlight {
+  background: color-mix(in srgb, var(--ink) 10%, color-mix(in srgb, var(--ground) 85%, transparent));
+  box-shadow: inset 0 1px 0 var(--glass-highlight-lit), 0 2px 8px var(--glass-highlight-drop);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-bar { background: var(--ground); backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+  .glass-bar { background: Canvas; backdrop-filter: none; }
+  .glass-highlight { outline: 2px solid Highlight; outline-offset: -2px; }
+}

@@ -1,0 +1,257 @@
+<section data-section="need">
+
+## The problem
+
+Every night our bike-share has to work through one ride file for each of its 200 zones, and the operations team wants the totals when they sit down in the morning.
+
+Say each file takes 3 minutes. One after another, that is 600 minutes, or 10 hours. And somewhere in the pile there may be a file that is broken.
+
+Picture a supermarket on a busy evening. With one till, the queue reaches the door, so more tills open and shoppers are served side by side. A shopper with a damaged item is sent to the service desk, so nobody else has to wait. At closing time, someone checks that every till has reported before adding up the day.
+
+That is this whole page. Turning one job into many is called **fan-out**. Running all the parts is a **parallel split**. Sending each part down one path out of several is an **exclusive choice**.
+
+A few words keep the same meaning all the way down:
+
+- **Item:** one zone's file for one **ride day**, the date whose rides we are processing.
+- **Concurrency:** how many items are running at the same moment.
+- **Join:** the step that waits for the items and adds them up.
+- **Manifest:** the list of every zone we expect, and what happened to each.
+- **Quarantine:** a side place where a file that fails its check waits for a person.
+
+Here is what we promise the operations team:
+
+- Publish the ride day by 06:00.
+- Let a bad file hold up nothing but itself.
+- Load nothing twice.
+
+</section>
+
+<section data-section="flow">
+
+## Split, then choose
+
+Two questions sit behind every fan-out: what can run side by side, and where should this one go?
+
+### Split: do all of them
+
+In a parallel split, every path runs.
+
+If you know the few paths while you write the pipeline, write a task for each. If you only learn the list on the night, let the tool make one task per item.
+
+- In Airflow, a popular scheduler, `expand` makes a copy of a task for each entry in a list known at run time. A task after them can receive all their results. <Cite id="airflow--mapping-at-runtime airflow--map-result-collected" />
+- In AWS Step Functions, a **Parallel** state runs its branches as concurrently as possible and waits until all of them have ended. Its **Map** state repeats steps over many items. <Cite id="aws--sfn-parallel-waits-all aws--sfn-inline-map-40" />
+- In a Snowflake task graph, child tasks of the same parent run in parallel. <Cite id="snowflake--task-graph-children-parallel" />
+
+Here it is in Airflow, with at most 16 copies running at once:
+
+<Mapping />
+
+Notice what comes back: a short outcome, not the rides. Airflow's messages between tasks (XComs) are for small amounts of data, so each item writes its rows to storage and returns a status or a path. <Cite id="airflow--xcom-small-only airflow--max-active-tis-per-dag" />
+
+### Choose: send each one down one path
+
+In our exclusive choice, one question picks one path: does this file pass its check?
+
+We ask it inside the item's own task. It is a few lines of code, and 200 files need no extra tasks.
+
+You can also ask it in the scheduler, when the paths are different jobs you want to see and retry on their own. An Airflow **branch task** returns the id of the task to follow and skips the others, and that id must be a task directly after it. It may also return several ids, so "only one" is a rule you keep yourself. <Cite id="airflow--branch-others-skipped airflow--branch-id-directly-downstream airflow--branch-returns-id-or-list" />
+
+There is one trap worth knowing. By default a task needs all the tasks before it to succeed, and a skip is passed on. So a join after a branch gets skipped too, unless you give it the rule `none_failed_min_one_success`: nothing before it failed, and at least one succeeded. <Cite id="airflow--skip-cascades airflow--join-after-branch-rule airflow--trigger-rule-none-failed-min-one" />
+
+In Step Functions this question is a **Choice** state. If no rule matches and there is no `Default`, it raises an error. Our `Default` sends the file to quarantine and counts it. <Cite id="aws--sfn-choice-no-default-error" />
+
+### A copy for each consumer
+
+Sometimes the split is not about sharing work but about telling several listeners the same thing.
+
+Amazon's Simple Notification Service (SNS) has **topics**, places to announce a message. When you publish to one, it sends the message to a subscribed queue in Simple Queue Service (SQS). We give each consumer its own queue, so each gets its own copy and can fail without troubling the others. <Cite id="aws--sns-sqs-fanout" />
+
+That is a different question from several workers sharing one pile of work.
+
+### Which shape do you need
+
+Start from what you know in advance and who needs the result.
+
+<Shapes />
+
+### Items that can be run again
+
+Fan-out multiplies retries, so every item must be safe to run twice.
+
+Each zone gets its own **slot**: its manifest line, named by ride day and zone, which also holds its rows and the version of the file they came from. These are our rules:
+
+- An attempt first takes the next attempt number for its slot and saves it on its own, before reading anything.
+- Then, in one transaction, it locks the slot, checks number, version and content, and replaces rows and record together. <Cite id="postgres--pg16-transaction-atomic" />
+- A lower attempt number or version is **stale** and refused. The same version with the same content is a **duplicate**. The same version with other content is a **conflict**, held for a person.
+- A zone that is not on the manifest is refused.
+- The join publishes only when every expected zone is loaded or quarantined, and says how many of each. As it saves, it checks again that no slot or published row changed since it read them.
+
+Let us shrink the night to three zones so you can follow every number: z1 has 5 rides, z2 has 3, and the z3 file is broken. Try each group:
+
+<Cases />
+
+Look at the last group. A fixed file sent under the old version number is held, because version 1 is already recorded as quarantined. It needs a new version.
+
+<Race />
+
+</section>
+
+<section data-section="size">
+
+## How wide should you go?
+
+As wide as the slowest thing your workers share can take, and no wider.
+
+<AtOnce />
+
+At 128 the arithmetic looks lovely and the night fails, because most files cannot reach the database. The 128 slots of Airflow's default pool would not protect you here, so set the cap on the mapped task. <Cite id="airflow--default-pool-128 airflow--max-active-tis-per-dag" />
+
+There is also a floor. The join cannot start before the longest item ends, nor before the total work divided by the number of workers. When files differ a lot in size, start the big ones first.
+
+### Ten times the zones
+
+Growth reaches a limit before you expect it.
+
+<TenTimes />
+
+### Limits worth knowing
+
+These are the numbers an interviewer likes to hear you name.
+
+Step Functions has two kinds of Map state, Inline and Distributed, with different limits.
+
+<AirflowLimits />
+
+<CloudLimits />
+
+AWS also advises you not to set concurrency above what a downstream service can take. <Cite id="airflow--max-map-length airflow--default-pool-128 aws--sfn-inline-map-40 aws--sfn-map-default-concurrency aws--sfn-map-respect-downstream aws--sfn-map-tolerated-default-zero aws--sfn-history-25000 snowflake--task-graph-limits" />
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Five small checks catch a night that only looks finished.
+
+- Count the manifest lines for the ride day and compare with the active zones in your zone list. They must match.
+- After a publish, add loaded and quarantined. The sum must be the number of lines expected.
+- For each zone, compare the file version, outcome and ride count published with those in its slot. Allow an assumed 10 minutes for a correction to publish.
+- Before the deadline, look for lines that still have no outcome, and for a ride day with no publish.
+- Compare today's quarantine count with a normal day's.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The shape stays the same in production; what you add is a way to notice that something went missing.
+
+The "In production" board at the top follows a zone's file from export to the operations screen. The list task adds a manifest line for every active zone that has none, and fails if it ends up short. The manifest and the slots live in one table. Each worker copies a failing file to quarantine, then saves its zone's line in one transaction. The report API keeps totals and the quarantine list in a cache for an assumed 15 minutes in our design, so a repair can take that long to show.
+
+### What breaks, and how you repair it
+
+Each of these has a calm repair once you can see it.
+
+<Breaks />
+
+The new version matters for the reason you saw in the three-zone night. <Cite id="airflow--zero-length-map-skipped aws--sfn-choice-no-default-error aws--sfn-map-tolerated-default-zero" />
+
+Letting a map pass with a few failed children is a business decision, not a technical one. Those zones still have no outcome, so our join waits. To publish a partial day, you run those zones' workers with an instruction to quarantine them, then the join. The report says how many are missing, and loading one of them later takes a new version.
+
+### When not to fan out
+
+Splitting is not free, so sometimes one job is the better answer.
+
+- The files are many and tiny: one engine job can read them all without a task for each.
+- The items must happen in a set order.
+- Everything waits on one small shared system: more workers only add errors.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before you open each one.
+
+<Reveal question="200 files tonight, 5,000 next year. What changes?">
+
+**Strong:** I batch the items or move the split into an engine, and I name the list limit and the target's connection limit.
+
+**Weak:** "Raise the limit."
+
+</Reveal>
+
+<Reveal question="One file is bad. What happens?">
+
+**Strong:** the item records quarantine as its outcome, the others publish, and the manifest shows what is missing.
+
+**Weak:** "The run fails and we rerun everything."
+
+</Reveal>
+
+<Reveal question="How do you rerun one item safely?">
+
+**Strong:** it has its own slot, replaced in one transaction after checking attempt number and version. Then the join runs again.
+
+**Weak:** "Clear the task."
+
+</Reveal>
+
+<Reveal question="Parallel split or exclusive choice: what is the difference?">
+
+**Strong:** all paths against one chosen path. The join needs a different rule, and a skipped path must not skip the join.
+
+**Weak:** "Both are branching."
+
+</Reveal>
+
+<Reveal question="Why not set concurrency as high as it goes?">
+
+**Strong:** the slowest shared resource decides. A Distributed Map left unset can run up to 10,000 child executions at once.
+
+**Weak:** "More parallel is faster."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with 90 files: 89 take 4 minutes each and one takes 40.
+
+Ten run at once, there is no start-up time, and a free worker takes the next file in the list.
+
+<Reveal question="1. What is the earliest the join could start?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. When can it start if the big file is first in the list, and if it is last?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. One file fails its item in a Distributed Map with default settings. What happens? What if ToleratedFailurePercentage is 2, and then two files fail?">
+
+<PracticeAnswer only={3} />
+
+<Cite id="aws--sfn-map-tolerated-default-zero aws--sfn-map-tolerated-percentage" />
+
+</Reveal>
+
+<Reveal question="4. Step Functions routes csv and parquet files. A json file arrives and the Choice has no Default. What happens?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+<Reveal question="5. On a normal day the zone list comes back empty. What does Airflow do, and what should you add?">
+
+<PracticeAnswer only={5} />
+
+</Reveal>
+
+</section>

@@ -1,0 +1,6 @@
+{
+  "kafka": "#231F20",
+  "spark": "#E25A1C",
+  "trino": "#DD00A1",
+  "dbt": "#FF694B"
+}

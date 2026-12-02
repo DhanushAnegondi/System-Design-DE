@@ -1,0 +1,26 @@
+[
+  {
+    "path": "warehouse/idempotent/catalog.db",
+    "bytes": 20480
+  },
+  {
+    "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet",
+    "bytes": 8408
+  },
+  {
+    "path": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json",
+    "bytes": 1459
+  },
+  {
+    "path": "warehouse/idempotent/db/orders/metadata/00001-27653bf5-4a43-4273-9d55-e9e5ebe8a8d6.metadata.json",
+    "bytes": 2401
+  },
+  {
+    "path": "warehouse/idempotent/db/orders/metadata/edd0a0d3-de31-48be-ba42-253ea014b274-m0.avro",
+    "bytes": 5387
+  },
+  {
+    "path": "warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro",
+    "bytes": 1833
+  }
+]

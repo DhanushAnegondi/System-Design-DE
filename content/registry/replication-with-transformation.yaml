@@ -1,0 +1,35 @@
+title: 'Replication, as-is or transformed'
+summary: Copy data to another place, and hide what should not travel with it.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-physical-replication-byte-by-byte
+- postgres--pg16-logical-replication-by-identity
+- postgres--pg16-logical-replication-starts-with-snapshot
+- postgres--pg16-column-list-optional
+- postgres--pg16-column-list-not-security
+- postgres--pg16-logical-ddl-not-replicated
+- postgres--pg16-no-column-list-new-columns
+- postgres--pg16-standby-small-delay
+- postgres--pg16-repeatable-read-one-snapshot
+- postgres--pg16-transaction-atomic
+- postgres--pg16-sha256-function
+- postgres--pg16-hmac-needs-key
+- postgres--pg16-pgcrypto-clear-text
+- postgres--pg16-view-owner-permissions
+- snowflake--dynamic-masking-at-query-time
+- aws--dms-masking-on-load
+- aws--dms-hash-mask-sha256
+- aws--dms-hash-mask-keys
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3, C16]
+versions: {postgres: '16'}
+evidence: docs
+related: [full-and-incremental-loads, cdc-wal-debezium]
+listing:
+  media:
+    src: /stills/replication-with-transformation.png
+    alt: Riders and columns counted for the first copy run

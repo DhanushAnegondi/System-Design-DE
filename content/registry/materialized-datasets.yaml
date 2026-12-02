@@ -1,0 +1,46 @@
+title: 'Materialized datasets'
+summary: Store an answer, say how old it is, and keep it true.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-view-not-materialized
+- postgres--pg16-matview-not-current
+- postgres--materialized-view-not-current
+- postgres--pg16-refresh-replaces-contents
+- postgres--pg16-read-committed-statement-snapshot
+- postgres--pg16-advisory-xact-lock-waits
+- postgres--pg16-now-is-transaction-start
+- postgres--pg16-transaction-bundles-steps
+- postgres--pg16-refresh-concurrently-allows-selects
+- postgres--pg16-refresh-concurrently-needs-unique
+- postgres--pg16-refresh-one-at-a-time
+- postgres--pg16-refresh-no-data-unscannable
+- snowflake--stream-records-dml-changes
+- snowflake--stream-metadata-action
+- snowflake--stream-update-is-delete-insert-pair
+- snowflake--stream-advance-on-commit
+- snowflake--stream-dml-consumes-all
+- snowflake--stream-one-per-consumer
+- snowflake--task-one-instance-skips
+- snowflake--stream-stale
+- snowflake--stream-show-initial-rows
+- postgres--pg16-two-selects-differ
+- postgres--pg16-lock-timeout
+- postgres--pg16-truncate-skips-delete-triggers
+- snowflake--dynamic-table-query-and-target-lag
+- snowflake--dynamic-table-refresh-atomic
+- snowflake--dynamic-target-lag-staleness-target
+- snowflake--dynamic-lag-exceeded-min-60s
+- snowflake--dynamic-full-refresh-replaces
+- snowflake--materialized-view-always-current
+- snowflake--materialized-view-single-table
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [versioned-view-swap, full-and-incremental-loads, cdc-wal-debezium]
+listing:
+  media:
+    src: /stills/materialized-datasets.png
+    alt: One day of rides, its change marks and the summary the screen reads

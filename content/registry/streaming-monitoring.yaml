@@ -1,0 +1,53 @@
+﻿title: 'Streaming monitoring'
+summary: Four questions, four numbers for a streaming job (lag, event-time delay, state size and checkpoint health) and what to alert on.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--consumer-groups-tool-shows-lag
+- kafka--lag-metric-published-by-consumer
+- kafka--records-lag-max-current-offset
+- flink--source-commits-offsets-on-checkpoint
+- flink--kafka-source-offsets-not-for-recovery
+- flink--kafka-offset-commit-failure
+- flink--source-pending-records
+- flink--source-watermark-lag
+- flink--source-emit-event-time-lag
+- flink--source-idle-time
+- flink--metric-current-input-watermark
+- flink--idle-input-holds-watermark
+- flink--kafka-source-idle-needs-timeout
+- flink--late-records-dropped-metric
+- flink--checkpoint-full-size
+- flink--checkpoint-incremental-size-differs
+- flink--state-size-tracking-disabled
+- flink--checkpoint-completed-count
+- flink--metric-failed-checkpoints
+- flink--metric-last-checkpoint-duration
+- flink--checkpoint-timeout-default
+- flink--checkpoint-timeout-counts-as-failure
+- flink--tolerable-checkpoint-failures-zero
+- flink--metric-num-restarts
+- flink--checkpoint-end-to-end-duration
+- flink--checkpoint-next-waits-for-current
+- flink--checkpoint-barrier-delay-means-backpressure
+- flink--checkpoint-restored-count
+- flink--metric-busy-idle-backpressured
+- flink--backpressure-status-levels
+- flink--backpressure-means-downstream-slower
+- flink--backpressure-propagates-upstream
+- flink--unaligned-does-not-fix-backpressure
+- aws--alarm-missing-data-default
+- aws--alarm-missing-data-breaching
+- kafka--retention-is-a-read-deadline
+- kafka--producers-publish-events
+- flink--jdbc-upsert-with-primary-key
+components: [C2, C3]
+versions: {flink: '2.3', kafka: '4.4'}
+evidence: docs
+related: [event-time-watermarks, flink-state-checkpoints, streaming-into-iceberg]
+listing:
+  media:
+    src: /stills/streaming-monitoring.png
+    alt: Four questions about a late live map, each with its reading and verdict, and the slow part of the job

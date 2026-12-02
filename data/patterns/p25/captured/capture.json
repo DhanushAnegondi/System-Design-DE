@@ -1,0 +1,1859 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-28T14:13:13+00:00",
+ "sql": {
+  "001_schema.sql": "-- P25 fixture: 300 rides, 3 days of 100, riders r001 to r050 with 6 rides each (2 a day).\n-- rides is the page's table (range by day); ride_route is its vertical split half.\nDROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n\nCREATE VIEW seed AS\nSELECT 'x' || lpad(g::text, 3, '0') AS ride_id,\n       DATE '2026-03-01' + g / 100 AS ride_day,\n       'r' || lpad((g % 50 + 1)::text, 3, '0') AS rider_id,\n       (5 + g % 20)::numeric(8, 2) AS fare,\n       (SELECT string_agg(md5(g || ':' || i), '') FROM generate_series(1, 47) AS i) AS route\nFROM generate_series(0, 299) AS g;\n\nCREATE TABLE rides (\n    ride_id text, ride_day date, rider_id text, fare numeric(8, 2),\n    PRIMARY KEY (ride_id, ride_day)\n) PARTITION BY RANGE (ride_day);\nCREATE TABLE rides_20260301 PARTITION OF rides FOR VALUES FROM ('2026-03-01') TO ('2026-03-02');\nCREATE TABLE rides_20260302 PARTITION OF rides FOR VALUES FROM ('2026-03-02') TO ('2026-03-03');\nCREATE TABLE rides_20260303 PARTITION OF rides FOR VALUES FROM ('2026-03-03') TO ('2026-03-04');\nCREATE TABLE ride_route (ride_id text, ride_day date, route text, PRIMARY KEY (ride_id, ride_day));\n\n-- One row per ride id ever accepted. Kept after deletes and drops, so an old file writes nothing.\nCREATE TABLE ride_keys (ride_id text PRIMARY KEY, ride_day date NOT NULL, row_hash text NOT NULL);\n-- Staged input. The rows of a batch_id never change once staged.\nCREATE TABLE ride_in (\n    batch_id text, ride_id text, ride_day date, rider_id text, fare numeric(8, 2), route text\n);\n-- Readiness record: the exact batch that is a day's complete input. No row means not complete.\nCREATE TABLE day_input (ride_day date PRIMARY KEY, version int NOT NULL, batch_id text NOT NULL);\n-- What a replace applied. A day with a row here is closed to ordinary loads.\nCREATE TABLE day_applied (ride_day date PRIMARY KEY, version int NOT NULL, input_hash text NOT NULL);\n-- Retention cutoff, one row: an earlier day takes no new write. Moved forward only, under the day locks.\nCREATE TABLE retention (keep_from date NOT NULL);\nINSERT INTO retention VALUES ('2026-03-01');\n\nCREATE TABLE ride_wide (ride_id text, ride_day date, fare numeric(8, 2), route text);\nCREATE TABLE ride_core (ride_id text, ride_day date, fare numeric(8, 2));\n\nCREATE FUNCTION ride_hash(date, text, numeric, text) RETURNS text\n    LANGUAGE sql STABLE AS $$ SELECT md5(row($1, $2, $3, $4)::text) $$;\n\nCREATE FUNCTION is_day_partition(d date) RETURNS boolean LANGUAGE sql STABLE AS $$\n    SELECT EXISTS (\n        SELECT 1 FROM pg_inherits AS i JOIN pg_class AS c ON c.oid = i.inhrelid\n        WHERE c.oid = to_regclass('rides_' || to_char(d, 'YYYYMMDD'))\n          AND i.inhparent = 'rides'::regclass AND NOT i.inhdetachpending\n          AND pg_get_expr(c.relpartbound, c.oid)\n              = format('FOR VALUES FROM (%L) TO (%L)', d::text, (d + 1)::text)\n    )\n$$;\n\n-- Maintenance job: today and 7 days ahead, taken from the calendar.\nCREATE FUNCTION make_days(today date) RETURNS int LANGUAGE plpgsql\nSET lock_timeout = '2s' AS $$\nDECLARE d date; name text; made int := 0;\nBEGIN\n    PERFORM pg_advisory_xact_lock(2501);\n    FOR d IN SELECT g::date FROM generate_series(today, today + 7, interval '1 day') AS g LOOP\n        name := 'rides_' || to_char(d, 'YYYYMMDD');\n        IF to_regclass(name) IS NULL THEN\n            EXECUTE format('CREATE TABLE %I PARTITION OF rides FOR VALUES FROM (%L) TO (%L)',\n                           name, d::text, (d + 1)::text);\n            made := made + 1;\n        ELSIF NOT is_day_partition(d) THEN\n            RAISE EXCEPTION '% exists but is not the partition for %', name, d;\n        END IF;\n    END LOOP;\n    RETURN made;\nEND $$;\n\n-- Replace one named day from the input recorded complete for it.\nCREATE FUNCTION replace_day(d date) RETURNS text LANGUAGE plpgsql AS $$\nDECLARE ready day_input%ROWTYPE; done day_applied%ROWTYPE; hashed text;\nBEGIN\n    PERFORM pg_advisory_xact_lock(2500, d - DATE '2026-01-01');\n    IF EXISTS (SELECT 1 FROM retention WHERE keep_from > d) THEN RETURN 'retired'; END IF;\n    SELECT * INTO ready FROM day_input WHERE ride_day = d;\n    IF NOT FOUND THEN RETURN 'no input'; END IF;\n    SELECT md5(coalesce(string_agg(x, ',' ORDER BY x), '')) INTO hashed FROM (\n        SELECT DISTINCT ride_id || ride_hash(ride_day, rider_id, fare, route) AS x\n        FROM ride_in WHERE batch_id = ready.batch_id) AS input;\n    SELECT * INTO done FROM day_applied WHERE ride_day = d;\n    IF FOUND AND ready.version < done.version THEN RETURN 'older'; END IF;\n    IF FOUND AND ready.version = done.version THEN\n        RETURN CASE WHEN hashed = done.input_hash THEN 'same' ELSE 'held' END;\n    END IF;\n    IF EXISTS (SELECT 1 FROM ride_in WHERE batch_id = ready.batch_id AND ride_day <> d)\n       OR EXISTS (SELECT 1 FROM ride_in WHERE batch_id = ready.batch_id GROUP BY ride_id\n                  HAVING count(DISTINCT ride_hash(ride_day, rider_id, fare, route)) > 1) THEN\n        RAISE EXCEPTION 'batch % has another day or two rows for one id', ready.batch_id;\n    END IF;\n    INSERT INTO ride_keys\n    SELECT DISTINCT ride_id, ride_day, ride_hash(ride_day, rider_id, fare, route)\n    FROM ride_in WHERE batch_id = ready.batch_id ORDER BY 1\n    ON CONFLICT (ride_id) DO UPDATE SET row_hash = excluded.row_hash;\n    IF EXISTS (SELECT 1 FROM ride_in AS i JOIN ride_keys AS k ON k.ride_id = i.ride_id\n               WHERE i.batch_id = ready.batch_id AND k.ride_day <> d) THEN\n        RAISE EXCEPTION 'a ride id of batch % is stored under another day', ready.batch_id;\n    END IF;\n    DELETE FROM ride_route WHERE ride_day = d;\n    DELETE FROM rides WHERE ride_day = d;\n    INSERT INTO rides SELECT DISTINCT ride_id, ride_day, rider_id, fare\n        FROM ride_in WHERE batch_id = ready.batch_id;\n    INSERT INTO ride_route SELECT DISTINCT ride_id, ride_day, route\n        FROM ride_in WHERE batch_id = ready.batch_id;\n    INSERT INTO day_applied VALUES (d, ready.version, hashed)\n    ON CONFLICT (ride_day) DO UPDATE SET version = excluded.version, input_hash = excluded.input_hash;\n    RETURN 'replaced';\nEND $$;\n",
+  "cards.sql": "-- step: layouts\nCREATE TABLE ride_r (ride_id text, ride_day date, rider_id text, fare numeric(8, 2), route text)\n    PARTITION BY RANGE (ride_day);\nCREATE TABLE ride_r_20260301 PARTITION OF ride_r FOR VALUES FROM ('2026-03-01') TO ('2026-03-02');\nCREATE TABLE ride_r_20260302 PARTITION OF ride_r FOR VALUES FROM ('2026-03-02') TO ('2026-03-03');\nCREATE TABLE ride_r_20260303 PARTITION OF ride_r FOR VALUES FROM ('2026-03-03') TO ('2026-03-04');\n\nCREATE TABLE ride_h (ride_id text, ride_day date, rider_id text, fare numeric(8, 2), route text)\n    PARTITION BY HASH (rider_id);\nCREATE TABLE ride_h_0 PARTITION OF ride_h FOR VALUES WITH (MODULUS 4, REMAINDER 0);\nCREATE TABLE ride_h_1 PARTITION OF ride_h FOR VALUES WITH (MODULUS 4, REMAINDER 1);\nCREATE TABLE ride_h_2 PARTITION OF ride_h FOR VALUES WITH (MODULUS 4, REMAINDER 2);\nCREATE TABLE ride_h_3 PARTITION OF ride_h FOR VALUES WITH (MODULUS 4, REMAINDER 3);\n\nCREATE TABLE ride_rh (ride_id text, ride_day date, rider_id text, fare numeric(8, 2), route text)\n    PARTITION BY RANGE (ride_day);\nDO $$\nDECLARE d date; b int; day_table text;\nBEGIN\n    FOREACH d IN ARRAY ARRAY['2026-03-01', '2026-03-02', '2026-03-03']::date[] LOOP\n        day_table := 'ride_rh_' || to_char(d, 'YYYYMMDD');\n        EXECUTE format('CREATE TABLE %I PARTITION OF ride_rh FOR VALUES FROM (%L) TO (%L) '\n                       'PARTITION BY HASH (rider_id)', day_table, d, d + 1);\n        FOR b IN 0..3 LOOP\n            EXECUTE format('CREATE TABLE %I PARTITION OF %I FOR VALUES '\n                           'WITH (MODULUS 4, REMAINDER %s)', day_table || '_' || b, day_table, b);\n        END LOOP;\n    END LOOP;\nEND $$;\n\n-- step: read_day_and_rider\nEXPLAIN (COSTS OFF)\nSELECT ride_id, fare FROM ride_rh WHERE ride_day = DATE '2026-03-01' AND rider_id = 'r007';\n\n-- step: rows_per_bucket\nSELECT tableoid::regclass::text AS bucket, count(*) FROM ride_h GROUP BY 1 ORDER BY 1;\n\n-- step: duplicates\nSELECT ride_id, count(*) FROM rides GROUP BY ride_id HAVING count(*) > 1 ORDER BY ride_id;\n\n-- step: load\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock_shared(2500, ride_day - DATE '2026-01-01')\nFROM (SELECT DISTINCT ride_day FROM ride_in WHERE batch_id = 'b1' ORDER BY ride_day) AS days;\nCREATE TEMP TABLE new_key (ride_id text);\nWITH batch AS (\n    SELECT DISTINCT ride_id, ride_day, ride_hash(ride_day, rider_id, fare, route) AS row_hash\n    FROM ride_in WHERE batch_id = 'b1'\n), one AS (\n    SELECT * FROM batch\n    WHERE ride_id IN (SELECT ride_id FROM batch GROUP BY ride_id HAVING count(*) = 1)\n), added AS (\n    INSERT INTO ride_keys (ride_id, ride_day, row_hash)\n    SELECT ride_id, ride_day, row_hash FROM one\n    WHERE NOT EXISTS (SELECT 1 FROM day_applied AS a WHERE a.ride_day = one.ride_day)\n      AND ride_day >= (SELECT keep_from FROM retention)\n    ORDER BY ride_id\n    ON CONFLICT (ride_id) DO NOTHING\n    RETURNING ride_id\n)\nINSERT INTO new_key SELECT ride_id FROM added;\nINSERT INTO rides (ride_id, ride_day, rider_id, fare)\nSELECT o.ride_id, o.ride_day, o.rider_id, o.fare\nFROM (SELECT DISTINCT * FROM ride_in WHERE batch_id = 'b1') AS o\nJOIN new_key AS n ON n.ride_id = o.ride_id;\nINSERT INTO ride_route (ride_id, ride_day, route)\nSELECT o.ride_id, o.ride_day, o.route\nFROM (SELECT DISTINCT * FROM ride_in WHERE batch_id = 'b1') AS o\nJOIN new_key AS n ON n.ride_id = o.ride_id;\nSELECT DISTINCT i.ride_id AS held\nFROM ride_in AS i LEFT JOIN ride_keys AS k ON k.ride_id = i.ride_id\nWHERE i.batch_id = 'b1'\n  AND (k.ride_id IS NULL OR k.ride_day <> i.ride_day\n       OR k.row_hash <> ride_hash(i.ride_day, i.rider_id, i.fare, i.route))\nORDER BY 1;\nDROP TABLE new_key;\nCOMMIT;\n\n-- step: correct\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(2500, d - DATE '2026-01-01')\nFROM (SELECT d FROM (VALUES (DATE '2026-03-01'), (DATE '2026-03-02')) AS v (d) ORDER BY d) AS days;\nDO $$\nBEGIN\n    IF EXISTS (SELECT 1 FROM retention\n               WHERE keep_from > LEAST(DATE '2026-03-01', DATE '2026-03-02')) THEN\n        RAISE EXCEPTION 'a day of this correction is retired';\n    END IF;\n    PERFORM 1 FROM ride_keys WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01' FOR UPDATE;\n    IF NOT FOUND THEN\n        RAISE EXCEPTION 'x1 is not stored under 2026-03-01: start again with its days';\n    END IF;\nEND $$;\nDELETE FROM ride_route WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01';\nDELETE FROM rides WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01';\nINSERT INTO rides SELECT ride_id, ride_day, rider_id, fare FROM ride_in WHERE batch_id = 'fix1';\nINSERT INTO ride_route SELECT ride_id, ride_day, route FROM ride_in WHERE batch_id = 'fix1';\nUPDATE ride_keys AS k\nSET ride_day = i.ride_day, row_hash = ride_hash(i.ride_day, i.rider_id, i.fare, i.route)\nFROM ride_in AS i WHERE i.batch_id = 'fix1' AND k.ride_id = i.ride_id;\nCOMMIT;\n\n-- step: overwrite_present_days\nDELETE FROM rides\nWHERE ride_day IN (SELECT DISTINCT ride_day FROM ride_in WHERE batch_id = 'empty');\n\n-- step: replace\nSELECT replace_day(DATE '2026-03-02');\n\n-- step: repair\nBEGIN ISOLATION LEVEL READ COMMITTED;\nLOCK TABLE rides IN ACCESS EXCLUSIVE MODE;\nCREATE TEMP TABLE moved ON COMMIT DROP AS\n    SELECT * FROM rides_default WHERE ride_day = DATE '2026-03-04';\nDELETE FROM rides_default WHERE ride_day = DATE '2026-03-04';\nDO $$\nBEGIN\n    IF to_regclass('rides_20260304') IS NULL THEN\n        CREATE TABLE rides_20260304 PARTITION OF rides\n            FOR VALUES FROM ('2026-03-04') TO ('2026-03-05');\n    ELSIF NOT is_day_partition(DATE '2026-03-04') THEN\n        RAISE EXCEPTION 'rides_20260304 exists but is not the partition for 2026-03-04';\n    END IF;\nEND $$;\nINSERT INTO rides SELECT * FROM moved;\nCOMMIT;\n\n-- step: attach\nBEGIN ISOLATION LEVEL READ COMMITTED;\nCREATE TABLE rides_20260305 (LIKE rides INCLUDING DEFAULTS INCLUDING CONSTRAINTS);\nALTER TABLE rides ATTACH PARTITION rides_20260305\n    FOR VALUES FROM ('2026-03-05') TO ('2026-03-06');\nCOMMIT;\n\n-- step: close_day\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(2500, d - DATE '2026-01-01')\nFROM (\n    SELECT g::date AS d\n    FROM retention, generate_series(keep_from, DATE '2026-03-01', interval '1 day') AS g\n    ORDER BY 1\n) AS days;\nUPDATE retention SET keep_from = DATE '2026-03-02' WHERE keep_from < DATE '2026-03-02';\nCOMMIT;\n\n-- step: detach_in_transaction\nBEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides DETACH PARTITION rides_20260301 CONCURRENTLY;\nCOMMIT;\n\n-- step: detach_concurrently\nALTER TABLE rides DETACH PARTITION rides_20260301 CONCURRENTLY;\n\n-- step: partition_state\nSELECT CASE\n    WHEN to_regclass('rides_20260301') IS NULL THEN 'gone'\n    WHEN i.inhrelid IS NULL THEN 'detached'\n    WHEN i.inhdetachpending THEN 'detach pending'\n    ELSE 'attached'\nEND AS state\nFROM (SELECT 1) AS one\nLEFT JOIN pg_inherits AS i\n    ON i.inhrelid = to_regclass('rides_20260301') AND i.inhparent = 'rides'::regclass;\n\n-- step: detach_finalize\nALTER TABLE rides DETACH PARTITION rides_20260301 FINALIZE;\n\n-- step: drop_routes\nDELETE FROM ride_route\nWHERE ride_day = DATE '2026-03-01'\n  AND NOT EXISTS (\n      SELECT 1 FROM pg_inherits\n      WHERE inhrelid = to_regclass('rides_20260301') AND inhparent = 'rides'::regclass\n  )\n  AND NOT EXISTS (SELECT 1 FROM rides WHERE ride_day = DATE '2026-03-01');\n\n-- step: split_read\nEXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)\nSELECT sum(fare) FROM ride_core;\n"
+ },
+ "isolation": "read committed",
+ "fixture": {
+  "rides": 300,
+  "days": 3,
+  "riders": 50,
+  "fare": "4350.00"
+ },
+ "layouts": {
+  "range": {
+   "day": {
+    "leaves": [
+     "ride_r_20260301"
+    ],
+    "rows": 100,
+    "plan": {
+     "Node Type": "Seq Scan",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Relation Name": "ride_r_20260301",
+     "Alias": "ride_r",
+     "Filter": "(ride_day = '2026-03-01'::date)"
+    }
+   },
+   "rider": {
+    "leaves": [
+     "ride_r_20260301",
+     "ride_r_20260302",
+     "ride_r_20260303"
+    ],
+    "rows": 6,
+    "plan": {
+     "Node Type": "Append",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Subplans Removed": 0,
+     "Plans": [
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_r_20260301",
+       "Alias": "ride_r_1",
+       "Filter": "(rider_id = 'r007'::text)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_r_20260302",
+       "Alias": "ride_r_2",
+       "Filter": "(rider_id = 'r007'::text)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_r_20260303",
+       "Alias": "ride_r_3",
+       "Filter": "(rider_id = 'r007'::text)"
+      }
+     ]
+    }
+   }
+  },
+  "hash": {
+   "day": {
+    "leaves": [
+     "ride_h_0",
+     "ride_h_1",
+     "ride_h_2",
+     "ride_h_3"
+    ],
+    "rows": 100,
+    "plan": {
+     "Node Type": "Append",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Subplans Removed": 0,
+     "Plans": [
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_h_0",
+       "Alias": "ride_h_1",
+       "Filter": "(ride_day = '2026-03-01'::date)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_h_1",
+       "Alias": "ride_h_2",
+       "Filter": "(ride_day = '2026-03-01'::date)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_h_2",
+       "Alias": "ride_h_3",
+       "Filter": "(ride_day = '2026-03-01'::date)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_h_3",
+       "Alias": "ride_h_4",
+       "Filter": "(ride_day = '2026-03-01'::date)"
+      }
+     ]
+    }
+   },
+   "rider": {
+    "leaves": [
+     "ride_h_3"
+    ],
+    "rows": 6,
+    "plan": {
+     "Node Type": "Seq Scan",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Relation Name": "ride_h_3",
+     "Alias": "ride_h",
+     "Filter": "(rider_id = 'r007'::text)"
+    }
+   },
+   "bucket_of_r007": [
+    3
+   ]
+  },
+  "both": {
+   "day": {
+    "leaves": [
+     "ride_rh_20260301_0",
+     "ride_rh_20260301_1",
+     "ride_rh_20260301_2",
+     "ride_rh_20260301_3"
+    ],
+    "rows": 100,
+    "plan": {
+     "Node Type": "Append",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Subplans Removed": 0,
+     "Plans": [
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_rh_20260301_0",
+       "Alias": "ride_rh_1",
+       "Filter": "(ride_day = '2026-03-01'::date)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_rh_20260301_1",
+       "Alias": "ride_rh_2",
+       "Filter": "(ride_day = '2026-03-01'::date)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_rh_20260301_2",
+       "Alias": "ride_rh_3",
+       "Filter": "(ride_day = '2026-03-01'::date)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_rh_20260301_3",
+       "Alias": "ride_rh_4",
+       "Filter": "(ride_day = '2026-03-01'::date)"
+      }
+     ]
+    }
+   },
+   "rider": {
+    "leaves": [
+     "ride_rh_20260301_3",
+     "ride_rh_20260302_3",
+     "ride_rh_20260303_3"
+    ],
+    "rows": 6,
+    "plan": {
+     "Node Type": "Append",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Subplans Removed": 0,
+     "Plans": [
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_rh_20260301_3",
+       "Alias": "ride_rh_1",
+       "Filter": "(rider_id = 'r007'::text)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_rh_20260302_3",
+       "Alias": "ride_rh_2",
+       "Filter": "(rider_id = 'r007'::text)"
+      },
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Member",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "ride_rh_20260303_3",
+       "Alias": "ride_rh_3",
+       "Filter": "(rider_id = 'r007'::text)"
+      }
+     ]
+    }
+   },
+   "day_and_rider": {
+    "leaves": [
+     "ride_rh_20260301_3"
+    ],
+    "rows": 2,
+    "plan": {
+     "Node Type": "Seq Scan",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Relation Name": "ride_rh_20260301_3",
+     "Alias": "ride_rh",
+     "Filter": "((ride_day = '2026-03-01'::date) AND (rider_id = 'r007'::text))"
+    }
+   }
+  },
+  "wrapped_day": {
+   "leaves": [
+    "ride_r_20260301",
+    "ride_r_20260302",
+    "ride_r_20260303"
+   ],
+   "rows": 100,
+   "plan": {
+    "Node Type": "Append",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Subplans Removed": 0,
+    "Plans": [
+     {
+      "Node Type": "Seq Scan",
+      "Parent Relationship": "Member",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "ride_r_20260301",
+      "Alias": "ride_r_1",
+      "Filter": "(to_char((ride_day)::timestamp with time zone, 'YYYY-MM-DD'::text) = '2026-03-01'::text)"
+     },
+     {
+      "Node Type": "Seq Scan",
+      "Parent Relationship": "Member",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "ride_r_20260302",
+      "Alias": "ride_r_2",
+      "Filter": "(to_char((ride_day)::timestamp with time zone, 'YYYY-MM-DD'::text) = '2026-03-01'::text)"
+     },
+     {
+      "Node Type": "Seq Scan",
+      "Parent Relationship": "Member",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "ride_r_20260303",
+      "Alias": "ride_r_3",
+      "Filter": "(to_char((ride_day)::timestamp with time zone, 'YYYY-MM-DD'::text) = '2026-03-01'::text)"
+     }
+    ]
+   }
+  },
+  "pruning_off": {
+   "leaves": [
+    "ride_r_20260301",
+    "ride_r_20260302",
+    "ride_r_20260303"
+   ],
+   "rows": 100,
+   "plan": {
+    "Node Type": "Append",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Subplans Removed": 0,
+    "Plans": [
+     {
+      "Node Type": "Seq Scan",
+      "Parent Relationship": "Member",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "ride_r_20260301",
+      "Alias": "ride_r_1",
+      "Filter": "(ride_day = '2026-03-01'::date)"
+     },
+     {
+      "Node Type": "Seq Scan",
+      "Parent Relationship": "Member",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "ride_r_20260302",
+      "Alias": "ride_r_2",
+      "Filter": "(ride_day = '2026-03-01'::date)"
+     },
+     {
+      "Node Type": "Seq Scan",
+      "Parent Relationship": "Member",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "ride_r_20260303",
+      "Alias": "ride_r_3",
+      "Filter": "(ride_day = '2026-03-01'::date)"
+     }
+    ]
+   }
+  },
+  "generic_plan": {
+   "subplans_removed": 2,
+   "leaves": [
+    "ride_r_20260301"
+   ],
+   "rows": 100,
+   "plan": {
+    "Node Type": "Append",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Actual Rows": 100,
+    "Actual Loops": 1,
+    "Subplans Removed": 2,
+    "Plans": [
+     {
+      "Node Type": "Seq Scan",
+      "Parent Relationship": "Member",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "ride_r_20260301",
+      "Alias": "ride_r_1",
+      "Actual Rows": 100,
+      "Actual Loops": 1,
+      "Filter": "(ride_day = $1)",
+      "Rows Removed by Filter": 0
+     }
+    ]
+   }
+  }
+ },
+ "skew": {
+  "before": {
+   "ride_h_0": 96,
+   "ride_h_1": 42,
+   "ride_h_2": 60,
+   "ride_h_3": 102
+  },
+  "after": {
+   "ride_h_0": 96,
+   "ride_h_1": 42,
+   "ride_h_2": 260,
+   "ride_h_3": 102
+  }
+ },
+ "keys": {
+  "id_only": {
+   "sqlstate": "0A000",
+   "message": "unique constraint on partitioned table must include all partitioning columns"
+  },
+  "nested_without_rider": {
+   "sqlstate": "0A000",
+   "message": "unique constraint on partitioned table must include all partitioning columns"
+  },
+  "nested_with_both": {
+   "row_count": -1,
+   "rows": []
+  },
+  "moved_day_rows": 2,
+  "duplicates": [
+   [
+    "x1",
+    2
+   ]
+  ]
+ },
+ "load": {
+  "first": {
+   "rides": 2,
+   "routes": 2,
+   "keys": 2,
+   "held": []
+  },
+  "again": {
+   "rides": 2,
+   "routes": 2,
+   "keys": 2,
+   "held": []
+  },
+  "changed_day": {
+   "rides": 2,
+   "routes": 2,
+   "keys": 2,
+   "held": [
+    "x1"
+   ]
+  },
+  "changed_payload": {
+   "rides": 2,
+   "routes": 2,
+   "keys": 2,
+   "held": [
+    "x1"
+   ]
+  },
+  "same_row_twice": {
+   "rides": 3,
+   "routes": 3,
+   "keys": 3,
+   "held": []
+  },
+  "two_days_in_one_batch": {
+   "rides": 3,
+   "routes": 3,
+   "keys": 3,
+   "held": [
+    "x4"
+   ]
+  }
+ },
+ "load_aborted": {
+  "rides": 0,
+  "routes": 0,
+  "keys": 0,
+  "rerun": [
+   2,
+   2,
+   2
+  ]
+ },
+ "race": {
+  "same_row": {
+   "waiting": "transactionid",
+   "rides": 1,
+   "routes": 1,
+   "keys": 1,
+   "held": []
+  },
+  "other_day": {
+   "waiting": "transactionid",
+   "rides": 1,
+   "routes": 1,
+   "keys": 1,
+   "held": [
+    "x9"
+   ]
+  },
+  "key_order": {
+   "second_key_free_while_both_wait": true,
+   "errors": [],
+   "rides": 2
+  }
+ },
+ "correction": {
+  "after": [
+   [
+    "x1",
+    "2026-03-02",
+    1,
+    1
+   ]
+  ],
+  "rerun": {
+   "sqlstate": "P0001",
+   "message": "x1 is not stored under 2026-03-01: start again with its days"
+  },
+  "old_file_held": [
+   "x1"
+  ]
+ },
+ "replace": {
+  "present_days_empty_batch": 100,
+  "missing_input": {
+   "result": "no input",
+   "rows": 100
+  },
+  "empty": {
+   "result": "replaced",
+   "rows": 0,
+   "keys": 100,
+   "version": 2
+  },
+  "identical_retry": {
+   "result": "same"
+  },
+  "older": {
+   "result": "older",
+   "rows": 0,
+   "version": 2
+  },
+  "same_version_other_data": {
+   "result": "held",
+   "rows": 0,
+   "version": 2
+  },
+  "old_file": {
+   "rows": 0,
+   "held": []
+  },
+  "removed_id_on_an_open_day": {
+   "written": 0,
+   "held": [
+    "x100"
+   ]
+  },
+  "new_id_on_the_closed_day": {
+   "written": 0,
+   "held": [
+    "n1"
+   ]
+  },
+  "other_day_id": {
+   "error": {
+    "sqlstate": "P0001",
+    "message": "a ride id of batch bad is stored under another day"
+   },
+   "unchanged": true
+  },
+  "aborted": {
+   "unchanged": true,
+   "rerun": "replaced"
+  },
+  "two_at_once": {
+   "waiting": {
+    "locktype": "advisory",
+    "blocked_by_first": true
+   },
+   "results": [
+    "replaced",
+    "same"
+   ],
+   "rides": 100,
+   "routes": 100
+  },
+  "loader_during": {
+   "waiting": {
+    "locktype": "advisory",
+    "blocked_by_first": true
+   },
+   "rides": 100,
+   "held": [
+    "n2"
+   ]
+  }
+ },
+ "partitions": {
+  "no_partition": {
+   "error": {
+    "sqlstate": "23514",
+    "message": "no partition of relation \"rides\" found for row"
+   },
+   "rows_after": 300
+  },
+  "default_takes": [
+   [
+    "n4",
+    "rides_default"
+   ]
+  ],
+  "create_over_default": {
+   "sqlstate": "23514",
+   "message": "updated partition constraint for default partition \"rides_default\" would be violated by some row"
+  }
+ },
+ "repair": {
+  "aborted": {
+   "rows": [
+    [
+     "n4",
+     "rides_default"
+    ]
+   ],
+   "partition": false
+  },
+  "before": [
+   [
+    "n4",
+    "rides_default"
+   ]
+  ],
+  "waiting": {
+   "locktype": "relation",
+   "blocked_by_first": true
+  },
+  "after": [
+   [
+    "n4",
+    "rides_20260304"
+   ],
+   [
+    "n5",
+    "rides_20260304"
+   ]
+  ],
+  "second_run": {
+   "moved": 0,
+   "rows": 2
+  },
+  "impostor": {
+   "sqlstate": "P0001",
+   "message": "rides_20260304 exists but is not the partition for 2026-03-04"
+  }
+ },
+ "job": {
+  "first": 8,
+  "second": 0,
+  "partitions": [
+   "rides_20260301",
+   "rides_20260302",
+   "rides_20260303",
+   "rides_20260304",
+   "rides_20260305",
+   "rides_20260306",
+   "rides_20260307",
+   "rides_20260308",
+   "rides_20260309",
+   "rides_20260310",
+   "rides_20260311"
+  ],
+  "empty_day_bound": "FOR VALUES FROM ('2026-03-06') TO ('2026-03-07')",
+  "routed_to": [
+   [
+    "n6",
+    "rides_20260306"
+   ]
+  ],
+  "two_sessions": {
+   "waiting": {
+    "locktype": "advisory",
+    "blocked_by_first": true
+   },
+   "created": [
+    8,
+    0
+   ]
+  },
+  "impostor": {
+   "sqlstate": "P0001",
+   "message": "rides_20260305 exists but is not the partition for 2026-03-05"
+  }
+ },
+ "detach": {
+  "in_transaction": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides DETACH PARTITION rides_20260301 CONCURRENTLY;\nCOMMIT;",
+   "sqlstate": "25001",
+   "message": "ALTER TABLE ... DETACH CONCURRENTLY cannot run inside a transaction block"
+  },
+  "with_default": {
+   "sqlstate": "55000",
+   "message": "cannot detach partitions concurrently when a default partition exists"
+  },
+  "plain_concurrent": "detached",
+  "interrupted": {
+   "sqlstate": "57014",
+   "message": "canceling statement due to user request"
+  },
+  "restarts": {
+   "attached": {
+    "found": "attached",
+    "end": "gone",
+    "routes": 0
+   },
+   "detach pending": {
+    "found": "detach pending",
+    "end": "gone",
+    "routes": 0
+   },
+   "detached": {
+    "found": "detached",
+    "end": "gone",
+    "routes": 0
+   },
+   "gone": {
+    "found": "gone",
+    "end": "gone",
+    "routes": 0
+   }
+  },
+  "refused": {
+   "found": "attached",
+   "end": "attached",
+   "routes": 100
+  },
+  "routes_while_pending": 100,
+  "routes_of_rides_in_default": 1,
+  "replay_after_drop": {
+   "written": 0,
+   "held": []
+  }
+ },
+ "retired": {
+  "unseen_id": {
+   "held": [
+    "n9"
+   ],
+   "written": [
+    0,
+    0,
+    0
+   ],
+   "default_rows": 0
+  },
+  "correction": {
+   "message": "a day of this correction is retired",
+   "unchanged": true
+  },
+  "replace": {
+   "result": "retired",
+   "rows": 100
+  },
+  "close_waits_for_load": {
+   "waiting": {
+    "locktype": "advisory",
+    "blocked_by_first": true
+   },
+   "rides": 1,
+   "keep_from": "2026-03-02"
+  },
+  "load_waits_for_close": {
+   "waiting": {
+    "locktype": "advisory",
+    "blocked_by_first": true
+   },
+   "rides": 0,
+   "held": [
+    "n8"
+   ]
+  }
+ },
+ "split": {
+  "inline": {
+   "route_bytes": 1508,
+   "heap_bytes": 491520,
+   "toast_bytes": 0,
+   "sum": "4350.00",
+   "wide_buffers": 60,
+   "core_buffers": 2,
+   "wide_reading_route_buffers": 60
+  },
+  "out_of_line": {
+   "route_bytes": 8000,
+   "heap_bytes": 24576,
+   "toast_bytes": 2482176,
+   "sum": "4350.00",
+   "wide_buffers": 3,
+   "core_buffers": 2,
+   "wide_reading_route_buffers": 1205
+  }
+ },
+ "iceberg": {
+  "pyiceberg": "0.12.0",
+  "metrics_on": {
+   "after_first_append": {
+    "all": {
+     "files": [
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 3
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 3
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 3
+      }
+     ],
+     "rows": 300,
+     "riders": 50,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+    },
+    "rider": {
+     "files": [
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 1
+      }
+     ],
+     "rows": 6,
+     "riders": 1,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "b9c3619e423363ba717975a63c9647236744c519f8716124fb354ffdc74b5127"
+    },
+    "day": {
+     "files": [
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 3
+      }
+     ],
+     "rows": 100,
+     "riders": 50,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "8dab6fd5af52d4ebc37bf3fceb2624c547585181f93f9857b2c3805ba049349c"
+    },
+    "day_and_rider": {
+     "files": [
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      }
+     ],
+     "rows": 2,
+     "riders": 1,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "2ca5e8b712ea2f2e710e781c01c84ced6af469e8e7d6ac91cee6ce04390a3350"
+    }
+   },
+   "after_second_append": {
+    "all": {
+     "files": [
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 3
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 3
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 3
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 3
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 3
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 3
+      }
+     ],
+     "rows": 600,
+     "riders": 50,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "b12d284ea07acb62625df903a548c49af5d8a140a3fb8ac9f3a04931f792ef79"
+    },
+    "rider": {
+     "files": [
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-03",
+       "bucket": 1
+      }
+     ],
+     "rows": 12,
+     "riders": 1,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "a125ffbe9724dc2a74c3603517d120e91b7a57511cd325de32a6b521f4bbbd13"
+    },
+    "day": {
+     "files": [
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 3
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 3
+      }
+     ],
+     "rows": 200,
+     "riders": 50,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "ad5b905816eb0799b8e346d12c3f444eb298ab1fc3c510cf254af4fab77e6948"
+    },
+    "day_and_rider": {
+     "files": [
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 4,
+       "day": "2026-03-01",
+       "bucket": 1
+      }
+     ],
+     "rows": 4,
+     "riders": 1,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "c5bbcfa3229b5e37899031b73e04e6c1a9ebbe17449cdd9924503bff9b0ba259"
+    }
+   }
+  },
+  "metrics_off": {
+   "after_first_append": {
+    "all": {
+     "files": [
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 3
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 3
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 3
+      }
+     ],
+     "rows": 300,
+     "riders": 50,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+    },
+    "rider": {
+     "files": [
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 1
+      }
+     ],
+     "rows": 6,
+     "riders": 1,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "b9c3619e423363ba717975a63c9647236744c519f8716124fb354ffdc74b5127"
+    },
+    "day": {
+     "files": [
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 3
+      }
+     ],
+     "rows": 100,
+     "riders": 50,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "8dab6fd5af52d4ebc37bf3fceb2624c547585181f93f9857b2c3805ba049349c"
+    },
+    "day_and_rider": {
+     "files": [
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      }
+     ],
+     "rows": 2,
+     "riders": 1,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "2ca5e8b712ea2f2e710e781c01c84ced6af469e8e7d6ac91cee6ce04390a3350"
+    }
+   },
+   "after_second_append": {
+    "all": {
+     "files": [
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 3
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 3
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 3
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 3
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 3
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 3
+      }
+     ],
+     "rows": 600,
+     "riders": 50,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "b12d284ea07acb62625df903a548c49af5d8a140a3fb8ac9f3a04931f792ef79"
+    },
+    "rider": {
+     "files": [
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-02",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-03",
+       "bucket": 1
+      }
+     ],
+     "rows": 12,
+     "riders": 1,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "a125ffbe9724dc2a74c3603517d120e91b7a57511cd325de32a6b521f4bbbd13"
+    },
+    "day": {
+     "files": [
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 0
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 2
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 3
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 3
+      }
+     ],
+     "rows": 200,
+     "riders": 50,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "ad5b905816eb0799b8e346d12c3f444eb298ab1fc3c510cf254af4fab77e6948"
+    },
+    "day_and_rider": {
+     "files": [
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      },
+      {
+       "bounds": 0,
+       "day": "2026-03-01",
+       "bucket": 1
+      }
+     ],
+     "rows": 4,
+     "riders": 1,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "c5bbcfa3229b5e37899031b73e04e6c1a9ebbe17449cdd9924503bff9b0ba259"
+    }
+   }
+  },
+  "flat_metrics_off": {
+   "after_first_append": {
+    "all": {
+     "files": [
+      {
+       "bounds": 0
+      }
+     ],
+     "rows": 300,
+     "riders": 50,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "3403d71c8a7d641a2f14920a4510576bacf8b7366fac22dcc0444d727e898165"
+    },
+    "rider": {
+     "files": [
+      {
+       "bounds": 0
+      }
+     ],
+     "rows": 6,
+     "riders": 1,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "b9c3619e423363ba717975a63c9647236744c519f8716124fb354ffdc74b5127"
+    },
+    "day": {
+     "files": [
+      {
+       "bounds": 0
+      }
+     ],
+     "rows": 100,
+     "riders": 50,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "8dab6fd5af52d4ebc37bf3fceb2624c547585181f93f9857b2c3805ba049349c"
+    },
+    "day_and_rider": {
+     "files": [
+      {
+       "bounds": 0
+      }
+     ],
+     "rows": 2,
+     "riders": 1,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "2ca5e8b712ea2f2e710e781c01c84ced6af469e8e7d6ac91cee6ce04390a3350"
+    }
+   },
+   "after_second_append": {
+    "all": {
+     "files": [
+      {
+       "bounds": 0
+      },
+      {
+       "bounds": 0
+      }
+     ],
+     "rows": 600,
+     "riders": 50,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "b12d284ea07acb62625df903a548c49af5d8a140a3fb8ac9f3a04931f792ef79"
+    },
+    "rider": {
+     "files": [
+      {
+       "bounds": 0
+      },
+      {
+       "bounds": 0
+      }
+     ],
+     "rows": 12,
+     "riders": 1,
+     "days": [
+      "2026-03-01",
+      "2026-03-02",
+      "2026-03-03"
+     ],
+     "ids_sha256": "a125ffbe9724dc2a74c3603517d120e91b7a57511cd325de32a6b521f4bbbd13"
+    },
+    "day": {
+     "files": [
+      {
+       "bounds": 0
+      },
+      {
+       "bounds": 0
+      }
+     ],
+     "rows": 200,
+     "riders": 50,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "ad5b905816eb0799b8e346d12c3f444eb298ab1fc3c510cf254af4fab77e6948"
+    },
+    "day_and_rider": {
+     "files": [
+      {
+       "bounds": 0
+      },
+      {
+       "bounds": 0
+      }
+     ],
+     "rows": 4,
+     "riders": 1,
+     "days": [
+      "2026-03-01"
+     ],
+     "ids_sha256": "c5bbcfa3229b5e37899031b73e04e6c1a9ebbe17449cdd9924503bff9b0ba259"
+    }
+   }
+  }
+ },
+ "cards": {
+  "layouts": {
+   "sql": "CREATE TABLE ride_r (ride_id text, ride_day date, rider_id text, fare numeric(8, 2), route text)\n    PARTITION BY RANGE (ride_day);\nCREATE TABLE ride_r_20260301 PARTITION OF ride_r FOR VALUES FROM ('2026-03-01') TO ('2026-03-02');\nCREATE TABLE ride_r_20260302 PARTITION OF ride_r FOR VALUES FROM ('2026-03-02') TO ('2026-03-03');\nCREATE TABLE ride_r_20260303 PARTITION OF ride_r FOR VALUES FROM ('2026-03-03') TO ('2026-03-04');\n\nCREATE TABLE ride_h (ride_id text, ride_day date, rider_id text, fare numeric(8, 2), route text)\n    PARTITION BY HASH (rider_id);\nCREATE TABLE ride_h_0 PARTITION OF ride_h FOR VALUES WITH (MODULUS 4, REMAINDER 0);\nCREATE TABLE ride_h_1 PARTITION OF ride_h FOR VALUES WITH (MODULUS 4, REMAINDER 1);\nCREATE TABLE ride_h_2 PARTITION OF ride_h FOR VALUES WITH (MODULUS 4, REMAINDER 2);\nCREATE TABLE ride_h_3 PARTITION OF ride_h FOR VALUES WITH (MODULUS 4, REMAINDER 3);\n\nCREATE TABLE ride_rh (ride_id text, ride_day date, rider_id text, fare numeric(8, 2), route text)\n    PARTITION BY RANGE (ride_day);\nDO $$\nDECLARE d date; b int; day_table text;\nBEGIN\n    FOREACH d IN ARRAY ARRAY['2026-03-01', '2026-03-02', '2026-03-03']::date[] LOOP\n        day_table := 'ride_rh_' || to_char(d, 'YYYYMMDD');\n        EXECUTE format('CREATE TABLE %I PARTITION OF ride_rh FOR VALUES FROM (%L) TO (%L) '\n                       'PARTITION BY HASH (rider_id)', day_table, d, d + 1);\n        FOR b IN 0..3 LOOP\n            EXECUTE format('CREATE TABLE %I PARTITION OF %I FOR VALUES '\n                           'WITH (MODULUS 4, REMAINDER %s)', day_table || '_' || b, day_table, b);\n        END LOOP;\n    END LOOP;\nEND $$;",
+   "results": []
+  },
+  "read_day_and_rider": {
+   "sql": "EXPLAIN (COSTS OFF)\nSELECT ride_id, fare FROM ride_rh WHERE ride_day = DATE '2026-03-01' AND rider_id = 'r007';",
+   "results": [
+    [
+     [
+      "Seq Scan on ride_rh_20260301_3 ride_rh"
+     ],
+     [
+      "  Filter: ((ride_day = '2026-03-01'::date) AND (rider_id = 'r007'::text))"
+     ]
+    ]
+   ]
+  },
+  "rows_per_bucket": {
+   "sql": "SELECT tableoid::regclass::text AS bucket, count(*) FROM ride_h GROUP BY 1 ORDER BY 1;",
+   "results": [
+    [
+     [
+      "ride_h_0",
+      96
+     ],
+     [
+      "ride_h_1",
+      42
+     ],
+     [
+      "ride_h_2",
+      60
+     ],
+     [
+      "ride_h_3",
+      102
+     ]
+    ]
+   ]
+  },
+  "duplicates": {
+   "sql": "SELECT ride_id, count(*) FROM rides GROUP BY ride_id HAVING count(*) > 1 ORDER BY ride_id;",
+   "results": [
+    [
+     [
+      "x1",
+      2
+     ]
+    ]
+   ]
+  },
+  "load": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock_shared(2500, ride_day - DATE '2026-01-01')\nFROM (SELECT DISTINCT ride_day FROM ride_in WHERE batch_id = 'b1' ORDER BY ride_day) AS days;\nCREATE TEMP TABLE new_key (ride_id text);\nWITH batch AS (\n    SELECT DISTINCT ride_id, ride_day, ride_hash(ride_day, rider_id, fare, route) AS row_hash\n    FROM ride_in WHERE batch_id = 'b1'\n), one AS (\n    SELECT * FROM batch\n    WHERE ride_id IN (SELECT ride_id FROM batch GROUP BY ride_id HAVING count(*) = 1)\n), added AS (\n    INSERT INTO ride_keys (ride_id, ride_day, row_hash)\n    SELECT ride_id, ride_day, row_hash FROM one\n    WHERE NOT EXISTS (SELECT 1 FROM day_applied AS a WHERE a.ride_day = one.ride_day)\n      AND ride_day >= (SELECT keep_from FROM retention)\n    ORDER BY ride_id\n    ON CONFLICT (ride_id) DO NOTHING\n    RETURNING ride_id\n)\nINSERT INTO new_key SELECT ride_id FROM added;\nINSERT INTO rides (ride_id, ride_day, rider_id, fare)\nSELECT o.ride_id, o.ride_day, o.rider_id, o.fare\nFROM (SELECT DISTINCT * FROM ride_in WHERE batch_id = 'b1') AS o\nJOIN new_key AS n ON n.ride_id = o.ride_id;\nINSERT INTO ride_route (ride_id, ride_day, route)\nSELECT o.ride_id, o.ride_day, o.route\nFROM (SELECT DISTINCT * FROM ride_in WHERE batch_id = 'b1') AS o\nJOIN new_key AS n ON n.ride_id = o.ride_id;\nSELECT DISTINCT i.ride_id AS held\nFROM ride_in AS i LEFT JOIN ride_keys AS k ON k.ride_id = i.ride_id\nWHERE i.batch_id = 'b1'\n  AND (k.ride_id IS NULL OR k.ride_day <> i.ride_day\n       OR k.row_hash <> ride_hash(i.ride_day, i.rider_id, i.fare, i.route))\nORDER BY 1;\nDROP TABLE new_key;\nCOMMIT;",
+   "results": [
+    [
+     [
+      ""
+     ]
+    ],
+    []
+   ]
+  },
+  "correct": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(2500, d - DATE '2026-01-01')\nFROM (SELECT d FROM (VALUES (DATE '2026-03-01'), (DATE '2026-03-02')) AS v (d) ORDER BY d) AS days;\nDO $$\nBEGIN\n    IF EXISTS (SELECT 1 FROM retention\n               WHERE keep_from > LEAST(DATE '2026-03-01', DATE '2026-03-02')) THEN\n        RAISE EXCEPTION 'a day of this correction is retired';\n    END IF;\n    PERFORM 1 FROM ride_keys WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01' FOR UPDATE;\n    IF NOT FOUND THEN\n        RAISE EXCEPTION 'x1 is not stored under 2026-03-01: start again with its days';\n    END IF;\nEND $$;\nDELETE FROM ride_route WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01';\nDELETE FROM rides WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01';\nINSERT INTO rides SELECT ride_id, ride_day, rider_id, fare FROM ride_in WHERE batch_id = 'fix1';\nINSERT INTO ride_route SELECT ride_id, ride_day, route FROM ride_in WHERE batch_id = 'fix1';\nUPDATE ride_keys AS k\nSET ride_day = i.ride_day, row_hash = ride_hash(i.ride_day, i.rider_id, i.fare, i.route)\nFROM ride_in AS i WHERE i.batch_id = 'fix1' AND k.ride_id = i.ride_id;\nCOMMIT;",
+   "results": [
+    [
+     [
+      ""
+     ],
+     [
+      ""
+     ]
+    ]
+   ]
+  },
+  "overwrite_present_days": {
+   "sql": "DELETE FROM rides\nWHERE ride_day IN (SELECT DISTINCT ride_day FROM ride_in WHERE batch_id = 'empty');",
+   "results": []
+  },
+  "replace": {
+   "sql": "SELECT replace_day(DATE '2026-03-02');",
+   "results": [
+    [
+     [
+      "replaced"
+     ]
+    ]
+   ]
+  },
+  "repair": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nLOCK TABLE rides IN ACCESS EXCLUSIVE MODE;\nCREATE TEMP TABLE moved ON COMMIT DROP AS\n    SELECT * FROM rides_default WHERE ride_day = DATE '2026-03-04';\nDELETE FROM rides_default WHERE ride_day = DATE '2026-03-04';\nDO $$\nBEGIN\n    IF to_regclass('rides_20260304') IS NULL THEN\n        CREATE TABLE rides_20260304 PARTITION OF rides\n            FOR VALUES FROM ('2026-03-04') TO ('2026-03-05');\n    ELSIF NOT is_day_partition(DATE '2026-03-04') THEN\n        RAISE EXCEPTION 'rides_20260304 exists but is not the partition for 2026-03-04';\n    END IF;\nEND $$;\nINSERT INTO rides SELECT * FROM moved;\nCOMMIT;",
+   "results": []
+  },
+  "attach": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nCREATE TABLE rides_20260305 (LIKE rides INCLUDING DEFAULTS INCLUDING CONSTRAINTS);\nALTER TABLE rides ATTACH PARTITION rides_20260305\n    FOR VALUES FROM ('2026-03-05') TO ('2026-03-06');\nCOMMIT;",
+   "results": []
+  },
+  "detach_in_transaction": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nALTER TABLE rides DETACH PARTITION rides_20260301 CONCURRENTLY;\nCOMMIT;",
+   "sqlstate": "25001",
+   "message": "ALTER TABLE ... DETACH CONCURRENTLY cannot run inside a transaction block"
+  },
+  "detach_concurrently": {
+   "sql": "ALTER TABLE rides DETACH PARTITION rides_20260301 CONCURRENTLY;",
+   "results": []
+  },
+  "partition_state": {
+   "sql": "SELECT CASE\n    WHEN to_regclass('rides_20260301') IS NULL THEN 'gone'\n    WHEN i.inhrelid IS NULL THEN 'detached'\n    WHEN i.inhdetachpending THEN 'detach pending'\n    ELSE 'attached'\nEND AS state\nFROM (SELECT 1) AS one\nLEFT JOIN pg_inherits AS i\n    ON i.inhrelid = to_regclass('rides_20260301') AND i.inhparent = 'rides'::regclass;",
+   "results": [
+    [
+     [
+      "detached"
+     ]
+    ]
+   ]
+  },
+  "close_day": {
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT pg_advisory_xact_lock(2500, d - DATE '2026-01-01')\nFROM (\n    SELECT g::date AS d\n    FROM retention, generate_series(keep_from, DATE '2026-03-01', interval '1 day') AS g\n    ORDER BY 1\n) AS days;\nUPDATE retention SET keep_from = DATE '2026-03-02' WHERE keep_from < DATE '2026-03-02';\nCOMMIT;",
+   "results": [
+    [
+     [
+      ""
+     ]
+    ]
+   ]
+  },
+  "drop_routes": {
+   "sql": "DELETE FROM ride_route\nWHERE ride_day = DATE '2026-03-01'\n  AND NOT EXISTS (\n      SELECT 1 FROM pg_inherits\n      WHERE inhrelid = to_regclass('rides_20260301') AND inhparent = 'rides'::regclass\n  )\n  AND NOT EXISTS (SELECT 1 FROM rides WHERE ride_day = DATE '2026-03-01');",
+   "results": []
+  },
+  "detach_finalize": {
+   "sql": "ALTER TABLE rides DETACH PARTITION rides_20260301 FINALIZE;",
+   "results": []
+  },
+  "split_read": {
+   "sql": "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)\nSELECT sum(fare) FROM ride_core;",
+   "results": [
+    [
+     [
+      "Aggregate (actual rows=1 loops=1)"
+     ],
+     [
+      "  Buffers: shared hit=2"
+     ],
+     [
+      "  ->  Seq Scan on ride_core (actual rows=300 loops=1)"
+     ],
+     [
+      "        Buffers: shared hit=2"
+     ]
+    ]
+   ]
+  }
+ }
+}

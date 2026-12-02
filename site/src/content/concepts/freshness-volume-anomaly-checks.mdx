@@ -1,0 +1,240 @@
+﻿<section data-section="need">
+
+## Loads that go wrong without an error
+
+Our bike-share loads each day's rides into the warehouse overnight, and a day can go wrong without any job reporting an error.
+
+Each day's rides are due by 03:00 UTC the next morning. A weekday usually brings about 1,000 rides and a weekend day about 400. In the week of 23 November, Tuesday loads 610 rides, Wednesday's load never runs, Thursday's finishes at 05:40 and Friday's succeeds with no rides. Nothing fails on Wednesday, because nothing runs.
+
+We want three things:
+
+- for each expected day, an answer to whether it arrived by its due time
+- for each day that arrived, an answer to whether its number of rides is normal for that weekday
+- a day that never ran shown as unknown, never as 0 and never as a pass
+
+A few words, used the same way all the way down:
+
+- A **feed** is one source we load, here the rides. A **data day** is the day the rides happened.
+- An **expectation** is a row written ahead that says a data day is due by a time.
+- A **run** is one attempt to load a data day, with its status and row count.
+- **Usual** is the median ride count of the same weekday over the previous 8 weeks. The median is the middle value of the sorted counts.
+- **Arrival** is `waiting`, `on_time`, `late` or `missing`. **Volume** is `ok`, `short`, `high` or `no_baseline`, and empty when nothing arrived.
+
+One idea carries the whole page: **a load that never ran leaves no row, so start from what you expected.**
+
+The data day is a UTC day. Local time zones and daylight saving are not covered.
+
+</section>
+
+<section data-section="flow">
+
+## Judge each day from its expectation
+
+Each data day gets three answers, when it arrived, how many rides it holds and how old its newest ride is, and every one starts from an expectation.
+
+The queries are written for DuckDB 2.0.1, an in-process SQL database. `$feed`, `$data_day` and `$as_of` stand for the feed, the data day and the time we judge at.
+
+<Tables />
+
+These rules are ours:
+
+- The checker takes one expectation row, `(feed, data_day, due_at)`, and the runs finished by `$as_of`. It never reads the clock, so the same inputs and `$as_of` always give the same answer.
+- A run counts only with status `success`. It is written once, after its rides are stored, and a success row must carry a row count: the table refuses one without.
+- With no successful run, arrival is `waiting` up to the due time and `missing` after it, and the volume and the count stay empty (`NULL`). A successful run with 0 rides is a measured 0. With no expectation row the checker raises an error: nothing was judged, so it is never a pass.
+- `waiting` and `no_baseline` are provisional, not passes.
+
+<Reveal label="Show how a correction reopens a verdict">
+
+Arrival is decided by the first successful finish and never improves. Volume and the newest ride come from the highest successful attempt, so a corrected run reopens the volume verdict, and an older attempt that finishes after a newer one changes nothing. A `missing` day becomes `late` when a success turns up. Whoever read the earlier verdict must be told.
+
+Usual is computed from the runs known at `$as_of`. A later correction of an old day can change a later day's usual. A stored verdict keeps the number and the `$as_of` it used, and we do not rejudge on our own.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">1. Arrival: was it there by the due time?</h3>
+
+Arrival starts from the expectation, so a load that never ran still gives a row.
+
+<Sql of="arrival" />
+
+A `LEFT JOIN` keeps every expectation and attaches the successful runs finished by `$as_of`, and for Wednesday it attaches none.
+
+<ArrivalDays />
+
+Monday's first attempt failed, so its first success is attempt 2 at 02:40, still before 03:00. Wednesday has no successful run, so after its due time it is `missing`, with no count. Thursday's rides are all there, but they finished at 05:40, so arrival is `late`. Volume, below, is a separate answer.
+
+<Naive />
+
+This lateness is about a load. A ride that reaches a stream after its window has closed is a different problem, covered in [event time and watermarks](/concepts/event-time-watermarks/).
+
+<Reveal label="Show what the checker does at the edges">
+
+<EdgeCases />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">2. Volume: is the count normal for this weekday?</h3>
+
+Volume compares the newest successful attempt with the usual count for the same weekday.
+
+<Sql of="volume" fold="Show the volume query" />
+
+Usual is the median of the same weekday over the previous 8 weeks. A day is `short` below 0.8 of usual, `high` above 1.2 of it, and `no_baseline` when fewer than 4 of those 8 weekdays have a successful run. These limits are ours. With an even count, `median` averages the two middle values. <Cite id="duckdb--median-middle-value" />
+
+<VolumeDays />
+
+Friday's 0 is measured: the run succeeded and stored no rides, so it is `short`. Wednesday's count is unknown, not 0, and the query keeps it that way: the join finds no row, so `rides` is empty. DuckDB treats an empty group the same way, since `max` and `sum` over no rows return `NULL`, not 0. <Cite id="duckdb--empty-group-returns-null" /> A weekday that holds 2,000 rides, a load that ran twice, is `high`.
+
+<Reveal label="Show the eight Saturdays behind the 400">
+
+The eight earlier Saturdays loaded 380, 410, 400, 420, 390, 400, 410 and 380. Sorted, the middle two are 400 and 400, so the median is 400.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Newest event: is it today's file?</h3>
+
+A load can be on time with a normal count and still hold the wrong file, so we also measure how old its newest ride is.
+
+<Sql of="newest_event" fold="Show the newest-event query" />
+
+It returns the minutes from the newest ride to the end of the data day, 10 for a normal day whose newest ride is at 23:50. Our rules: more than 180 minutes is `stale`, a negative value fails because a ride cannot be after its day, and an empty value is not judged.
+
+Say Saturday's load finishes on time with 400 rides but holds the previous day's file. Its newest ride is 1,450 minutes behind (10 + 1,440), so it is `stale` although arrival and volume pass.
+
+<Newest />
+
+<Reveal label="Show why the query uses arg_max_null">
+
+When a retry succeeds with 0 rides, it has no newest ride. `arg_max` ignores a row whose argument is `NULL`, so it would return the older attempt's newest ride and report 10 minutes, as if the retry held rides. <Cite id="duckdb--arg-max-ignores-null" /> `arg_max_null` ignores only a row whose ordering value, here the attempt number, is `NULL`, so it returns the empty value and the day is not judged. <Cite id="duckdb--arg-max-null-keeps-null-arg" />
+
+</Reveal>
+
+<Reveal label="Show how dbt measures freshness">
+
+In dbt, with `loaded_at_field` set, a source's freshness is found with a select query and compared with the `warn_after` and `error_after` ages. <Cite id="dbt--source-freshness-loaded-at" /> The `filter` setting adds a `WHERE` clause to that query, so it scans less. <Cite id="dbt--freshness-filter-where" /> With neither limit set, dbt does not check freshness, which must not be read as fresh. <Cite id="dbt--freshness-neither-not-checked" />
+
+Our reading: a column that holds the load time makes a replayed old file look fresh, so name a column that holds the event time when the question is about the data.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## What the history costs, and how many alarms
+
+Run rows and false alarms both grow with the number of feeds and how often each loads.
+
+<Sizes />
+
+Each verdict uses at most 8 earlier data days, but the printed volume query reads all of a feed's run rows. At this size, limit `latest` to the 9 data days it needs: the day itself and the 8 earlier same weekdays. We claim no scan or index cost.
+
+By our judgement the first limit you meet is people's attention: at 120 alarms a day nobody reads them all, so the alarms that matter get lost.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test copy, break one thing at a time and expect the matching verdict.
+
+- Delete a day's run rows, and after its due time expect `missing` with an empty count.
+- Set a success count to 0 and expect `short`.
+- Judge a day with only 3 earlier same weekdays and expect `no_baseline`.
+- Copy the previous day's newest event into a load and expect `stale`.
+- Set `$as_of` before the due time and expect `waiting`.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: a job writes each expectation ahead, the load job writes the rides and a run row, a checker on its own timer writes the verdicts, and an alert job reads them.
+
+The checker takes its timer's time as `$as_of` and reads nothing else, so a rerun gives the same rows. That holds once every run that finished by `$as_of` has its row stored, so the timer fires a few minutes after the due time. We run one checker. Alerting once on a verdict is the alert job's work, covered in [observability and lineage](/concepts/pipeline-observability-lineage/). We schedule the checker on its own and not as a step after the load. In Airflow, callbacks run only when a state changes through execution by a worker, so by our reading a load that no worker ever ran raises none. <Cite id="airflow--callbacks-worker-only" />
+
+<h3 className="mt-8 text-name">Which baseline fits?</h3>
+
+Choose the simplest baseline that holds on your feed, and know when it stops holding.
+
+<Methods />
+
+<Reveal label="Show the three baselines on Saturday's 400">
+
+A fixed floor of 500 rides passes Tuesday's 610, which is short, and flags the normal Saturday. The average of the previous 7 days uses the 6 days that loaded, 561.67 a day, and mixes weekdays with weekend days, so 0.8 of it, 449.33, flags the normal Saturday too. The median of the 8 earlier Saturdays is 400, so its limit is 320 and Saturday is `ok`.
+
+<Baselines />
+
+<BaselineSql />
+
+</Reveal>
+
+<Reveal label="Show how managed detectors differ">
+
+Snowflake's anomaly detection, on Enterprise Edition or higher, trains on history and flags values outside a predicted range. <Cite id="snowflake--anomaly-detection-predicted-range snowflake--anomaly-needs-enterprise" /> For functions that run often, it needs at least two weeks of data before it detects anything. <Cite id="snowflake--anomaly-training-two-weeks" /> CloudWatch anomaly detection builds a range of expected values for a metric, so the ride count would have to be sent to it as one. <Cite id="aws--anomaly-alarm-expected-band" />
+
+An Airflow deadline based on average runtime creates no deadline when there is too little history. <Cite id="airflow--deadline-average-runtime-needs-history" /> A missing alert is not a met deadline, so give a new feed a fixed due time. That last sentence is ours.
+
+</Reveal>
+
+<Reveal label="Show a fault that lasts">
+
+A learned usual can learn a fault. Say every Tuesday from 24 November loads 700.
+
+<Lasting />
+
+The first four are `short`. The fifth passes, because four of its 8 earlier Tuesdays are now 700, and the median of 8 is halfway between 700 and a good week: (700 + 980) / 2 = 840, a limit of 672. A person should accept a change like this on purpose, and a fixed floor stays as a second guard.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">When not to use it</h3>
+
+Skip a learned threshold when the source sends a count or a manifest, because that beats any number we learn: compare the batch with it, as [quality dimensions](/concepts/quality-dimension-checks/) does. Skip it too for a new feed, which has no baseline, and for a feed whose volume is dominated by events you can name ahead, such as a free-ride day, unless someone records them. That is our judgement. Holding a bad day back from readers is a separate job, covered in [tests and publish gates](/concepts/pipeline-tests-write-audit-publish/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes.
+
+Our rules: usual is the median of the same weekday over the previous 8 weeks. A day is `short` below 0.8 of usual, and `no_baseline` with fewer than 4 successful days among those 8. A day with no successful run is `waiting` until its due time and `missing` after it.
+
+<Reveal question="1. A day is due at 03:00. Attempt 1 failed at 02:10 and attempt 2 succeeded at 03:20. What is its arrival at 03:00, at 03:10 and at 04:00?">
+
+`waiting` at 03:00, because the due time has not passed. `missing` at 03:10: the due time has passed and no success has finished. `late` at 04:00: the first success finished at 03:20, after 03:00. The failed attempt never counts.
+
+</Reveal>
+
+<Reveal question="2. The 8 earlier Mondays loaded 90, 100, 100, 110, 110, 120, 120 and 500. Today's Monday loads 85. What is usual, and what is the verdict? What would the average of the 8 say?">
+
+The middle two sorted values are 110 and 110, so usual is 110. The limit is 0.8 x 110 = 88, and 85 is below it: `short`. The average is 1,250 / 8 = 156.25, a limit of 125, which would also flag a normal 120.
+
+</Reveal>
+
+<Reveal question="3. A feed started two weeks ago and today loads 0 rides. What is the volume verdict?">
+
+`no_baseline`: at most 2 earlier same weekdays exist, fewer than 4. It is not a pass, so a person or a count from the source has to judge it.
+
+</Reveal>
+
+<Reveal question="4. A Tuesday is due by 03:00. It loaded 610 rides and finished at 02:00. At 09:00 the same morning a corrected attempt 2 finishes with 1,000 rides, and the usual for a Tuesday is 1,000. What changes?">
+
+Volume is rejudged from attempt 2: `short` becomes `ok`. Arrival stays decided by the first success, 02:00, so it stays `on_time`. Tuesdays judged after 09:00 use 1,000 in their usual. Whoever read the `short` verdict is told.
+
+</Reveal>
+
+</section>

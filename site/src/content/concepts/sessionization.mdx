@@ -1,0 +1,274 @@
+<section data-section="need">
+
+## The problem
+
+A bike-share rider app records every tap and map view, but nothing in those records says where one visit ends and the next begins.
+
+So when the product team asks "how many times did each rider open the app, and how long did they stay?", there is no column to count. We have to work the visits out ourselves.
+
+You already do this in your head. If a friend messages you at 9:00 and again at 9:04, that is one conversation. If the next message comes after a long silence, it feels like a new one.
+
+We use the same idea. A **session** (we also say visit) is a run of one rider's events with no long quiet spell inside it. An **event** is one tap or map view, stamped with the time it happened.
+
+Here is rider u1's morning. One event, `e5`, was held up on the phone and reaches us after the others.
+
+<Inputs />
+
+**Requirements**
+
+- Group each rider's events into visits, with a start, an end and a count.
+- When an event turns up late, correct the visits we already wrote.
+- Getting the same event twice must not change any number.
+
+</section>
+
+<section data-section="flow">
+
+## Where one session ends
+
+A visit ends when the rider goes quiet for at least the **gap**, a length of silence that you choose.
+
+We choose 10 minutes: an event 10 minutes or more after the one before it starts a new visit. Rider u1 does nothing from 09:04 to 09:22, which is 18 minutes, so those are two visits.
+
+This kind of group has no fixed start or end time. It closes after a quiet spell, and more events inside the gap keep stretching it. <Cite id="flink--session-window-no-fixed-bounds spark--session-window-expands-within-gap" />
+
+### Exactly ten minutes apart
+
+Decide what happens right at the gap, because it changes your numbers.
+
+<Boundary />
+
+Check your engine too. Flink's SQL page says events less than 10 minutes apart share a window, and it also calls the gap the maximum interval for two events in one window. <Cite id="flink--sql-session-less-than-gap flink--sql-session-gap-is-maximum" />
+
+### A late event can rewrite the past
+
+One event that arrives late can glue two visits into one.
+
+Event `e5` happened at 09:13. That is 9 minutes after 09:04 and 9 minutes before 09:22, so the silence we saw was never really there. Try the three choices:
+
+<LateEvent />
+
+The third choice is the trap. An **upsert** (update the row if it exists, otherwise add it) matched on rider and start time updates the 09:00 row, and nothing ever removes the 09:22 row. Two of the events are now counted twice.
+
+Engines that build sessions for you merge them too: Flink merges windows closer than the gap, and a late firing can bridge two of them; Kafka Streams merges events within the gap into existing sessions. <Cite id="flink--session-window-merges flink--session-late-firing-bridges kafka--streams-session-merge-within-gap" />
+
+So treat a visit as an answer that can still change: its start, end and count may all move.
+
+## With state, as events arrive
+
+A running job can build visits while events arrive, as long as it remembers the visits that are still open.
+
+That memory is called **state**. Spark, Flink and Kafka Streams each offer session windows, so you do not have to write the merging yourself. <Cite id="spark--session-window-expands-within-gap flink--session-window-no-fixed-bounds kafka--streams-session-merge-within-gap" />
+
+The harder question is when to stop waiting. Event time is when something happened on the phone, which is not when it reaches us. A **watermark** is the job's running estimate of how far event time has got.
+
+In Spark's append mode, a window's final result is written only after the watermark passes it; the guide's example is a fixed window. <Cite id="spark--append-final-after-watermark" /> We expect a session to appear no sooner than that.
+
+So expect a wait. Estimated, assuming a 10-minute gap, a visit that ends one gap after its last event, and a watermark 10 minutes behind the newest event: nothing is written until the job has seen an event at least 20 minutes newer than that last one.
+
+### Data that is too late
+
+Every engine has a point after which it may no longer count a late event.
+
+- Flink's allowed lateness is 0 by default. <Cite id="flink--allowed-lateness-default-zero" />
+- Kafka Streams discards a record that arrives after the window's grace period. <Cite id="kafka--streams-grace-discards-late" />
+- Spark may drop data later than the watermark delay, and does not promise to. <Cite id="spark--watermark-late-data-dropped spark--watermark-guarantee-one-direction" />
+
+### Settings to know before you start
+
+A few limits are easier to hear now than during an incident.
+
+- In Spark, session windows in a streaming query do not support update output mode, and need a column besides the window, such as the rider, in the grouping key. <Cite id="spark--session-window-no-update-mode spark--session-window-needs-other-key" />
+- Spark does not partially aggregate session windows by default. `spark.sql.streaming.sessionWindow.merge.sessions.in.local.partition` turns that on, which can help when one partition holds many rows of one rider. <Cite id="spark--session-window-no-partial-agg-default spark--session-window-local-merge-setting" />
+- Flink's SQL session window is not supported in batch mode. <Cite id="flink--sql-session-no-batch" />
+- For visit rules of your own, such as a maximum length, you keep the state yourself. In Spark, `transformWithState` is the operator suggested for complex stateful work since 4.0. <Cite id="spark--transform-with-state-for-custom-state" />
+
+## In batches
+
+You can also build visits later, with a query over the events you have stored.
+
+### Three steps in SQL
+
+The whole idea fits in three steps that you can say out loud.
+
+- **First**, for each event, look up the same rider's previous time with `lag`. <Cite id="postgres--lag-previous-row" />
+- **Then** mark a new visit when there is no previous time, or it is 10 minutes or more ago.
+- **Last**, add the marks up as you go. The running total is the visit number.
+
+<StepsTable />
+
+With all five events stored, every event after u1's first gets a 0, so the visit number stays 1. This is the query, on PostgreSQL:
+
+<SessionSql />
+
+Order by event time and then event ID. Rows that tie on the ordering columns are peers, so the second column settles which comes first. <Cite id="postgres--window-order-by-peers" /> Snowflake also has `CONDITIONAL_TRUE_EVENT`, which its page says can sessionize partitions. <Cite id="snowflake--conditional-true-event-sessionize" />
+
+### How far back to reread
+
+Reread the visits close enough to a new event to touch it, however long ago they started.
+
+For each rider, that means visits that end later than the earliest new time minus 10 minutes, and start earlier than the latest new time plus 10 minutes. We then rebuild every event from the earliest of those visits to the latest, together with the new ones.
+
+That stretch is the **recompute window**. A fixed rule such as "reread the last hour" would cut a longer visit in half. Here is our rule as a query, where `changed` holds the rider and time of each new event:
+
+<WindowSql />
+
+### Replace, do not merge
+
+Delete the affected visits and insert the rebuilt ones, inside one transaction.
+
+A transaction makes the two statements succeed or fail together, so readers do not meet the half-done state. <Cite id="postgres--pg16-transaction-atomic" /> The insert is the three-step query above, limited to the window.
+
+<DeleteSql />
+
+### The same event twice, and erasing one
+
+A rerun is safe here because each event ID is stored only once.
+
+The events table has the event ID as its primary key, and a repeat is skipped. A known ID with a different time is not guessed at: it goes to a held table for a person to look at. A run also takes its new events inside the same transaction, so a failed run puts them back.
+
+<Reruns />
+
+Erasing is a change as well. Run the same rule around the erased time, and one visit may split back into two.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Four small tests will tell you whether your visits can be trusted.
+
+- For one rider and day, take every visit with any time in that day, and stretch the day to the earliest start and latest end among them. The events in those visits should equal the different events stored in that same stretch. A visit with taps at 23:56 and 00:03 then passes on both days; counting whole visits by their start date would raise a false alarm.
+- Run the same batch twice and compare the rows.
+- In a test, load two visits first, then an event that sits between them. You should end with one.
+- Put two events exactly one gap apart and see how many visits you get.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Start with how soon someone needs the answer, because that choice decides almost everything else.
+
+The "In production" board at the top follows an event from the rider's phone to the reports, with a quicker live view beside it.
+
+Both paths read the same topic, so each has to drop repeats itself. The session task does it by event ID in the stored events. The live job remembers each event ID for an assumed 24 hours and drops a repeat before counting. We assume the app stops resending within that time; a later copy gets past this check in the live view, not in the stored visits.
+
+### Which way, and when
+
+All three ways are reasonable, each for a different need.
+
+- **A stateful stream** when a visit must be seen within minutes.
+- **An incremental batch** when hourly or daily is soon enough and late events can arrive hours later. This is our first choice for reports.
+- **A full recompute** when the data is small, or the visit rule is still changing.
+
+The trade is simple to say. A stream answers sooner and has to decide when to stop waiting. A batch can reread, and pays for the rereading on each run.
+
+In our design a Snowflake task reads new rows from an append-only stream on the events table. <Cite id="snowflake--stream-append-only-type" /> It reads them in one explicit transaction, so its statements see the same rows, and the stream moves forward on commit. <Cite id="snowflake--stream-explicit-transaction-same-records snowflake--stream-advance-on-commit" /> That stream only tracks inserts, so erasures need their own path to the task.
+
+### What breaks, and how you notice
+
+Each of these can look like a normal day until somebody compares numbers.
+
+- **A stale visit after a late event joins two.** Notice it when events counted in visits no longer equal events stored. Repair by deleting and rewriting the affected visits in one transaction.
+- **A client that never goes quiet.** The oldest open visit gets older and state grows. <Heartbeat /> We cap a visit at an assumed 4 hours, with our own state logic.
+- **A quiet input holds results back.** A stream waits for newer events to move its watermark, so the last visits can stay unwritten. Alert when the newest written visit falls far behind the newest event.
+- **A duplicate inflates counts.** Notice it by counting events per event ID. Repair by keying events on that ID and rebuilding those visits.
+
+A visit ID made from rider and start time can also change under you. We call a visit final after an assumed 24 hours, and send anything later to a review table.
+
+### How it grows
+
+State is the first limit for a stream with long visits, and the amount reread is the first limit for a batch.
+
+<Estimate />
+
+What you hold per visit matters. Flink says reduce and aggregate functions keep one value per window, while a process function gathers all the elements. <Cite id="flink--window-state-size-by-function" /> Spark notes that millions of keys in state can bring long garbage-collection pauses, and offers a RocksDB state store. <Cite id="spark--rocksdb-state-for-many-keys" />
+
+### When not to bother
+
+Skip all of this when the app can send a visit ID that it controls, or when the question is only "events per day".
+
+Know the limits of our query before you copy it. It trusts the phones' clocks, expects one run at a time and has no final cut-off. It also keeps no list of erased event IDs, so a resend of an erased event would be stored again; keep such a list before you rely on erasure.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before you open each one.
+
+<Reveal question="An event arrives two hours late. What happens?">
+
+**Strong:** in a stream, past the cut-off it may be dropped or sent aside, so I need a batch repair. In a batch, I recompute the affected visits and replace them.
+
+**Weak:** "The watermark handles it."
+
+</Reveal>
+
+<Reveal question="Why not upsert by session start?">
+
+**Strong:** joining two visits removes a start, and the old row stays behind. I delete the affected set and insert the new one.
+
+**Weak:** "MERGE is idempotent."
+
+</Reveal>
+
+<Reveal question="How far back does each run read?">
+
+**Strong:** for each rider, to the start of the earliest visit within a gap of the new events. It is not a fixed number of hours.
+
+**Weak:** "The last 24 hours."
+
+</Reveal>
+
+<Reveal question="How do you size the state?">
+
+**Strong:** open visits times the bytes kept for each. I keep running values unless the function needs every event, and I test the longest visit.
+
+**Weak:** only "events per second times retention".
+
+</Reveal>
+
+<Reveal question="Stream and batch use the same gap but report different numbers. Why?">
+
+**Strong:** check the rule at exactly the gap, the late cut-off, event time against processing time, and duplicates. Then compare one rider, event by event.
+
+**Weak:** "Floating point."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes with a new rider, u9, and the same rules: 10 minutes or more of quiet starts a new visit.
+
+<PracticeEvents />
+
+<Reveal question="1. What are the visits after batch 1?">
+
+<PracticeAnswer only={1} />
+
+</Reveal>
+
+<Reveal question="2. What are they after batch 2?">
+
+<PracticeAnswer only={2} />
+
+</Reveal>
+
+<Reveal question="3. What are they after batch 3, and which old visits did that run have to delete?">
+
+<PracticeAnswer only={3} />
+
+</Reveal>
+
+<Reveal question="4. The 12:14 event is then erased. What are the visits now?">
+
+<PracticeAnswer only={4} />
+
+</Reveal>
+
+</section>

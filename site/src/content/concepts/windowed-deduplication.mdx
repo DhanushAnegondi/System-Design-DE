@@ -1,0 +1,186 @@
+<section data-section="need">
+
+## The problem
+
+A fridge sensor in our cold-chain grocery sends a temperature reading.
+
+The reply gets lost, so the sensor cannot tell whether the reading arrived, and it sends it again. Now you have it twice, and a count or an average counts it twice.
+
+Dropping the second one is called deduplication. Each reading carries an event ID, the sensor's name for that one reading. A copy is the same event ID again.
+
+**Requirements**
+
+- A resent reading is counted once.
+- A second reading that disagrees with the first is noticed, not silently dropped.
+- The memory of what was seen does not grow without end.
+
+You might expect Kafka to handle this. Its idempotent producer (one that does not store its own retries twice) cannot de-duplicate records your application sends again, and it guarantees this only within one producer session. <Cite id="kafka--producer-app-resends-not-deduplicated" /> <Cite id="kafka--producer-idempotence-single-session" /> In librdkafka, the library under the Python client we use, it is off unless you turn it on. <Cite id="kafka--librdkafka-idempotence-off-by-default" /> We turned it on, our program sent the copies, and all eight records were in the log.
+
+</section>
+
+<section data-section="flow">
+
+## The window rule
+
+Remembering every ID for ever needs a list that keeps growing.
+
+A window bounds it: it is how long after the first time we still treat the same ID as a copy, and older IDs can be forgotten.
+
+Our rule uses the received time, which the ingest API stamps each time it receives a record, so a resend gets a later stamp.
+
+- A record is a copy when its ID is stored and it arrived no more than the window after the stored first time. Exactly the window apart is still a copy.
+- A copy with the same content (sensor, measured time, temperature) is a `repeat` and is dropped.
+- A copy with other content is a `conflict` and is held for a person.
+- Everything else is `accepted`, and only then do the stored time and content change. A copy does not restart the window.
+
+<Windows />
+
+Look at offset 5, where the same ID comes back with a changed temperature. A 1 minute window has already stopped comparing, so the change goes in unnoticed. In the walkthrough at the top you can pick a window and read the records one at a time.
+
+## What slips past
+
+A window is a promise with edges, and these get through:
+
+- A copy that arrives later than the window.
+- The same reading under a new ID, because the rule only compares IDs and their content.
+- Copies that arrive after the remembered IDs are lost.
+
+The last one depends on where you keep the IDs. IDs in one process's memory vanish on a restart, and they do not follow a partition to another process. A shared table does.
+
+<Restart />
+
+## Making the state safe
+
+We keep four things in PostgreSQL: the remembered IDs (`seen`), the accepted readings (`readings`), one outcome per record (`outcome`) and the consumer's next offset (`position`).
+
+An offset is a record's position in one partition.
+
+For each record, all four are written in one transaction, so other sessions see all of it or none of it. <Cite id="postgres--pg16-transaction-atomic" />
+
+<Crash />
+
+A consumer can store its offset in the same place as its output, and can rewind to an earlier offset. <Cite id="kafka--consumer-offset-stored-with-output" /> <Cite id="kafka--consumer-rewind-offset" /> On start, ours seeks to the stored offset.
+
+### Reading a record twice
+
+Reading the log again is a different problem from a resend. The same record comes back with the same offset. So `readings` and `outcome` are keyed by topic, partition and offset, and the consumer looks for that offset in `outcome` first. If it is there, only `position` moves. This still holds after the old IDs have been purged from `seen`.
+
+<Replay />
+
+A resent copy is a new record with a new offset, so the window judges it.
+
+### Keeping copies together
+
+We assume a retry keeps the sensor ID, even one whose content changed, and we use it as the record key. Kafka writes events with the same key to the same partition, and one consumer of a group reads a partition at a time. <Cite id="kafka--same-key-same-partition" /> <Cite id="kafka--consumer-group-one-consumer-per-partition" /> Adding partitions can move a key to another one. <Cite id="kafka--adding-partitions-remaps-keys" />
+
+### Why not two separate writes
+
+- ID first, output second: after a crash in between, the retry sees the ID and drops the reading. It is lost.
+- Output first, ID second: after a crash in between, the retry writes it again.
+
+Commit both in one transaction. If you cannot, write the output first with a write that is safe to repeat, and record the ID second.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+- Send one reading twice inside the window. Expect one accepted row and one repeat.
+- Send it again after the window. Expect a second accepted row, and decide whether you can live with that.
+- Stop the consumer before a commit, restart it, and compare the tables with a clean run.
+- Rewind to the first offset and check that no reading is added.
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+A longer window catches more copies and costs more state and slower lookups.
+
+### The same idea elsewhere
+
+- An SQS FIFO (first in, first out) queue has a built-in window on sends: after a send with a deduplication ID succeeds, later sends with that ID are accepted but not delivered for 5 minutes. <Cite id="aws--sqs-fifo-deduplication-window" /> The message that is already queued can still reach a reader again if it is not deleted before its visibility timeout ends. <Cite id="aws--sqs-visibility-redelivery" />
+- A Lambda function reading from SQS can get a record more than once, so the function still needs its own rule. <Cite id="aws--lambda-sqs-at-least-once" />
+- In DynamoDB, a conditional put can refuse an ID that already exists. Its time-to-live removes expired items typically within a few days, so check the window in your code or in the condition, not by waiting for deletion. <Cite id="aws--dynamodb-conditional-put-no-overwrite" /> <Cite id="aws--dynamodb-ttl-deletes-late" />
+- In Spark, streaming deduplication without a watermark (a limit on how late data may be) keeps data from all past records as state. <Cite id="spark--dedup-without-watermark-keeps-all" />
+- For Spark's `dropDuplicatesWithinWatermark`, users are advised to set the watermark delay longer than the largest timestamp difference among duplicates. <Cite id="spark--dedup-watermark-threshold-longer-than-gap" />
+- Flink SQL de-duplicates with `ROW_NUMBER()`. <Cite id="flink--deduplication-row-number" /> Its `table.exec.state.ttl` is a minimum time that state which is not updated is kept, so we do not read it as an exact window. <Cite id="flink--state-ttl-idle-minimum" />
+
+### In Snowflake
+
+A declared primary key on a standard table does not stop duplicates, and a `MERGE` that inserts unmatched rows inserts every duplicate in its source. <Cite id="snowflake--constraints-not-enforced" /> <Cite id="snowflake--merge-insert-source-duplicates" /> Our design reduces each batch to one row per ID first, with `ROW_NUMBER` filtered by `QUALIFY`, and then matches it against the target. <Cite id="snowflake--row-number-unique-in-partition" /> <Cite id="snowflake--qualify-filters-window" />
+
+That batch step is a different rule from ours: it keeps one row per ID per batch, however far apart the copies are.
+
+### Choosing the window
+
+Measure the gap between copies: the retry schedule, how long a device can be offline, whether someone replays old input. Then leave room to spare. That is our guidance, not a rule from a manual.
+
+### Solution and cost
+
+<Estimate />
+
+### What fails, and how you notice
+
+- Count repeats and conflicts each hour.
+- Track the largest gap you see between copies and compare it with the window.
+- Run a daily check for two readings with the same sensor and measured time. It finds what got through.
+- As a backstop, merge on the business key in a batch job: see [merge and stateful merge](/concepts/merge-and-stateful-merge/).
+
+### When not to use it
+
+Money movements, and anything where a late copy must never apply. Use a permanent [idempotency key](/concepts/idempotency-keys/) there.
+
+### Limits
+
+One consumer and one partition. We assume received times never go backwards within a partition; several API instances can break that, so allow a margin. Purging old IDs is a proposal.
+
+### Follow-up questions an interviewer asks
+
+- What if the sensor creates a new ID on retry?
+- What happens when you replay last week?
+- What changes with two consumers and a rebalance?
+
+A reading that is late but not a copy is another problem: see [late data in closed partitions](/concepts/late-data-into-closed-partitions/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes to judge these records with the window rule; all times are today.
+
+<PracticeRows />
+
+<Reveal question="1. With a 10 minute window, what outcome does each offset get?">
+
+<PracticeAnswer only={0} />
+
+</Reveal>
+
+<Reveal question="2. Which accepted rows are not new readings, and why?">
+
+Offset 6 is `e1` again, 15 minutes after the first, so later than the window. Offset 7 is the reading of `e2` under a new ID. There are three real readings and five accepted rows.
+
+</Reveal>
+
+<Reveal question="3. What changes with a 20 minute window?">
+
+<PracticeAnswer only={1} />
+
+Offset 6 is now dropped. Offset 7 still gets through.
+
+</Reveal>
+
+<Reveal question="4. The window is 10 minutes, but the IDs live in memory and the process restarts after offset 3, resuming at offset 4. What happens?">
+
+<PracticeAnswer only={2} />
+
+Offsets 4 and 6 are accepted as new, and the changed temperature at offset 5 is accepted without anyone noticing.
+
+</Reveal>
+
+</section>

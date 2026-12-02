@@ -1,0 +1,125 @@
+{
+ "kind": "simulation",
+ "manifest": [
+  "z1",
+  "z2",
+  "z3"
+ ],
+ "cases": [
+  {
+   "case": "first_run",
+   "result": "applied",
+   "rides": 8,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "z1_again",
+   "result": "duplicate",
+   "rides": 8,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "z2_v2",
+   "result": "applied",
+   "rides": 9,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "z2_v1_after",
+   "result": "stale",
+   "rides": 9,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "z2_v2_other_content",
+   "result": "conflict",
+   "rides": 9,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "z9_not_in_manifest",
+   "result": "refused",
+   "rides": 9,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "z1_older_attempt",
+   "result": "stale",
+   "rides": 9,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "join_retry",
+   "result": "duplicate",
+   "rides": 9,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "z3_same_version_now_readable",
+   "result": "conflict",
+   "rides": 9,
+   "loaded": 2,
+   "quarantined": 1
+  },
+  {
+   "case": "z3_replayed_v2",
+   "result": "applied",
+   "rides": 11,
+   "loaded": 3,
+   "quarantined": 0
+  },
+  {
+   "case": "join_older_attempt",
+   "result": "stale",
+   "rides": 11,
+   "loaded": 3,
+   "quarantined": 0
+  }
+ ],
+ "crash": {
+  "item": "crashed",
+  "z1_slot": null,
+  "join": "waiting",
+  "rides": null
+ },
+ "race_slot": {
+  "join_read": "applied",
+  "join_commit": "lost",
+  "join_reread": "applied",
+  "rides": 9
+ },
+ "race_joins": {
+  "a_read": "applied",
+  "b": "applied",
+  "a_commit": "lost",
+  "a_reread": "stale",
+  "rides": 9
+ },
+ "minutes_by_concurrency": {
+  "1": 600,
+  "16": 39,
+  "128": 6
+ },
+ "batched": {
+  "items": 2000,
+  "over_default_map_length": true,
+  "tasks": 200,
+  "minutes_per_task": 30,
+  "batched_minutes_at_16": 390,
+  "unbatched_minutes_at_16": 375
+ },
+ "practice": {
+  "lower_bound": 40,
+  "big_first": 40,
+  "big_last": 72
+ },
+ "spare_connections_at_16": 4
+}

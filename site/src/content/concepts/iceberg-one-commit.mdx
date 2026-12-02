@@ -1,0 +1,159 @@
+<section data-section="need">
+
+## Why it exists
+
+Many people query a table while jobs change it, and nobody should see half of a change.
+
+Apache Iceberg is a format for keeping a table as files so that this holds. Making one change visible is called a commit.
+
+<dl className="mt-4 grid gap-x-4 gap-y-2 sm:grid-cols-[8rem_minmax(0,1fr)]">
+  <dt className="text-name">Everyone sees a whole table</dt>
+  <dd>Readers see one consistent snapshot and take no lock. <Cite id="iceberg--readers-consistent-snapshot" /></dd>
+  <dt className="text-name">All or nothing</dt>
+  <dd>A commit changes which description of the table (its metadata) is current, in a single step. <Cite id="iceberg--commit-atomic-replace" /></dd>
+  <dt className="text-name">Less to read</dt>
+  <dd>Each file's lowest and highest values (column bounds) let a query skip files that cannot match. <Cite id="iceberg--scan-skips-files-by-column-stats" /></dd>
+  <dt className="text-name">What you pay</dt>
+  <dd>Replaced files stay until no snapshot needs them. <Cite id="iceberg--expiry-file-deletion-rule" /></dd>
+</dl>
+
+</section>
+
+<section data-section="flow">
+
+## How it connects
+
+A writer changes the table, readers query it, and a catalog is a lookup service for tables.
+
+- **Writer.** Here, PyIceberg.
+- **Catalog.** Here, a SQLite file. On AWS, Glue can do this job. <Cite id="iceberg--aws-glue-catalog" />
+- **Readers.** PyIceberg, or Spark, which names an Iceberg table through a catalog. <Cite id="iceberg--spark-reads-by-catalog-name" />
+
+<h3 className="mt-8 text-name">The layers</h3>
+
+Start at the top. You ask the catalog for `db.orders` by name. Its main job is to know the table's current metadata. <Cite id="iceberg--catalog-tracks-current-metadata" />
+
+That metadata is a JSON file (this table is partitioned by day of `placed_at`). It records the columns (schema), how rows are grouped (partitioning), settings (properties) and snapshots, which are explained next. <Cite id="iceberg--table-metadata-tracks-snapshots" /> A change never edits it: each change writes a new one. <Cite id="iceberg--metadata-new-file-per-change" />
+
+A snapshot is the table at one moment, including all its data files. <Cite id="iceberg--snapshot-definition" /> It does not list them itself. It points to a manifest list. <Cite id="iceberg--snapshot-manifest-list-field" />
+
+The manifest list is an index of manifests, with file counts and partition value ranges for each one. <Cite id="iceberg--manifest-list-counts-and-partition-summaries" />
+
+A data manifest has one row per data file, with that file's partition values and statistics. The data files hold the rows. <Cite id="iceberg--manifest-lists-data-files" />
+
+This table is format version 2 and has data files only. Version 2 also allows delete files, listed in separate delete manifests, and a reader must apply the matching ones to data files as it reads, or it counts deleted rows. <Cite id="iceberg--row-level-deletes-v2" /> <Cite id="iceberg--deletes-applied-at-read" /> This tree is the shape of versions 1 to 3; version 4, still in development, replaces the manifest list with one root manifest per snapshot. <Cite id="iceberg--v4-root-manifest" />
+
+A data file is part of the table only if the current snapshot's manifests list it and do not mark it `DELETED`. Folder names do not decide that. <Cite id="iceberg--manifest-entry-status" />
+
+<h3 className="mt-8 text-name">One commit, level by level</h3>
+
+As an example write order, picture a tree built from the leaves up: the data file, its manifest, the manifest list, a new metadata file, then the catalog pointer. Each level records where the level below is. <Cite id="iceberg--manifest-lists-data-files" /> <Cite id="iceberg--manifest-list-lists-manifests" /> <Cite id="iceberg--snapshot-manifest-list-field" /> The one order the commit rests on is the last step: once the writer has created its update, it commits by moving the pointer from the old version to the new one. <Cite id="iceberg--commit-swaps-metadata-pointer" />
+
+Only that last move changes what readers get. It is atomic, so a reader sees the old tree or the new one, never a mix. <Cite id="iceberg--commit-atomic-replace" />
+
+One pointer move is not always one snapshot. An upsert updates matching rows and inserts the rest. In this run (PyIceberg 0.12.0), the upsert of the second batch of orders, `load_0002`, moved the pointer once and added three snapshots: `overwrite`, `append`, `append`. The first holds 151 records, down from 155. The next adds the 4 updated rows back. So audit the snapshot the commit left as current. <Cite id="pyiceberg--overwrite-snapshot-count" />
+
+<h3 className="mt-8 text-name">Reading and time travel</h3>
+
+A read walks the same tree downward. Planning starts at the manifest list and works out which files are live. <Cite id="iceberg--scan-starts-at-snapshot-root" /> It then skips in two steps:
+
+1. Partition ranges rule out whole manifests. <Cite id="iceberg--scan-skips-manifests-by-partition-range" />
+2. Column bounds rule out single files. <Cite id="iceberg--scan-skips-files-by-column-stats" />
+
+In the read of `2026-11-24`, the snapshot has 5 data files and the scan plan, the list of files to read, keeps 2. A planned file only *might* hold matching rows. <Cite id="pyiceberg--scan-plan-files" />
+
+A reader stays on the snapshot it loaded until it refreshes. A long-running process has to refresh to see your commit. <Cite id="iceberg--reader-uses-loaded-snapshot" />
+
+Time travel is the same walk from an older snapshot: give the scan its `snapshot_id`. Before expiry, the first snapshot still read 155 rows, even after two later merges. <Cite id="pyiceberg--time-travel-snapshot-id" />
+
+<h3 className="mt-8 text-name">Overwrite and expiry</h3>
+
+Files are never edited. "Overwrite" means new metadata that stops counting some files, plus new files with the replacements. <Cite id="iceberg--files-immutable" />
+
+A backfill rewrites a past period. The one for `2026-11-23` matched every row in three files. One snapshot marks all three `DELETED`; the next adds one file of 149 rows. Six orders cancelled within an hour are left out on purpose, so the table now differs from the source by exactly those 6 rows. The two `2026-11-24` manifests are reused unchanged. <Cite id="pyiceberg--overwrite-filter" />
+
+When only some rows in a file must go, PyIceberg 0.12.0 rewrites the file. The `load_0002` merge wrote a 151-row file of survivors to change 4 rows. Estimate write cost from the files you touch. <Cite id="pyiceberg--overwrite-rewrites-files" />
+
+A file marked deleted is not gone. Older snapshots still need it, so the old rows stay readable until those snapshots expire. <Cite id="iceberg--expiry-file-deletion-rule" />
+
+Old snapshots are removed by a step called expiry. It takes them out of the metadata, and you can no longer time travel to them. This run expired 4 and left 11 files unreferenced: 3 data files, 4 manifests and 4 manifest lists. One data file survived although the snapshot that added it expired, because the current snapshot still lists it. <Cite id="iceberg--expired-snapshots-no-time-travel" />
+
+Unreferenced is not the same as deleted. In this PyIceberg 0.12.0 run no file left storage. <Cite id="pyiceberg--snapshot-expiry-files" />
+
+Spark's `expire_snapshots` procedure (Iceberg 1.12.0 docs) does remove files no longer needed, never ones a live snapshot requires. Check your tool before you count storage as freed. <Cite id="iceberg--expire-snapshots-keeps-needed-files" />
+
+</section>
+
+## Sizing
+
+Commit rate and retention are assumed.
+
+Files per append are what one load here wrote: a data file, a manifest, a manifest list and a metadata file.
+
+<Estimate topic="iceberg-one-commit" />
+
+<section data-section="checks">
+
+## Checks you can run
+
+Count the rows three ways, from the table's own listings of snapshots and files and from a scan.
+
+On this table all three agree. <Cite id="pyiceberg--inspect-snapshots" /> <Cite id="pyiceberg--inspect-files" />
+
+<TableCheck check="counts" caption="Row counts of the table, three ways" />
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+Three settings matter once writes run all day.
+
+- **Commit rate.** For Spark streaming writes, trigger at most once a minute. <Cite id="iceberg--streaming-commit-rate" />
+- **Small files.** Combine them with `rewriteDataFiles`. <Cite id="iceberg--compact-data-files" />
+- **Old metadata files.** They are deleted after commits only if `write.metadata.delete-after-commit.enabled` is true. The default is false. <Cite id="iceberg--old-metadata-files-removal" />
+
+<h3 className="mt-8 text-name">Failure modes</h3>
+
+**Two writers, one starting point.** Only one commit wins the swap; the other can usually retry. <Cite id="iceberg--concurrent-commits-one-wins" /> It re-applies its change only if its assumptions still hold on the new table. <Cite id="iceberg--retry-validation" />
+
+**A writer dies midway.** It can leave files that no metadata references, and snapshot expiry may not delete them. <Cite id="iceberg--orphan-files-causes" /> These are orphan files; Spark's `remove_orphan_files` removes them. <Cite id="iceberg--orphan-files-definition" />
+
+**Cleanup that is too eager.** A write in progress has not committed its files yet. A retention shorter than your longest write can corrupt the table. <Cite id="iceberg--orphan-removal-retention-warning" />
+
+**A job pinned to an old snapshot.** After expiry its time travel stops working. Before you schedule expiry, find the audits and backfills that hold snapshot ids. <Cite id="iceberg--expired-snapshots-no-time-travel" />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Answer first, then open the answer.
+
+<Reveal question="1. A reader loads the table just before a commit. What does it see?">
+
+The snapshot it loaded, until it refreshes. <Cite id="iceberg--reader-uses-loaded-snapshot" />
+
+</Reveal>
+
+<Reveal question="2. A file is marked DELETED in the newest manifest. Is its storage freed?">
+
+No. Older snapshots still need it until they expire and something removes the file. <Cite id="iceberg--expiry-file-deletion-rule" />
+
+</Reveal>
+
+<Reveal question="3. Two writers start from the same metadata. What happens to the second commit?">
+
+Its swap fails. It can usually be retried on the new table state. <Cite id="iceberg--concurrent-commits-one-wins" />
+
+</Reveal>
+
+<Reveal question="Problem. Audits record snapshot ids and need to read them for 30 days and a job commits every minute. What do you set, and what does it cost?">
+
+Keeping every snapshot for 30 days means 43,200 of them in the metadata. Commit less often, or name (tag) only the snapshots audits need and check that your expiry job keeps them. <Cite id="iceberg--snapshot-refs-tags-branches" />
+
+</Reveal>
+
+</section>

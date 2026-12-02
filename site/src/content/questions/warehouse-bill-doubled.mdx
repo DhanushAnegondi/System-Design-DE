@@ -1,0 +1,311 @@
+<h2 id="symptom">Symptom</h2>
+
+On Monday 30 November at 09:00 UTC (Coordinated Universal Time), finance writes that the warehouse bill was 28 credits a day until 11 November and has been 56 credits a day since 12 November.
+
+Our bike-share runs on Snowflake with three **warehouses**, each a set of computers that runs queries and bills in **credits**. `LOAD_WH` (X-Small) loads the night's files, `TRANSFORM_WH` (Large) runs the nightly build of the dbt models from [Batch ELT](/concepts/batch-elt-warehouse/), and `BI_WH` (Small) serves business intelligence dashboards for about 7 hours a day. This is that bike-share a year on, with far more data, and every size and number is our assumption. Nobody remembers a change, and the on-call person has only the usage views.
+
+<section data-section="req">
+
+<h3 id="hold" className="mt-8 text-name">Hold first</h3>
+
+Keep the nightly build and the dashboards running, set up notices, and freeze the settings before you look for the cause.
+
+1. Add a monitor to each warehouse with the Notify action and a Daily frequency, and put on-call and finance on its notification list. Notify sends a notification and does nothing to the warehouse. <Cite id="snowflake--resource-monitor-notify-only" /> Notifications are off by default, so turn them on. <Cite id="snowflake--resource-monitor-notifications-off-default snowflake--resource-monitor-notify-non-admin" />
+2. Do not set a monitor to suspend, because the nightly build would stop and the morning's dashboards would stay on old data.
+3. Put serverless spend, which resource monitors do not cover, under a budget. <Cite id="snowflake--resource-monitor-warehouses-only snowflake--resource-monitor-use-budget" /> Freeze the warehouse sizes and the job's command until the driver is named, so the readings stay comparable.
+
+Finance and the three warehouse owners are told at the hold, and again when two whole nights are back within 10% of the baseline. The month's forecast says **provisional** (shown, and it may still change) until then and until the 8 hours of attribution latency have passed. <Cite id="snowflake--query-attribution-latency" />
+
+**Must stay true while we fix it:** the nightly build finishes before the morning, the dashboards stay up, no data changes, and the evidence stays, because the usage views keep one year. <Cite id="snowflake--account-usage-retention-1-year" />
+<Reveal label="Show why a monitor must not suspend">
+
+Suspend Immediately cancels the statements running at that moment, and Suspend lets them finish and then suspends. <Cite id="snowflake--resource-monitor-suspend-immediately snowflake--resource-monitor-suspend-after-statements" /> After either, the warehouses cannot resume until the next interval starts, the quota or the threshold is raised, or the monitor is removed. <Cite id="snowflake--resource-monitor-suspended-no-resume" />
+
+</Reveal>
+
+<Reveal label="Show who creates a monitor and how it counts">
+
+Only the ACCOUNTADMIN role creates a monitor, so the infrastructure job creates them under that role. A warehouse has one monitor below the account level, so check which one it has first: the Notify monitor takes the place of the old one. <Cite id="snowflake--resource-monitor-accountadmin-creates snowflake--resource-monitor-one-per-warehouse" />
+
+A monitor's credits reset at its frequency: Daily, Weekly, Monthly, Yearly or Never. <Cite id="snowflake--resource-monitor-frequency-values" /> Each action fires at a threshold given as a percentage of the monitor's credit quota. <Cite id="snowflake--resource-monitor-threshold-percent" /> A monitor's limits ignore the daily 10% cloud services adjustment, so its used credits can exceed the credits billed. <Cite id="snowflake--resource-monitor-no-cloud-adjustment" />
+
+</Reveal>
+
+<Reveal label="Show the words used on this page">
+
+- A **credit** is the unit a warehouse or a serverless feature uses. The **rate** is the credits an hour, which depends on the size and the generation of the warehouse. The **hours** are how long the warehouse ran.
+- **Idle** time is a warehouse running with no query in it. **Attributed** credits are tied to a query, and idle time is not in them.
+- A **query tag** is a label on a statement, and here it is the name of the model that ran it. The **usage views** are the views in the SNOWFLAKE database that record credits and statements.
+- The **driver** is the one factor whose change explains the rise, and the **baseline** is the daily credits before it.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h3 id="estimate" className="mt-8 text-name">What it costs so far</h3>
+
+Estimate the extra spend, because it sets how fast finance must be told.
+
+<Blast />
+
+The night of 30 November has already run and adds another 28.0 extra credits, provisional until the views catch up. November counts that night: 11 x 28 + 19 x 56 = 1,372 credits against 840 at the baseline, which is 63% more. The repair saves 28.0 credits a day, which is 840 credits or $2,520 in a 30-day month.
+
+<Reveal label="Show why credits are not dollars">
+
+Credits are not currency: prices differ by service and pricing type, so the invoice is the authority for money. <Cite id="snowflake--metering-daily-credits-not-currency" /> The account's currency figures are in the USAGE_IN_CURRENCY_DAILY view of the ORGANIZATION_USAGE schema. <Cite id="snowflake--metering-daily-currency-view" />
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Where it breaks</h2>
+
+A warehouse's credits are its rate times its running time.
+
+For a standard first-generation (Gen1) warehouse, the current default, the rate per hour doubles with each size: X-Small 1, Small 2, Medium 4, Large 8, X-Large 16. <Cite id="snowflake--warehouse-xsmall-one-credit snowflake--warehouse-credits-per-size snowflake--warehouse-credits-gen1 snowflake--warehouse-gen2-not-default" /> So four things move a warehouse's bill: the rate (size and generation), the hours it runs, the clusters running, and the starts.
+
+<Reveal label="Show what clusters, starts and Gen2 add">
+
+The credits of Gen2 warehouses are listed in the Snowflake Service Consumption Table. <Cite id="snowflake--warehouse-gen2-consumption-table" /> Billing is per second with a 60-second minimum each time a warehouse starts, and auto-suspend, which stops an idle warehouse, is on by default. <Cite id="snowflake--warehouse-per-second-60-minimum snowflake--warehouse-auto-suspend-default" /> A multi-cluster warehouse, an Enterprise Edition feature, bills its size times the clusters running. <Cite id="snowflake--multicluster-credits-by-clusters snowflake--multicluster-enterprise" /> [One runner or many](/concepts/concurrency-limits/) covers how many statements share a warehouse.
+
+</Reveal>
+
+<Reveal label="Show who reads and writes each part">
+
+- The job repository holds the dbt project and the nightly command. They change only through the dbt repository.
+- The nightly build job reads that command and runs dbt on `TRANSFORM_WH`.
+- The infrastructure job is the one writer of warehouse sizes and monitors. A manual resize during the incident is written in the incident record and reverted by the same job.
+- Snowflake writes the usage views, and the on-call person only reads them.
+- Each monitor reads its warehouse's credits and notifies on-call and finance.
+- A second person who resizes a warehouse or edits the job is a second writer of the bill. Both changes go through the one job, and a change that is not in the repository is overwritten at the next job run.
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">First look</h2>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">What the on-call person reads</h3>
+
+Read five things from the widest to the narrowest, and let each one rule something out.
+
+A day is a UTC day, and we judge it only 9 hours or more after it ends: the attribution view lags up to 8 hours, and we add 1 hour of margin. A partial day is never compared with a full one. <Cite id="snowflake--metering-utc-reconcile" />
+
+<FirstLook />
+
+Each reading rules something out: the rise is in warehouse credits, in `TRANSFORM_WH` only, at the same rate and with the same idle credits, so it is 3.5 more hours. The idle share fell from 7.5% to 2.25% only because the warehouse ran longer, so the extra hours are work, not waiting.
+
+<Reveal label="Show which view holds each reading and how late it is">
+
+- Credits by service type come from the daily metering view. `WAREHOUSE_METERING` is the type for warehouse credits, and `PIPE` is serverless Snowpipe. The credits billed are the day's total for the account, and the view may lag up to 3 hours. <Cite id="snowflake--metering-daily-service-type snowflake--warehouse-metering-service-type snowflake--metering-daily-credits-billed snowflake--metering-daily-latency" />
+- Credits per warehouse and hour come from the warehouse metering view. Its credits used add cloud services, so we read the compute column. Compute credits used minus compute credits attributed to queries is the idle cost, because the attributed column leaves out idle time. The view lags up to 180 minutes, and its attributed column up to 6 hours. <Cite id="snowflake--warehouse-metering-credits-used-sum snowflake--warehouse-metering-attributed-excludes-idle snowflake--warehouse-metering-idle-example snowflake--warehouse-metering-latency" />
+- Each statement is in the query history, with the warehouse size when it ran, the elapsed time in milliseconds, the bytes scanned, the query tag and, on a multi-cluster warehouse, the cluster number. It may lag up to 45 minutes. <Cite id="snowflake--query-history-warehouse-size snowflake--query-history-elapsed-bytes snowflake--query-history-query-tag snowflake--query-history-cluster-number snowflake--query-history-latency" />
+- Credits per query are in the query attribution view, without idle time and with the query tag. A role with the USAGE_VIEWER or GOVERNANCE_VIEWER database role can read it. <Cite id="snowflake--query-attribution-excludes-idle snowflake--query-attribution-query-tag snowflake--query-attribution-usage-viewer" /> Queries of about 100 milliseconds or less are not in it, so the per-tag sums can sit below the warehouse's attributed column for good. <Cite id="snowflake--query-attribution-short-queries-excluded" />
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">Name the models</h3>
+
+Credits per query tag name the models, because each model's tag is its name, which is our rule from before the incident.
+
+<Tags />
+
+The three tags add up to the whole rise: 14.0 + 8.0 + 6.0 = 28.0, and 40.0 - 12.0 = 28.0 for the warehouse. The attributed credits are 11.1 and 39.1 in total, which with the 0.9 idle credits make 12.0 and 40.0.
+
+<Reveal label="Show how the tag is set and what one statement shows">
+
+dbt can set a default query tag in the profile and a more precise one for each model, and its own example sets the tag to the model's name. <Cite id="dbt--snowflake-query-tag dbt--snowflake-query-tag-model-name" /> A model with no tag shows under the default tag, and under our rule so do tests, which carry no model tag.
+
+One `fct_rides` statement ran 30 minutes on 11 November and 135 minutes on 29 November, and scanned 24 times the bytes: 2 gigabytes, then 48 gigabytes. <Cite id="snowflake--query-history-elapsed-bytes" /> Its credits, 4.0 and then 18.0, match 8 an hour (4.0 / 8 = 0.5 hours and 18.0 / 8 = 2.25 hours) only because it ran alone on the warehouse. The credits of queries running at the same time are split by resource use. <Cite id="snowflake--query-attribution-concurrent-weighted" /> [SQL execution and performance](/concepts/sql-execution-performance/) covers why a single statement is slow.
+
+</Reveal>
+
+</section>
+
+<h2 id="cause">Find the cause</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Six causes, one check each</h3>
+
+Six causes can raise a bill, and each has one check that tells it from the others.
+
+<Reveal label="Show the six causes and the one check for each">
+
+<Causes />
+
+</Reveal>
+
+In our case the readings rule out five: the rate, the clusters, the idle credits and serverless are flat, and the credits doubled, which a price change would not do. What is left is hours, and the tags name three models. [Materialized datasets](/concepts/materialized-datasets/) covers a materialized view, one of the serverless causes.
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Where to look</h3>
+
+The tags say which models took the hours, and the job's history says why.
+
+On 11 November at 17:40 the nightly job's command gained `--full-refresh`, to rebuild `fct_payments` after a column change, and nobody removed it. The first night after it is 12 November, the first day of the rise. Each night since then, the three models were rebuilt for all time, and the rebuild the column change needed ran on 12 November, so none is due now.
+
+<Reveal label="Show what the flag does and which models are incremental">
+
+The flag makes dbt drop the existing target table and rebuild an incremental model for all time, and a model's `full_refresh` setting overrides the flag. <Cite id="dbt--incremental-full-refresh-rebuilds dbt--full-refresh-config-overrides-flag" /> Without the flag, dbt on Snowflake refreshes an incremental model with a MERGE by default. <Cite id="dbt--snowflake-incremental-merge-default" /> Our three big models, `fct_rides`, `fct_payments` and `fct_station_hours`, are incremental with a 3-day window. The other 17 are not, so their credits did not move. [Full and incremental loads](/concepts/full-and-incremental-loads/) teaches the two modes.
+
+</Reveal>
+
+</section>
+
+<section data-section="resilience">
+
+<h2 id="repair">Repair and prove</h2>
+
+Put two guards on the three models in a set order, then prove each model's credits back before the incident closes.
+
+<h3 id="choose" className="mt-8 text-name">Choose the way out</h3>
+
+Our path is to remove the cause with both guards, because the readings name one change, and a smaller warehouse would not shrink the hours.
+
+<Reveal label="Show the four ways out and when each is right">
+
+<Ways />
+
+[Lake query engines](/concepts/query-engines-over-the-lake/) covers where compute sits across a platform.
+
+</Reveal>
+
+<h3 id="run" className="mt-8 text-name">Repair in two steps</h3>
+
+Set the model setting first and take the flag out of the command second, because either one alone prevents a repeat.
+
+1. In the dbt repository, set `full_refresh` on the three big models to a variable that defaults to false. The setting overrides the flag. <Cite id="dbt--full-refresh-config-overrides-flag" />
+2. Then take `--full-refresh` out of the nightly command.
+3. A later rebuild of one model runs once, by name, as its own job that sets the variable. The nightly job never sets it, so a nightly run at the same time is unaffected.
+
+The nights from 12 to 30 November stay as billed, and the repair changes no table's rows, which the proof checks.
+
+<Reveal label="Show why a variable, and what a crash, a rerun, an empty night and the storage do">
+
+- A config can use variables so that its behaviour can be overridden. <Cite id="dbt--full-refresh-config-use-variables" /> A fixed `false` would also block a wanted rebuild, because a model's `full_refresh` setting cannot be overridden from the command line. <Cite id="dbt--full-refresh-config-not-overridable" />
+- A crash between the two deploys leaves a safe state, because the setting alone already prevents a repeat.
+- A rerun of a night after the repair merges the same rows, so it changes nothing.
+- On a night when nothing new arrived, the three models do little work and cost less than the baseline. That is not a failure of the repair, and we judge the next normal night instead. The reopen line below is one-sided, so a low night never reopens the incident.
+- This page reads credits only, not storage. Our derived tables are transient, with Time Travel up to 1 day and no Fail-safe, so a nightly rebuild leaves little extra storage. <Cite id="dbt--snowflake-transient-default snowflake--transient-no-fail-safe" />
+
+</Reveal>
+
+<h3 id="prove" className="mt-8 text-name">Prove it</h3>
+
+Prove the repair per warehouse and per model against the baseline, never by the account total.
+
+The account total mixes serverless, idle time and other warehouses, so it can fall while one model is still rebuilt in full. Judge each of the next two nights 9 hours or more after it ends, inside a band of 10% around its baseline. The rows per day in each rebuilt table must also equal the source's rows per day, because the repair must not change data. The forecast stays provisional until both nights pass and the 8 hours of the attribution view are over.
+
+<Reveal label="Show the pass band of each key">
+
+<Bands />
+
+</Reveal>
+
+A late change reopens the incident: a night above 125% of the baseline for a warehouse, or above 125% of its own baseline for a model, does, and so does late usage that raises a repaired night above that line.
+
+<h3 id="breaks" className="mt-8 text-name">What breaks</h3>
+
+Each failure has a sign and a repair.
+
+<Faults />
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">Stop it recurring</h2>
+
+Compare each warehouse and each model with its own recent median every morning, and fail any change that adds the flag without an expiry.
+
+- A daily check compares each warehouse's credits for the last whole day, judged 9 hours after it ends, with its trailing 7-day median, and alerts above 125%. The same check runs per model tag. The threshold is our choice, and because the attribution view lags up to 8 hours, the alert is a morning signal, not an hourly one.
+- A change check in the job repository fails any nightly command that contains `--full-refresh` unless the change names an expiry.
+- Daily monitors on Notify fire at set percentages of each warehouse's quota, and a budget watches serverless spend.
+
+<Reveal label="Show why the median check goes silent and what a rebuild costs at 10 times the data">
+
+Against a trailing 7-day median, the jump on 12 November alerts for four days, 12 to 15 November. The check for 16 November compares it with 12, 12, 12, 40, 40, 40, 40, a median of 40, so nothing alerts. An alert therefore opens the incident, and only the proof closes it.
+
+Estimated, assuming that rebuild time grows in step with the table and that the three models run one after another: today the three full rebuilds take 36.0 / 8 = 4.5 hours a night. At 10 times the data they take 45 hours, and the night takes 45.5 hours, which is 45 plus 0.5 for the 17 other models and the idle time, (3.1 + 0.9) / 8. That is longer than the day between runs. The rebuilds would cost 45 x 8 = 360 credits a night, or $1,080 at $3.00. The first limit is the night window, not the money. The incremental setting keeps the three models near 1.0 hour (8.0 / 8) while the daily volume is unchanged.
+
+</Reveal>
+
+The same hold-first order is in [Slow pipeline incident](/questions/slow-pipeline-incident/), [Duplicate rows incident](/questions/duplicates-in-gold-table/) and [Schema change incident](/questions/upstream-schema-change/).
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. BI_WH is Small, which is 2 credits an hour. It serves dashboards for 7 working hours without a pause, a tool polls it every 5 minutes all day, and auto-suspend is 10 minutes. How many credits a day, and with auto-suspend at 60 seconds?">
+
+It never suspends, because a poll arrives every 5 minutes, which is less than 10: 24 x 2 = 48 credits. With 60 seconds the working hours still cost 7 x 2 = 14. Each of the 204 polls in the other 17 hours (17 x 12) wakes the warehouse, which runs at least 60 seconds: 204 x 60 = 12,240 seconds, which is 3.4 hours, and 3.4 x 2 = 6.8. So the day costs at least 20.8 credits. Removing the poll leaves 14.
+
+</Reveal>
+
+<Reveal question="2. BI_WH was resized from Small to Medium on 10 November and runs the same 7 hours a day. Both are Gen1: Small is 2 credits an hour and Medium is 4. What changed in the bill, and where do you see it?">
+
+The rate went from 2 to 4 an hour, so the day went from 14 to 28 credits. The size column of the query history shows Medium from 10 November on, and the hours did not move. A change of generation would also move the rate.
+
+</Reveal>
+
+<Reveal question="3. BI_WH is Small (2 credits an hour) on Enterprise Edition and allows up to 3 clusters. At peak all 3 run for 7 hours. How many credits for those hours, and where do you see the clusters?">
+
+2 x 3 x 7 = 42 credits, against 14 with one cluster. The cluster number column of the query history shows clusters 1 to 3.
+
+</Reveal>
+
+<Reveal question="4. The nightly build on TRANSFORM_WH starts at 01:00. At 04:00 the warehouse metering view shows 5 credits since midnight. Is the build cheap?">
+
+We cannot tell yet. That view lags up to 180 minutes, its attributed column up to 6 hours, and the attribution view up to 8 hours, so the latest hours of the run may be missing. The daily view has no per-warehouse figure. Judge the whole day 9 hours or more after it ends, which is 09:00 UTC the next morning.
+
+</Reveal>
+
+<Reveal question="5. Finance multiplies 1,372 credits by $3.00 and gets a figure that differs from the invoice. Why?">
+
+The credit total alone does not give the amount charged, because prices differ by service and pricing type. The invoice is the authority, and the currency figures are in the USAGE_IN_CURRENCY_DAILY view of the ORGANIZATION_USAGE schema.
+
+</Reveal>
+
+<Reveal question="Follow-up: the bill doubled. What do you do first?">
+
+Strong: do not suspend, put monitors on Notify, then split by service, then warehouse, then rate against hours, then query tag. Weak: "Shrink the warehouse."
+
+</Reveal>
+
+<Reveal question="Follow-up: a bigger warehouse for the same work, is it cheaper?">
+
+Strong: the rate doubles per size, so it only helps if the time more than halves, and you measure that per statement. Weak: "Faster means cheaper."
+
+</Reveal>
+
+<Reveal question="Follow-up: why prove the repair per query tag and not by the account total?">
+
+Strong: the total mixes serverless, idle time and other warehouses, and the per-key figure shows the driver gone. Weak: "The total went down."
+
+</Reveal>
+
+<Reveal question="Follow-up: can a monitor stop the spend?">
+
+Strong: for warehouses only. Suspend Immediately cancels statements and Suspend lets them finish, but neither lets the warehouse resume until the next interval or a raised quota, and serverless needs a budget. Weak: "Set a hard cap."
+
+</Reveal>
+
+</section>

@@ -1,0 +1,218 @@
+<section data-section="need">
+
+## Why a folder of files is not enough
+
+A job is replacing yesterday's ride files while an analyst is adding up the fares.
+
+With a plain folder of files, the analyst can count some old files and some new ones. Someone has to keep a list that says which files are the table right now, and change that list in one step. That list is what a **table format** adds: it keeps a table as files in storage and tracks what happened to them.
+
+Here is what a plain folder cannot do for you, with Amazon S3, a common place to keep files, as the example.
+
+- An update to one file is atomic, which means all or nothing. There is no atomic update across several files, so a job that writes several cannot make them appear together by itself. <Cite id="aws--s3-single-key-atomic aws--s3-no-atomic-across-keys" />
+- If two uploads hit the same file at once, the request with the latest timestamp wins, and S3 gives those writers no lock to take turns. <Cite id="aws--s3-concurrent-put-latest-wins" />
+- Delta's docs say a conflicting write can corrupt a plain Parquet table, where a Delta write fails with an error instead. <Cite id="delta--optimistic-concurrency-three-stages" />
+- The folder alone cannot say which files belong to the table right now, which version a reader saw, or which row replaced which.
+
+This page compares three table formats: **Apache Iceberg**, **Delta Lake** and **Apache Hudi**. Under each, the data is usually Parquet files with a layer of metadata, data about the data, beside them. <Cite id="delta--uniform-three-formats-parquet" /> The choice is mostly about that layer and the services around it.
+
+All three can update rows and keep old versions. So do not ask which is best. Ask which default behaviour costs you least for the one requirement that decides.
+
+A few words first:
+
+- **Commit**: making a change visible.
+- **Snapshot**, **version**, **instant**: what Iceberg, Delta and Hudi call a point in a table's history.
+- **Catalog**: a service that knows each table's current metadata.
+- **Upsert**: update the row if its key exists, else insert it.
+- **Compaction**: rewriting small files, or notes of changes, into fewer files.
+- **Cleanup**: removing old history. Delta runs `VACUUM`, Iceberg expires snapshots, Hudi cleans.
+
+Our example is a bike-share table of rides, one row per `ride_id`, fed by changes from the app's database. To watch a reader lose its place, choose **Interactive**, then press **next**.
+
+</section>
+
+<section data-section="flow">
+
+## The three side by side
+
+Ask each format the same five questions.
+
+<Compare />
+
+<Cite id="iceberg--catalog-tracks-current-metadata iceberg--commit-atomic-replace delta--delta-log-json-entries delta--self-describing-table hudi--timeline-records-actions hudi--metadata-in-hoodie-dir" />
+
+How each one commits has its own page: [Iceberg](/concepts/iceberg-one-commit/), [Delta Lake](/concepts/delta-log-same-commit/) and [Hudi](/concepts/hudi-timeline-and-file-groups/).
+
+<h3 className="mt-8 text-name">Two writers at once</h3>
+
+- **Iceberg**: of two commits built on the same version of the table, only one succeeds. The other can usually retry. <Cite id="iceberg--concurrent-commits-one-wins" />
+- **Delta Lake**: a conflicting write fails with a concurrent modification exception. <Cite id="delta--optimistic-concurrency-three-stages" /> In the default S3 setup, concurrent writes must also come from one Spark driver, the process that runs a Spark job, to keep the transaction guarantees. <Cite id="delta--s3-single-driver-writes" />
+- **Hudi**: the default, `SINGLE_WRITER`, allows one active writer. For several writers it offers file-level optimistic concurrency control, which needs a separate lock provider and `LAZY` cleaning of failed writes. Hudi's 1.2.1 concurrency docs call this multi-writer mode "currently experimental". <Cite id="hudi--concurrency-default-single-writer hudi--multi-writer-needs-lock hudi--multi-writer-lazy-failed-writes hudi--occ-experimental" />
+
+<h3 className="mt-8 text-name">Changing rows by key</h3>
+
+Say one batch holds two changes for the same ride. Sort that out before you merge, in any format:
+
+- If each event is a complete state or a delete, keep the one with the greatest source revision, a number from the source that always orders them the same way.
+- If events are partial updates or amounts to add, fold them in source order.
+- If two events share a revision and disagree, resolve or reject them first.
+
+Iceberg does not guarantee that key columns stay unique, so the engine or writer must, even for concurrent inserts. <Cite id="iceberg--identifier-fields-not-unique" /> A Spark `MERGE` into Iceberg fails when several source rows try to update one target row, and Delta's merge can fail in the same case. <Cite id="iceberg--spark-merge-one-source-row delta--merge-multiple-source-rows" /> Hudi's default operation is upsert, which looks keys up in an index. <Cite id="hudi--upsert-uses-index hudi--upsert-action-by-type" />
+
+<Reveal label="Show what an update does to files by default">
+
+**Copy-on-write** rewrites a data file to change it. **Merge-on-read** notes the change beside it, for a later reader or job to combine.
+
+- Iceberg: `write.delete.mode` and `write.merge.mode` default to copy-on-write. Merge-on-read needs table format version 2 or above. <Cite id="iceberg--write-delete-mode-default iceberg--write-merge-mode-default" />
+- Delta: by default, deleting a row rewrites the Parquet file that holds it. With **deletion vectors** enabled, supported operations can mark the row removed without rewriting the file. <Cite id="delta--delete-rewrites-file-by-default delta--deletion-vectors-no-rewrite" /> Turning them on upgrades the table protocol, and clients without support can no longer read the table. <Cite id="delta--deletion-vectors-reader-upgrade" />
+- Hudi: the table type defaults to copy-on-write. <Cite id="hudi--table-type-default-cow" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Reading only what changed</h3>
+
+This is where the three differ most, so read it slowly.
+
+- **Hudi**: a latest-state incremental query returns the latest value per inserted or updated key since a starting instant, within the history kept. <Cite id="hudi--incremental-query-changes hudi--incremental-latest-per-key hudi--retention-limits-incremental" /> A job that must apply every event or detect deletes needs a change source that delivers those operations.
+- **Delta Lake**: the change data feed is off by default. You switch it on with the table property `delta.enableChangeDataFeed`, it records only changes made after that, and `VACUUM` removes its files under the table's retention. <Cite id="delta--change-data-feed-off-by-default delta--change-data-feed-enable-property delta--change-data-feed-only-after-enable delta--change-data-feed-vacuum" />
+- **Iceberg with Spark**: the incremental read returns appended data only. The `create_changelog_view` procedure builds a view of a table's changes. <Cite id="iceberg--spark-incremental-read iceberg--spark-incremental-append-only iceberg--spark-changelog-view" />
+
+<Reveal label="Show cleanup, layout changes and engines">
+
+**Cleanup.** Delta's `VACUUM` does not run by itself. Its 7-day default threshold is for data files the table no longer refers to, and the log has its own retention. <Cite id="delta--vacuum-default-retention delta--vacuum-data-vs-log-retention" /> Reading an older version, called time travel, needs both the log and the data files. <Cite id="delta--time-travel-needs-log-and-files" />
+
+Iceberg's expiry removes old snapshots, which you can then not time travel to. <Cite id="iceberg--expired-snapshots-no-time-travel" /> `history.expire.max-snapshot-age-ms` defaults to five days. Expiry keeps snapshots that branches or tags still refer to, and a minimum count. <Cite id="iceberg--history-expire-max-age-default iceberg--expire-keeps-referenced-snapshots iceberg--expire-min-snapshots-to-keep" />
+
+Hudi cleans automatically by default. With the `KEEP_LATEST_COMMITS` policy, `hoodie.clean.commits.retained` defaults to 10, so how long old files last depends on how often you commit. <Cite id="hudi--clean-automatic-default hudi--cleaner-retains-10 hudi--cleaner-sizing-example" />
+
+**Layout.** Iceberg can change the partition spec, the rule that groups rows into partitions. Old data stays as written, and queries need no extra filters. <Cite id="iceberg--partition-evolution iceberg--hidden-partitioning-automatic-pruning" /> Delta liquid clustering can change its clustering columns without rewriting existing data. <Cite id="delta--liquid-clustering-replaces-partitioning" /> We do not compare Hudi on this.
+
+**Engines.** Iceberg lists Spark, Trino, PrestoDB, Flink, Hive and Impala. <Cite id="iceberg--engines-listed" /> Delta has connectors for engines such as Spark and Flink. <Cite id="delta--spark-and-engine-connectors" /> For all three, check your engine's own docs for read and write support at your version.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Which one to start with</h3>
+
+Find the row that sounds like your team.
+
+<Choose />
+
+A platform your company already runs usually outweighs a small difference in features.
+
+</section>
+
+<section data-section="size">
+
+## What commit frequency does to history
+
+Committing faster means more old versions, and with a count-based cleaner it also means a shorter history.
+
+<Sizing />
+
+Watch small files and metadata first in all three, and in Hudi merge-on-read also whether compaction keeps up. If readers can wait, commit less often.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Three checks, before you commit to a format.
+
+- List every engine and version that must read the table, and look each one up in its own docs.
+- Time your longest query and your longest gap between reads, and compare both with how long history is kept.
+- In a test table, send a batch with the same key twice and see what happens.
+
+</section>
+
+<section data-section="prod">
+
+## At production scale
+
+Follow one ride table with one set of numbers, all of them assumed.
+
+- The table is keyed by `ride_id`, and refunds change rides written days earlier.
+- One writer job commits a batch of changes every 5 minutes.
+- A billing job reads the changed rides once an hour.
+- Analysts query with Spark.
+
+The deciding requirement is keyed updates plus an hourly reader of changed rows. We would start with Hudi merge-on-read if keyed writes are frequent, someone owns compaction and cleaning, and billing needs only the latest state of each inserted or updated ride. <Cite id="hudi--upsert-uses-index hudi--mor-cdc-fit hudi--compaction-mor-only" /> If billing must apply every change in between, or detect deletes, first check that your engine's change support can deliver that.
+
+Keep the upkeep inside the writer job. A separate compaction job counts as a second writer in Hudi. <Cite id="hudi--separate-service-job-is-multiwriting" />
+
+<h3 className="mt-8 text-name">The trap: ten commits is under an hour</h3>
+
+<Trap />
+
+<h3 className="mt-8 text-name">If billing runs twice</h3>
+
+Assume PostgreSQL, and each changed ride arriving with its whole current fare and a source revision that only grows. Billing stores the amount owed and its revision, one row per ride. One transaction writes those rows and the reading place, so both commit or neither does. <Cite id="postgres--pg16-transaction-atomic" /> With `ON CONFLICT DO UPDATE` limited to a greater revision, an equal or older revision changes nothing and raises no error. <Cite id="postgres--on-conflict-update-atomic postgres--on-conflict-update-where" /> After a crash before the commit, the next run starts from the old place.
+
+<Reveal label="Show conflicts, deletes and payments">
+
+- Billing never adds up charges: revision 2 replaces revision 1's amount.
+- Same revision, different fare: keep the stored amount and record the ride for a person to check.
+- The saved place moves only forward, even if a slow second run finishes late.
+- This read does not promise deletes, so a cancelled ride must arrive as a ride owing 0.
+- If each event is its own charge or refund, use a feed that delivers every event with its own id.
+- Taking money is outside this transaction. It needs the payment provider's protection against a repeated request, and a comparison of money taken with money owed.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">What would change the pick</h3>
+
+- **Three engines read the table and updates are daily**: we would start with Iceberg.
+- **A Spark-only team already runs Delta and updates hourly**: stay with Delta, keep the S3 driver rule, and check readers before enabling a table feature.
+- **Delta for this ride table**: enable the change data feed before the first change you need, and merge each batch.
+- **One Delta table, other readers**: Delta's UniForm can let Iceberg and Hudi clients read it. It writes the other format's metadata after the Delta commit, asynchronously, and reading as Iceberg needs a Hive Metastore, a catalog service. <Cite id="delta--uniform-read-as-iceberg delta--uniform-asynchronous delta--uniform-iceberg-needs-hms" />
+
+<h3 className="mt-8 text-name">What breaks</h3>
+
+Open one to see how you notice it and how you repair it.
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Answer each out loud, then open it for a strong and a weak reply.
+
+<FollowUps />
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes, and open each answer only after you have your own.
+
+<Reveal question="1. A Hudi table commits every 2 minutes. Its cleaner uses KEEP_LATEST_COMMITS with 10 retained commits. A report takes 45 minutes to run. Is the report safe from the cleaner?">
+
+No. Ten commits at 2 minutes each cover about 20 minutes, far less than 45. Retain at least 23 commits, about 46 minutes, and add a margin.
+
+</Reveal>
+
+<Reveal question="2. A Spark job reads an Iceberg table with the incremental read between two snapshots. Between them, one commit appended 200 rows and another updated 30 existing rows. Will the job learn about the 30 updates from that read?">
+
+No. That read returns appended data only. Use the changelog view, or another way of capturing changes.
+
+</Reveal>
+
+<Reveal question="3. A Delta table has held data for a month. Its change data feed was off until today, when you switch it on. Can a job read yesterday's row changes from the feed?">
+
+No. The feed records only changes made after it was enabled. If you need yesterday's changes, replay them from a source that kept that history.
+
+</Reveal>
+
+<Reveal question="4. One batch holds two changes for ride r2. What do you do before merging it into an Iceberg, Delta or Hudi table?">
+
+It depends on what an event is. If each is a complete state or a delete, keep the one with the greatest source revision, and a delete that comes last must survive. If they are amounts to add, fold them in source order: +30 then -20 is net +10, so keeping only the -20 is wrong. If both carry the same revision and disagree, resolve or reject them. Then merge.
+
+</Reveal>
+
+<Reveal question="5. A table only ever gets new events. Spark and Trino both read it. It is partitioned by month, and soon it must be partitioned by day. Which format would you start with, and what would change your answer?">
+
+We would start with Iceberg: its partition spec can change while old data stays as written, and Spark and Trino are both listed engines. Delta is reasonable if both engines support the table features you use and clustering on the date skips enough data. If a daily partition scheme is required, keep Iceberg, because Delta liquid clustering cannot be combined with partitioning. <Cite id="delta--clustering-not-with-partitioning" /> Frequent keyed updates and an hourly reader of changed rows would make us compare Hudi.
+
+</Reveal>
+
+</section>

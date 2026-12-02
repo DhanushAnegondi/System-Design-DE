@@ -1,0 +1,73 @@
+title: 'Inside an Apache Iceberg table: what one commit writes'
+summary: Watch one change to a table, file by file.
+tool: iceberg
+register: explainer
+dataset: orders
+traces:
+- concept-commit
+- concept-commit-overwrite
+cards:
+- iceberg--readers-consistent-snapshot
+- iceberg--commit-atomic-replace
+- iceberg--scan-skips-files-by-column-stats
+- iceberg--expiry-file-deletion-rule
+- iceberg--aws-glue-catalog
+- iceberg--spark-reads-by-catalog-name
+- iceberg--catalog-tracks-current-metadata
+- iceberg--table-metadata-tracks-snapshots
+- iceberg--metadata-new-file-per-change
+- iceberg--snapshot-definition
+- iceberg--snapshot-manifest-list-field
+- iceberg--manifest-list-counts-and-partition-summaries
+- iceberg--manifest-lists-data-files
+- iceberg--row-level-deletes-v2
+- iceberg--deletes-applied-at-read
+- iceberg--v4-root-manifest
+- iceberg--manifest-entry-status
+- iceberg--manifest-list-lists-manifests
+- iceberg--commit-swaps-metadata-pointer
+- pyiceberg--overwrite-snapshot-count
+- iceberg--scan-starts-at-snapshot-root
+- iceberg--scan-skips-manifests-by-partition-range
+- pyiceberg--scan-plan-files
+- iceberg--reader-uses-loaded-snapshot
+- pyiceberg--time-travel-snapshot-id
+- iceberg--files-immutable
+- pyiceberg--overwrite-filter
+- pyiceberg--overwrite-rewrites-files
+- iceberg--expired-snapshots-no-time-travel
+- pyiceberg--snapshot-expiry-files
+- iceberg--expire-snapshots-keeps-needed-files
+- pyiceberg--inspect-snapshots
+- pyiceberg--inspect-files
+- iceberg--streaming-commit-rate
+- iceberg--compact-data-files
+- iceberg--old-metadata-files-removal
+- iceberg--concurrent-commits-one-wins
+- iceberg--retry-validation
+- iceberg--orphan-files-causes
+- iceberg--orphan-files-definition
+- iceberg--orphan-removal-retention-warning
+- iceberg--snapshot-refs-tags-branches
+components:
+- C1
+- C2
+- C3
+- C8
+- C9
+- C11
+- C12
+- C15
+- C16
+- C17
+- C20
+versions:
+  iceberg: 1.12.0
+  pyiceberg: 0.12.0
+evidence: captured
+related:
+- idempotent-hourly-orders-load
+listing:
+  media:
+    src: /stills/iceberg-one-commit.png
+    alt: The Iceberg table block at the first step of one commit

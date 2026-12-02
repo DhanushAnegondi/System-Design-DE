@@ -1,0 +1,55 @@
+{
+  "estimates": [
+    {
+      "id": "data_files_per_day",
+      "value": 1440,
+      "unit": "files/day",
+      "formula": "commits_per_day * data_files_per_commit",
+      "inputs": {
+        "commits_per_day": 1440,
+        "data_files_per_commit": 1
+      },
+      "label": "data files",
+      "decides": {
+        "headline": "data files a day",
+        "text": "plan compaction before readers open them all."
+      }
+    },
+    {
+      "id": "metadata_files_per_day",
+      "value": 4320,
+      "unit": "files/day",
+      "formula": "commits_per_day * metadata_files_per_commit",
+      "inputs": {
+        "commits_per_day": 1440,
+        "metadata_files_per_commit": 3
+      },
+      "label": "metadata files",
+      "decides": {
+        "headline": "metadata files a day",
+        "text": "decide how long old metadata.json files stay."
+      }
+    },
+    {
+      "id": "snapshots_retained",
+      "value": 10080,
+      "unit": "snapshots",
+      "formula": "commits_per_day * snapshot_retention_days",
+      "inputs": {
+        "commits_per_day": 1440,
+        "snapshot_retention_days": 7
+      },
+      "label": "snapshots kept",
+      "decides": {
+        "headline": "snapshots in the table metadata",
+        "text": "schedule snapshot expiry, or commit less often."
+      }
+    }
+  ],
+  "terms": {
+    "commits_per_day": "commits",
+    "data_files_per_commit": "file each",
+    "metadata_files_per_commit": "files each",
+    "snapshot_retention_days": "days kept"
+  }
+}

@@ -1,0 +1,36 @@
+title: 'You run 500 pipelines owned by 20 teams: design how you know which are late or broken, who is told, and whether each is meeting its promise.'
+summary: 'Write each expectation ahead of time, alert on the cause instead of every late pipeline, and rank the alert by who is blocked.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- dbt--run-results-only-executed
+- airflow--success-leaf-can-hide-failure
+- airflow--deadline-alert-dag-run-threshold
+- postgres--pg16-partial-index-smaller
+- postgres--read-committed-is-default
+- postgres--pg19-read-committed-updater-waits
+- postgres--pg19-read-committed-recheck-where
+- postgres--primary-key-unique-not-null
+- postgres--pg16-on-conflict-do-nothing
+- duckdb--on-conflict-do-nothing
+- duckdb--recursive-cte-cycles
+- aws--cw-error-budget
+- azure--slo-definition
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/pipeline-observability-at-500.png
+    alt: One night of late periods piling up across 13 pipelines, grouped into one alert for the pipeline that caused them
+architecture:
+  id: pipeline-observability-at-500
+prompt_type: Design from scratch
+pattern: Observability
+format: Deep dive
+minutes: 25

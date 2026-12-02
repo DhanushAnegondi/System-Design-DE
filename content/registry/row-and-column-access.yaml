@@ -1,0 +1,76 @@
+title: 'Row and column access'
+summary: Limit which rows and columns a role can read.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-select-privilege
+- postgres--pg16-rls-per-user-rows
+- postgres--pg16-rls-default-all-rows
+- postgres--pg16-rls-default-deny
+- postgres--pg16-rls-using-visibility
+- postgres--pg16-rls-with-check-error
+- postgres--pg16-rls-using-as-with-check
+- postgres--pg16-rls-whole-command-aborts
+- postgres--pg16-alter-table-access-exclusive
+- postgres--pg16-lock-timeout
+- postgres--pg16-transaction-bundles-steps
+- postgres--pg16-rls-disabled-policies-ignored
+- postgres--pg16-set-config-local
+- postgres--pg16-set-local-transaction-only
+- postgres--pg16-set-persists-for-session
+- postgres--pg16-current-setting-missing-ok
+- postgres--pg16-custom-option-two-part-name
+- postgres--pg16-rls-runs-as-querying-user
+- postgres--pg16-rls-subselect-race
+- postgres--pg16-rls-subselect-old-snapshot
+- postgres--pg16-terminate-backend
+- postgres--pg16-column-revoke-no-effect
+- postgres--pg16-rls-owner-bypass
+- postgres--pg16-rls-superuser-bypass
+- postgres--pg16-role-attributes-not-inherited
+- postgres--pg16-view-owner-permissions
+- postgres--pg16-view-rls-owner-policies
+- postgres--pg16-rls-whole-table-ops
+- postgres--pg16-rls-constraints-bypass
+- postgres--pg16-view-security-invoker
+- postgres--pg16-view-rows-need-barrier
+- postgres--pg16-view-security-barrier-use
+- postgres--pg16-rls-permissive-or-restrictive-and
+- postgres--pg16-rls-policy-default-public
+- postgres--pg16-rls-restrictive-alone-nothing
+- postgres--pg16-on-conflict-select-columns
+- postgres--pg16-rls-on-conflict-needs-select
+- postgres--pg16-rls-on-conflict-update-errors
+- postgres--pg16-rls-row-security-off
+- postgres--pg16-rls-silent-omission
+- postgres--pg16-dump-row-security-off
+- snowflake--row-access-policy-definition
+- snowflake--dynamic-masking-at-query-time
+- snowflake--row-access-before-masking
+- snowflake--row-access-policy-owner-role
+- snowflake--row-access-enterprise
+- snowflake--masking-enterprise
+- snowflake--masking-copy-leaks-value
+- snowflake--projection-hidden-still-filterable
+- postgres--pg16-multicolumn-leading-columns
+- postgres--pg16-rls-before-user-conditions
+- postgres--pg16-rls-leakproof-first
+- postgres--pg16-rls-row-only-best
+- postgres--pg16-view-barrier-slower
+- snowflake--secure-view-slower
+- snowflake--row-access-mapping-table-cost
+- postgres--pg16-pg-class-rowsecurity
+- postgres--pg16-pg-policies-qual
+- postgres--pg16-pg-roles-bypassrls
+- postgres--pg16-advisory-xact-lock-waits
+- postgres--pg16-two-selects-differ
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [anonymize-or-pseudonymize, encryption-and-envelope-keys]
+listing:
+  media:
+    src: /stills/row-and-column-access.png
+    alt: Five rides in two zones, and the three that come back to the zone manager

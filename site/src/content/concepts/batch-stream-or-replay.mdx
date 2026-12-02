@@ -1,0 +1,176 @@
+<section data-section="need">
+
+## One dashboard, one wrong discount
+
+Our bike-share dashboard must show today's revenue within a minute and a correct total for every past day, and we have just found that a discount was applied wrongly for 30 days.
+
+Finished rides arrive on a Kafka topic named `ride-fares`, a named stream of ordered messages. The topic keeps 35 days of them (its `retention.ms`, set when it was created), and every ride is also written to raw files in object storage. A job adds up fares by ride day and writes the totals the dashboard reads. We found the wrong discount on 8 March. Four questions follow:
+
+- **Fresh and exact:** can one design give today's total in a minute and exact past days?
+- **Fixable:** can 30 days of totals be rebuilt with corrected code?
+- **Safe:** can the rebuild run beside the live job and repeat no side effect?
+- **Bounded:** what limits the rebuild first?
+
+<Reveal label="Show the words used on this page">
+
+- The **batch path** reads raw data in large runs, and the **speed path** reads only recent data as it arrives. The **serving view** is what the dashboard reads.
+- The **log** is the kept, ordered messages of the topic. A **replay** reads old messages again with new code.
+- A **version** is one copy of the code with its own output table: `v1` is the old code and `v2` the new.
+- A job is **caught up** when its read position is near the log's end.
+
+</Reveal>
+
+One idea carries the page: **replay can only rebuild what the log still holds, in the form it still holds it.**
+
+</section>
+
+<section data-section="flow">
+
+## Lambda, Kappa and what a replay needs
+
+Lambda keeps a batch path and a speed path, Kappa keeps one stream path and replays it, and a replay can use only what the log still holds.
+
+<h3 className="mt-8 text-name">Two paths: Lambda</h3>
+
+If batch processing takes a few hours, a query might return results that are several hours old. <Cite id="azure--lambda-batch-latency" /> The Lambda architecture, a design pattern and not the cloud service of that name, answers with two paths for data flow. <Cite id="azure--lambda-two-paths" /> A batch layer stores all the incoming data in its raw form and processes it in batches. A speed layer updates the serving layer with incremental updates based on the most recent data. <Cite id="azure--lambda-batch-speed-layers" /> Here the dashboard reads a serving view that takes the older days from the batch path and the recent ones from the speed path.
+
+Because the raw data is kept, the batch view can be recomputed from it. <Cite id="azure--lambda-recompute-from-raw" /> The price is duplicate computation logic and a more complex architecture to manage for both paths. <Cite id="azure--lambda-duplicate-logic" /> Our discount rule would be written twice, usually in two different frameworks. That is our judgement, not a measurement.
+
+Joining the two paths at serving needs one rule, and this one is ours:
+
+- Pick one boundary day, B. Batch owns the days up to B and speed owns the days after it, and the dashboard never adds both for one day.
+- Days after B are provisional until batch publishes them. Batch publishes day B+1 and moves B in one step.
+- A query reads B once and uses that value for both tables. Speed keeps a day until B is at least one day past it, which is one batch cycle and longer than any query, so a query that read the old B still finds the day.
+- A correction to a day at or before B is not served by speed. Batch recomputes and republishes that day, and the day keeps its old total until then.
+
+<h3 className="mt-8 text-name">One path: Kappa</h3>
+
+The Kappa architecture sends all data through a single path, a stream processing system. <Cite id="azure--kappa-single-path" /> To recompute everything, you replay the stream. <Cite id="azure--kappa-replay-recompute" /> Kafka can serve that, because events in a topic are not deleted after they are read. <Cite id="kafka--events-decoupled-durable-replay" /> Microsoft's Kappa drawing also mirrors events to long-term storage, which is its way to keep history longer than the stream does. <Cite id="azure--kappa-mirror-long-term-storage" />
+
+<h3 className="mt-8 text-name">Can you replay it</h3>
+
+Retention is a deadline for reading: the topic discards old segments, its files of messages, once they pass it. <Cite id="kafka--retention-is-a-read-deadline" /> So a rebuild of 30 days needs those 30 days to be there when the replay reads them. Four things decide what the log still holds. <Cite id="kafka--retention-hours-default kafka--retention-bytes-per-partition kafka--compaction-keeps-last-value kafka--tiered-storage-remote-segments kafka--tiered-storage-off-by-default kafka--tiered-storage-no-compacted kafka--tiered-storage-remote-deleted-at-retention" />
+
+<Limits />
+
+Where a new reader starts is a default, and the defaults differ. A plain Kafka consumer's `auto.offset.reset` is `latest`. <Cite id="kafka--auto-offset-reset-default-latest" /> Spark's Kafka source uses `startingOffsets` instead, also `latest` for a streaming query. <Cite id="spark--ss-kafka-starting-offsets-default" /> Either way a new `v2` starts at the end and replays nothing ([offsets and groups](/concepts/kafka-partitions-offsets-groups/) and [Spark streaming](/concepts/spark-structured-streaming/) cover both). Flink's Kafka source starts at the earliest offset when no initializer is set. <Cite id="flink--kafka-source-default-earliest" /> So set the start offsets of `v2` explicitly.
+
+A replay need not reproduce the first run. Code that uses processing time reads the machine's clock, so a replay sees different times, and the time carried in each record should be used instead. <Cite id="flink--processing-time-is-machine-clock" /> Even then, Flink promises consistent results on reprocessing only assuming all of the data has arrived. <Cite id="flink--event-time-consistent-if-all-arrived flink--event-time-determinism-limit" /> By default it drops records that arrive behind the watermark. <Cite id="flink--late-elements-dropped-default" /> So a record the live run dropped as late can be counted by the replay, and a day can differ from `v1` for reasons other than the fix ([event time and watermarks](/concepts/event-time-watermarks/), [late data into closed days](/concepts/late-data-into-closed-partitions/)).
+
+<Reveal label="Show the reset tool and more things that change a replay">
+
+- **Falling behind retention.** The consumer setting also applies when the read position no longer exists because retention deleted it: at `latest`, a replay that falls behind retention jumps to the end. <Cite id="kafka--consumer-auto-offset-reset" /> Spark's query fails instead by default, because `failOnDataLoss` is true. <Cite id="spark--ss-kafka-fail-on-data-loss spark--ss-kafka-fail-on-data-loss-default" /> The margin in the sizing section and the per-day comparison below guard both.
+- **The reset tool.** Kafka Streams, Kafka's library for stream processing programs, has an application reset tool that replays one application in place. Every instance must be stopped, and the tool sets the input offsets back, by default to the beginning. <Cite id="kafka--streams-reset-stop-instances kafka--streams-reset-input-to-beginning" /> It does not reset output topics, so the rerun appends new results after the old ones, and readers of the output must be adjusted. <Cite id="kafka--streams-reset-not-output-topics kafka--streams-reset-downstream-yours" /> It does not delete local state either. <Cite id="kafka--streams-reset-local-state" /> Until the rerun catches up, today's results wait behind the replay. Running `v2` beside `v1`, each with its own output, avoids both.
+- **A slow rebuild of a compacted topic.** A consumer that lags more than `delete.retention.ms` can miss delete markers, and its default is 24 hours. So the rebuild must finish inside it, or the setting be raised first. <Cite id="kafka--compaction-delete-markers-missed kafka--delete-retention-default-24h" />
+- **Old shapes.** Old messages carry old shapes, so `v2` must read every schema still in the log ([data contracts](/concepts/data-contracts/)).
+- **Order across added partitions.** If partitions were added earlier, a key's history can sit in two partitions, and Kafka does not give an order across the change ([partition sizing](/concepts/kafka-partition-sizing/)). <Cite id="kafka--adding-partitions-remaps-keys" /> A correction can therefore be read before the fare it corrects, which the version rule below handles.
+- **An outside system.** Writing to an external system means coordinating the consumer's position with what is stored as output, so a replay still needs duplicate handling there ([delivery guarantees](/concepts/kafka-delivery-guarantees/)). <Cite id="kafka--external-system-limitation" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Run v2 beside v1, then switch</h3>
+
+These steps are our design, and each version has one table that only it writes.
+
+1. **Writers.** `v1` is the only writer of table `revenue_v1`, and `v2` of `revenue_v2`. Each has its own consumer group or checkpoint, neither writes the other's table, and the serving view is changed by one release step only. Each version saves its running totals and its read position together in one checkpoint and writes a day's total as an upsert by day, so a restart after a crash between the table write and the next checkpoint restores both, reads the same messages again and rewrites the same rows.
+2. **Closed input.** Before the start, check that the log's oldest kept offset still covers the first day to rebuild, with margin for the replay time, and record each partition's start offset.
+3. **Provisional.** The dashboard cannot read `revenue_v2` until it is caught up and every closed day has been compared per day against `v1` and against a ride count from the source ([source and target reconciliation](/concepts/source-target-reconciliation/)). Each difference must be explained by the fix or by late records that one version counted and the other dropped.
+4. **Concurrent change.** `v1` keeps serving and consuming during the replay, so rides arriving meanwhile reach both versions.
+5. **Switch.** At a stated time, point the serving view at `revenue_v2` for the days from the first rebuilt day on ([versioned view swap](/concepts/versioned-view-swap/)). Earlier days are still read from `revenue_v1`, which the fix does not change. Keep `v1` running until a rollback is no longer wanted, then stop it and keep its table. A rollback is pointing the view back.
+6. **Side effects.** `v2` sends no email, charge or webhook while replaying. Effects belong to a separate consumer.
+
+<Reveal label="Show how a late fare correction is handled">
+
+- A fare correction is a new message carrying the ride id and a higher `fare_version`.
+- Each running version applies it to its own table by ride id, and only if its version is higher than the one it holds, so a correction read before its fare is not undone. Each version keeps every ride's last fare for 35 days, the log's retention.
+- A correction to an older ride cannot be applied by the stream job. It goes to a dead-letter topic ([errors and replay](/concepts/errors-and-replay/)) and its day is marked provisional.
+- Corrections are also written to the raw files with the rides, so the next version, `v3`, reads them. It rebuilds that day from raw files and is compared and switched like `v2`. No other job writes a version's table.
+- A defect found after the switch starts `v3` the same way.
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Which to choose</h3>
+
+One engine can narrow the duplication. Spark applies the same operations to streaming DataFrames as to static ones, but a few operations are not supported on streams. <Cite id="spark--streaming-same-operations spark--streaming-some-operations-unsupported" /> For Flink's DataStream API, a program over bounded input produces the same final results in batch or streaming mode, and batch mode needs bounded input. <Cite id="flink--bounded-same-final-results flink--batch-mode-bounded-only" /> That promise is about that API only: Spark states the same operations, not the same final results. The table is our rule for choosing.
+
+<Choices />
+
+</section>
+
+<section data-section="size">
+
+## Sizing a replay
+
+The first limit a replay reaches is retention against replay time, not storage.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run each on a test copy of the pipeline.
+
+- Read the earliest offset's time for each partition before `v2` starts. Expect it to be earlier than the first day's midnight, with room for the replay. If it is not, build those days from the raw files.
+- Start `v2` on a new consumer group with explicit start offsets. Expect a large lag at first. A lag near zero at once, with today's rows only, means it started at the end.
+- Stop `v2` between a table write and its next checkpoint, then start it again. Expect the same rows, because the totals and the read position are restored together and each day is an upsert.
+- Compare `revenue_v2` with `revenue_v1` and with a ride count from the source for every closed day. Expect each difference to be explained by the fix or by late records.
+- Check that `v2` sent no email, charge or webhook during the replay.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Most of these failures leave the job looking healthy, so each needs a check on the days it produced.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">What it costs, and when not to use it</h3>
+
+Lambda costs a second code path and a boundary rule to keep right. Kappa costs retention, replay time and a version to run beside the live one. If an answer a day old is fine, one batch load each day ([full and incremental loads](/concepts/full-and-incremental-loads/)) needs neither. That is our judgement. Per-day totals carry no rider id, so a replay of them cannot bring back a deleted rider. If `v2` or a rebuild from raw files ever writes rider-level rows, the deletion list in [security and governance](/concepts/governance-access-retention/) applies to them, and backfills run at scale are in [platform orchestration](/concepts/orchestration-at-platform-scale/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. A topic keeps 7 days of messages. A discount defect has been live for 12 days. Can a replay of the topic fix all of it?">
+
+Not from the log alone. It holds about the last 7 days, so only those days can be rebuilt from it. The older 5 days need raw files kept elsewhere. Raising the retention now does not bring back segments already deleted. <Cite id="kafka--retention-is-a-read-deadline" />
+
+</Reveal>
+
+<Reveal question="2. 40,000,000 events must be replayed. The job processes 2,000 a second, and 500 a second are still arriving. How long until it is caught up?">
+
+The job gains 2,000 - 500 = 1,500 a second, so 40,000,000 / 1,500 = 26,667 seconds, about 7.4 hours. Estimated: the arrivals during those hours are already counted by using the net rate.
+
+</Reveal>
+
+<Reveal question="3. A topic is compacted by ride_id, and each fare change is a new message for the ride. Can you rebuild the number of times fares were changed? Can you rebuild each ride's current fare?">
+
+You cannot rebuild the number of changes, because compaction keeps at least the last value per key and earlier values may be gone. You can rebuild the current fare of each ride. <Cite id="kafka--compaction-keeps-last-value" />
+
+</Reveal>
+
+<Reveal question="4. A Lambda setup has a batch table published through 6 March and a speed table that holds 6, 7 and 8 March. Which days does the dashboard add from each table?">
+
+Batch for the days up to 6 March, and speed for 7 and 8 March only. Speed's 6 March is ignored, so no day is counted twice.
+
+</Reveal>
+
+</section>

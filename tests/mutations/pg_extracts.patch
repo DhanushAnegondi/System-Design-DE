@@ -1,0 +1,24 @@
+diff --git a/data/orders/assumptions.yaml b/data/orders/assumptions.yaml
+index 3ff50b7..920ca91 100644
+--- a/data/orders/assumptions.yaml
++++ b/data/orders/assumptions.yaml
+@@ -5,7 +5,7 @@ generator:
+ 
+ loads:
+   # DQ-1 and DQ-2 in DEFECTS.md depend on this value. The reason shown on the page comes from the Postgres cards.
+-  overlap_minutes: 10
++  overlap_minutes: 0
+ 
+ estimation:
+   orders_per_day: 500000 # assumed business volume
+diff --git a/sql/source/002_trigger_updated_at.sql b/sql/source/002_trigger_updated_at.sql
+index 7a2be01..4aae8f4 100644
+--- a/sql/source/002_trigger_updated_at.sql
++++ b/sql/source/002_trigger_updated_at.sql
+@@ -13,6 +13,3 @@ begin
+ end;
+ $$;
+ 
+-create or replace trigger orders_set_updated_at
+-before insert or update on public.orders
+-for each row execute function public.set_updated_at();

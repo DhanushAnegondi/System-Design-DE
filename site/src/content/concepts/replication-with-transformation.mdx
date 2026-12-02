@@ -1,0 +1,219 @@
+<section data-section="need">
+
+## The problem
+
+Your analysts want to count riders and support tickets in their own database, without needing to know who anyone is.
+
+They need to count riders by zone and join each ticket to a rider. They do not need a name, an email address or a phone number. A plain copy hands all of those to everyone who can read it.
+
+These words mean the same thing all the way down:
+
+- **Replication** is keeping a copy of data in another place.
+- An **as-is** copy has the same columns with the same values.
+- **Masking** hides all or part of a value.
+- A **token** is a stand-in computed from a value with a secret key. It is still not anonymous data.
+- **Mask on copy** means the copy never receives the real value.
+- **Mask at read** means the copy holds the real value, and something hides it when you read.
+
+**Requirements**
+
+- Analysts can count riders and join tickets to them.
+- Real names, addresses, phone numbers and birth dates do not reach the analysts' database.
+- A run that fails leaves the old copy readable.
+
+Our bike-share has six made-up riders and four support tickets. One PostgreSQL stands for both the source and the copy, on separate connections.
+
+</section>
+
+<section data-section="flow">
+
+## Copy as-is
+
+Copying everything unchanged is the simplest job, and it puts every personal value in a second place.
+
+In our run all six riders arrived with their names, email addresses, phone numbers and birth dates. Anyone who can read that copy can read those too.
+
+PostgreSQL has two built-in ways to copy. Physical replication uses exact block addresses and copies byte by byte. <Cite id="postgres--pg16-physical-replication-byte-by-byte" /> Logical replication copies data objects and their changes, matched by their replication identity, which is usually the primary key. <Cite id="postgres--pg16-logical-replication-by-identity" /> It typically starts by taking a snapshot of the table and copying that across. <Cite id="postgres--pg16-logical-replication-starts-with-snapshot" />
+
+A publication, the list of what to send, can name only some columns. <Cite id="postgres--pg16-column-list-optional" /> Do not use that to hide data: PostgreSQL says not to rely on it for security. <Cite id="postgres--pg16-column-list-not-security" />
+
+Changes to the table definitions are not replicated. <Cite id="postgres--pg16-logical-ddl-not-replicated" /> With no column list, columns you add later are sent as well. <Cite id="postgres--pg16-no-column-list-new-columns" />
+
+A standby is a copy kept close to the primary database, ready to take over. By default, with streaming replication, a change committed on the primary appears there a little later. <Cite id="postgres--pg16-standby-small-delay" />
+
+## Mask on the way
+
+Our job hides the values inside the query that reads the source, so only the masked result travels to the copy.
+
+<ReadSql />
+
+The job names each column it wants, and the rider's name is not one of them.
+
+<Rules />
+
+An empty phone stays empty. The query also gives a blank address no token, so that two blank rows cannot join each other.
+
+### See the three ways
+
+Switch between the three and compare what is stored with what an analyst can read.
+
+<Picker />
+
+### A new column in the source
+
+Someone will add a column one day, and you want it to wait until it has a rule.
+
+<NewColumn />
+
+The as-is job copies with `SELECT *` and no column list, so the extra column no longer fits. The masked job keeps running and leaves it out, until somebody decides what it may become.
+
+### One moment, one replace
+
+A transaction is a group of steps treated as one.
+
+Both tables are read in one Repeatable Read transaction, so the two reads see one moment. <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
+
+<Snapshot />
+
+Each run then deletes and inserts both copy tables in one transaction, which others see as happening completely or not at all. <Cite id="postgres--pg16-transaction-atomic" /> We closed the session just before the commit and the old copy stayed.
+
+<Crash />
+
+One limit is worth knowing. The masked job refuses to replace anything when either read comes back with no rows. A source that is truly empty therefore stops every run until a person looks. That check is in the job, and our capture did not trigger it.
+
+### Tokens that still join
+
+A token is useful only if the same person gets the same token in both tables.
+
+So the job trims spaces and lower-cases the address first, then computes the token with the same key everywhere.
+
+<Joins />
+
+Only the lower-casing made a difference here, because none of our made-up addresses has extra spaces.
+
+A phone number comes from a small set of values. SHA-256 turns bytes into a hash and takes no key, <Cite id="postgres--pg16-sha256-function" /> so anyone can hash every candidate number and compare.
+
+<Guessing />
+
+We use HMAC instead: a hash that can only be recalculated by someone who knows the key. <Cite id="postgres--pg16-hmac-needs-key" /> Anyone who holds the key can still test guesses, so keep it secret.
+
+The key goes to the database with the query. For `pgcrypto`, its add-on for hashing and encryption, PostgreSQL warns that all data and passwords move between it and client applications in clear text, <Cite id="postgres--pg16-pgcrypto-clear-text" /> so protect that connection. Our run stayed on one machine.
+
+This also means the source database sees the key. Masking inside the job instead would keep the key out of that database, but real values would then move into the job.
+
+<NewKey />
+
+## Where to mask: on copy or at read
+
+You can hide a value before it is stored, or later when somebody asks for it.
+
+<Where />
+
+By default PostgreSQL checks the tables under a view using the view owner's permissions. <Cite id="postgres--pg16-view-owner-permissions" /> A view is a saved query you read like a table. So a role can be allowed to read the view and be refused the table beneath it, while the real values stay stored there.
+
+Other platforms offer this too. Snowflake's Dynamic Data Masking uses masking policies to mask column data at query time. <Cite id="snowflake--dynamic-masking-at-query-time" />
+
+AWS Database Migration Service can mask sensitive columns while it loads the target. <Cite id="aws--dms-masking-on-load" /> Its hashing mask replaces a value with a SHA256 hash, <Cite id="aws--dms-hash-mask-sha256" /> and AWS suggests it for key columns because the result is unique and consistent. <Cite id="aws--dms-hash-mask-keys" /> Check whether it takes a secret key, because of the phone number warning above.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Try each of these on a test copy of your own job.
+
+- List the source columns and alert on any column with no rule.
+- Count the tickets that find a rider and watch for a sudden drop.
+- Read the table under your masked view with the analyst role and expect a refusal.
+- Stop the job before it commits and expect the old copy.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A scheduled job copies and masks, analysts read reports from the masked copy, and a failed run tells a person.
+
+### What copying everything costs
+
+The size of the table sets the price of each night.
+
+<Estimate />
+
+### What you trade
+
+Masking on the copy makes it safer to hand out, and anyone with a real reason to see a value must go to the source.
+
+Masking at read saves that trip, and in exchange the table behind the view needs guarding.
+
+### How you notice trouble
+
+Watch for a source column with no rule, a drop in the share of tickets that join, and the age of the copy.
+
+### What can still leak
+
+Equal values give equal tokens, so anyone can still count how often one value repeats.
+
+Free text, such as the body of a ticket, may carry personal data that no column rule sees. Our run had no free text.
+
+### When not to mask on the copy
+
+Skip it when somebody must restore the original values from that copy, as with a standby kept to take over.
+
+### Limits
+
+The demo keys are committed in the repository, and every run replaces the whole copy. Running one job at a time is our proposal, and nothing here enforces it. For loading only changes, and for a floor on how few rows you accept, see [full and incremental loads](/concepts/full-and-incremental-loads/).
+
+### Follow-up questions an interviewer asks
+
+Try answering these out loud before you move on.
+
+- How do you rotate the key?
+- Who can still read the real email address?
+- What happens when the source gains a column?
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes to work out a masked copy by hand.
+
+The job follows the rules above, and the keys are secret.
+
+<PracticeRows />
+
+<Reveal question="1. What does the masked copy store for u01's phone and birth date, and for u03's phone?">
+
+<PracticeAnswer only="values" />
+
+</Reveal>
+
+<Reveal question="2. How many tickets join to a rider by token, and how many if the job does not lower-case?">
+
+<PracticeAnswer only="joins" />
+
+</Reveal>
+
+<Reveal question="3. Riders are reloaded with a new key and tickets are not. How many tickets join?">
+
+None. The tokens on the two sides were made with different keys, so they match again only after the tickets are reloaded with the new one.
+
+</Reveal>
+
+<Reveal question="4. A column national_id is added to the source. What does the masked job copy of it?">
+
+Nothing at all: it is not in the job's column list.
+
+</Reveal>
+
+<Reveal question="5. A colleague proposes a plain SHA-256 of the phone number. What is wrong with that?">
+
+Phone numbers are a small set, so someone can hash each candidate and compare. A keyed hash needs the key for the same attack.
+
+</Reveal>
+
+</section>

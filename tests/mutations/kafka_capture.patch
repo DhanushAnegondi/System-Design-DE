@@ -1,0 +1,11 @@
+# Mutation: commit right after processing the crash record, so nothing is left uncommitted.
+--- a/src/sdde/capture/kafka.py
++++ b/src/sdde/capture/kafka.py
+@@ -254,6 +254,7 @@ def scenario(group: str, commit_first: bool) -> dict[str, Any]:
+             commit(step, "a", 1, record["offset"] + 1)
+         else:
+             process(step, "a", 1, record)
++            commit(step, "a", 1, record["offset"] + 1)
+         broker["before_kill"] = describe(group)
+ 
+         members["a"].kill()

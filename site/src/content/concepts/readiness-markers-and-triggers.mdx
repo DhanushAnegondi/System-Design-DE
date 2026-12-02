@@ -1,0 +1,222 @@
+<section data-section="need">
+
+## The problem
+
+A partner drops the night's rides as three files, and your billing job must not start before all three have arrived.
+
+If the job starts at a fixed time, it can bill half a night and report no error.
+
+<HalfNight />
+
+Our bike-share has one batch of three files, with 100 made-up rides in each. These words mean the same thing all the way down:
+
+- A **batch** is the set of files that belong to one night.
+- A **marker** is a small file written last. It says the batch is complete and lists what should be in it.
+- A **sensor** is a task whose only work is to wait.
+- A **trigger** is a message from outside that starts a run.
+- **Held** means not processed, and kept with a reason for a person to look at.
+
+**Requirements**
+
+- Bill a night only when every one of its files is complete.
+- Name the file that is wrong.
+- A second message for the same batch must not bill it again.
+
+</section>
+
+<section data-section="flow">
+
+## A marker written last
+
+Seeing a file in the folder does not tell you that the whole batch is there.
+
+So the writer says when it is done. It puts the data files first and the marker last.
+
+<MarkerFile />
+
+For each file the marker gives its name, its row count and its SHA-256, a short fingerprint worked out from the file's bytes. The writer first saves the marker under a temporary name, then renames it. Step through the writer in the interactive view at the top and switch between three ways to start.
+
+### Check before you start
+
+The reader starts only when the marker exists and every listed file matches.
+
+A missing, short or changed file means the batch is held, with the file's name.
+
+<Checks />
+
+The last row shows why counting rows is not enough on its own.
+
+Our check assumes the files do not change after it. The job opens each file again to write the output, so a producer that replaced a file in that gap would not be noticed, even with one reader at a time. In production, bill from the same bytes that passed the check.
+
+### A night with no rides
+
+A quiet night still gets a marker, so "nothing happened" does not look like "nothing has arrived yet".
+
+<EmptyNight />
+
+### On object storage
+
+In Amazon S3, updates to a single key (one stored object) are atomic, which means all or nothing. <Cite id="aws--s3-single-key-atomic" />
+
+That says nothing about a group of files, so we still use the marker.
+
+The documentation of Spark, a tool for processing large data, warns that renames on object stores may be very slow and, if they fail, can leave the store in an unknown state. <Cite id="spark--object-store-rename-unknown-state" /> Our rename step is for a local disk only.
+
+## Waiting: sensors
+
+Often you cannot know when the files will come, so something has to wait for them.
+
+In Airflow, a tool that schedules and runs workflows, a sensor is a task designed to do one thing: wait for something to occur. <Cite id="airflow--sensor-waits-only" /> It keeps checking, succeeds when its condition is met, and fails if it times out. <Cite id="airflow--sensor-succeeds-or-times-out" />
+
+Airflow's `FileSensor` waits for a file or a folder. Given a folder, it succeeds only if some file exists inside it, and any file will do. <Cite id="airflow--filesensor-directory-any-file" /> So point it at the marker.
+
+Our imitation of that folder rule started at the first file, with 100 of the 300 rows. `FileSensor` only waits for the file to appear, so keep the count and fingerprint check as a separate step.
+
+### What waiting costs
+
+A worker slot is a place where one task can run, and a waiting sensor can use one up.
+
+In `poke` mode a sensor takes up a worker slot for its entire runtime. <Cite id="airflow--sensor-poke-holds-slot" /> In `reschedule` mode it takes one only while it checks, and sleeps between checks. <Cite id="airflow--sensor-reschedule-frees-slot" />
+
+An operator, which is what a task is made from, can also defer: its waiting then moves to a separate Airflow process called the triggerer. <Cite id="airflow--deferral-moves-to-triggerer" />
+
+### Always set a deadline
+
+Set a timeout on every wait and alert a person when it passes.
+
+With `soft_fail`, a sensor that fails is marked skipped instead. <Cite id="airflow--sensor-soft-fail-skips" />
+
+<Deadline />
+
+## Being told: triggers
+
+Instead of waiting, something outside can start the work when the batch is ready.
+
+In Airflow, a Dag run (one run of a workflow) can be created by hand from the command line. <Cite id="airflow--dag-run-manual-cli" /> External systems can push asset events through the REST API, a web address that programs can call. An asset event is a message that some named piece of data changed. <Cite id="airflow--external-asset-events-rest" />
+
+Inside Airflow, an asset is marked updated only if the producing task completes successfully. <Cite id="airflow--asset-updated-only-on-success" />
+
+### The same news twice
+
+Amazon S3 can tell you that a file arrived, and it may tell you more than once.
+
+S3 event notifications are designed to be delivered at least once. <Cite id="aws--s3-events-at-least-once" /> They typically arrive in seconds but can sometimes take a minute or longer. <Cite id="aws--s3-events-delay" />
+
+So the job must cope with a second message. When it finishes, it writes a done record holding a fingerprint of the marker, and reads that record first next time.
+
+<Triggers />
+
+If a batch that is already done arrives again with a different marker, it is held as a conflict and waits for a person.
+
+### A stop between two writes
+
+The output file is named after the batch and rewritten whole.
+
+We stopped the job after the output was written and before the done record. The next trigger wrote the same bytes again, then the record.
+
+<Stopped />
+
+Two triggers at the very same moment are not handled by this job.
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Try each of these on a test copy of your own pipeline.
+
+- Start the job before the last file lands and expect it to wait.
+- Change one digit in a file and expect the batch to be held.
+- Send the same trigger twice and expect the second to do nothing.
+- Hold back the marker and expect the deadline alert.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The partner's export writes to object storage, a notification starts the billing run, and a scheduled check watches the deadline.
+
+### What waiting costs at scale
+
+The mode you choose decides how many slot-hours, meaning one slot held for one hour, your waits use up.
+
+<Estimate />
+
+### What you trade
+
+Polling, which means looking again and again, is simple but costs slots or adds delay.
+
+A trigger reacts sooner, but a message that never comes starts nothing. So you still need a deadline check.
+
+### How you notice trouble
+
+Watch for a deadline passed with no marker, held batches by reason, and a count of repeated triggers.
+
+### What the marker does not prove
+
+It proves that the files match the list, and nothing about whether the values are right.
+
+### When you do not need one
+
+A table that publishes a whole batch in a single transaction needs no marker file.
+
+### Limits
+
+This covers one local disk, one reader at a time, and files nobody changes between the check and the output.
+
+To handle two triggers at once, we propose claiming a run row with a unique key before processing, as in [idempotency keys](/concepts/idempotency-keys/). The run ledger and the database transaction in the production drawing are proposals too.
+
+### Follow-up questions an interviewer asks
+
+Try answering these out loud before you move on.
+
+- The producer sends a corrected file. What happens next?
+- Who writes the marker if the producer cannot?
+- How do you handle [a batch that is days late](/concepts/late-data-into-closed-partitions/)?
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes to work through one night by hand.
+
+A batch has the three files below, written in order, then the marker. The job's clock fires when the second file holds 40 rows.
+
+<PracticeRows />
+
+<Reveal question="1. How many rows does the clock-started job read, and how many are missing?">
+
+<PracticeAnswer only="clock" />
+
+</Reveal>
+
+<Reveal question="2. A FileSensor watches the folder. When can it succeed?">
+
+As soon as any file is in the folder, so possibly while the first one is still being written.
+
+</Reveal>
+
+<Reveal question="3. The marker arrives and S3 announces it twice, the second time after the job finished. What happens?">
+
+The second message finds a done record with the same marker fingerprint, so it is a duplicate and nothing is written.
+
+</Reveal>
+
+<Reveal question="4. On a fresh batch not yet finished, the third file is swapped for other values with the same row count, and the marker is not changed. What does the check do?">
+
+The SHA-256 differs, so the batch is held and that file is named. A row count alone would have passed. Had the batch already finished, an unchanged marker would be answered as a duplicate without looking at the files.
+
+</Reveal>
+
+<Reveal question="5. 20 sensors each wait 2 hours in poke mode. How many slot-hours is that?">
+
+<PracticeAnswer only="slots" />
+
+</Reveal>
+
+</section>

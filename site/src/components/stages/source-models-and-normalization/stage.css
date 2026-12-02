@@ -1,0 +1,12 @@
+.split-stage { width: 100%; max-width: 24rem; margin: 0 auto; }
+.split-stage svg { display: block; width: 100%; height: auto; }
+.split-stage text { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; }
+.split-stage .head { font-weight: 600; }
+.split-stage .note, .split-stage .legend { color: var(--muted-foreground); fill: var(--muted-foreground); }
+.split-stage .legend { margin: 8px 0 0; font-size: 0.8125rem; text-align: center; }
+.split-stage rect { fill: var(--plate); stroke: var(--edge); }
+.split-stage [data-ref] rect { fill: var(--accent-tint); stroke: var(--accent); }
+.split-stage path { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-linecap: round; }
+.split-stage [data-copy] { stroke-width: 2px; }
+.split-stage g { transition: transform 700ms var(--ease-hl), opacity 700ms var(--ease-hl); }
+@media (prefers-reduced-motion: reduce) { .split-stage g { transition: none; } }

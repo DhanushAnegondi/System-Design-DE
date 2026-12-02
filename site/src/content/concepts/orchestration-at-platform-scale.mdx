@@ -1,0 +1,194 @@
+<section data-section="need">
+
+## Three teams, one night, one reload
+
+Ingestion, finance and operations at our bike-share all depend on each other's ride data, and ingestion must now reload 90 days of it without breaking tonight's work.
+
+We run one shared Airflow 3 for the three teams. Ingestion publishes `rides`, one dataset for each ride day. Finance builds revenue from `rides` and `fares`, and operations builds station balances from `rides`. Four questions come up once several teams share it:
+
+- **Who waits for whom:** how does finance know a day of `rides` is ready?
+- **Who owns it:** who is paged, and who may change a dataset?
+- **How to reload:** can ingestion rerun 90 days while tonight's runs still start on time?
+- **What runs out:** which limit do the three teams reach first?
+
+<Reveal label="Show the words used on this page">
+
+- A **Dag** (directed acyclic graph) is Airflow's name for one workflow. A **producer** team writes a dataset, and a **consumer** team reads it.
+- A **ready row** is our record that one dataset, one day and one version passed its checks.
+- An **asset** is Airflow's name for a dataset whose update can start a Dag.
+- A **pool** is a named number of slots, and a running task holds a slot.
+- A **backfill** is a set of runs for past dates.
+- The **owner** is the team that is paged and may change a dataset.
+
+</Reveal>
+
+One idea carries the page: **a signal from the orchestrator, here an Airflow asset update, says "look now"; the ready row says what is ready.**
+
+</section>
+
+<section data-section="flow">
+
+## Waits, owners, reloads and limits
+
+Each of the four questions has one answer here, and none of them relies on a signal to say which days are ready.
+
+<Reveal label="Show the two ways to wait and the two ways to share Airflow side by side">
+
+<Choices />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">1. Who waits for whom</h3>
+
+A consumer in another Dag can wait with a sensor on a task, or be scheduled on an asset that the producer updates. <Cite id="airflow--external-task-sensor-waits airflow--asset-updated-only-on-success" /> Airflow marks the asset updated only if the producing task succeeds. A sensor in poke mode holds a worker slot while it waits. <Cite id="airflow--sensor-poke-holds-slot" /> [Readiness markers and triggers](/concepts/readiness-markers-and-triggers/) compares the two, and across teams we use assets.
+
+A task that succeeds has not proved its data is right, so the producer checks its rows before it sets the ready row ([tests and publish gates](/concepts/pipeline-tests-write-audit-publish/)).
+
+A Dag scheduled on one asset gets one run for each event by default in Airflow 3.4, up to its `max_active_runs`, so the operations Dag can have several runs at once. <Cite id="airflow--asset-run-per-event-default airflow--asset-per-event-respects-max-active-runs" /> A Dag that waits on several assets with `&` runs after all of them have updated, and if one asset updates several times before the others, the Dag still runs once. <Cite id="airflow--asset-and-condition airflow--asset-many-updates-one-run airflow--asset-and-defaults-batching" /> After that run, every asset must update again before the next one. <Cite id="airflow--asset-all-updated-since-last-run" /> So one run is not one day, and the run must read the ready rows to learn which days are ready.
+
+<h3 className="mt-8 text-name">2. The ready row between teams</h3>
+
+These rules are our design, and each team follows them for every dataset it publishes.
+
+1. **Closed input.** Each run works on one ride day at a stated input version, never on the latest. <Cite id="airflow--never-read-latest" />
+2. **Take a version once.** At its start a run takes the next version for its dataset and day from a counter in the ready database, and records it against its Dag run id, so a retry reads it back instead of taking a new one. A later start gets a higher version, and two runs never share one.
+3. **One writer.** One team owns each dataset, and only its jobs write it.
+4. **Write beside, then check.** The run writes the day's rows tagged with its version, beside other versions' rows and never replacing them, and checks them.
+5. **Publish in one transaction.** It sets the ready row to the dataset, day and version only if the version is higher than the one there. Then the task succeeds and the asset update follows. Readers read only the rows of the version the ready row names.
+
+A backfill and a scheduled run can name the same day. The ready row ends at the higher version whichever finishes last: an older version that finishes later is refused, and its rows are never read. The scheduler's limits do not give that protection. The owner's cleanup deletes rows of versions below the ready row's after 7 days, longer than any run or read.
+
+A consumer publishes its own output the same way. Its ready row for each output and day records the input versions it built from, finance's being the `rides` and `fares` versions. On each start it reads every input ready row newer than that record, not just the day of this run, and builds only days where every input has a ready row. Its publish goes through only if every input version is at least the recorded one and at least one is higher, or if nothing is recorded yet. So when two consumer runs build the same day (an asset run and the sweep, or two per-event runs), the older build cannot replace the newer one.
+
+<Reveal label="Show the crash, empty-day, late-change and missed-signal cases">
+
+- **Crash between the rows and the ready row:** our producer tasks set 2 retries, while Airflow's default is 0. <Cite id="airflow--default-task-retries-zero" /> The retry finds rows for its version, checks them and writes only the ready row. With no retries left, the day stays not ready and the outside check pages the owner.
+- **Not ready is not zero:** a day with no ready row is shown as not ready, never as zero. When the source marks a day complete with no rides (see [readiness markers](/concepts/readiness-markers-and-triggers/)), the check accepts 0 rows and the ready row says 0. A day without that mark stays not ready.
+- **Late change:** a correction is a higher version and a new ready row, so the consumer's record sees it as newer and rebuilds that day.
+- **Missed signal:** a daily sweep does the same comparison, so a lost or merged asset event delays a build and does not lose it. The sweep is the same Dag on a timetable as well as on its assets. <Cite id="airflow--asset-or-time-schedule" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. Who owns it</h3>
+
+Our ownership record for each dataset holds the owning team, its Dag, who is on call, the ready time it promises, the pool it may use and the consumers to tell. A change of columns or meaning goes through the contract in [data contracts](/concepts/data-contracts/).
+
+A Dag author can potentially access the credentials the Dag code uses to reach external systems. <Cite id="airflow--dag-author-reaches-credentials" /> Airflow's security model says to assume that all Dag authors have access to all Dags and shared resources, and can modify their state regardless of team assignment. <Cite id="airflow--security-assume-authors-access-all" /> So we do not treat teams that share a deployment as separated by trust.
+
+Airflow's multi-team mode is experimental and in preview, so where teams must not reach each other's data, we run separate deployments. <Cite id="airflow--multi-team-experimental" />
+
+<Reveal label="Show what multi-team mode shares and what it needs">
+
+- Teams share infrastructure, the scheduler and the metadata database, and it does not yet guarantee task-level isolation. <Cite id="airflow--multi-team-shared-infra airflow--multi-team-no-task-isolation" />
+- A task that names another team's pool fails with an error. <Cite id="airflow--team-pool-refuses-others" />
+- A consumer gets asset events only from its own team or from Dags with no team, so finance is not started by ingestion's `rides` updates unless the asset in finance's schedule names ingestion in producer_teams (Airflow 3.3). <Cite id="airflow--multi-team-asset-events-same-team airflow--multi-team-producer-teams-opt-in" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">4. How to reload</h3>
+
+Backfill and its reprocess choices are in [one Airflow Dag run](/concepts/airflow-dag-run/); a reload of days that already ran changes three things.
+
+A backfill's reprocess behaviour defaults to none on the command line, called Missing Runs: a day that already has a run gets no new one. So a reload of days that ran needs completed, called All Runs, and a day whose latest run is running or queued gets no run either way. <Cite id="airflow--backfill-reprocess-behavior airflow--backfill-reprocess-default-none" /> The dry run lists the dates the backfill would consider. Whether each gets a run depends on that choice and the existing runs' states at the time. <Cite id="airflow--backfill-dry-run" />
+
+The backfill's own `max_active_runs` is the main lever on how much capacity a reload takes, because its tasks are not deprioritised once running ([concurrency limits](/concepts/concurrency-limits/)). <Cite id="airflow--backfill-concurrency-control airflow--backfill-not-deprioritized airflow--backfill-max-active-primary-lever" /> A backfill can also run newest first, which is not supported if tasks depend on the past. <Cite id="airflow--backfill-run-backwards airflow--backfill-run-backwards-depend-on-past" />
+
+A reload also publishes new versions, so consumers rebuild those days too. Tell their owners first, and count their work in the plan. A reload from raw data applies the deletion list first, or it brings back deleted riders ([security and governance](/concepts/governance-access-retention/)). Replacing a day directly, as in [overwrite a partition or a table](/concepts/overwrite-partition-or-table/), assumes one loader at a time, so a reload beside live writers follows the version rule above, and [two-year backfill](/questions/two-year-backfill/) sizes a large one.
+
+<h3 className="mt-8 text-name">5. What runs out</h3>
+
+A pool limits how many of a set of tasks run at once, and when it is full, runnable tasks queue. <Cite id="airflow--pools-limit-task-sets airflow--pool-full-tasks-queue" /> A task takes one pool slot unless it says more. <Cite id="airflow--pool-slots-per-task" /> Outside multi-team mode, a task with no pool uses `default_pool`, which starts with 128 slots. <Cite id="airflow--default-pool-128" /> In multi-team mode a team's tasks go to the team's own default pool unless a task names another pool, and a pool for a system that several teams use must have no team, because only a pool with no team stays open to all teams. <Cite id="airflow--multi-team-team-default-pool airflow--pool-without-team-global" /> We name one pool for each scarce system, not for each team, and the owner of that system sizes it.
+
+The settings behind the arithmetic, with their defaults, are in [one runner or many](/concepts/concurrency-limits/): parallelism is 32 per scheduler, a Dag run runs 16 tasks at once, a Dag has 16 runs at once, and a pool does not raise any of them. <Cite id="airflow--parallelism-per-scheduler airflow--max-active-tasks-per-dag airflow--max-active-runs-per-dag" /> A pool is the lever for a scarce system. Priority is not a strict order: a lower priority task can be scheduled before a higher one in the same batch, so we reserve capacity for a deadline. <Cite id="airflow--priority-not-strict" />
+
+<Reveal label="Show mapped lists, schedulers and the alerts for a Dag that stops">
+
+- A mapped list longer than max_map_length (1024) fails the task that pushed it. <Cite id="airflow--max-map-length airflow--max-map-length-fails-pusher" />
+- Airflow can run more than one scheduler, for performance and resiliency, and the arithmetic below assumes one. <Cite id="airflow--more-than-one-scheduler" />
+- dagbag_import_timeout bounds how long importing a Dag file may take. <Cite id="airflow--dagbag-import-timeout" />
+- The experimental setting [core] max_consecutive_failed_dag_runs_per_dag, or max_consecutive_failed_dag_runs on one Dag, pauses a Dag after that many failed runs in a row. Its default of 0 never pauses. <Cite id="airflow--consecutive-failures-pause airflow--consecutive-failures-default-never" />
+- Deadline alerts, experimental from Airflow 3.1, call back when a run passes a time threshold. <Cite id="airflow--deadline-alert-dag-run-threshold airflow--deadline-alerts-experimental" /> A deadline alert on a run cannot report a run that was never created, so we also check from outside that the day's ready row exists by its promised time.
+
+</Reveal>
+
+Layer boundaries around all of this are in [platform layers](/concepts/data-platform-layers/), and where to cut a job's steps is in [job sequencing and isolation](/concepts/job-sequencing-and-isolation/).
+
+</section>
+
+<section data-section="size">
+
+## Sizing the night
+
+The first limit the nightly burst reaches is execution slots, and a reload takes some of them.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Run these on a test deployment before you trust the setup.
+
+- Run the backfill's dry run, and expect a list of the dates it would consider, not a promise that each gets a run.
+- Publish version 2 of a day, then let a run that built version 1 finish. Expect the ready row to stay at version 2 and no consumer to rebuild.
+- Make finance wait on two assets, publish three days of one, then publish the other once. Expect one finance run and a record of the input versions it built from.
+- Pause the producer past its promised time. Expect the outside check to page the owner while consumers show the day as not ready.
+- Start a reload with `max_active_runs` set, and expect the 02:00 runs to finish within the time you estimated.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Most of these failures raise no error, so each needs a check that does not depend on Airflow reporting it.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+<h3 className="mt-8 text-name">What it costs, and when not to use it</h3>
+
+One shared Airflow is the cheapest to run and the easiest to wait across, but only for teams that trust each other with every Dag and credential. Versions, ready rows and an outside check are work for every team. A single team with one Dag and one writer needs only its schedule. That is our judgement.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. Finance waits on two assets, rides and fares, joined with an AND condition, and has built none of these days. Ingestion publishes rides for 6, 7 and 8 March. Then fares publishes once, with ready rows for 6 and 7 March only. How many finance runs start, and what do they build?">
+
+One run, because an AND condition merges the three rides updates. It reads every ready row newer than its record and builds 6 and 7 March, where both inputs are ready. 8 March stays not ready. A later fares update for 8 March does not start finance on its own, because both assets must update again. The next run that both start, or the daily sweep, builds it.
+
+</Reveal>
+
+<Reveal question="2. The nightly burst is 120 tasks of 5 minutes in Dag runs of at most 16 tasks each, on one scheduler with parallelism 32 and executors with 32 free slots. It starts while a reload runs with max_active_runs 6, one 20-minute task per run. How long can the burst take, and what backfill limit keeps it at 20 minutes?">
+
+32 - 6 = 26 slots, and ceil(120/26) = 5 waves, so up to 25 minutes. Four waves need ceil(120/4) = 30 slots, so max_active_runs 2 at most, or pause the reload over the window. This is estimated, and scheduling delay is not counted.
+
+</Reveal>
+
+<Reveal question="3. Version 2 of 8 March is ready in the ready row. A run that started earlier finishes late and built version 1. What must its publish do?">
+
+Refuse the ready-row update. Version 1 is not higher than the 2 in the ready row, and that check runs in the transaction that would change it. Its rows sit beside version 2's and are never read, and cleanup removes them. The task can succeed with a superseded log line: the asset update that follows finds no newer ready row, so no consumer rebuilds.
+
+</Reveal>
+
+<Reveal question="4. A Dag run has 40 tasks due. Parallelism is 32 with one scheduler, a Dag run runs at most 16 tasks at once, and all 40 tasks use one pool of 8 slots, each task taking 1 slot. How many run at once?">
+
+min(32, 16, 8) = 8 at most, and the other 32 wait.
+
+</Reveal>
+
+</section>

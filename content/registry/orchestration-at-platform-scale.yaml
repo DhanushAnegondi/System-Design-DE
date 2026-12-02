@@ -1,0 +1,63 @@
+title: 'Platform orchestration'
+summary: 'How three teams share one Airflow: who waits for whom, who owns a dataset, how to reload 90 days and which limit runs out first.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--external-task-sensor-waits
+- airflow--asset-updated-only-on-success
+- airflow--sensor-poke-holds-slot
+- airflow--asset-run-per-event-default
+- airflow--asset-per-event-respects-max-active-runs
+- airflow--asset-and-condition
+- airflow--asset-many-updates-one-run
+- airflow--asset-and-defaults-batching
+- airflow--asset-all-updated-since-last-run
+- airflow--never-read-latest
+- airflow--default-task-retries-zero
+- airflow--asset-or-time-schedule
+- airflow--dag-author-reaches-credentials
+- airflow--security-assume-authors-access-all
+- airflow--multi-team-experimental
+- airflow--multi-team-shared-infra
+- airflow--multi-team-no-task-isolation
+- airflow--team-pool-refuses-others
+- airflow--multi-team-asset-events-same-team
+- airflow--multi-team-producer-teams-opt-in
+- airflow--backfill-reprocess-behavior
+- airflow--backfill-reprocess-default-none
+- airflow--backfill-dry-run
+- airflow--backfill-concurrency-control
+- airflow--backfill-not-deprioritized
+- airflow--backfill-max-active-primary-lever
+- airflow--backfill-run-backwards
+- airflow--backfill-run-backwards-depend-on-past
+- airflow--pools-limit-task-sets
+- airflow--pool-full-tasks-queue
+- airflow--pool-slots-per-task
+- airflow--default-pool-128
+- airflow--multi-team-team-default-pool
+- airflow--pool-without-team-global
+- airflow--priority-not-strict
+- airflow--parallelism-per-scheduler
+- airflow--max-active-tasks-per-dag
+- airflow--max-active-runs-per-dag
+- airflow--max-map-length
+- airflow--max-map-length-fails-pusher
+- airflow--more-than-one-scheduler
+- airflow--dagbag-import-timeout
+- airflow--consecutive-failures-pause
+- airflow--consecutive-failures-default-never
+- airflow--deadline-alert-dag-run-threshold
+- airflow--deadline-alerts-experimental
+- airflow--scheduler-submits-tasks
+- spark--app-own-executors
+components: [C2, C3]
+versions: {airflow: '3.4'}
+evidence: docs
+related: [airflow-dag-run, concurrency-limits, job-sequencing-and-isolation, readiness-markers-and-triggers, data-platform-layers]
+listing:
+  media:
+    src: /stills/orchestration-at-platform-scale.png
+    alt: Three published days, two input lists and one finance run that reads every ready row newer than its record

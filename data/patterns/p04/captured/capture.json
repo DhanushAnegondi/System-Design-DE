@@ -1,0 +1,1396 @@
+{
+ "kind": "simulation",
+ "rules": {
+  "threshold": 3,
+  "open_for": 60,
+  "close_after": 2,
+  "tick": 10,
+  "failed_call_seconds": 3
+ },
+ "a": {
+  "down_from": 60,
+  "down_to": 200,
+  "none": {
+   "policy": "none",
+   "sent": 30,
+   "failed": 14,
+   "refused": 0,
+   "wait_seconds": 42,
+   "first_ok_after_recovery": 200,
+   "ticks": [
+    {
+     "t": 0,
+     "action": "ok",
+     "read_from": null,
+     "cursor": 0
+    },
+    {
+     "t": 10,
+     "action": "ok",
+     "read_from": 0,
+     "cursor": 10
+    },
+    {
+     "t": 20,
+     "action": "ok",
+     "read_from": 10,
+     "cursor": 20
+    },
+    {
+     "t": 30,
+     "action": "ok",
+     "read_from": 20,
+     "cursor": 30
+    },
+    {
+     "t": 40,
+     "action": "ok",
+     "read_from": 30,
+     "cursor": 40
+    },
+    {
+     "t": 50,
+     "action": "ok",
+     "read_from": 40,
+     "cursor": 50
+    },
+    {
+     "t": 60,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 70,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 80,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 90,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 100,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 110,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 120,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 130,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 140,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 150,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 160,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 170,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 180,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 190,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 200,
+     "action": "ok",
+     "read_from": 50,
+     "cursor": 200
+    },
+    {
+     "t": 210,
+     "action": "ok",
+     "read_from": 200,
+     "cursor": 210
+    },
+    {
+     "t": 220,
+     "action": "ok",
+     "read_from": 210,
+     "cursor": 220
+    },
+    {
+     "t": 230,
+     "action": "ok",
+     "read_from": 220,
+     "cursor": 230
+    },
+    {
+     "t": 240,
+     "action": "ok",
+     "read_from": 230,
+     "cursor": 240
+    },
+    {
+     "t": 250,
+     "action": "ok",
+     "read_from": 240,
+     "cursor": 250
+    },
+    {
+     "t": 260,
+     "action": "ok",
+     "read_from": 250,
+     "cursor": 260
+    },
+    {
+     "t": 270,
+     "action": "ok",
+     "read_from": 260,
+     "cursor": 270
+    },
+    {
+     "t": 280,
+     "action": "ok",
+     "read_from": 270,
+     "cursor": 280
+    },
+    {
+     "t": 290,
+     "action": "ok",
+     "read_from": 280,
+     "cursor": 290
+    }
+   ]
+  },
+  "retry": {
+   "policy": "retry",
+   "sent": 58,
+   "failed": 42,
+   "refused": 0,
+   "wait_seconds": 126,
+   "first_ok_after_recovery": 200,
+   "ticks": [
+    {
+     "t": 0,
+     "action": "ok",
+     "read_from": null,
+     "cursor": 0
+    },
+    {
+     "t": 10,
+     "action": "ok",
+     "read_from": 0,
+     "cursor": 10
+    },
+    {
+     "t": 20,
+     "action": "ok",
+     "read_from": 10,
+     "cursor": 20
+    },
+    {
+     "t": 30,
+     "action": "ok",
+     "read_from": 20,
+     "cursor": 30
+    },
+    {
+     "t": 40,
+     "action": "ok",
+     "read_from": 30,
+     "cursor": 40
+    },
+    {
+     "t": 50,
+     "action": "ok",
+     "read_from": 40,
+     "cursor": 50
+    },
+    {
+     "t": 60,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 70,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 80,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 90,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 100,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 110,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 120,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 130,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 140,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 150,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 160,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 170,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 180,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 190,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 200,
+     "action": "ok",
+     "read_from": 50,
+     "cursor": 200
+    },
+    {
+     "t": 210,
+     "action": "ok",
+     "read_from": 200,
+     "cursor": 210
+    },
+    {
+     "t": 220,
+     "action": "ok",
+     "read_from": 210,
+     "cursor": 220
+    },
+    {
+     "t": 230,
+     "action": "ok",
+     "read_from": 220,
+     "cursor": 230
+    },
+    {
+     "t": 240,
+     "action": "ok",
+     "read_from": 230,
+     "cursor": 240
+    },
+    {
+     "t": 250,
+     "action": "ok",
+     "read_from": 240,
+     "cursor": 250
+    },
+    {
+     "t": 260,
+     "action": "ok",
+     "read_from": 250,
+     "cursor": 260
+    },
+    {
+     "t": 270,
+     "action": "ok",
+     "read_from": 260,
+     "cursor": 270
+    },
+    {
+     "t": 280,
+     "action": "ok",
+     "read_from": 270,
+     "cursor": 280
+    },
+    {
+     "t": 290,
+     "action": "ok",
+     "read_from": 280,
+     "cursor": 290
+    }
+   ]
+  },
+  "breaker": {
+   "policy": "breaker",
+   "sent": 20,
+   "failed": 4,
+   "refused": 10,
+   "wait_seconds": 12,
+   "first_ok_after_recovery": 200,
+   "ticks": [
+    {
+     "t": 0,
+     "action": "ok",
+     "read_from": null,
+     "cursor": 0,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 10,
+     "action": "ok",
+     "read_from": 0,
+     "cursor": 10,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 20,
+     "action": "ok",
+     "read_from": 10,
+     "cursor": 20,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 30,
+     "action": "ok",
+     "read_from": 20,
+     "cursor": 30,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 40,
+     "action": "ok",
+     "read_from": 30,
+     "cursor": 40,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 50,
+     "action": "ok",
+     "read_from": 40,
+     "cursor": 50,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 60,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 70,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 80,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 90,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 100,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 110,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 120,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 130,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 140,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 150,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 160,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 170,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 180,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 190,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 200,
+     "action": "ok",
+     "read_from": 50,
+     "cursor": 200,
+     "state": "half-open",
+     "open_until": 200
+    },
+    {
+     "t": 210,
+     "action": "ok",
+     "read_from": 200,
+     "cursor": 210,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 220,
+     "action": "ok",
+     "read_from": 210,
+     "cursor": 220,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 230,
+     "action": "ok",
+     "read_from": 220,
+     "cursor": 230,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 240,
+     "action": "ok",
+     "read_from": 230,
+     "cursor": 240,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 250,
+     "action": "ok",
+     "read_from": 240,
+     "cursor": 250,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 260,
+     "action": "ok",
+     "read_from": 250,
+     "cursor": 260,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 270,
+     "action": "ok",
+     "read_from": 260,
+     "cursor": 270,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 280,
+     "action": "ok",
+     "read_from": 270,
+     "cursor": 280,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 290,
+     "action": "ok",
+     "read_from": 280,
+     "cursor": 290,
+     "state": "closed",
+     "open_until": null
+    }
+   ]
+  }
+ },
+ "b": {
+  "down_from": 60,
+  "down_to": 150,
+  "none": {
+   "policy": "none",
+   "sent": 30,
+   "failed": 9,
+   "refused": 0,
+   "wait_seconds": 27,
+   "first_ok_after_recovery": 150,
+   "ticks": [
+    {
+     "t": 0,
+     "action": "ok",
+     "read_from": null,
+     "cursor": 0
+    },
+    {
+     "t": 10,
+     "action": "ok",
+     "read_from": 0,
+     "cursor": 10
+    },
+    {
+     "t": 20,
+     "action": "ok",
+     "read_from": 10,
+     "cursor": 20
+    },
+    {
+     "t": 30,
+     "action": "ok",
+     "read_from": 20,
+     "cursor": 30
+    },
+    {
+     "t": 40,
+     "action": "ok",
+     "read_from": 30,
+     "cursor": 40
+    },
+    {
+     "t": 50,
+     "action": "ok",
+     "read_from": 40,
+     "cursor": 50
+    },
+    {
+     "t": 60,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 70,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 80,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 90,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 100,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 110,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 120,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 130,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 140,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50
+    },
+    {
+     "t": 150,
+     "action": "ok",
+     "read_from": 50,
+     "cursor": 150
+    },
+    {
+     "t": 160,
+     "action": "ok",
+     "read_from": 150,
+     "cursor": 160
+    },
+    {
+     "t": 170,
+     "action": "ok",
+     "read_from": 160,
+     "cursor": 170
+    },
+    {
+     "t": 180,
+     "action": "ok",
+     "read_from": 170,
+     "cursor": 180
+    },
+    {
+     "t": 190,
+     "action": "ok",
+     "read_from": 180,
+     "cursor": 190
+    },
+    {
+     "t": 200,
+     "action": "ok",
+     "read_from": 190,
+     "cursor": 200
+    },
+    {
+     "t": 210,
+     "action": "ok",
+     "read_from": 200,
+     "cursor": 210
+    },
+    {
+     "t": 220,
+     "action": "ok",
+     "read_from": 210,
+     "cursor": 220
+    },
+    {
+     "t": 230,
+     "action": "ok",
+     "read_from": 220,
+     "cursor": 230
+    },
+    {
+     "t": 240,
+     "action": "ok",
+     "read_from": 230,
+     "cursor": 240
+    },
+    {
+     "t": 250,
+     "action": "ok",
+     "read_from": 240,
+     "cursor": 250
+    },
+    {
+     "t": 260,
+     "action": "ok",
+     "read_from": 250,
+     "cursor": 260
+    },
+    {
+     "t": 270,
+     "action": "ok",
+     "read_from": 260,
+     "cursor": 270
+    },
+    {
+     "t": 280,
+     "action": "ok",
+     "read_from": 270,
+     "cursor": 280
+    },
+    {
+     "t": 290,
+     "action": "ok",
+     "read_from": 280,
+     "cursor": 290
+    }
+   ]
+  },
+  "breaker": {
+   "policy": "breaker",
+   "sent": 20,
+   "failed": 4,
+   "refused": 10,
+   "wait_seconds": 12,
+   "first_ok_after_recovery": 200,
+   "ticks": [
+    {
+     "t": 0,
+     "action": "ok",
+     "read_from": null,
+     "cursor": 0,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 10,
+     "action": "ok",
+     "read_from": 0,
+     "cursor": 10,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 20,
+     "action": "ok",
+     "read_from": 10,
+     "cursor": 20,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 30,
+     "action": "ok",
+     "read_from": 20,
+     "cursor": 30,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 40,
+     "action": "ok",
+     "read_from": 30,
+     "cursor": 40,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 50,
+     "action": "ok",
+     "read_from": 40,
+     "cursor": 50,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 60,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 70,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 80,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 90,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 100,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 110,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 120,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 130,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 140
+    },
+    {
+     "t": 140,
+     "action": "failed",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 150,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 160,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 170,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 180,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 190,
+     "action": "refused",
+     "read_from": 50,
+     "cursor": 50,
+     "state": "open",
+     "open_until": 200
+    },
+    {
+     "t": 200,
+     "action": "ok",
+     "read_from": 50,
+     "cursor": 200,
+     "state": "half-open",
+     "open_until": 200
+    },
+    {
+     "t": 210,
+     "action": "ok",
+     "read_from": 200,
+     "cursor": 210,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 220,
+     "action": "ok",
+     "read_from": 210,
+     "cursor": 220,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 230,
+     "action": "ok",
+     "read_from": 220,
+     "cursor": 230,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 240,
+     "action": "ok",
+     "read_from": 230,
+     "cursor": 240,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 250,
+     "action": "ok",
+     "read_from": 240,
+     "cursor": 250,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 260,
+     "action": "ok",
+     "read_from": 250,
+     "cursor": 260,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 270,
+     "action": "ok",
+     "read_from": 260,
+     "cursor": 270,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 280,
+     "action": "ok",
+     "read_from": 270,
+     "cursor": 280,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 290,
+     "action": "ok",
+     "read_from": 280,
+     "cursor": 290,
+     "state": "closed",
+     "open_until": null
+    }
+   ]
+  }
+ },
+ "practice": {
+  "down_from": 20,
+  "down_to": 90,
+  "none": {
+   "policy": "none",
+   "sent": 20,
+   "failed": 7,
+   "refused": 0,
+   "wait_seconds": 21,
+   "first_ok_after_recovery": 90,
+   "ticks": [
+    {
+     "t": 0,
+     "action": "ok",
+     "read_from": null,
+     "cursor": 0
+    },
+    {
+     "t": 10,
+     "action": "ok",
+     "read_from": 0,
+     "cursor": 10
+    },
+    {
+     "t": 20,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10
+    },
+    {
+     "t": 30,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10
+    },
+    {
+     "t": 40,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10
+    },
+    {
+     "t": 50,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10
+    },
+    {
+     "t": 60,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10
+    },
+    {
+     "t": 70,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10
+    },
+    {
+     "t": 80,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10
+    },
+    {
+     "t": 90,
+     "action": "ok",
+     "read_from": 10,
+     "cursor": 90
+    },
+    {
+     "t": 100,
+     "action": "ok",
+     "read_from": 90,
+     "cursor": 100
+    },
+    {
+     "t": 110,
+     "action": "ok",
+     "read_from": 100,
+     "cursor": 110
+    },
+    {
+     "t": 120,
+     "action": "ok",
+     "read_from": 110,
+     "cursor": 120
+    },
+    {
+     "t": 130,
+     "action": "ok",
+     "read_from": 120,
+     "cursor": 130
+    },
+    {
+     "t": 140,
+     "action": "ok",
+     "read_from": 130,
+     "cursor": 140
+    },
+    {
+     "t": 150,
+     "action": "ok",
+     "read_from": 140,
+     "cursor": 150
+    },
+    {
+     "t": 160,
+     "action": "ok",
+     "read_from": 150,
+     "cursor": 160
+    },
+    {
+     "t": 170,
+     "action": "ok",
+     "read_from": 160,
+     "cursor": 170
+    },
+    {
+     "t": 180,
+     "action": "ok",
+     "read_from": 170,
+     "cursor": 180
+    },
+    {
+     "t": 190,
+     "action": "ok",
+     "read_from": 180,
+     "cursor": 190
+    }
+   ]
+  },
+  "breaker": {
+   "policy": "breaker",
+   "sent": 15,
+   "failed": 3,
+   "refused": 5,
+   "wait_seconds": 9,
+   "first_ok_after_recovery": 100,
+   "ticks": [
+    {
+     "t": 0,
+     "action": "ok",
+     "read_from": null,
+     "cursor": 0,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 10,
+     "action": "ok",
+     "read_from": 0,
+     "cursor": 10,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 20,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 30,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 40,
+     "action": "failed",
+     "read_from": 10,
+     "cursor": 10,
+     "state": "open",
+     "open_until": 100
+    },
+    {
+     "t": 50,
+     "action": "refused",
+     "read_from": 10,
+     "cursor": 10,
+     "state": "open",
+     "open_until": 100
+    },
+    {
+     "t": 60,
+     "action": "refused",
+     "read_from": 10,
+     "cursor": 10,
+     "state": "open",
+     "open_until": 100
+    },
+    {
+     "t": 70,
+     "action": "refused",
+     "read_from": 10,
+     "cursor": 10,
+     "state": "open",
+     "open_until": 100
+    },
+    {
+     "t": 80,
+     "action": "refused",
+     "read_from": 10,
+     "cursor": 10,
+     "state": "open",
+     "open_until": 100
+    },
+    {
+     "t": 90,
+     "action": "refused",
+     "read_from": 10,
+     "cursor": 10,
+     "state": "open",
+     "open_until": 100
+    },
+    {
+     "t": 100,
+     "action": "ok",
+     "read_from": 10,
+     "cursor": 100,
+     "state": "half-open",
+     "open_until": 100
+    },
+    {
+     "t": 110,
+     "action": "ok",
+     "read_from": 100,
+     "cursor": 110,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 120,
+     "action": "ok",
+     "read_from": 110,
+     "cursor": 120,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 130,
+     "action": "ok",
+     "read_from": 120,
+     "cursor": 130,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 140,
+     "action": "ok",
+     "read_from": 130,
+     "cursor": 140,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 150,
+     "action": "ok",
+     "read_from": 140,
+     "cursor": 150,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 160,
+     "action": "ok",
+     "read_from": 150,
+     "cursor": 160,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 170,
+     "action": "ok",
+     "read_from": 160,
+     "cursor": 170,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 180,
+     "action": "ok",
+     "read_from": 170,
+     "cursor": 180,
+     "state": "closed",
+     "open_until": null
+    },
+    {
+     "t": 190,
+     "action": "ok",
+     "read_from": 180,
+     "cursor": 190,
+     "state": "closed",
+     "open_until": null
+    }
+   ]
+  }
+ },
+ "estimate": {
+  "separate_failing_calls": 150,
+  "shared_failing_calls": 3
+ }
+}

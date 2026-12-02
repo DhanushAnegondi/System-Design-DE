@@ -1,0 +1,2104 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-29T07:22:53+00:00",
+ "setup": {
+  "stations": 50,
+  "rides": 20000,
+  "days": 20,
+  "payments": 20000,
+  "fares": "139900.00",
+  "station_1": 10000,
+  "station_7": 204,
+  "city_c7": 1020
+ },
+ "k1": {
+  "station_1": {
+   "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT count(*), sum(fare) FROM rides WHERE station_id = 1",
+   "plan_text": "Aggregate  (cost=420.79..420.80 rows=1 width=40) (actual rows=1 loops=1)\n  Buffers: shared hit=128 read=10\n  ->  Bitmap Heap Scan on rides  (cost=117.79..370.79 rows=10000 width=6) (actual rows=10000 loops=1)\n        Recheck Cond: (station_id = 1)\n        Heap Blocks: exact=128\n        Buffers: shared hit=128 read=10\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..115.29 rows=10000 width=0) (actual rows=10000 loops=1)\n              Index Cond: (station_id = 1)\n              Buffers: shared read=10",
+   "plan_json": {
+    "Node Type": "Aggregate",
+    "Strategy": "Plain",
+    "Partial Mode": "Simple",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Startup Cost": 420.79,
+    "Total Cost": 420.8,
+    "Plan Rows": 1,
+    "Plan Width": 40,
+    "Actual Rows": 1,
+    "Actual Loops": 1,
+    "Shared Hit Blocks": 138,
+    "Shared Read Blocks": 0,
+    "Shared Dirtied Blocks": 0,
+    "Shared Written Blocks": 0,
+    "Local Hit Blocks": 0,
+    "Local Read Blocks": 0,
+    "Local Dirtied Blocks": 0,
+    "Local Written Blocks": 0,
+    "Temp Read Blocks": 0,
+    "Temp Written Blocks": 0,
+    "Plans": [
+     {
+      "Node Type": "Bitmap Heap Scan",
+      "Parent Relationship": "Outer",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "rides",
+      "Alias": "rides",
+      "Startup Cost": 117.79,
+      "Total Cost": 370.79,
+      "Plan Rows": 10000,
+      "Plan Width": 6,
+      "Actual Rows": 10000,
+      "Actual Loops": 1,
+      "Recheck Cond": "(station_id = 1)",
+      "Rows Removed by Index Recheck": 0,
+      "Exact Heap Blocks": 128,
+      "Lossy Heap Blocks": 0,
+      "Shared Hit Blocks": 138,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Plans": [
+       {
+        "Node Type": "Bitmap Index Scan",
+        "Parent Relationship": "Outer",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Index Name": "rides_station",
+        "Startup Cost": 0.0,
+        "Total Cost": 115.29,
+        "Plan Rows": 10000,
+        "Plan Width": 0,
+        "Actual Rows": 10000,
+        "Actual Loops": 1,
+        "Index Cond": "(station_id = 1)",
+        "Shared Hit Blocks": 10,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+       }
+      ]
+     }
+    ]
+   },
+   "result": [
+    [
+     10000,
+     "69900.00"
+    ]
+   ]
+  },
+  "station_7": {
+   "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT count(*), sum(fare) FROM rides WHERE station_id = 7",
+   "plan_text": "Aggregate  (cost=142.69..142.70 rows=1 width=40) (actual rows=1 loops=1)\n  Buffers: shared hit=128 read=1\n  ->  Bitmap Heap Scan on rides  (cost=5.87..141.66 rows=204 width=6) (actual rows=204 loops=1)\n        Recheck Cond: (station_id = 7)\n        Heap Blocks: exact=127\n        Buffers: shared hit=128 read=1\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..5.82 rows=204 width=0) (actual rows=204 loops=1)\n              Index Cond: (station_id = 7)\n              Buffers: shared hit=1 read=1",
+   "plan_json": {
+    "Node Type": "Aggregate",
+    "Strategy": "Plain",
+    "Partial Mode": "Simple",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Startup Cost": 142.69,
+    "Total Cost": 142.7,
+    "Plan Rows": 1,
+    "Plan Width": 40,
+    "Actual Rows": 1,
+    "Actual Loops": 1,
+    "Shared Hit Blocks": 129,
+    "Shared Read Blocks": 0,
+    "Shared Dirtied Blocks": 0,
+    "Shared Written Blocks": 0,
+    "Local Hit Blocks": 0,
+    "Local Read Blocks": 0,
+    "Local Dirtied Blocks": 0,
+    "Local Written Blocks": 0,
+    "Temp Read Blocks": 0,
+    "Temp Written Blocks": 0,
+    "Plans": [
+     {
+      "Node Type": "Bitmap Heap Scan",
+      "Parent Relationship": "Outer",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "rides",
+      "Alias": "rides",
+      "Startup Cost": 5.87,
+      "Total Cost": 141.66,
+      "Plan Rows": 204,
+      "Plan Width": 6,
+      "Actual Rows": 204,
+      "Actual Loops": 1,
+      "Recheck Cond": "(station_id = 7)",
+      "Rows Removed by Index Recheck": 0,
+      "Exact Heap Blocks": 127,
+      "Lossy Heap Blocks": 0,
+      "Shared Hit Blocks": 129,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Plans": [
+       {
+        "Node Type": "Bitmap Index Scan",
+        "Parent Relationship": "Outer",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Index Name": "rides_station",
+        "Startup Cost": 0.0,
+        "Total Cost": 5.82,
+        "Plan Rows": 204,
+        "Plan Width": 0,
+        "Actual Rows": 204,
+        "Actual Loops": 1,
+        "Index Cond": "(station_id = 7)",
+        "Shared Hit Blocks": 2,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+       }
+      ]
+     }
+    ]
+   },
+   "result": [
+    [
+     204,
+     "1437.84"
+    ]
+   ]
+  },
+  "most_common": [
+   [
+    "1",
+    0.5
+   ],
+   [
+    "7",
+    0.0102
+   ]
+  ]
+ },
+ "k2": {
+  "default": {
+   "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT r.ride_id, r.fare, p.amount\nFROM rides r JOIN payments p ON p.ride_id = r.ride_id\nWHERE r.station_id = 7\nORDER BY r.ride_id",
+   "plan_text": "Sort  (cost=557.08..557.59 rows=204 width=16) (actual rows=204 loops=1)\n  Sort Key: r.ride_id\n  Sort Method: quicksort  Memory: 34kB\n  Buffers: shared hit=257\n  ->  Hash Join  (cost=144.21..549.25 rows=204 width=16) (actual rows=204 loops=1)\n        Hash Cond: (p.ride_id = r.ride_id)\n        Buffers: shared hit=257\n        ->  Seq Scan on payments p  (cost=0.00..328.00 rows=20000 width=10) (actual rows=20000 loops=1)\n              Buffers: shared hit=128\n        ->  Hash  (cost=141.66..141.66 rows=204 width=10) (actual rows=204 loops=1)\n              Buckets: 1024  Batches: 1  Memory Usage: 17kB\n              Buffers: shared hit=129\n              ->  Bitmap Heap Scan on rides r  (cost=5.87..141.66 rows=204 width=10) (actual rows=204 loops=1)\n                    Recheck Cond: (station_id = 7)\n                    Heap Blocks: exact=127\n                    Buffers: shared hit=129\n                    ->  Bitmap Index Scan on rides_station  (cost=0.00..5.82 rows=204 width=0) (actual rows=204 loops=1)\n                          Index Cond: (station_id = 7)\n                          Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=6",
+   "plan_json": {
+    "Node Type": "Sort",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Startup Cost": 557.08,
+    "Total Cost": 557.59,
+    "Plan Rows": 204,
+    "Plan Width": 16,
+    "Actual Rows": 204,
+    "Actual Loops": 1,
+    "Sort Key": [
+     "r.ride_id"
+    ],
+    "Sort Method": "quicksort",
+    "Sort Space Used": 34,
+    "Sort Space Type": "Memory",
+    "Shared Hit Blocks": 257,
+    "Shared Read Blocks": 0,
+    "Shared Dirtied Blocks": 0,
+    "Shared Written Blocks": 0,
+    "Local Hit Blocks": 0,
+    "Local Read Blocks": 0,
+    "Local Dirtied Blocks": 0,
+    "Local Written Blocks": 0,
+    "Temp Read Blocks": 0,
+    "Temp Written Blocks": 0,
+    "Plans": [
+     {
+      "Node Type": "Hash Join",
+      "Parent Relationship": "Outer",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Join Type": "Inner",
+      "Startup Cost": 144.21,
+      "Total Cost": 549.25,
+      "Plan Rows": 204,
+      "Plan Width": 16,
+      "Actual Rows": 204,
+      "Actual Loops": 1,
+      "Inner Unique": false,
+      "Hash Cond": "(p.ride_id = r.ride_id)",
+      "Shared Hit Blocks": 257,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Plans": [
+       {
+        "Node Type": "Seq Scan",
+        "Parent Relationship": "Outer",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Relation Name": "payments",
+        "Alias": "p",
+        "Startup Cost": 0.0,
+        "Total Cost": 328.0,
+        "Plan Rows": 20000,
+        "Plan Width": 10,
+        "Actual Rows": 20000,
+        "Actual Loops": 1,
+        "Shared Hit Blocks": 128,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+       },
+       {
+        "Node Type": "Hash",
+        "Parent Relationship": "Inner",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 141.66,
+        "Total Cost": 141.66,
+        "Plan Rows": 204,
+        "Plan Width": 10,
+        "Actual Rows": 204,
+        "Actual Loops": 1,
+        "Hash Buckets": 1024,
+        "Original Hash Buckets": 1024,
+        "Hash Batches": 1,
+        "Original Hash Batches": 1,
+        "Peak Memory Usage": 17,
+        "Shared Hit Blocks": 129,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+         {
+          "Node Type": "Bitmap Heap Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Relation Name": "rides",
+          "Alias": "r",
+          "Startup Cost": 5.87,
+          "Total Cost": 141.66,
+          "Plan Rows": 204,
+          "Plan Width": 10,
+          "Actual Rows": 204,
+          "Actual Loops": 1,
+          "Recheck Cond": "(station_id = 7)",
+          "Rows Removed by Index Recheck": 0,
+          "Exact Heap Blocks": 127,
+          "Lossy Heap Blocks": 0,
+          "Shared Hit Blocks": 129,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Plans": [
+           {
+            "Node Type": "Bitmap Index Scan",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Index Name": "rides_station",
+            "Startup Cost": 0.0,
+            "Total Cost": 5.82,
+            "Plan Rows": 204,
+            "Plan Width": 0,
+            "Actual Rows": 204,
+            "Actual Loops": 1,
+            "Index Cond": "(station_id = 7)",
+            "Shared Hit Blocks": 2,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "row_count": 204,
+   "first_rows": [
+    [
+     12,
+     "6.07",
+     "6.07"
+    ],
+    [
+     110,
+     "2.33",
+     "2.33"
+    ],
+    [
+     208,
+     "8.59",
+     "8.59"
+    ],
+    [
+     306,
+     "4.85",
+     "4.85"
+    ],
+    [
+     404,
+     "11.11",
+     "11.11"
+    ]
+   ],
+   "rows_sha256": "f3d4f11c640e7a42778680c087343bd2af72c69edeed7d8742022430d02c6c9b"
+  },
+  "forced": {
+   "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT r.ride_id, r.fare, p.amount\nFROM rides r JOIN payments p ON p.ride_id = r.ride_id\nWHERE r.station_id = 7\nORDER BY r.ride_id",
+   "plan_text": "Sort  (cost=897.75..898.26 rows=204 width=16) (actual rows=204 loops=1)\n  Sort Key: r.ride_id\n  Sort Method: quicksort  Memory: 34kB\n  Buffers: shared hit=741\n  ->  Nested Loop  (cost=6.16..889.92 rows=204 width=16) (actual rows=204 loops=1)\n        Buffers: shared hit=741\n        ->  Bitmap Heap Scan on rides r  (cost=5.87..141.66 rows=204 width=10) (actual rows=204 loops=1)\n              Recheck Cond: (station_id = 7)\n              Heap Blocks: exact=127\n              Buffers: shared hit=129\n              ->  Bitmap Index Scan on rides_station  (cost=0.00..5.82 rows=204 width=0) (actual rows=204 loops=1)\n                    Index Cond: (station_id = 7)\n                    Buffers: shared hit=2\n        ->  Index Scan using payments_ride on payments p  (cost=0.29..3.66 rows=1 width=10) (actual rows=1 loops=204)\n              Index Cond: (ride_id = r.ride_id)\n              Buffers: shared hit=612",
+   "plan_json": {
+    "Node Type": "Sort",
+    "Parallel Aware": false,
+    "Async Capable": false,
+    "Startup Cost": 897.75,
+    "Total Cost": 898.26,
+    "Plan Rows": 204,
+    "Plan Width": 16,
+    "Actual Rows": 204,
+    "Actual Loops": 1,
+    "Sort Key": [
+     "r.ride_id"
+    ],
+    "Sort Method": "quicksort",
+    "Sort Space Used": 34,
+    "Sort Space Type": "Memory",
+    "Shared Hit Blocks": 741,
+    "Shared Read Blocks": 0,
+    "Shared Dirtied Blocks": 0,
+    "Shared Written Blocks": 0,
+    "Local Hit Blocks": 0,
+    "Local Read Blocks": 0,
+    "Local Dirtied Blocks": 0,
+    "Local Written Blocks": 0,
+    "Temp Read Blocks": 0,
+    "Temp Written Blocks": 0,
+    "Plans": [
+     {
+      "Node Type": "Nested Loop",
+      "Parent Relationship": "Outer",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Join Type": "Inner",
+      "Startup Cost": 6.16,
+      "Total Cost": 889.92,
+      "Plan Rows": 204,
+      "Plan Width": 16,
+      "Actual Rows": 204,
+      "Actual Loops": 1,
+      "Inner Unique": false,
+      "Shared Hit Blocks": 741,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0,
+      "Plans": [
+       {
+        "Node Type": "Bitmap Heap Scan",
+        "Parent Relationship": "Outer",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Relation Name": "rides",
+        "Alias": "r",
+        "Startup Cost": 5.87,
+        "Total Cost": 141.66,
+        "Plan Rows": 204,
+        "Plan Width": 10,
+        "Actual Rows": 204,
+        "Actual Loops": 1,
+        "Recheck Cond": "(station_id = 7)",
+        "Rows Removed by Index Recheck": 0,
+        "Exact Heap Blocks": 127,
+        "Lossy Heap Blocks": 0,
+        "Shared Hit Blocks": 129,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Plans": [
+         {
+          "Node Type": "Bitmap Index Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Index Name": "rides_station",
+          "Startup Cost": 0.0,
+          "Total Cost": 5.82,
+          "Plan Rows": 204,
+          "Plan Width": 0,
+          "Actual Rows": 204,
+          "Actual Loops": 1,
+          "Index Cond": "(station_id = 7)",
+          "Shared Hit Blocks": 2,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+         }
+        ]
+       },
+       {
+        "Node Type": "Index Scan",
+        "Parent Relationship": "Inner",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Scan Direction": "Forward",
+        "Index Name": "payments_ride",
+        "Relation Name": "payments",
+        "Alias": "p",
+        "Startup Cost": 0.29,
+        "Total Cost": 3.66,
+        "Plan Rows": 1,
+        "Plan Width": 10,
+        "Actual Rows": 1,
+        "Actual Loops": 204,
+        "Index Cond": "(ride_id = r.ride_id)",
+        "Rows Removed by Index Recheck": 0,
+        "Shared Hit Blocks": 612,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+       }
+      ]
+     }
+    ]
+   },
+   "row_count": 204,
+   "first_rows": [
+    [
+     12,
+     "6.07",
+     "6.07"
+    ],
+    [
+     110,
+     "2.33",
+     "2.33"
+    ],
+    [
+     208,
+     "8.59",
+     "8.59"
+    ],
+    [
+     306,
+     "4.85",
+     "4.85"
+    ],
+    [
+     404,
+     "11.11",
+     "11.11"
+    ]
+   ],
+   "rows_sha256": "f3d4f11c640e7a42778680c087343bd2af72c69edeed7d8742022430d02c6c9b"
+  }
+ },
+ "k3": {
+  "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT r.ride_id, r.fare, p.amount\nFROM rides r JOIN payments p ON p.ride_id = r.ride_id\nWHERE r.ride_day = '2026-03-21' AND p.pay_day = '2026-03-21'\nORDER BY r.ride_id",
+  "plan_text": "Sort  (cost=8.63..8.64 rows=1 width=16) (actual rows=5000 loops=1)\n  Sort Key: r.ride_id\n  Sort Method: quicksort  Memory: 426kB\n  Buffers: shared hit=190038\n  ->  Nested Loop  (cost=0.57..8.62 rows=1 width=16) (actual rows=5000 loops=1)\n        Join Filter: (p.ride_id = r.ride_id)\n        Rows Removed by Join Filter: 24995000\n        Buffers: shared hit=190038\n        ->  Index Scan using rides_day on rides r  (cost=0.29..4.30 rows=1 width=10) (actual rows=5000 loops=1)\n              Index Cond: (ride_day = '2026-03-21'::date)\n              Buffers: shared hit=38\n        ->  Index Scan using payments_day on payments p  (cost=0.29..4.30 rows=1 width=10) (actual rows=5000 loops=5000)\n              Index Cond: (pay_day = '2026-03-21'::date)\n              Buffers: shared hit=190000\nPlanning:\n  Buffers: shared hit=6",
+  "plan_json": {
+   "Node Type": "Sort",
+   "Parallel Aware": false,
+   "Async Capable": false,
+   "Startup Cost": 8.63,
+   "Total Cost": 8.64,
+   "Plan Rows": 1,
+   "Plan Width": 16,
+   "Actual Rows": 5000,
+   "Actual Loops": 1,
+   "Sort Key": [
+    "r.ride_id"
+   ],
+   "Sort Method": "quicksort",
+   "Sort Space Used": 426,
+   "Sort Space Type": "Memory",
+   "Shared Hit Blocks": 190038,
+   "Shared Read Blocks": 0,
+   "Shared Dirtied Blocks": 0,
+   "Shared Written Blocks": 0,
+   "Local Hit Blocks": 0,
+   "Local Read Blocks": 0,
+   "Local Dirtied Blocks": 0,
+   "Local Written Blocks": 0,
+   "Temp Read Blocks": 0,
+   "Temp Written Blocks": 0,
+   "Plans": [
+    {
+     "Node Type": "Nested Loop",
+     "Parent Relationship": "Outer",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Join Type": "Inner",
+     "Startup Cost": 0.57,
+     "Total Cost": 8.62,
+     "Plan Rows": 1,
+     "Plan Width": 16,
+     "Actual Rows": 5000,
+     "Actual Loops": 1,
+     "Inner Unique": false,
+     "Join Filter": "(p.ride_id = r.ride_id)",
+     "Rows Removed by Join Filter": 24995000,
+     "Shared Hit Blocks": 190038,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Index Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Scan Direction": "Forward",
+       "Index Name": "rides_day",
+       "Relation Name": "rides",
+       "Alias": "r",
+       "Startup Cost": 0.29,
+       "Total Cost": 4.3,
+       "Plan Rows": 1,
+       "Plan Width": 10,
+       "Actual Rows": 5000,
+       "Actual Loops": 1,
+       "Index Cond": "(ride_day = '2026-03-21'::date)",
+       "Rows Removed by Index Recheck": 0,
+       "Shared Hit Blocks": 38,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0
+      },
+      {
+       "Node Type": "Index Scan",
+       "Parent Relationship": "Inner",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Scan Direction": "Forward",
+       "Index Name": "payments_day",
+       "Relation Name": "payments",
+       "Alias": "p",
+       "Startup Cost": 0.29,
+       "Total Cost": 4.3,
+       "Plan Rows": 1,
+       "Plan Width": 10,
+       "Actual Rows": 5000,
+       "Actual Loops": 5000,
+       "Index Cond": "(pay_day = '2026-03-21'::date)",
+       "Rows Removed by Index Recheck": 0,
+       "Shared Hit Blocks": 190000,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0
+      }
+     ]
+    }
+   ]
+  },
+  "row_count": 5000,
+  "first_rows": [
+   [
+    20001,
+    "2.00",
+    "2.00"
+   ],
+   [
+    20002,
+    "2.37",
+    "2.37"
+   ],
+   [
+    20003,
+    "2.74",
+    "2.74"
+   ],
+   [
+    20004,
+    "3.11",
+    "3.11"
+   ],
+   [
+    20005,
+    "3.48",
+    "3.48"
+   ]
+  ],
+  "rows_sha256": "7850c332261ef741fc4d4362ff507134c68259b53562a713019b681e2795ee56"
+ },
+ "k4": {
+  "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT r.ride_id, r.fare, p.amount\nFROM rides r JOIN payments p ON p.ride_id = r.ride_id\nWHERE r.ride_day = '2026-03-21' AND p.pay_day = '2026-03-21'\nORDER BY r.ride_id",
+  "plan_text": "Sort  (cost=428.65..431.15 rows=1000 width=16) (actual rows=5000 loops=1)\n  Sort Key: r.ride_id\n  Sort Method: quicksort  Memory: 426kB\n  Buffers: shared hit=76\n  ->  Hash Join  (cost=206.57..378.82 rows=1000 width=16) (actual rows=5000 loops=1)\n        Hash Cond: (r.ride_id = p.ride_id)\n        Buffers: shared hit=76\n        ->  Index Scan using rides_day on rides r  (cost=0.29..143.79 rows=5000 width=10) (actual rows=5000 loops=1)\n              Index Cond: (ride_day = '2026-03-21'::date)\n              Buffers: shared hit=38\n        ->  Hash  (cost=143.79..143.79 rows=5000 width=10) (actual rows=5000 loops=1)\n              Buckets: 8192  Batches: 1  Memory Usage: 279kB\n              Buffers: shared hit=38\n              ->  Index Scan using payments_day on payments p  (cost=0.29..143.79 rows=5000 width=10) (actual rows=5000 loops=1)\n                    Index Cond: (pay_day = '2026-03-21'::date)\n                    Buffers: shared hit=38\nPlanning:\n  Buffers: shared hit=6",
+  "plan_json": {
+   "Node Type": "Sort",
+   "Parallel Aware": false,
+   "Async Capable": false,
+   "Startup Cost": 428.65,
+   "Total Cost": 431.15,
+   "Plan Rows": 1000,
+   "Plan Width": 16,
+   "Actual Rows": 5000,
+   "Actual Loops": 1,
+   "Sort Key": [
+    "r.ride_id"
+   ],
+   "Sort Method": "quicksort",
+   "Sort Space Used": 426,
+   "Sort Space Type": "Memory",
+   "Shared Hit Blocks": 76,
+   "Shared Read Blocks": 0,
+   "Shared Dirtied Blocks": 0,
+   "Shared Written Blocks": 0,
+   "Local Hit Blocks": 0,
+   "Local Read Blocks": 0,
+   "Local Dirtied Blocks": 0,
+   "Local Written Blocks": 0,
+   "Temp Read Blocks": 0,
+   "Temp Written Blocks": 0,
+   "Plans": [
+    {
+     "Node Type": "Hash Join",
+     "Parent Relationship": "Outer",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Join Type": "Inner",
+     "Startup Cost": 206.57,
+     "Total Cost": 378.82,
+     "Plan Rows": 1000,
+     "Plan Width": 16,
+     "Actual Rows": 5000,
+     "Actual Loops": 1,
+     "Inner Unique": false,
+     "Hash Cond": "(r.ride_id = p.ride_id)",
+     "Shared Hit Blocks": 76,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Index Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Scan Direction": "Forward",
+       "Index Name": "rides_day",
+       "Relation Name": "rides",
+       "Alias": "r",
+       "Startup Cost": 0.29,
+       "Total Cost": 143.79,
+       "Plan Rows": 5000,
+       "Plan Width": 10,
+       "Actual Rows": 5000,
+       "Actual Loops": 1,
+       "Index Cond": "(ride_day = '2026-03-21'::date)",
+       "Rows Removed by Index Recheck": 0,
+       "Shared Hit Blocks": 38,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0
+      },
+      {
+       "Node Type": "Hash",
+       "Parent Relationship": "Inner",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Startup Cost": 143.79,
+       "Total Cost": 143.79,
+       "Plan Rows": 5000,
+       "Plan Width": 10,
+       "Actual Rows": 5000,
+       "Actual Loops": 1,
+       "Hash Buckets": 8192,
+       "Original Hash Buckets": 8192,
+       "Hash Batches": 1,
+       "Original Hash Batches": 1,
+       "Peak Memory Usage": 279,
+       "Shared Hit Blocks": 38,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Scan Direction": "Forward",
+         "Index Name": "payments_day",
+         "Relation Name": "payments",
+         "Alias": "p",
+         "Startup Cost": 0.29,
+         "Total Cost": 143.79,
+         "Plan Rows": 5000,
+         "Plan Width": 10,
+         "Actual Rows": 5000,
+         "Actual Loops": 1,
+         "Index Cond": "(pay_day = '2026-03-21'::date)",
+         "Rows Removed by Index Recheck": 0,
+         "Shared Hit Blocks": 38,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "row_count": 5000,
+  "first_rows": [
+   [
+    20001,
+    "2.00",
+    "2.00"
+   ],
+   [
+    20002,
+    "2.37",
+    "2.37"
+   ],
+   [
+    20003,
+    "2.74",
+    "2.74"
+   ],
+   [
+    20004,
+    "3.11",
+    "3.11"
+   ],
+   [
+    20005,
+    "3.48",
+    "3.48"
+   ]
+  ],
+  "rows_sha256": "7850c332261ef741fc4d4362ff507134c68259b53562a713019b681e2795ee56"
+ },
+ "k5": {
+  "sort": {
+   "64kB": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT ride_id, fare FROM rides ORDER BY fare, ride_id",
+    "plan_text": "Sort  (cost=3097.21..3159.71 rows=25000 width=10) (actual rows=25000 loops=1)\n  Sort Key: fare, ride_id\n  Sort Method: external merge  Disk: 544kB\n  Buffers: shared hit=160, temp read=133 written=157\n  ->  Seq Scan on rides  (cost=0.00..410.00 rows=25000 width=10) (actual rows=25000 loops=1)\n        Buffers: shared hit=160",
+    "plan_json": {
+     "Node Type": "Sort",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 3097.21,
+     "Total Cost": 3159.71,
+     "Plan Rows": 25000,
+     "Plan Width": 10,
+     "Actual Rows": 25000,
+     "Actual Loops": 1,
+     "Sort Key": [
+      "fare",
+      "ride_id"
+     ],
+     "Sort Method": "external merge",
+     "Sort Space Used": 544,
+     "Sort Space Type": "Disk",
+     "Shared Hit Blocks": 160,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 133,
+     "Temp Written Blocks": 157,
+     "Plans": [
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 0.0,
+       "Total Cost": 410.0,
+       "Plan Rows": 25000,
+       "Plan Width": 10,
+       "Actual Rows": 25000,
+       "Actual Loops": 1,
+       "Shared Hit Blocks": 160,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0
+      }
+     ]
+    },
+    "row_count": 25000,
+    "first_rows": [
+     [
+      1,
+      "2.00"
+     ],
+     [
+      1001,
+      "2.00"
+     ],
+     [
+      2001,
+      "2.00"
+     ],
+     [
+      3001,
+      "2.00"
+     ],
+     [
+      4001,
+      "2.00"
+     ]
+    ],
+    "rows_sha256": "480d5dda7d578979c29d71952c66888fd53625e80c19b4bfd77539a831357544",
+    "forced": false
+   },
+   "64MB": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT ride_id, fare FROM rides ORDER BY fare, ride_id",
+    "plan_text": "Sort  (cost=2236.21..2298.71 rows=25000 width=10) (actual rows=25000 loops=1)\n  Sort Key: fare, ride_id\n  Sort Method: quicksort  Memory: 1745kB\n  Buffers: shared hit=160\n  ->  Seq Scan on rides  (cost=0.00..410.00 rows=25000 width=10) (actual rows=25000 loops=1)\n        Buffers: shared hit=160",
+    "plan_json": {
+     "Node Type": "Sort",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 2236.21,
+     "Total Cost": 2298.71,
+     "Plan Rows": 25000,
+     "Plan Width": 10,
+     "Actual Rows": 25000,
+     "Actual Loops": 1,
+     "Sort Key": [
+      "fare",
+      "ride_id"
+     ],
+     "Sort Method": "quicksort",
+     "Sort Space Used": 1745,
+     "Sort Space Type": "Memory",
+     "Shared Hit Blocks": 160,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 0.0,
+       "Total Cost": 410.0,
+       "Plan Rows": 25000,
+       "Plan Width": 10,
+       "Actual Rows": 25000,
+       "Actual Loops": 1,
+       "Shared Hit Blocks": 160,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0
+      }
+     ]
+    },
+    "row_count": 25000,
+    "first_rows": [
+     [
+      1,
+      "2.00"
+     ],
+     [
+      1001,
+      "2.00"
+     ],
+     [
+      2001,
+      "2.00"
+     ],
+     [
+      3001,
+      "2.00"
+     ],
+     [
+      4001,
+      "2.00"
+     ]
+    ],
+    "rows_sha256": "480d5dda7d578979c29d71952c66888fd53625e80c19b4bfd77539a831357544",
+    "forced": false
+   }
+  },
+  "join": {
+   "64kB": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT r.ride_id, r.fare, p.amount FROM rides r JOIN payments p ON p.ride_id = r.ride_id",
+    "plan_text": "Hash Join  (cost=845.50..1968.25 rows=25000 width=16) (actual rows=25000 loops=1)\n  Hash Cond: (r.ride_id = p.ride_id)\n  Buffers: shared hit=320, temp read=193 written=193\n  ->  Seq Scan on rides r  (cost=0.00..410.00 rows=25000 width=10) (actual rows=25000 loops=1)\n        Buffers: shared hit=160\n  ->  Hash  (cost=410.00..410.00 rows=25000 width=10) (actual rows=25000 loops=1)\n        Buckets: 4096  Batches: 16  Memory Usage: 101kB\n        Buffers: shared hit=160, temp written=85\n        ->  Seq Scan on payments p  (cost=0.00..410.00 rows=25000 width=10) (actual rows=25000 loops=1)\n              Buffers: shared hit=160\nPlanning:\n  Buffers: shared hit=6",
+    "plan_json": {
+     "Node Type": "Hash Join",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Join Type": "Inner",
+     "Startup Cost": 845.5,
+     "Total Cost": 1968.25,
+     "Plan Rows": 25000,
+     "Plan Width": 16,
+     "Actual Rows": 25000,
+     "Actual Loops": 1,
+     "Inner Unique": false,
+     "Hash Cond": "(r.ride_id = p.ride_id)",
+     "Shared Hit Blocks": 320,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 193,
+     "Temp Written Blocks": 193,
+     "Plans": [
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "r",
+       "Startup Cost": 0.0,
+       "Total Cost": 410.0,
+       "Plan Rows": 25000,
+       "Plan Width": 10,
+       "Actual Rows": 25000,
+       "Actual Loops": 1,
+       "Shared Hit Blocks": 160,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0
+      },
+      {
+       "Node Type": "Hash",
+       "Parent Relationship": "Inner",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Startup Cost": 410.0,
+       "Total Cost": 410.0,
+       "Plan Rows": 25000,
+       "Plan Width": 10,
+       "Actual Rows": 25000,
+       "Actual Loops": 1,
+       "Hash Buckets": 4096,
+       "Original Hash Buckets": 4096,
+       "Hash Batches": 16,
+       "Original Hash Batches": 16,
+       "Peak Memory Usage": 101,
+       "Shared Hit Blocks": 160,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 85,
+       "Plans": [
+        {
+         "Node Type": "Seq Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Relation Name": "payments",
+         "Alias": "p",
+         "Startup Cost": 0.0,
+         "Total Cost": 410.0,
+         "Plan Rows": 25000,
+         "Plan Width": 10,
+         "Actual Rows": 25000,
+         "Actual Loops": 1,
+         "Shared Hit Blocks": 160,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    },
+    "row_count": 25000,
+    "first_rows": [
+     [
+      15,
+      "7.18",
+      "7.18"
+     ],
+     [
+      20,
+      "9.03",
+      "9.03"
+     ],
+     [
+      21,
+      "9.40",
+      "9.40"
+     ],
+     [
+      28,
+      "11.99",
+      "11.99"
+     ],
+     [
+      35,
+      "4.58",
+      "4.58"
+     ]
+    ],
+    "rows_sha256": "a51d22ba1b310e40aec8dc55ebea69c7ad010854044a80ceccbcf0c5268d03f5",
+    "forced": false
+   },
+   "64MB": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT r.ride_id, r.fare, p.amount FROM rides r JOIN payments p ON p.ride_id = r.ride_id",
+    "plan_text": "Hash Join  (cost=722.50..1476.25 rows=25000 width=16) (actual rows=25000 loops=1)\n  Hash Cond: (r.ride_id = p.ride_id)\n  Buffers: shared hit=320\n  ->  Seq Scan on rides r  (cost=0.00..410.00 rows=25000 width=10) (actual rows=25000 loops=1)\n        Buffers: shared hit=160\n  ->  Hash  (cost=410.00..410.00 rows=25000 width=10) (actual rows=25000 loops=1)\n        Buckets: 32768  Batches: 1  Memory Usage: 1331kB\n        Buffers: shared hit=160\n        ->  Seq Scan on payments p  (cost=0.00..410.00 rows=25000 width=10) (actual rows=25000 loops=1)\n              Buffers: shared hit=160\nPlanning:\n  Buffers: shared hit=6",
+    "plan_json": {
+     "Node Type": "Hash Join",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Join Type": "Inner",
+     "Startup Cost": 722.5,
+     "Total Cost": 1476.25,
+     "Plan Rows": 25000,
+     "Plan Width": 16,
+     "Actual Rows": 25000,
+     "Actual Loops": 1,
+     "Inner Unique": false,
+     "Hash Cond": "(r.ride_id = p.ride_id)",
+     "Shared Hit Blocks": 320,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Seq Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "r",
+       "Startup Cost": 0.0,
+       "Total Cost": 410.0,
+       "Plan Rows": 25000,
+       "Plan Width": 10,
+       "Actual Rows": 25000,
+       "Actual Loops": 1,
+       "Shared Hit Blocks": 160,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0
+      },
+      {
+       "Node Type": "Hash",
+       "Parent Relationship": "Inner",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Startup Cost": 410.0,
+       "Total Cost": 410.0,
+       "Plan Rows": 25000,
+       "Plan Width": 10,
+       "Actual Rows": 25000,
+       "Actual Loops": 1,
+       "Hash Buckets": 32768,
+       "Original Hash Buckets": 32768,
+       "Hash Batches": 1,
+       "Original Hash Batches": 1,
+       "Peak Memory Usage": 1331,
+       "Shared Hit Blocks": 160,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Seq Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Relation Name": "payments",
+         "Alias": "p",
+         "Startup Cost": 0.0,
+         "Total Cost": 410.0,
+         "Plan Rows": 25000,
+         "Plan Width": 10,
+         "Actual Rows": 25000,
+         "Actual Loops": 1,
+         "Shared Hit Blocks": 160,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    },
+    "row_count": 25000,
+    "first_rows": [
+     [
+      1,
+      "2.00",
+      "2.00"
+     ],
+     [
+      2,
+      "2.37",
+      "2.37"
+     ],
+     [
+      3,
+      "2.74",
+      "2.74"
+     ],
+     [
+      4,
+      "3.11",
+      "3.11"
+     ],
+     [
+      5,
+      "3.48",
+      "3.48"
+     ]
+    ],
+    "rows_sha256": "a51d22ba1b310e40aec8dc55ebea69c7ad010854044a80ceccbcf0c5268d03f5",
+    "forced": false
+   }
+  }
+ },
+ "k6": {
+  "c7": {
+   "before": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT ride_id, fare FROM rides WHERE station_id = 7 AND city = 'c7' ORDER BY ride_id",
+    "plan_text": "Sort  (cost=142.29..142.32 rows=10 width=10) (actual rows=204 loops=1)\n  Sort Key: ride_id\n  Sort Method: quicksort  Memory: 32kB\n  Buffers: shared hit=129\n  ->  Bitmap Heap Scan on rides  (cost=5.82..142.12 rows=10 width=10) (actual rows=204 loops=1)\n        Recheck Cond: (station_id = 7)\n        Filter: (city = 'c7'::text)\n        Heap Blocks: exact=127\n        Buffers: shared hit=129\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..5.82 rows=204 width=0) (actual rows=204 loops=1)\n              Index Cond: (station_id = 7)\n              Buffers: shared hit=2",
+    "plan_json": {
+     "Node Type": "Sort",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 142.29,
+     "Total Cost": 142.32,
+     "Plan Rows": 10,
+     "Plan Width": 10,
+     "Actual Rows": 204,
+     "Actual Loops": 1,
+     "Sort Key": [
+      "ride_id"
+     ],
+     "Sort Method": "quicksort",
+     "Sort Space Used": 32,
+     "Sort Space Type": "Memory",
+     "Shared Hit Blocks": 129,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Bitmap Heap Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 5.82,
+       "Total Cost": 142.12,
+       "Plan Rows": 10,
+       "Plan Width": 10,
+       "Actual Rows": 204,
+       "Actual Loops": 1,
+       "Recheck Cond": "(station_id = 7)",
+       "Rows Removed by Index Recheck": 0,
+       "Filter": "(city = 'c7'::text)",
+       "Rows Removed by Filter": 0,
+       "Exact Heap Blocks": 127,
+       "Lossy Heap Blocks": 0,
+       "Shared Hit Blocks": 129,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Bitmap Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Index Name": "rides_station",
+         "Startup Cost": 0.0,
+         "Total Cost": 5.82,
+         "Plan Rows": 204,
+         "Plan Width": 0,
+         "Actual Rows": 204,
+         "Actual Loops": 1,
+         "Index Cond": "(station_id = 7)",
+         "Shared Hit Blocks": 2,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    },
+    "row_count": 204,
+    "first_rows": [
+     [
+      12,
+      "6.07"
+     ],
+     [
+      110,
+      "2.33"
+     ],
+     [
+      208,
+      "8.59"
+     ],
+     [
+      306,
+      "4.85"
+     ],
+     [
+      404,
+      "11.11"
+     ]
+    ],
+    "rows_sha256": "acecc4cbfe661e4bc04ddee2c5be7a430e24f810f81e7a408882e170449887e3"
+   },
+   "after": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT ride_id, fare FROM rides WHERE station_id = 7 AND city = 'c7' ORDER BY ride_id",
+    "plan_text": "Sort  (cost=150.00..150.51 rows=204 width=10) (actual rows=204 loops=1)\n  Sort Key: ride_id\n  Sort Method: quicksort  Memory: 32kB\n  Buffers: shared hit=129\n  ->  Bitmap Heap Scan on rides  (cost=5.87..142.17 rows=204 width=10) (actual rows=204 loops=1)\n        Recheck Cond: (station_id = 7)\n        Filter: (city = 'c7'::text)\n        Heap Blocks: exact=127\n        Buffers: shared hit=129\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..5.82 rows=204 width=0) (actual rows=204 loops=1)\n              Index Cond: (station_id = 7)\n              Buffers: shared hit=2",
+    "plan_json": {
+     "Node Type": "Sort",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 150.0,
+     "Total Cost": 150.51,
+     "Plan Rows": 204,
+     "Plan Width": 10,
+     "Actual Rows": 204,
+     "Actual Loops": 1,
+     "Sort Key": [
+      "ride_id"
+     ],
+     "Sort Method": "quicksort",
+     "Sort Space Used": 32,
+     "Sort Space Type": "Memory",
+     "Shared Hit Blocks": 129,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Bitmap Heap Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 5.87,
+       "Total Cost": 142.17,
+       "Plan Rows": 204,
+       "Plan Width": 10,
+       "Actual Rows": 204,
+       "Actual Loops": 1,
+       "Recheck Cond": "(station_id = 7)",
+       "Rows Removed by Index Recheck": 0,
+       "Filter": "(city = 'c7'::text)",
+       "Rows Removed by Filter": 0,
+       "Exact Heap Blocks": 127,
+       "Lossy Heap Blocks": 0,
+       "Shared Hit Blocks": 129,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Bitmap Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Index Name": "rides_station",
+         "Startup Cost": 0.0,
+         "Total Cost": 5.82,
+         "Plan Rows": 204,
+         "Plan Width": 0,
+         "Actual Rows": 204,
+         "Actual Loops": 1,
+         "Index Cond": "(station_id = 7)",
+         "Shared Hit Blocks": 2,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    },
+    "row_count": 204,
+    "first_rows": [
+     [
+      12,
+      "6.07"
+     ],
+     [
+      110,
+      "2.33"
+     ],
+     [
+      208,
+      "8.59"
+     ],
+     [
+      306,
+      "4.85"
+     ],
+     [
+      404,
+      "11.11"
+     ]
+    ],
+    "rows_sha256": "acecc4cbfe661e4bc04ddee2c5be7a430e24f810f81e7a408882e170449887e3"
+   }
+  },
+  "c1": {
+   "before": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT ride_id, fare FROM rides WHERE station_id = 7 AND city = 'c1' ORDER BY ride_id",
+    "plan_text": "Sort  (cost=145.88..146.15 rows=110 width=10) (actual rows=0 loops=1)\n  Sort Key: ride_id\n  Sort Method: quicksort  Memory: 25kB\n  Buffers: shared hit=129\n  ->  Bitmap Heap Scan on rides  (cost=5.84..142.15 rows=110 width=10) (actual rows=0 loops=1)\n        Recheck Cond: (station_id = 7)\n        Filter: (city = 'c1'::text)\n        Rows Removed by Filter: 204\n        Heap Blocks: exact=127\n        Buffers: shared hit=129\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..5.82 rows=204 width=0) (actual rows=204 loops=1)\n              Index Cond: (station_id = 7)\n              Buffers: shared hit=2",
+    "plan_json": {
+     "Node Type": "Sort",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 145.88,
+     "Total Cost": 146.15,
+     "Plan Rows": 110,
+     "Plan Width": 10,
+     "Actual Rows": 0,
+     "Actual Loops": 1,
+     "Sort Key": [
+      "ride_id"
+     ],
+     "Sort Method": "quicksort",
+     "Sort Space Used": 25,
+     "Sort Space Type": "Memory",
+     "Shared Hit Blocks": 129,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Bitmap Heap Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 5.84,
+       "Total Cost": 142.15,
+       "Plan Rows": 110,
+       "Plan Width": 10,
+       "Actual Rows": 0,
+       "Actual Loops": 1,
+       "Recheck Cond": "(station_id = 7)",
+       "Rows Removed by Index Recheck": 0,
+       "Filter": "(city = 'c1'::text)",
+       "Rows Removed by Filter": 204,
+       "Exact Heap Blocks": 127,
+       "Lossy Heap Blocks": 0,
+       "Shared Hit Blocks": 129,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Bitmap Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Index Name": "rides_station",
+         "Startup Cost": 0.0,
+         "Total Cost": 5.82,
+         "Plan Rows": 204,
+         "Plan Width": 0,
+         "Actual Rows": 204,
+         "Actual Loops": 1,
+         "Index Cond": "(station_id = 7)",
+         "Shared Hit Blocks": 2,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    },
+    "row_count": 0,
+    "first_rows": [],
+    "rows_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+   },
+   "after": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nSELECT ride_id, fare FROM rides WHERE station_id = 7 AND city = 'c1' ORDER BY ride_id",
+    "plan_text": "Sort  (cost=150.00..150.51 rows=204 width=10) (actual rows=0 loops=1)\n  Sort Key: ride_id\n  Sort Method: quicksort  Memory: 25kB\n  Buffers: shared hit=129\n  ->  Bitmap Heap Scan on rides  (cost=5.87..142.17 rows=204 width=10) (actual rows=0 loops=1)\n        Recheck Cond: (station_id = 7)\n        Filter: (city = 'c1'::text)\n        Rows Removed by Filter: 204\n        Heap Blocks: exact=127\n        Buffers: shared hit=129\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..5.82 rows=204 width=0) (actual rows=204 loops=1)\n              Index Cond: (station_id = 7)\n              Buffers: shared hit=2",
+    "plan_json": {
+     "Node Type": "Sort",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 150.0,
+     "Total Cost": 150.51,
+     "Plan Rows": 204,
+     "Plan Width": 10,
+     "Actual Rows": 0,
+     "Actual Loops": 1,
+     "Sort Key": [
+      "ride_id"
+     ],
+     "Sort Method": "quicksort",
+     "Sort Space Used": 25,
+     "Sort Space Type": "Memory",
+     "Shared Hit Blocks": 129,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Bitmap Heap Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 5.87,
+       "Total Cost": 142.17,
+       "Plan Rows": 204,
+       "Plan Width": 10,
+       "Actual Rows": 0,
+       "Actual Loops": 1,
+       "Recheck Cond": "(station_id = 7)",
+       "Rows Removed by Index Recheck": 0,
+       "Filter": "(city = 'c1'::text)",
+       "Rows Removed by Filter": 204,
+       "Exact Heap Blocks": 127,
+       "Lossy Heap Blocks": 0,
+       "Shared Hit Blocks": 129,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Bitmap Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Index Name": "rides_station",
+         "Startup Cost": 0.0,
+         "Total Cost": 5.82,
+         "Plan Rows": 204,
+         "Plan Width": 0,
+         "Actual Rows": 204,
+         "Actual Loops": 1,
+         "Index Cond": "(station_id = 7)",
+         "Shared Hit Blocks": 2,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    },
+    "row_count": 0,
+    "first_rows": [],
+    "rows_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+   }
+  }
+ },
+ "k7": {
+  "generic": {
+   "1": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nEXECUTE by_station (1)",
+    "plan_text": "Aggregate  (cost=142.39..142.40 rows=1 width=40) (actual rows=1 loops=1)\n  Buffers: shared hit=138\n  ->  Bitmap Heap Scan on rides  (cost=7.39..140.39 rows=400 width=6) (actual rows=10000 loops=1)\n        Recheck Cond: (station_id = $1)\n        Heap Blocks: exact=128\n        Buffers: shared hit=138\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..7.29 rows=400 width=0) (actual rows=10000 loops=1)\n              Index Cond: (station_id = $1)\n              Buffers: shared hit=10",
+    "plan_json": {
+     "Node Type": "Aggregate",
+     "Strategy": "Plain",
+     "Partial Mode": "Simple",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 142.39,
+     "Total Cost": 142.4,
+     "Plan Rows": 1,
+     "Plan Width": 40,
+     "Actual Rows": 1,
+     "Actual Loops": 1,
+     "Shared Hit Blocks": 138,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Bitmap Heap Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 7.39,
+       "Total Cost": 140.39,
+       "Plan Rows": 400,
+       "Plan Width": 6,
+       "Actual Rows": 10000,
+       "Actual Loops": 1,
+       "Recheck Cond": "(station_id = $1)",
+       "Rows Removed by Index Recheck": 0,
+       "Exact Heap Blocks": 128,
+       "Lossy Heap Blocks": 0,
+       "Shared Hit Blocks": 138,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Bitmap Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Index Name": "rides_station",
+         "Startup Cost": 0.0,
+         "Total Cost": 7.29,
+         "Plan Rows": 400,
+         "Plan Width": 0,
+         "Actual Rows": 10000,
+         "Actual Loops": 1,
+         "Index Cond": "(station_id = $1)",
+         "Shared Hit Blocks": 10,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "7": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nEXECUTE by_station (7)",
+    "plan_text": "Aggregate  (cost=142.39..142.40 rows=1 width=40) (actual rows=1 loops=1)\n  Buffers: shared hit=129\n  ->  Bitmap Heap Scan on rides  (cost=7.39..140.39 rows=400 width=6) (actual rows=204 loops=1)\n        Recheck Cond: (station_id = $1)\n        Heap Blocks: exact=127\n        Buffers: shared hit=129\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..7.29 rows=400 width=0) (actual rows=204 loops=1)\n              Index Cond: (station_id = $1)\n              Buffers: shared hit=2",
+    "plan_json": {
+     "Node Type": "Aggregate",
+     "Strategy": "Plain",
+     "Partial Mode": "Simple",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 142.39,
+     "Total Cost": 142.4,
+     "Plan Rows": 1,
+     "Plan Width": 40,
+     "Actual Rows": 1,
+     "Actual Loops": 1,
+     "Shared Hit Blocks": 129,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Bitmap Heap Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 7.39,
+       "Total Cost": 140.39,
+       "Plan Rows": 400,
+       "Plan Width": 6,
+       "Actual Rows": 204,
+       "Actual Loops": 1,
+       "Recheck Cond": "(station_id = $1)",
+       "Rows Removed by Index Recheck": 0,
+       "Exact Heap Blocks": 127,
+       "Lossy Heap Blocks": 0,
+       "Shared Hit Blocks": 129,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Bitmap Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Index Name": "rides_station",
+         "Startup Cost": 0.0,
+         "Total Cost": 7.29,
+         "Plan Rows": 400,
+         "Plan Width": 0,
+         "Actual Rows": 204,
+         "Actual Loops": 1,
+         "Index Cond": "(station_id = $1)",
+         "Shared Hit Blocks": 2,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "custom": {
+   "1": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nEXECUTE by_station (1)",
+    "plan_text": "Aggregate  (cost=420.79..420.80 rows=1 width=40) (actual rows=1 loops=1)\n  Buffers: shared hit=138\n  ->  Bitmap Heap Scan on rides  (cost=117.79..370.79 rows=10000 width=6) (actual rows=10000 loops=1)\n        Recheck Cond: (station_id = 1)\n        Heap Blocks: exact=128\n        Buffers: shared hit=138\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..115.29 rows=10000 width=0) (actual rows=10000 loops=1)\n              Index Cond: (station_id = 1)\n              Buffers: shared hit=10",
+    "plan_json": {
+     "Node Type": "Aggregate",
+     "Strategy": "Plain",
+     "Partial Mode": "Simple",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 420.79,
+     "Total Cost": 420.8,
+     "Plan Rows": 1,
+     "Plan Width": 40,
+     "Actual Rows": 1,
+     "Actual Loops": 1,
+     "Shared Hit Blocks": 138,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Bitmap Heap Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 117.79,
+       "Total Cost": 370.79,
+       "Plan Rows": 10000,
+       "Plan Width": 6,
+       "Actual Rows": 10000,
+       "Actual Loops": 1,
+       "Recheck Cond": "(station_id = 1)",
+       "Rows Removed by Index Recheck": 0,
+       "Exact Heap Blocks": 128,
+       "Lossy Heap Blocks": 0,
+       "Shared Hit Blocks": 138,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Bitmap Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Index Name": "rides_station",
+         "Startup Cost": 0.0,
+         "Total Cost": 115.29,
+         "Plan Rows": 10000,
+         "Plan Width": 0,
+         "Actual Rows": 10000,
+         "Actual Loops": 1,
+         "Index Cond": "(station_id = 1)",
+         "Shared Hit Blocks": 10,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "7": {
+    "sql": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)\nEXECUTE by_station (7)",
+    "plan_text": "Aggregate  (cost=142.69..142.70 rows=1 width=40) (actual rows=1 loops=1)\n  Buffers: shared hit=129\n  ->  Bitmap Heap Scan on rides  (cost=5.87..141.66 rows=204 width=6) (actual rows=204 loops=1)\n        Recheck Cond: (station_id = 7)\n        Heap Blocks: exact=127\n        Buffers: shared hit=129\n        ->  Bitmap Index Scan on rides_station  (cost=0.00..5.82 rows=204 width=0) (actual rows=204 loops=1)\n              Index Cond: (station_id = 7)\n              Buffers: shared hit=2",
+    "plan_json": {
+     "Node Type": "Aggregate",
+     "Strategy": "Plain",
+     "Partial Mode": "Simple",
+     "Parallel Aware": false,
+     "Async Capable": false,
+     "Startup Cost": 142.69,
+     "Total Cost": 142.7,
+     "Plan Rows": 1,
+     "Plan Width": 40,
+     "Actual Rows": 1,
+     "Actual Loops": 1,
+     "Shared Hit Blocks": 129,
+     "Shared Read Blocks": 0,
+     "Shared Dirtied Blocks": 0,
+     "Shared Written Blocks": 0,
+     "Local Hit Blocks": 0,
+     "Local Read Blocks": 0,
+     "Local Dirtied Blocks": 0,
+     "Local Written Blocks": 0,
+     "Temp Read Blocks": 0,
+     "Temp Written Blocks": 0,
+     "Plans": [
+      {
+       "Node Type": "Bitmap Heap Scan",
+       "Parent Relationship": "Outer",
+       "Parallel Aware": false,
+       "Async Capable": false,
+       "Relation Name": "rides",
+       "Alias": "rides",
+       "Startup Cost": 5.87,
+       "Total Cost": 141.66,
+       "Plan Rows": 204,
+       "Plan Width": 6,
+       "Actual Rows": 204,
+       "Actual Loops": 1,
+       "Recheck Cond": "(station_id = 7)",
+       "Rows Removed by Index Recheck": 0,
+       "Exact Heap Blocks": 127,
+       "Lossy Heap Blocks": 0,
+       "Shared Hit Blocks": 129,
+       "Shared Read Blocks": 0,
+       "Shared Dirtied Blocks": 0,
+       "Shared Written Blocks": 0,
+       "Local Hit Blocks": 0,
+       "Local Read Blocks": 0,
+       "Local Dirtied Blocks": 0,
+       "Local Written Blocks": 0,
+       "Temp Read Blocks": 0,
+       "Temp Written Blocks": 0,
+       "Plans": [
+        {
+         "Node Type": "Bitmap Index Scan",
+         "Parent Relationship": "Outer",
+         "Parallel Aware": false,
+         "Async Capable": false,
+         "Index Name": "rides_station",
+         "Startup Cost": 0.0,
+         "Total Cost": 5.82,
+         "Plan Rows": 204,
+         "Plan Width": 0,
+         "Actual Rows": 204,
+         "Actual Loops": 1,
+         "Index Cond": "(station_id = 7)",
+         "Shared Hit Blocks": 2,
+         "Shared Read Blocks": 0,
+         "Shared Dirtied Blocks": 0,
+         "Shared Written Blocks": 0,
+         "Local Hit Blocks": 0,
+         "Local Read Blocks": 0,
+         "Local Dirtied Blocks": 0,
+         "Local Written Blocks": 0,
+         "Temp Read Blocks": 0,
+         "Temp Written Blocks": 0
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "k8": {
+  "update_plan_text": "Update on rides  (cost=0.00..535.00 rows=0 width=0) (actual rows=0 loops=1)\n  Buffers: shared hit=176550 dirtied=233 written=216\n  ->  Seq Scan on rides  (cost=0.00..535.00 rows=25000 width=20) (actual rows=25000 loops=1)\n        Buffers: shared hit=160\nPlanning:\n  Buffers: shared hit=3",
+  "rolled_back": {
+   "before": "174875.00",
+   "after": "174875.00"
+  },
+  "copy": {
+   "before": "174875.00",
+   "after": "199875.00"
+  },
+  "copy_plan_text": "Update on rides_copy  (cost=0.00..462.72 rows=0 width=0) (actual rows=0 loops=1)\n  Buffers: shared hit=75470 dirtied=159 written=161\n  ->  Seq Scan on rides_copy  (cost=0.00..462.72 rows=18048 width=20) (actual rows=25000 loops=1)\n        Buffers: shared hit=192"
+ }
+}

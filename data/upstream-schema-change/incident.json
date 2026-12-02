@@ -1,0 +1,236 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "sql": {
+  "seen_insert": "INSERT INTO seen (topic, kafka_partition, kafka_offset)\nVALUES ('rides', 3, 1204337)\nON CONFLICT (topic, kafka_partition, kafka_offset) DO NOTHING\nRETURNING kafka_offset\n",
+  "upsert": "INSERT INTO rides (ride_id, version, fare_cents, status)\nVALUES ('r902', 1, 420, 'completed')\nON CONFLICT (ride_id) DO UPDATE\nSET version = excluded.version, fare_cents = excluded.fare_cents, status = excluded.status\nWHERE excluded.version > rides.version\n",
+  "repair_fill": "INSERT INTO rides (ride_id, version, fare_cents, status)\nVALUES ('r902', 1, 420, 'completed')\nON CONFLICT (ride_id) DO UPDATE\nSET fare_cents = excluded.fare_cents\nWHERE excluded.version = rides.version AND excluded.status = rides.status\n  AND rides.fare_cents IS NULL AND excluded.fare_cents IS NOT NULL\n"
+ },
+ "partition": [
+  {
+   "offset": 1204335,
+   "raw": "{\"ride_id\":\"r900\",\"version\":1,\"fare_cents\":300,\"status\":\"started\"}"
+  },
+  {
+   "offset": 1204336,
+   "raw": "{\"ride_id\":\"r901\",\"version\":2,\"fare_cents\":350,\"status\":\"completed\"}"
+  },
+  {
+   "offset": 1204337,
+   "raw": "{\"ride_id\":\"r902\",\"version\":1,\"fare\":\"4.20\",\"status\":\"completed\"}"
+  },
+  {
+   "offset": 1204338,
+   "raw": "{\"ride_id\":\"r903\",\"version\":1,\"fare\":\"3.00\",\"status\":\"completed\"}"
+  },
+  {
+   "offset": 1204339,
+   "raw": "{\"ride_id\":\"r902\",\"version\":2,\"fare\":\"4.20\",\"status\":\"completed\"}"
+  },
+  {
+   "offset": 1204340,
+   "raw": "{\"ride_id\":\"r904\",\"version\":1,\"fare\":\"4.205\",\"status\":\"completed\"}"
+  },
+  {
+   "offset": 1204341,
+   "raw": "{\"ride_id\":\"r903\",\"version\":1,\"fare\":\"3.00\",\"status\":\"completed\"}"
+  },
+  {
+   "offset": 1204342,
+   "raw": "{\"ride_id\":\"r903\",\"version\":1,\"fare\":\"9.00\",\"status\":\"completed\"}"
+  },
+  {
+   "offset": 1204343,
+   "raw": "{\"ride_id\":\"r902\",\"version\":1,\"fare\":\"4.20\",\"status\":\"completed\"}"
+  }
+ ],
+ "stuck": {
+  "error": "missing field fare_cents",
+  "record": "{\"ride_id\":\"r902\",\"version\":1,\"fare\":\"4.20\",\"status\":\"completed\"}",
+  "committed_offset": 1204337,
+  "end_offset": 1204344,
+  "lag": 7,
+  "rides": [
+   {
+    "ride_id": "r900",
+    "version": 1,
+    "fare_cents": 300,
+    "status": "started"
+   },
+   {
+    "ride_id": "r901",
+    "version": 2,
+    "fare_cents": 350,
+    "status": "completed"
+   }
+  ],
+  "seen": [
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204335,
+    "outcome": "applied"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204336,
+    "outcome": "applied"
+   }
+  ],
+  "parked": []
+ },
+ "repaired": {
+  "outcomes": [
+   {
+    "offset": 1204337,
+    "outcome": "applied"
+   },
+   {
+    "offset": 1204338,
+    "outcome": "applied"
+   },
+   {
+    "offset": 1204339,
+    "outcome": "applied"
+   },
+   {
+    "offset": 1204340,
+    "outcome": "parked"
+   },
+   {
+    "offset": 1204341,
+    "outcome": "repeat"
+   },
+   {
+    "offset": 1204342,
+    "outcome": "conflict"
+   },
+   {
+    "offset": 1204343,
+    "outcome": "superseded"
+   }
+  ],
+  "proof": {
+   "seen_from_stuck": 7,
+   "end_minus_start": 7
+  },
+  "rides": [
+   {
+    "ride_id": "r900",
+    "version": 1,
+    "fare_cents": 300,
+    "status": "started"
+   },
+   {
+    "ride_id": "r901",
+    "version": 2,
+    "fare_cents": 350,
+    "status": "completed"
+   },
+   {
+    "ride_id": "r902",
+    "version": 2,
+    "fare_cents": 420,
+    "status": "completed"
+   },
+   {
+    "ride_id": "r903",
+    "version": 1,
+    "fare_cents": 300,
+    "status": "completed"
+   }
+  ],
+  "seen": [
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204335,
+    "outcome": "applied"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204336,
+    "outcome": "applied"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204337,
+    "outcome": "applied"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204338,
+    "outcome": "applied"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204339,
+    "outcome": "applied"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204340,
+    "outcome": "parked"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204341,
+    "outcome": "repeat"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204342,
+    "outcome": "conflict"
+   },
+   {
+    "topic": "rides",
+    "kafka_partition": 3,
+    "kafka_offset": 1204343,
+    "outcome": "superseded"
+   }
+  ],
+  "parked": [
+   {
+    "kafka_offset": 1204340,
+    "raw": "{\"ride_id\":\"r904\",\"version\":1,\"fare\":\"4.205\",\"status\":\"completed\"}",
+    "reason": "unreadable",
+    "status": "open"
+   },
+   {
+    "kafka_offset": 1204342,
+    "raw": "{\"ride_id\":\"r903\",\"version\":1,\"fare\":\"9.00\",\"status\":\"completed\"}",
+    "reason": "conflict",
+    "status": "open"
+   }
+  ]
+ },
+ "crash_reread": "already_seen",
+ "empty_fare": {
+  "before": [
+   {
+    "ride_id": "r9",
+    "version": 1,
+    "fare_cents": null,
+    "status": "completed"
+   }
+  ],
+  "plain_replay": "already_seen",
+  "repair_mode": "applied",
+  "after": [
+   {
+    "ride_id": "r9",
+    "version": 1,
+    "fare_cents": 250,
+    "status": "completed"
+   }
+  ]
+ }
+}

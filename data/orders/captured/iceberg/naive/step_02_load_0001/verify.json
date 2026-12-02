@@ -1,0 +1,19 @@
+{
+  "010_totals": [
+    {
+      "row_count": 155,
+      "order_count": 155,
+      "amount": "27476.56"
+    }
+  ],
+  "020_duplicate_keys": [],
+  "030_diff_source": [],
+  "040_by_day": [
+    {
+      "placed_day": "2026-11-23",
+      "row_count": 155,
+      "amount": "27476.56"
+    }
+  ],
+  "050_extract_duplicates": []
+}

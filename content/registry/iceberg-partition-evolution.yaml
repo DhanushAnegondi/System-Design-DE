@@ -1,0 +1,49 @@
+title: 'Partitioning and clustering: Spark, Kafka, Iceberg and Delta liquid clustering'
+summary: Choose how work, events and table data are distributed.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- spark--dataframe-repartition-hash
+- spark--hash-partitioner-key-hash
+- kafka--producer-default-partitioner
+- kafka--same-key-same-partition
+- kafka--consumer-group-one-consumer-per-partition
+- kafka--partition-read-order
+- kafka--adding-partitions-remaps-keys
+- iceberg--hidden-partitioning-transforms
+- iceberg--transform-bucket
+- iceberg--bucket-hash-murmur3
+- iceberg--bucket-sign-bit
+- iceberg--hidden-partitioning-automatic-pruning
+- delta--partition-data-predicates
+- delta--liquid-clustering-replaces-partitioning
+- delta--clustering-not-with-partitioning
+- delta--clustering-incremental-optimize
+- delta--clustering-change-columns
+- delta--clustering-old-files-not-rewritten
+- delta--clustering-optimize-full
+- delta--clustering-optimize-full-hours
+- delta--z-ordering-colocates
+- delta--partitioning-cardinality-and-size
+- spark--aqe-skew-join-split
+- kafka--custom-partitioner
+- delta--liquid-clustering-recommended-scenarios
+- spark--rdd-partition-count-per-cpu
+- spark--shuffle-partitions-default
+- spark--shuffle-redistributes
+- spark--aqe-coalesce-shuffle-partitions
+- kafka--topics-partitioned-for-scalability
+- iceberg--transform-day
+- spark--repartition-shuffles-all-data
+- iceberg--partition-evolution
+- iceberg--partition-evolution-split-planning
+components: [C1, C3, C15, C16, C20]
+versions: {spark: '4.3.0', kafka: '4.4', iceberg: '1.12.0', delta: 'latest', pyiceberg: '0.12.0'}
+evidence: docs
+related: [iceberg-one-commit]
+listing:
+  media:
+    src: /stills/iceberg-partition-evolution.png
+    alt: Order rows landing in partitions

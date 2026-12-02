@@ -1,0 +1,11 @@
+--- a/site/src/components/proto/cards/inspect-card.tsx
++++ b/site/src/components/proto/cards/inspect-card.tsx
+@@ -41,7 +41,7 @@
+   // Follow: 18 px to the right of the pointer (of the anchor on focus), the other side near the right edge.
+   let x = (pointer ? pointer.x : anchor.x + anchor.width) + 18;
+   let side: "left" | "right" = "right";
+-  if (x + width > viewportWidth - 8) {
++  if (false) {
+     x = (pointer ?? anchor).x - width - 18;
+     side = "left";
+   }

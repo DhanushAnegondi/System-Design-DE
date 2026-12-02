@@ -1,0 +1,47 @@
+title: 'Fan-in'
+summary: Join several inputs into one step, and decide what to show when one is late.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--default-waits-for-all-upstream
+- airflow--trigger-rule-all-done
+- airflow--trigger-rule-one-success
+- airflow--trigger-rule-one-failed
+- airflow--trigger-rule-none-failed-min-one
+- airflow--asset-and-condition
+- airflow--asset-or-condition
+- airflow--sensor-succeeds-or-times-out
+- airflow--skip-cascades
+- airflow--join-after-branch-rule
+- airflow--upstream-failed-state
+- airflow--dag-run-leaf-state
+- airflow--success-leaf-can-hide-failure
+- snowflake--task-graph-waits-all-parents
+- snowflake--task-graph-failed-parent-stops
+- snowflake--task-graph-limits
+- snowflake--predecessors-state-waits
+- snowflake--advanced-branching-preview
+- snowflake--suspended-child-counts-as-success
+- aws--sfn-parallel-waits-all
+- aws--sfn-parallel-one-failure-stops
+- aws--sfn-parallel-lambda-keeps-running
+- aws--sfn-redrive-parallel-failed-only
+- aws--sfn-redrive-parallel-data-limit
+- aws--sfn-map-tolerated-default-zero
+- flink--watermark-min-of-inputs
+- flink--source-idle-timeout
+- flink--source-idle-timeout-off
+- aws--s3-single-key-atomic
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+- aws--cloudwatch-missing-data-default
+components: [C2, C3]
+versions: {airflow: 'stable', snowflake: 'stable', flink: '2.3'}
+evidence: docs
+related: [readiness-markers-and-triggers, late-data-into-closed-partitions]
+listing:
+  media:
+    src: /stills/fan-in.png
+    alt: A join publishes three zones at 07:00 and replaces them when the fourth arrives

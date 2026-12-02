@@ -1,0 +1,12 @@
+# Mutation: the sink ignores delete events, so order 4822 stays in it.
+--- a/src/sdde/capture/cdc.py
++++ b/src/sdde/capture/cdc.py
+@@ -201,7 +201,7 @@
+ def apply(source: Source, records: list[dict[str, Any]]) -> None:
+     """The sink: upsert on the order id, delete on a delete event, nothing to do for a tombstone."""
+     for item in records:
+-        if item["op"] == "null":
++        if item["op"] in ("null", "d"):
+             continue
+         row = item["row"]
+         if item["op"] == "d":

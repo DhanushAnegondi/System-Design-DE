@@ -1,0 +1,12 @@
+diff --git a/src/sdde/data/estimate.py b/src/sdde/data/estimate.py
+--- a/src/sdde/data/estimate.py
++++ b/src/sdde/data/estimate.py
+@@ -17,7 +17,7 @@
+     ast.Sub: operator.sub,
+     ast.Mult: operator.mul,
+     ast.Div: operator.truediv,  # pyright: ignore[reportUnknownMemberType]
+-    ast.Pow: operator.pow,  # pyright: ignore[reportUnknownMemberType]
++    ast.Pow: operator.mul,  # pyright: ignore[reportUnknownMemberType]
+ }
+ 
+ 

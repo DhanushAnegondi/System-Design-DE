@@ -1,0 +1,213 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "day": "2026-11-28",
+ "revision": 1,
+ "loaded_at": "2026-11-29T02:00:00",
+ "newest_ended_at": "2026-11-28T23:50:00",
+ "limit_minutes": 180,
+ "batch": {
+  "listed": 300,
+  "stored": 300,
+  "distinct_ids": 297,
+  "count_fare_cents": 296
+ },
+ "queries": {
+  "completeness": {
+   "failing": 3
+  },
+  "uniqueness": {
+   "failing": 3
+  },
+  "validity": {
+   "failing": 6,
+   "naive_not": 2
+  },
+  "consistency": {
+   "failing": 5,
+   "inner_join_rows": 295
+  },
+  "unlisted": {
+   "failing": 0
+  },
+  "freshness": {
+   "age_minutes": 130
+  }
+ },
+ "missing_ids": [
+  "R101",
+  "R102",
+  "R103"
+ ],
+ "planted_rows": [
+  {
+   "ride_id": "R001",
+   "station_id": "S02",
+   "started_at": "2026-11-28T08:41:00",
+   "ended_at": "2026-11-28T08:53:00",
+   "fare_cents": 200,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R001",
+   "station_id": "S02",
+   "started_at": "2026-11-28T08:41:00",
+   "ended_at": "2026-11-28T08:53:00",
+   "fare_cents": 200,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R002",
+   "station_id": "S03",
+   "started_at": "2026-11-28T08:44:00",
+   "ended_at": "2026-11-28T08:56:00",
+   "fare_cents": 250,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R002",
+   "station_id": "S03",
+   "started_at": "2026-11-28T08:44:00",
+   "ended_at": "2026-11-28T08:56:00",
+   "fare_cents": 250,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R003",
+   "station_id": "S04",
+   "started_at": "2026-11-28T08:47:00",
+   "ended_at": "2026-11-28T08:59:00",
+   "fare_cents": 300,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R003",
+   "station_id": "S04",
+   "started_at": "2026-11-28T08:47:00",
+   "ended_at": "2026-11-28T08:59:00",
+   "fare_cents": 300,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R010",
+   "station_id": "S01",
+   "started_at": "2026-11-28T09:08:00",
+   "ended_at": "2026-11-28T09:20:00",
+   "fare_cents": null,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R020",
+   "station_id": "S01",
+   "started_at": "2026-11-28T09:38:00",
+   "ended_at": "2026-11-28T09:50:00",
+   "fare_cents": null,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R030",
+   "station_id": "S01",
+   "started_at": "2026-11-28T10:08:00",
+   "ended_at": "2026-11-28T10:20:00",
+   "fare_cents": null,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R040",
+   "station_id": "S01",
+   "started_at": "2026-11-28T10:38:00",
+   "ended_at": "2026-11-28T10:50:00",
+   "fare_cents": null,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R050",
+   "station_id": "S01",
+   "started_at": "2026-11-28T11:08:00",
+   "ended_at": "2026-11-28T11:20:00",
+   "fare_cents": -200,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R060",
+   "station_id": "S01",
+   "started_at": "2026-11-28T11:38:00",
+   "ended_at": "2026-11-28T11:50:00",
+   "fare_cents": -350,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R201",
+   "station_id": "S99",
+   "started_at": "2026-11-28T18:41:00",
+   "ended_at": "2026-11-28T18:53:00",
+   "fare_cents": 400,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R202",
+   "station_id": "S99",
+   "started_at": "2026-11-28T18:44:00",
+   "ended_at": "2026-11-28T18:56:00",
+   "fare_cents": 450,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R203",
+   "station_id": "S99",
+   "started_at": "2026-11-28T18:47:00",
+   "ended_at": "2026-11-28T18:59:00",
+   "fare_cents": 150,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R204",
+   "station_id": "S99",
+   "started_at": "2026-11-28T18:50:00",
+   "ended_at": "2026-11-28T19:02:00",
+   "fare_cents": 200,
+   "status": "completed"
+  },
+  {
+   "ride_id": "R205",
+   "station_id": "S99",
+   "started_at": "2026-11-28T18:53:00",
+   "ended_at": "2026-11-28T19:05:00",
+   "fare_cents": 250,
+   "status": "completed"
+  }
+ ],
+ "results": [
+  {
+   "check": "completeness",
+   "failing": 3,
+   "age_minutes": null,
+   "verdict": "fail"
+  },
+  {
+   "check": "uniqueness",
+   "failing": 3,
+   "age_minutes": null,
+   "verdict": "fail"
+  },
+  {
+   "check": "validity",
+   "failing": 6,
+   "age_minutes": null,
+   "verdict": "fail"
+  },
+  {
+   "check": "consistency",
+   "failing": 5,
+   "age_minutes": null,
+   "verdict": "fail"
+  },
+  {
+   "check": "freshness",
+   "failing": null,
+   "age_minutes": 130,
+   "verdict": "pass"
+  }
+ ],
+ "day_state": "not publishable"
+}

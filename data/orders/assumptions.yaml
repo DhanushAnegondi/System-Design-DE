@@ -1,0 +1,78 @@
+# Inputs for scripts/generate_orders.py (generator) and scripts/estimate.py (estimation).
+# The estimation values are stated assumptions for sizing, not measurements and not claims about any real shop.
+generator:
+  seed: 20261125
+
+loads:
+  # DQ-1 and DQ-2 in DEFECTS.md depend on this value. The reason shown on the page comes from the Postgres cards.
+  overlap_minutes: 10
+
+estimation:
+  orders_per_day: 500000 # assumed business volume
+  changes_per_order: 3 # placed, paid, shipped
+  peak_to_average_ratio: 3 # busiest hour against the mean hour
+  bytes_per_row_parquet: 120 # assumed compressed width; replace if a capture measures it
+  loads_per_day: 24
+  data_files_per_load: 2 # assume one file per day partition touched
+  snapshots_per_load: 1
+  metadata_bytes_per_snapshot: 20000 # assumed metadata JSON, manifest list and manifest growth
+  days_per_month: 30
+  snapshot_retention_days: 7
+
+# Evaluated in order by scripts/estimate.py. A name is an input above, hours_per_day or an earlier result.
+# label is the quantity on the page, decides is the line under the table; terms are the words after each number
+# in a calculation (a name with "bytes" is written in KB, MB, GB or TB).
+terms:
+  orders_per_day: orders
+  changes_per_order: changes each
+  change_rows_per_day: rows
+  hours_per_day: hours
+  rows_per_hour_mean: rows
+  peak_to_average_ratio: peak ratio
+  bytes_per_row: a row
+  loads_per_day: loads
+  data_files_per_load: files each
+  snapshots_per_load: snapshot each
+  snapshots_per_day: snapshots
+  snapshot_retention_days: days kept
+  metadata_bytes_per_snapshot: each
+  days_per_month: days
+
+estimates:
+  change_rows_per_day: {expr: orders_per_day * changes_per_order, unit: rows/day, label: change rows a day}
+  rows_per_hour_mean: {expr: change_rows_per_day / hours_per_day, unit: rows/hour, label: mean hour}
+  rows_per_hour_peak:
+    expr: rows_per_hour_mean * peak_to_average_ratio
+    unit: rows/hour
+    label: peak hour
+    decides:
+      headline: rows in the peak hour
+      text: >-
+        the batch one PyIceberg process has to read and merge before the next load. This page did not time that size,
+        so time it before you settle on one process.
+  bytes_per_row: {expr: bytes_per_row_parquet, unit: bytes/row}
+  change_volume_proxy_at_assumed_parquet_row_size:
+    expr: change_rows_per_day * bytes_per_row
+    unit: bytes/day
+    label: change volume (proxy)
+    decides:
+      headline: of changes a day
+      text: "a proxy, small enough to start with CSV staging files. Measure the real row width before you trust it."
+  data_files_per_day:
+    expr: loads_per_day * data_files_per_load
+    unit: files/day
+    label: data files written
+    decides: {headline: data files a day, text: "small files pile up, so plan compaction."}
+  snapshots_per_day: {expr: loads_per_day * snapshots_per_load, unit: snapshots/day, label: snapshots written}
+  snapshots_retained:
+    expr: snapshots_per_day * snapshot_retention_days
+    unit: snapshots
+    label: snapshots kept
+    decides:
+      headline: snapshots kept
+      text: >-
+        schedule snapshot expiry to match the retention audits need, or old snapshots and their files keep growing.
+  metadata_bytes_per_month:
+    expr: snapshots_per_day * metadata_bytes_per_snapshot * days_per_month
+    unit: bytes/month
+    label: metadata growth

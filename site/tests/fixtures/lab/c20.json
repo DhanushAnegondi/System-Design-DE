@@ -1,0 +1,8 @@
+{
+  "pills": [
+    { "id": "pause", "text": "pause", "label": "Pause simulation", "icon": "pause", "pressed": false },
+    { "id": "speed", "text": "1×", "label": "Speed 1×" },
+    { "id": "pressed", "text": "s3", "pressed": true },
+    { "id": "disabled", "text": "flush batch", "disabled": true }
+  ]
+}

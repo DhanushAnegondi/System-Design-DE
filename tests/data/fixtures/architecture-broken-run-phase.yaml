@@ -1,0 +1,19 @@
+# Defect: run variant `retry` names a phase that question-loads captions do not define
+# (captions define initial, rerun, backfill).
+schema: sdde.architecture/1
+id: broken-run-phase
+nodes:
+  - id: postgres
+    label: Postgres
+    logo: postgresql
+    role: "Holds the orders table."
+    cards: [postgres--copy-query-result]
+    concept: null
+    tables: [public.orders]
+    stage: 0
+    lane: 0
+    evidence: captured
+edges: []
+variants:
+  - { axis: load, id: idempotent, label: idempotent load, trace: question-loads, active: [postgres], dimmed: [], hidden: [] }
+  - { axis: run, id: retry, label: retry, phase: retry }

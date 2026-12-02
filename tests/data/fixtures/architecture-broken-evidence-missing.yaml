@@ -1,0 +1,32 @@
+# Defect: edge `extract` has no evidence field.
+schema: sdde.architecture/1
+id: broken-evidence-missing
+nodes:
+  - id: postgres
+    label: Postgres
+    logo: postgresql
+    role: "Holds the orders table."
+    cards: [postgres--copy-query-result]
+    concept: null
+    tables: [public.orders]
+    stage: 0
+    lane: 0
+    evidence: captured
+  - id: staging
+    label: Staging file
+    logo: postgresql
+    role: "Holds the CSV extract."
+    cards: [postgres--copy-formats]
+    concept: null
+    tables: []
+    stage: 1
+    lane: 0
+    evidence: captured
+edges:
+  - id: extract
+    from: postgres
+    to: staging
+    moves: "Rows leave the source table."
+    cards: [postgres--copy-query-result]
+variants:
+  - { axis: load, id: idempotent, label: idempotent load, trace: question-loads, active: [postgres, staging], dimmed: [], hidden: [] }

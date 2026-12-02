@@ -1,0 +1,11 @@
+diff --git a/site/src/lib/motion.ts b/site/src/lib/motion.ts
+index 0618e10..e7dc6d7 100644
+--- a/site/src/lib/motion.ts
++++ b/site/src/lib/motion.ts
+@@ -31,5 +31,5 @@ const prefersReducedMotion = () =>
+ 
+ export function durations(reduced: boolean = prefersReducedMotion()): Durations {
+   if (!reduced) return { ...duration };
+-  return Object.fromEntries(Object.keys(duration).map((key) => [key, duration.rm])) as Durations;
++  return { ...duration, fast: duration.rm };
+ }

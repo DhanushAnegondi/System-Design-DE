@@ -1,0 +1,16 @@
+diff --git a/src/sdde/trace/build.py b/src/sdde/trace/build.py
+index ea425c6..e172204 100644
+--- a/src/sdde/trace/build.py
++++ b/src/sdde/trace/build.py
+@@ -656,6 +656,11 @@ def build_trace(trace_id: str, captured: Path, captions_dir: Path) -> Trace:
+     if differs:
+         raise BuildError(f"fold(initial, steps) != final: {', '.join(differs)} differ")
+ 
++    for step in builder.steps:  # mutation: one unreference leaves a diff, after the self-check
++        gone = [f for f in step["diff"]["files"] if f["op"] == "unreference"]
++        if gone:
++            step["diff"]["files"].remove(gone[0])
++
+     steps: list[Step] = []
+     for index, step in enumerate(builder.steps):
+         text = captions["steps"][step["id"]]

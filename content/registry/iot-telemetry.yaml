@@ -1,0 +1,72 @@
+title: 'Design ingestion for 100,000 fridge probes with late, resent and missing readings.'
+summary: 'Alert staff about a warm freezer in minutes and keep hourly history that counts a resend once and shows gaps.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--same-key-same-partition
+- aws--iot-qos-levels-0-1
+- aws--iot-qos1-resent-until-puback
+- aws--iot-publish-per-connection-quota
+- aws--iot-kafka-action
+- aws--iot-kafka-action-key
+- aws--iot-kafka-no-msk-serverless
+- aws--iot-kafka-sasl-mechanisms
+- aws--iot-sql-timestamp
+- aws--iot-puback-not-rule-action
+- aws--iot-kafka-action-acks-default-one
+- kafka--producer-acks-one-can-lose
+- kafka--min-insync-replicas-acks-all
+- kafka--replication-factor-three-common
+- aws--iot-rule-error-action
+- aws--iot-error-action-original-payload
+- flink--watermark-lags-max-timestamp
+- flink--kafka-per-partition-watermarks
+- flink--watermark-min-of-inputs
+- flink--idle-input-holds-watermark
+- flink--with-idleness
+- flink--allowed-lateness-default-zero
+- flink--window-late-until-end-plus-lateness
+- flink--checkpoints-recover-state-positions
+- flink--late-data-side-output
+- flink--window-created-on-first-element
+- flink--watermark-generator-sees-every-event
+- aws--dynamodb-conditional-put-no-overwrite
+- aws--dynamodb-attribute-not-exists
+- aws--dynamodb-comparator-less-than
+- snowflake--kafka-connector-v4-exactly-once
+- snowflake--kafka-connector-offset-partition-metadata
+- snowflake--stream-append-only-type
+- snowflake--stream-dml-consumes-all
+- snowflake--stream-advance-on-commit
+- snowflake--read-committed-statement-view
+- snowflake--stream-range-to-transaction-start
+- snowflake--task-one-instance-skips
+- aws--iot-last-will
+- snowflake--task-suspend-after-failures
+- snowflake--stream-stale-unconsumed-lost
+- snowflake--alter-task-suspend-finishes-current-run
+- snowflake--stream-offset-initial-point
+- aws--iot-inbound-publish-account-quota
+- aws--iot-concurrent-connections-quota
+- aws--iot-payload-128kb
+- kafka--consumer-group-one-consumer-per-partition
+- kafka--adding-partitions-remaps-keys
+- snowflake--has-data-skips-task
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/iot-telemetry.png
+    alt: One probe's readings in an hour, with a resend, a gap and a late one
+architecture:
+  id: iot-telemetry
+prompt_type: Design from scratch
+pattern: Streaming ingestion
+format: Deep dive
+minutes: 25

@@ -1,0 +1,23 @@
+# The question page's "At production scale" arithmetic: data/orders/assumptions.yaml with the orders times scale_factor.
+# Stated assumptions, not measurements. site/tests/unit/question-page.test.ts keeps it in step with the base file.
+estimation:
+  orders_per_day: 500000
+  scale_factor: 100
+  changes_per_order: 3
+  peak_to_average_ratio: 3
+  bytes_per_row_parquet: 120
+  seconds_per_day: 86400
+terms:
+  orders_per_day: orders
+  scale_factor: times the volume
+  changes_per_order: changes each
+  change_rows_per_day: rows
+  seconds_per_day: seconds
+  rows_per_second_mean: rows a second
+  peak_to_average_ratio: peak ratio
+  bytes_per_row_parquet: a row
+estimates:
+  change_rows_per_day: {expr: orders_per_day * scale_factor * changes_per_order, unit: rows/day, label: change rows a day}
+  rows_per_second_mean: {expr: change_rows_per_day / seconds_per_day, unit: rows/second, label: average rate}
+  rows_per_second_peak: {expr: rows_per_second_mean * peak_to_average_ratio, unit: rows/second, label: peak rate}
+  change_bytes_per_day: {expr: change_rows_per_day * bytes_per_row_parquet, unit: bytes/day, label: change volume (proxy)}

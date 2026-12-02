@@ -1,0 +1,50 @@
+title: 'Constraints at write'
+summary: Reject a bad row before readers see it.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-read-committed-statement-snapshot
+- postgres--primary-key-unique-not-null
+- postgres--foreign-key-must-match
+- postgres--pg16-exclusion-non-overlap
+- postgres--pg16-check-no-other-rows
+- postgres--pg16-check-assumes-immutable
+- iceberg--audit-branch-validate
+- postgres--check-passes-on-null
+- postgres--pg16-unique-nulls-not-equal
+- postgres--foreign-key-null-not-checked
+- postgres--pg16-numeric-nan-greater
+- postgres--pg16-numeric-scale-rounds
+- postgres--pg16-unique-insert-waits
+- postgres--pg16-on-conflict-do-nothing
+- postgres--pg16-two-selects-differ
+- postgres--pg16-check-not-null-immediate
+- databricks--expectation-warn-default
+- databricks--expectation-drop
+- databricks--expectation-fail
+- dbt--contract-constraints-vary-by-platform
+- postgres--pg16-add-constraint-scans
+- postgres--pg16-add-constraint-exclusive-lock
+- postgres--pg16-not-valid-still-enforced
+- postgres--pg16-validate-lock
+- postgres--pg16-not-valid-fk-check-only
+- postgres--pg16-set-not-null-skips-scan
+- delta--constraint-violation-throws
+- delta--add-constraint-checks-existing
+- delta--check-true-for-each-row
+- snowflake--not-null-and-check-enforced
+- snowflake--check-null-passes
+- snowflake--constraints-not-enforced
+- iceberg--identifier-fields-not-unique
+- postgres--pg16-exception-block-cost
+- postgres--pg16-transaction-bundles-steps
+components: [C2, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [errors-and-replay, transactional-writes, windowed-deduplication]
+listing:
+  media:
+    src: /stills/constraint-enforcement.png
+    alt: Ten staged rows, each marked with what the load did with it

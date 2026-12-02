@@ -1,0 +1,2728 @@
+{
+ "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
+ "captured_at": "2026-11-27T04:41:27+00:00",
+ "modules": [
+  {
+   "id": "billing",
+   "name": "Billing",
+   "blurb": "How riders pay and what plan fees bring in."
+  },
+  {
+   "id": "maintenance",
+   "name": "Maintenance",
+   "blurb": "The parts fitted during repairs."
+  },
+  {
+   "id": "docks",
+   "name": "Dock sensors",
+   "blurb": "Bikes waiting at each station every night."
+  }
+ ],
+ "tables": {
+  "dim_date": {
+   "label": "Date",
+   "kind": "Dimension",
+   "module": null,
+   "grain": "One row per calendar day.",
+   "columns": [
+    {
+     "name": "date_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "full_date",
+     "type": "date",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "NK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "day_name",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "is_weekend",
+     "type": "boolean",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 30,
+   "sample_rows": [
+    [
+     20260901,
+     "2026-09-01",
+     "Tuesday",
+     false
+    ],
+    [
+     20260902,
+     "2026-09-02",
+     "Wednesday",
+     false
+    ],
+    [
+     20260903,
+     "2026-09-03",
+     "Thursday",
+     false
+    ],
+    [
+     20260904,
+     "2026-09-04",
+     "Friday",
+     false
+    ],
+    [
+     20260905,
+     "2026-09-05",
+     "Saturday",
+     true
+    ]
+   ]
+  },
+  "dim_station": {
+   "label": "Station",
+   "kind": "Dimension",
+   "module": null,
+   "grain": "One row per version of a station.",
+   "columns": [
+    {
+     "name": "station_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "station_id",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "NK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "station_name",
+     "type": "text",
+     "nullable": false,
+     "scd": "1",
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "capacity",
+     "type": "integer",
+     "nullable": false,
+     "scd": "2",
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "zone_name",
+     "type": "text",
+     "nullable": false,
+     "scd": "1",
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "depot_name",
+     "type": "text",
+     "nullable": false,
+     "scd": "1",
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "valid_from",
+     "type": "timestamp without time zone",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "valid_to",
+     "type": "timestamp without time zone",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "is_current",
+     "type": "boolean",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 12,
+   "sample_rows": [
+    [
+     1,
+     "ST-01",
+     "Harbor Gate",
+     24,
+     "Harbour",
+     "Quay depot",
+     "2026-01-01 00:00:00",
+     "9999-12-31 00:00:00",
+     true
+    ],
+    [
+     2,
+     "ST-02",
+     "Mill Square",
+     24,
+     "Old town",
+     "Central depot",
+     "2026-01-01 00:00:00",
+     "2026-09-23 00:00:00",
+     false
+    ],
+    [
+     3,
+     "ST-02",
+     "Mill Square",
+     28,
+     "Old town",
+     "Central depot",
+     "2026-09-23 00:00:00",
+     "9999-12-31 00:00:00",
+     true
+    ],
+    [
+     4,
+     "ST-03",
+     "North Library",
+     12,
+     "Old town",
+     "Central depot",
+     "2026-01-01 00:00:00",
+     "2026-09-17 00:00:00",
+     false
+    ],
+    [
+     5,
+     "ST-03",
+     "North Library",
+     20,
+     "Old town",
+     "Central depot",
+     "2026-09-17 00:00:00",
+     "9999-12-31 00:00:00",
+     true
+    ]
+   ]
+  },
+  "dim_member": {
+   "label": "Member",
+   "kind": "Dimension",
+   "module": null,
+   "grain": "One row per version of a member.",
+   "columns": [
+    {
+     "name": "member_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "member_id",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "NK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "signup_date",
+     "type": "date",
+     "nullable": false,
+     "scd": "0",
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "plan",
+     "type": "text",
+     "nullable": false,
+     "scd": "2",
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "valid_from",
+     "type": "timestamp without time zone",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "valid_to",
+     "type": "timestamp without time zone",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "is_current",
+     "type": "boolean",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 38,
+   "sample_rows": [
+    [
+     1,
+     "M-1001",
+     "2026-08-02",
+     "casual",
+     "2026-08-02 00:00:00",
+     "9999-12-31 00:00:00",
+     true
+    ],
+    [
+     2,
+     "M-1002",
+     "2026-05-27",
+     "annual",
+     "2026-05-27 00:00:00",
+     "9999-12-31 00:00:00",
+     true
+    ],
+    [
+     3,
+     "M-1003",
+     "2026-03-02",
+     "annual",
+     "2026-03-02 00:00:00",
+     "9999-12-31 00:00:00",
+     true
+    ],
+    [
+     4,
+     "M-1004",
+     "2026-07-17",
+     "casual",
+     "2026-07-17 00:00:00",
+     "2026-09-17 00:00:00",
+     false
+    ],
+    [
+     5,
+     "M-1004",
+     "2026-07-17",
+     "annual",
+     "2026-09-17 00:00:00",
+     "9999-12-31 00:00:00",
+     true
+    ]
+   ]
+  },
+  "dim_bike": {
+   "label": "Bike",
+   "kind": "Dimension",
+   "module": null,
+   "grain": "One row per bike.",
+   "columns": [
+    {
+     "name": "bike_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "bike_id",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "NK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "bike_type",
+     "type": "text",
+     "nullable": false,
+     "scd": "0",
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 25,
+   "sample_rows": [
+    [
+     1,
+     "BK-001",
+     "classic"
+    ],
+    [
+     2,
+     "BK-002",
+     "electric"
+    ],
+    [
+     3,
+     "BK-003",
+     "electric"
+    ],
+    [
+     4,
+     "BK-004",
+     "classic"
+    ],
+    [
+     5,
+     "BK-005",
+     "electric"
+    ]
+   ]
+  },
+  "dim_payment_method": {
+   "label": "Payment method",
+   "kind": "Dimension",
+   "module": "billing",
+   "grain": "One row per way of paying.",
+   "columns": [
+    {
+     "name": "payment_method_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "method_code",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "NK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "method_name",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 3,
+   "sample_rows": [
+    [
+     1,
+     "CARD",
+     "Bank card"
+    ],
+    [
+     2,
+     "WALLET",
+     "Phone wallet"
+    ],
+    [
+     3,
+     "DEBIT",
+     "Direct debit"
+    ]
+   ]
+  },
+  "fct_ride": {
+   "label": "Ride",
+   "kind": "Transaction fact",
+   "module": null,
+   "grain": "One row per completed ride, dated by its start time.",
+   "columns": [
+    {
+     "name": "ride_id",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "start_date_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_date",
+     "module": null
+    },
+    {
+     "name": "member_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_member",
+     "module": null
+    },
+    {
+     "name": "bike_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_bike",
+     "module": null
+    },
+    {
+     "name": "start_station_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_station",
+     "module": null
+    },
+    {
+     "name": "end_station_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_station",
+     "module": null
+    },
+    {
+     "name": "started_at",
+     "type": "timestamp without time zone",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "ended_at",
+     "type": "timestamp without time zone",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "duration_min",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "fare_amount",
+     "type": "numeric(8,2)",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "currency",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "payment_method_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_payment_method",
+     "module": "billing"
+    }
+   ],
+   "row_count": 180,
+   "sample_rows": [
+    [
+     "R-0001",
+     20260901,
+     2,
+     12,
+     11,
+     4,
+     "2026-09-01 06:15:00",
+     "2026-09-01 06:52:00",
+     37,
+     "2.35",
+     "EUR",
+     3
+    ],
+    [
+     "R-0002",
+     20260901,
+     6,
+     5,
+     4,
+     6,
+     "2026-09-01 11:26:00",
+     "2026-09-01 11:35:00",
+     9,
+     "0.95",
+     "EUR",
+     3
+    ],
+    [
+     "R-0003",
+     20260901,
+     23,
+     2,
+     9,
+     2,
+     "2026-09-01 14:37:00",
+     "2026-09-01 14:49:00",
+     12,
+     "2.90",
+     "EUR",
+     3
+    ],
+    [
+     "R-0004",
+     20260901,
+     20,
+     24,
+     10,
+     11,
+     "2026-09-01 17:54:00",
+     "2026-09-01 18:36:00",
+     42,
+     "2.60",
+     "EUR",
+     1
+    ],
+    [
+     "R-0005",
+     20260901,
+     36,
+     21,
+     1,
+     1,
+     "2026-09-01 18:54:00",
+     "2026-09-01 19:22:00",
+     28,
+     "6.10",
+     "EUR",
+     1
+    ]
+   ]
+  },
+  "fct_bike_repair": {
+   "label": "Bike repair",
+   "kind": "Accumulating snapshot",
+   "module": null,
+   "grain": "One row per repair, from its report time, updated as each milestone is reached.",
+   "columns": [
+    {
+     "name": "repair_id",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "bike_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_bike",
+     "module": null
+    },
+    {
+     "name": "station_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_station",
+     "module": null
+    },
+    {
+     "name": "reported_at",
+     "type": "timestamp without time zone",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "picked_up_at",
+     "type": "timestamp without time zone",
+     "nullable": true,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "repaired_at",
+     "type": "timestamp without time zone",
+     "nullable": true,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "returned_at",
+     "type": "timestamp without time zone",
+     "nullable": true,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 15,
+   "sample_rows": [
+    [
+     "RP-001",
+     4,
+     6,
+     "2026-09-05 11:33:00",
+     "2026-09-06 03:33:00",
+     "2026-09-06 09:33:00",
+     "2026-09-06 13:33:00"
+    ],
+    [
+     "RP-002",
+     9,
+     4,
+     "2026-09-06 12:57:00",
+     "2026-09-06 19:57:00",
+     "2026-09-07 18:57:00",
+     "2026-09-08 02:57:00"
+    ],
+    [
+     "RP-003",
+     20,
+     11,
+     "2026-09-09 08:47:00",
+     "2026-09-09 12:47:00",
+     "2026-09-10 02:47:00",
+     "2026-09-10 16:47:00"
+    ],
+    [
+     "RP-004",
+     18,
+     6,
+     "2026-09-11 06:38:00",
+     "2026-09-11 09:38:00",
+     "2026-09-12 17:38:00",
+     "2026-09-13 00:38:00"
+    ],
+    [
+     "RP-005",
+     21,
+     6,
+     "2026-09-12 20:13:00",
+     "2026-09-13 04:13:00",
+     "2026-09-14 15:13:00",
+     "2026-09-15 06:13:00"
+    ]
+   ]
+  },
+  "fct_charge": {
+   "label": "Plan charge",
+   "kind": "Transaction fact",
+   "module": "billing",
+   "grain": "One row per plan fee charged to a member.",
+   "columns": [
+    {
+     "name": "charge_id",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "member_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_member",
+     "module": null
+    },
+    {
+     "name": "charge_date_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_date",
+     "module": null
+    },
+    {
+     "name": "payment_method_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_payment_method",
+     "module": null
+    },
+    {
+     "name": "amount_eur",
+     "type": "numeric(8,2)",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "refunded_eur",
+     "type": "numeric(8,2)",
+     "nullable": true,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 14,
+   "sample_rows": [
+    [
+     "CH-001",
+     27,
+     20260901,
+     2,
+     "9.00",
+     null
+    ],
+    [
+     "CH-002",
+     24,
+     20260902,
+     3,
+     "9.00",
+     null
+    ],
+    [
+     "CH-003",
+     17,
+     20260908,
+     1,
+     "9.00",
+     null
+    ],
+    [
+     "CH-004",
+     15,
+     20260909,
+     2,
+     "9.00",
+     null
+    ],
+    [
+     "CH-005",
+     7,
+     20260912,
+     1,
+     "9.00",
+     null
+    ]
+   ]
+  },
+  "dim_part": {
+   "label": "Part",
+   "kind": "Dimension",
+   "module": "maintenance",
+   "grain": "One row per spare part.",
+   "columns": [
+    {
+     "name": "part_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "part_code",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "NK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "part_name",
+     "type": "text",
+     "nullable": false,
+     "scd": "1",
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "category_name",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "check_every_days",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "unit_cost_eur",
+     "type": "numeric(8,2)",
+     "nullable": false,
+     "scd": "1",
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 6,
+   "sample_rows": [
+    [
+     1,
+     "BR-PAD",
+     "Brake pad",
+     "Brakes",
+     30,
+     "4.50"
+    ],
+    [
+     2,
+     "BR-CBL",
+     "Brake cable",
+     "Brakes",
+     30,
+     "3.20"
+    ],
+    [
+     3,
+     "WH-TYR",
+     "Tyre",
+     "Wheels",
+     14,
+     "18.00"
+    ],
+    [
+     4,
+     "WH-TUB",
+     "Inner tube",
+     "Wheels",
+     14,
+     "5.40"
+    ],
+    [
+     5,
+     "DR-CHN",
+     "Chain",
+     "Drivetrain",
+     60,
+     "11.90"
+    ]
+   ]
+  },
+  "fct_part_used": {
+   "label": "Part used",
+   "kind": "Transaction fact",
+   "module": "maintenance",
+   "grain": "One row per part fitted in a repair.",
+   "columns": [
+    {
+     "name": "part_use_id",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "repair_id",
+     "type": "text",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "DD"
+     ],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "bike_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_bike",
+     "module": null
+    },
+    {
+     "name": "part_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_part",
+     "module": null
+    },
+    {
+     "name": "used_date_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "FK"
+     ],
+     "references": "dim_date",
+     "module": null
+    },
+    {
+     "name": "quantity",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    },
+    {
+     "name": "cost_eur",
+     "type": "numeric(8,2)",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 28,
+   "sample_rows": [
+    [
+     "PU-001",
+     "RP-001",
+     4,
+     6,
+     20260906,
+     2,
+     "19.50"
+    ],
+    [
+     "PU-002",
+     "RP-001",
+     4,
+     3,
+     20260906,
+     1,
+     "18.00"
+    ],
+    [
+     "PU-003",
+     "RP-001",
+     4,
+     4,
+     20260906,
+     2,
+     "10.80"
+    ],
+    [
+     "PU-004",
+     "RP-002",
+     9,
+     4,
+     20260907,
+     1,
+     "5.40"
+    ],
+    [
+     "PU-005",
+     "RP-003",
+     20,
+     2,
+     20260910,
+     1,
+     "3.20"
+    ]
+   ]
+  },
+  "fct_station_day": {
+   "label": "Station day",
+   "kind": "Periodic snapshot",
+   "module": "docks",
+   "grain": "One row per station per night, counted at midnight.",
+   "columns": [
+    {
+     "name": "date_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK",
+      "FK"
+     ],
+     "references": "dim_date",
+     "module": null
+    },
+    {
+     "name": "station_key",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [
+      "PK",
+      "FK"
+     ],
+     "references": "dim_station",
+     "module": null
+    },
+    {
+     "name": "bikes_available",
+     "type": "integer",
+     "nullable": false,
+     "scd": null,
+     "keys": [],
+     "references": null,
+     "module": null
+    }
+   ],
+   "row_count": 112,
+   "sample_rows": [
+    [
+     20260917,
+     1,
+     3
+    ],
+    [
+     20260917,
+     2,
+     1
+    ],
+    [
+     20260917,
+     5,
+     3
+    ],
+    [
+     20260917,
+     6,
+     6
+    ],
+    [
+     20260917,
+     8,
+     4
+    ]
+   ]
+  }
+ },
+ "snowflake": {
+  "tables": {
+   "dim_station": {
+    "label": "Station",
+    "kind": "Dimension",
+    "module": null,
+    "grain": "One row per version of a station.",
+    "columns": [
+     {
+      "name": "station_key",
+      "type": "integer",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "PK"
+      ],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "station_id",
+      "type": "text",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "NK"
+      ],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "station_name",
+      "type": "text",
+      "nullable": false,
+      "scd": "1",
+      "keys": [],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "capacity",
+      "type": "integer",
+      "nullable": false,
+      "scd": "2",
+      "keys": [],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "valid_from",
+      "type": "timestamp without time zone",
+      "nullable": false,
+      "scd": null,
+      "keys": [],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "valid_to",
+      "type": "timestamp without time zone",
+      "nullable": false,
+      "scd": null,
+      "keys": [],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "is_current",
+      "type": "boolean",
+      "nullable": false,
+      "scd": null,
+      "keys": [],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "zone_key",
+      "type": "integer",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "FK"
+      ],
+      "references": "dim_zone",
+      "module": null
+     }
+    ],
+    "row_count": 12,
+    "sample_rows": [
+     [
+      1,
+      "ST-01",
+      "Harbor Gate",
+      24,
+      "2026-01-01 00:00:00",
+      "9999-12-31 00:00:00",
+      true,
+      1
+     ],
+     [
+      2,
+      "ST-02",
+      "Mill Square",
+      24,
+      "2026-01-01 00:00:00",
+      "2026-09-23 00:00:00",
+      false,
+      3
+     ],
+     [
+      3,
+      "ST-02",
+      "Mill Square",
+      28,
+      "2026-09-23 00:00:00",
+      "9999-12-31 00:00:00",
+      true,
+      3
+     ],
+     [
+      4,
+      "ST-03",
+      "North Library",
+      12,
+      "2026-01-01 00:00:00",
+      "2026-09-17 00:00:00",
+      false,
+      3
+     ],
+     [
+      5,
+      "ST-03",
+      "North Library",
+      20,
+      "2026-09-17 00:00:00",
+      "9999-12-31 00:00:00",
+      true,
+      3
+     ]
+    ]
+   },
+   "dim_zone": {
+    "label": "Zone",
+    "kind": "Outrigger",
+    "module": null,
+    "grain": "One row per city zone.",
+    "columns": [
+     {
+      "name": "zone_key",
+      "type": "integer",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "PK"
+      ],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "zone_name",
+      "type": "text",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "NK"
+      ],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "depot_name",
+      "type": "text",
+      "nullable": false,
+      "scd": "1",
+      "keys": [],
+      "references": null,
+      "module": null
+     }
+    ],
+    "row_count": 3,
+    "sample_rows": [
+     [
+      1,
+      "Harbour",
+      "Quay depot"
+     ],
+     [
+      2,
+      "Hillside",
+      "Upper depot"
+     ],
+     [
+      3,
+      "Old town",
+      "Central depot"
+     ]
+    ]
+   },
+   "dim_part": {
+    "label": "Part",
+    "kind": "Dimension",
+    "module": "maintenance",
+    "grain": "One row per spare part.",
+    "columns": [
+     {
+      "name": "part_key",
+      "type": "integer",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "PK"
+      ],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "part_code",
+      "type": "text",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "NK"
+      ],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "part_name",
+      "type": "text",
+      "nullable": false,
+      "scd": "1",
+      "keys": [],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "unit_cost_eur",
+      "type": "numeric(8,2)",
+      "nullable": false,
+      "scd": "1",
+      "keys": [],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "category_key",
+      "type": "integer",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "FK"
+      ],
+      "references": "dim_part_category",
+      "module": null
+     }
+    ],
+    "row_count": 6,
+    "sample_rows": [
+     [
+      1,
+      "BR-PAD",
+      "Brake pad",
+      "4.50",
+      1
+     ],
+     [
+      2,
+      "BR-CBL",
+      "Brake cable",
+      "3.20",
+      1
+     ],
+     [
+      3,
+      "WH-TYR",
+      "Tyre",
+      "18.00",
+      4
+     ],
+     [
+      4,
+      "WH-TUB",
+      "Inner tube",
+      "5.40",
+      4
+     ],
+     [
+      5,
+      "DR-CHN",
+      "Chain",
+      "11.90",
+      2
+     ]
+    ]
+   },
+   "dim_part_category": {
+    "label": "Part category",
+    "kind": "Outrigger",
+    "module": "maintenance",
+    "grain": "One row per part category.",
+    "columns": [
+     {
+      "name": "category_key",
+      "type": "integer",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "PK"
+      ],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "category_name",
+      "type": "text",
+      "nullable": false,
+      "scd": null,
+      "keys": [
+       "NK"
+      ],
+      "references": null,
+      "module": null
+     },
+     {
+      "name": "check_every_days",
+      "type": "integer",
+      "nullable": false,
+      "scd": "1",
+      "keys": [],
+      "references": null,
+      "module": null
+     }
+    ],
+    "row_count": 4,
+    "sample_rows": [
+     [
+      1,
+      "Brakes",
+      30
+     ],
+     [
+      2,
+      "Drivetrain",
+      60
+     ],
+     [
+      3,
+      "Electrics",
+      90
+     ],
+     [
+      4,
+      "Wheels",
+      14
+     ]
+    ]
+   }
+  }
+ },
+ "queries": [
+  {
+   "id": "broken_q01_station_revenue",
+   "question": "The join goes through the station id, so a ride matches every version of its station and is counted once for each.",
+   "reader": "Operations lead, deciding where to add docks.",
+   "sql": "-- question: The join goes through the station id, so a ride matches every version of its station and is counted once for each.\n-- reader: Operations lead, deciding where to add docks.\nSELECT\n    s.station_id,\n    count(*) AS rides,\n    sum(r.fare_amount) AS revenue_eur\nFROM bikeshare.fct_ride AS r\nINNER JOIN bikeshare.dim_station AS k ON r.start_station_key = k.station_key\nINNER JOIN bikeshare.dim_station AS s ON k.station_id = s.station_id\nGROUP BY s.station_id\nORDER BY s.station_id;\n",
+   "columns": [
+    "station_id",
+    "rides",
+    "revenue_eur"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     25,
+     "81.71"
+    ],
+    [
+     "ST-02",
+     34,
+     "135.88"
+    ],
+    [
+     "ST-03",
+     44,
+     "143.84"
+    ],
+    [
+     "ST-04",
+     70,
+     "209.90"
+    ],
+    [
+     "ST-05",
+     18,
+     "56.29"
+    ],
+    [
+     "ST-06",
+     25,
+     "73.01"
+    ],
+    [
+     "ST-07",
+     13,
+     "40.74"
+    ],
+    [
+     "ST-08",
+     50,
+     "147.78"
+    ]
+   ],
+   "row_count": 8,
+   "elapsed_ms": 0.158
+  },
+  {
+   "id": "broken_q02_revenue_by_plan",
+   "question": "It reads each member's plan today, so rides taken before a plan change move to the new plan.",
+   "reader": "Pricing manager, deciding plan fees.",
+   "sql": "-- question: It reads each member's plan today, so rides taken before a plan change move to the new plan.\n-- reader: Pricing manager, deciding plan fees.\nSELECT\n    c.plan,\n    count(*) AS rides,\n    sum(r.fare_amount) AS revenue_eur,\n    round(avg(r.duration_min), 1) AS avg_minutes\nFROM bikeshare.fct_ride AS r\nINNER JOIN bikeshare.dim_member AS m ON r.member_key = m.member_key\nINNER JOIN bikeshare.dim_member AS c ON m.member_id = c.member_id AND c.is_current\nGROUP BY c.plan\nORDER BY c.plan;\n",
+   "columns": [
+    "plan",
+    "rides",
+    "revenue_eur",
+    "avg_minutes"
+   ],
+   "rows": [
+    [
+     "annual",
+     51,
+     "116.32",
+     "25.8"
+    ],
+    [
+     "casual",
+     53,
+     "272.42",
+     "24.4"
+    ],
+    [
+     "monthly",
+     76,
+     "181.71",
+     "24.7"
+    ]
+   ],
+   "row_count": 3,
+   "elapsed_ms": 0.157
+  },
+  {
+   "id": "broken_q03_rides_per_dock",
+   "question": "It divides all of a station's rides by today's capacity, including rides taken before it was resized.",
+   "reader": "Capacity planner, deciding which station to resize.",
+   "sql": "-- question: It divides all of a station's rides by today's capacity, including rides taken before it was resized.\n-- reader: Capacity planner, deciding which station to resize.\nSELECT\n    s.station_id,\n    s.capacity,\n    s.valid_from::date AS capacity_since,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / s.capacity, 2) AS rides_per_dock\nFROM bikeshare.dim_station AS s\nINNER JOIN bikeshare.dim_station AS v ON s.station_id = v.station_id\nLEFT JOIN bikeshare.fct_ride AS r ON v.station_key = r.start_station_key\nWHERE s.is_current\nGROUP BY s.station_key\nORDER BY s.station_id;\n",
+   "columns": [
+    "station_id",
+    "capacity",
+    "capacity_since",
+    "rides",
+    "rides_per_dock"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     24,
+     "2026-01-01",
+     25,
+     "1.04"
+    ],
+    [
+     "ST-02",
+     28,
+     "2026-09-23",
+     17,
+     "0.61"
+    ],
+    [
+     "ST-03",
+     20,
+     "2026-09-17",
+     22,
+     "1.10"
+    ],
+    [
+     "ST-04",
+     20,
+     "2026-09-18",
+     35,
+     "1.75"
+    ],
+    [
+     "ST-05",
+     20,
+     "2026-01-01",
+     18,
+     "0.90"
+    ],
+    [
+     "ST-06",
+     20,
+     "2026-01-01",
+     25,
+     "1.25"
+    ],
+    [
+     "ST-07",
+     16,
+     "2026-01-01",
+     13,
+     "0.81"
+    ],
+    [
+     "ST-08",
+     24,
+     "2026-09-21",
+     25,
+     "1.04"
+    ]
+   ],
+   "row_count": 8,
+   "elapsed_ms": 0.127
+  },
+  {
+   "id": "broken_q04_daily_rides",
+   "question": "Without DISTINCT, day_count counts the joined ride rows instead of days.",
+   "reader": "Rebalancing team lead, deciding shift sizes.",
+   "sql": "-- question: Without DISTINCT, day_count counts the joined ride rows instead of days.\n-- reader: Rebalancing team lead, deciding shift sizes.\nSELECT\n    d.is_weekend,\n    count(d.date_key) AS day_count,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / count(d.date_key), 1) AS rides_per_day\nFROM bikeshare.dim_date AS d\nLEFT JOIN bikeshare.fct_ride AS r ON d.date_key = r.start_date_key\nGROUP BY d.is_weekend\nORDER BY d.is_weekend;\n",
+   "columns": [
+    "is_weekend",
+    "day_count",
+    "rides",
+    "rides_per_day"
+   ],
+   "rows": [
+    [
+     false,
+     145,
+     145,
+     "1.0"
+    ],
+    [
+     true,
+     35,
+     35,
+     "1.0"
+    ]
+   ],
+   "row_count": 2,
+   "elapsed_ms": 0.146
+  },
+  {
+   "id": "broken_q05_plan_changers",
+   "question": "It divides each plan's rides by the whole month, although each plan was in force for only part of it.",
+   "reader": "Membership manager, deciding upgrade offers.",
+   "sql": "-- question: It divides each plan's rides by the whole month, although each plan was in force for only part of it.\n-- reader: Membership manager, deciding upgrade offers.\nWITH changers AS (\n    SELECT member_id\n    FROM bikeshare.dim_member\n    GROUP BY member_id\n    HAVING count(*) > 1\n),\n\nobserved AS (\n    SELECT count(*) AS days\n    FROM bikeshare.dim_date\n)\n\nSELECT\n    m.member_id AS member,\n    m.plan,\n    o.days,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / o.days, 2) AS per_day\nFROM bikeshare.dim_member AS m\nINNER JOIN changers AS c ON m.member_id = c.member_id\nCROSS JOIN observed AS o\nLEFT JOIN bikeshare.fct_ride AS r ON m.member_key = r.member_key\nGROUP BY m.member_key, o.days\nORDER BY m.member_id, m.valid_from;\n",
+   "columns": [
+    "member",
+    "plan",
+    "days",
+    "rides",
+    "per_day"
+   ],
+   "rows": [
+    [
+     "M-1004",
+     "casual",
+     30,
+     5,
+     "0.17"
+    ],
+    [
+     "M-1004",
+     "annual",
+     30,
+     1,
+     "0.03"
+    ],
+    [
+     "M-1016",
+     "monthly",
+     30,
+     1,
+     "0.03"
+    ],
+    [
+     "M-1016",
+     "casual",
+     30,
+     6,
+     "0.20"
+    ],
+    [
+     "M-1019",
+     "monthly",
+     30,
+     2,
+     "0.07"
+    ],
+    [
+     "M-1019",
+     "annual",
+     30,
+     7,
+     "0.23"
+    ],
+    [
+     "M-1022",
+     "annual",
+     30,
+     5,
+     "0.17"
+    ],
+    [
+     "M-1022",
+     "monthly",
+     30,
+     4,
+     "0.13"
+    ],
+    [
+     "M-1023",
+     "monthly",
+     30,
+     4,
+     "0.13"
+    ],
+    [
+     "M-1023",
+     "annual",
+     30,
+     1,
+     "0.03"
+    ],
+    [
+     "M-1024",
+     "annual",
+     30,
+     3,
+     "0.10"
+    ],
+    [
+     "M-1024",
+     "casual",
+     30,
+     7,
+     "0.23"
+    ],
+    [
+     "M-1026",
+     "annual",
+     30,
+     1,
+     "0.03"
+    ],
+    [
+     "M-1026",
+     "casual",
+     30,
+     3,
+     "0.10"
+    ],
+    [
+     "M-1027",
+     "annual",
+     30,
+     5,
+     "0.17"
+    ],
+    [
+     "M-1027",
+     "monthly",
+     30,
+     2,
+     "0.07"
+    ]
+   ],
+   "row_count": 16,
+   "elapsed_ms": 0.147
+  },
+  {
+   "id": "broken_q06_repair_turnaround",
+   "question": "An open repair has no return time. Filling it with the report time counts it as done in zero hours.",
+   "reader": "Workshop manager, deciding staffing.",
+   "sql": "-- question: An open repair has no return time. Filling it with the report time counts it as done in zero hours.\n-- reader: Workshop manager, deciding staffing.\nSELECT\n    b.bike_type,\n    count(*) AS repairs,\n    count(*) FILTER (WHERE f.returned_at IS NULL) AS still_open,\n    round(\n        avg(extract(EPOCH FROM coalesce(f.returned_at, f.reported_at) - f.reported_at) / 3600), 1\n    ) AS avg_hours_to_return\nFROM bikeshare.fct_bike_repair AS f\nINNER JOIN bikeshare.dim_bike AS b ON f.bike_key = b.bike_key\nGROUP BY b.bike_type\nORDER BY b.bike_type;\n",
+   "columns": [
+    "bike_type",
+    "repairs",
+    "still_open",
+    "avg_hours_to_return"
+   ],
+   "rows": [
+    [
+     "classic",
+     7,
+     0,
+     "48.7"
+    ],
+    [
+     "electric",
+     8,
+     2,
+     "32.1"
+    ]
+   ],
+   "row_count": 2,
+   "elapsed_ms": 0.148
+  },
+  {
+   "id": "broken_q07_top_flows",
+   "question": "It groups by version key, so a resized station splits one route into several smaller rows.",
+   "reader": "Rebalancing team lead, planning van routes.",
+   "sql": "-- question: It groups by version key, so a resized station splits one route into several smaller rows.\n-- reader: Rebalancing team lead, planning van routes.\nSELECT\n    a.station_id AS from_station,\n    z.station_id AS to_station,\n    count(*) AS rides\nFROM bikeshare.fct_ride AS r\nINNER JOIN bikeshare.dim_station AS a ON r.start_station_key = a.station_key\nINNER JOIN bikeshare.dim_station AS z ON r.end_station_key = z.station_key\nWHERE a.station_id <> z.station_id\nGROUP BY a.station_key, z.station_key\nORDER BY rides DESC, from_station ASC, to_station ASC\nLIMIT 5;\n",
+   "columns": [
+    "from_station",
+    "to_station",
+    "rides"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     "ST-04",
+     5
+    ],
+    [
+     "ST-04",
+     "ST-01",
+     5
+    ],
+    [
+     "ST-01",
+     "ST-06",
+     4
+    ],
+    [
+     "ST-02",
+     "ST-06",
+     4
+    ],
+    [
+     "ST-03",
+     "ST-01",
+     4
+    ]
+   ],
+   "row_count": 5,
+   "elapsed_ms": 0.451
+  },
+  {
+   "id": "broken_q08_bikes_overnight",
+   "question": "bikes_available is a level counted each night. Adding it across nights gives bike-nights, not bikes.",
+   "reader": "Rebalancing team lead, deciding overnight van loads.",
+   "sql": "-- question: bikes_available is a level counted each night. Adding it across nights gives bike-nights, not bikes.\n-- reader: Rebalancing team lead, deciding overnight van loads.\nSELECT\n    s.station_id,\n    count(*) AS nights,\n    sum(f.bikes_available) AS bikes\nFROM bikeshare.fct_station_day AS f\nINNER JOIN bikeshare.dim_station AS s ON f.station_key = s.station_key\nGROUP BY s.station_id\nORDER BY s.station_id;\n",
+   "columns": [
+    "station_id",
+    "nights",
+    "bikes"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     14,
+     61
+    ],
+    [
+     "ST-02",
+     14,
+     37
+    ],
+    [
+     "ST-03",
+     14,
+     42
+    ],
+    [
+     "ST-04",
+     14,
+     59
+    ],
+    [
+     "ST-05",
+     14,
+     47
+    ],
+    [
+     "ST-06",
+     14,
+     51
+    ],
+    [
+     "ST-07",
+     14,
+     5
+    ],
+    [
+     "ST-08",
+     14,
+     35
+    ]
+   ],
+   "row_count": 8,
+   "elapsed_ms": 0.075
+  },
+  {
+   "id": "broken_q09_parts_per_repair",
+   "question": "The join repeats a repair once per part, so repairs are over-counted and the average is per part line.",
+   "reader": "Workshop manager, deciding the parts budget.",
+   "sql": "-- question: The join repeats a repair once per part, so repairs are over-counted and the average is per part line.\n-- reader: Workshop manager, deciding the parts budget.\nSELECT\n    b.bike_type,\n    count(*) AS repairs,\n    sum(p.cost_eur) AS parts_eur,\n    round(avg(p.cost_eur), 2) AS eur_per_repair\nFROM bikeshare.fct_bike_repair AS f\nINNER JOIN bikeshare.dim_bike AS b ON f.bike_key = b.bike_key\nLEFT JOIN bikeshare.fct_part_used AS p ON f.repair_id = p.repair_id\nGROUP BY b.bike_type\nORDER BY b.bike_type;\n",
+   "columns": [
+    "bike_type",
+    "repairs",
+    "parts_eur",
+    "eur_per_repair"
+   ],
+   "rows": [
+    [
+     "classic",
+     12,
+     "204.00",
+     "17.00"
+    ],
+    [
+     "electric",
+     17,
+     "207.20",
+     "12.95"
+    ]
+   ],
+   "row_count": 2,
+   "elapsed_ms": 0.11
+  },
+  {
+   "id": "broken_q10_fee_revenue",
+   "question": "A charge with no refund holds NULL. The subtraction returns NULL and the sum skips that charge.",
+   "reader": "Pricing manager, deciding which payment methods to keep.",
+   "sql": "-- question: A charge with no refund holds NULL. The subtraction returns NULL and the sum skips that charge.\n-- reader: Pricing manager, deciding which payment methods to keep.\nSELECT\n    p.method_name,\n    count(*) AS charges,\n    sum(c.amount_eur) AS billed_eur,\n    sum(c.amount_eur - c.refunded_eur) AS net_eur\nFROM bikeshare.fct_charge AS c\nINNER JOIN bikeshare.dim_payment_method AS p ON c.payment_method_key = p.payment_method_key\nGROUP BY p.method_name\nORDER BY p.method_name;\n",
+   "columns": [
+    "method_name",
+    "charges",
+    "billed_eur",
+    "net_eur"
+   ],
+   "rows": [
+    [
+     "Bank card",
+     6,
+     "135.00",
+     "9.00"
+    ],
+    [
+     "Direct debit",
+     2,
+     "18.00",
+     null
+    ],
+    [
+     "Phone wallet",
+     6,
+     "216.00",
+     "49.50"
+    ]
+   ],
+   "row_count": 3,
+   "elapsed_ms": 0.041
+  },
+  {
+   "id": "q01_station_revenue",
+   "question": "How much ride revenue starts at each station?",
+   "reader": "Operations lead, deciding where to add docks.",
+   "sql": "-- question: How much ride revenue starts at each station?\n-- reader: Operations lead, deciding where to add docks.\nSELECT\n    s.station_id,\n    count(*) AS rides,\n    sum(r.fare_amount) AS revenue_eur\nFROM bikeshare.fct_ride AS r\nINNER JOIN bikeshare.dim_station AS s ON r.start_station_key = s.station_key\nGROUP BY s.station_id\nORDER BY s.station_id;\n",
+   "columns": [
+    "station_id",
+    "rides",
+    "revenue_eur"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     25,
+     "81.71"
+    ],
+    [
+     "ST-02",
+     17,
+     "67.94"
+    ],
+    [
+     "ST-03",
+     22,
+     "71.92"
+    ],
+    [
+     "ST-04",
+     35,
+     "104.95"
+    ],
+    [
+     "ST-05",
+     18,
+     "56.29"
+    ],
+    [
+     "ST-06",
+     25,
+     "73.01"
+    ],
+    [
+     "ST-07",
+     13,
+     "40.74"
+    ],
+    [
+     "ST-08",
+     25,
+     "73.89"
+    ]
+   ],
+   "row_count": 8,
+   "elapsed_ms": 0.146,
+   "notes": {
+    "approach": [
+     "Join each ride to the station row it stored.",
+     "Group by station id so both versions of a station add up together."
+    ],
+    "why": "The fact already holds the right version, so one ride matches one row.",
+    "trap": "Add up the ride column. More rides than the fact holds means rows were repeated."
+   }
+  },
+  {
+   "id": "q02_revenue_by_plan",
+   "question": "What do rides earn by the plan the member had when riding?",
+   "reader": "Pricing manager, deciding plan fees.",
+   "sql": "-- question: What do rides earn by the plan the member had when riding?\n-- reader: Pricing manager, deciding plan fees.\nSELECT\n    m.plan,\n    count(*) AS rides,\n    sum(r.fare_amount) AS revenue_eur,\n    round(avg(r.duration_min), 1) AS avg_minutes\nFROM bikeshare.fct_ride AS r\nINNER JOIN bikeshare.dim_member AS m ON r.member_key = m.member_key\nGROUP BY m.plan\nORDER BY m.plan;\n",
+   "columns": [
+    "plan",
+    "rides",
+    "revenue_eur",
+    "avg_minutes"
+   ],
+   "rows": [
+    [
+     "annual",
+     54,
+     "92.45",
+     "24.2"
+    ],
+    [
+     "casual",
+     53,
+     "293.90",
+     "25.2"
+    ],
+    [
+     "monthly",
+     73,
+     "184.10",
+     "25.3"
+    ]
+   ],
+   "row_count": 3,
+   "elapsed_ms": 0.12,
+   "notes": {
+    "approach": [
+     "Join on the member key stored on the ride.",
+     "Group by the plan on that row."
+    ],
+    "why": "The stored key points at the member as they were when they rode.",
+    "trap": "The total stays right, so compare one member who changed plan, ride by ride."
+   }
+  },
+  {
+   "id": "q03_rides_per_dock",
+   "question": "How many rides start per dock, using the capacity in force at the time?",
+   "reader": "Capacity planner, deciding which station to resize.",
+   "sql": "-- question: How many rides start per dock, using the capacity in force at the time?\n-- reader: Capacity planner, deciding which station to resize.\nSELECT\n    s.station_id,\n    s.capacity,\n    s.valid_from::date AS capacity_since,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / s.capacity, 2) AS rides_per_dock\nFROM bikeshare.dim_station AS s\nLEFT JOIN bikeshare.fct_ride AS r ON s.station_key = r.start_station_key\nGROUP BY s.station_key\nORDER BY s.station_id, s.valid_from;\n",
+   "columns": [
+    "station_id",
+    "capacity",
+    "capacity_since",
+    "rides",
+    "rides_per_dock"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     24,
+     "2026-01-01",
+     25,
+     "1.04"
+    ],
+    [
+     "ST-02",
+     24,
+     "2026-01-01",
+     12,
+     "0.50"
+    ],
+    [
+     "ST-02",
+     28,
+     "2026-09-23",
+     5,
+     "0.18"
+    ],
+    [
+     "ST-03",
+     12,
+     "2026-01-01",
+     9,
+     "0.75"
+    ],
+    [
+     "ST-03",
+     20,
+     "2026-09-17",
+     13,
+     "0.65"
+    ],
+    [
+     "ST-04",
+     12,
+     "2026-01-01",
+     15,
+     "1.25"
+    ],
+    [
+     "ST-04",
+     20,
+     "2026-09-18",
+     20,
+     "1.00"
+    ],
+    [
+     "ST-05",
+     20,
+     "2026-01-01",
+     18,
+     "0.90"
+    ],
+    [
+     "ST-06",
+     20,
+     "2026-01-01",
+     25,
+     "1.25"
+    ],
+    [
+     "ST-07",
+     16,
+     "2026-01-01",
+     13,
+     "0.81"
+    ],
+    [
+     "ST-08",
+     20,
+     "2026-01-01",
+     17,
+     "0.85"
+    ],
+    [
+     "ST-08",
+     24,
+     "2026-09-21",
+     8,
+     "0.33"
+    ]
+   ],
+   "row_count": 12,
+   "elapsed_ms": 0.114,
+   "notes": {
+    "approach": [
+     "Start from the station versions so a version with no rides still shows.",
+     "Divide each version's rides by its own capacity."
+    ],
+    "why": "Each ride is measured against the docks that existed when it started.",
+    "trap": "A resized station should have two rows. One row per station means history was dropped."
+   }
+  },
+  {
+   "id": "q04_daily_rides",
+   "question": "How many rides start per day on weekdays and on weekends?",
+   "reader": "Rebalancing team lead, deciding shift sizes.",
+   "sql": "-- question: How many rides start per day on weekdays and on weekends?\n-- reader: Rebalancing team lead, deciding shift sizes.\nSELECT\n    d.is_weekend,\n    count(DISTINCT d.date_key) AS day_count,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / count(DISTINCT d.date_key), 1) AS rides_per_day\nFROM bikeshare.dim_date AS d\nLEFT JOIN bikeshare.fct_ride AS r ON d.date_key = r.start_date_key\nGROUP BY d.is_weekend\nORDER BY d.is_weekend;\n",
+   "columns": [
+    "is_weekend",
+    "day_count",
+    "rides",
+    "rides_per_day"
+   ],
+   "rows": [
+    [
+     false,
+     22,
+     145,
+     "6.6"
+    ],
+    [
+     true,
+     8,
+     35,
+     "4.4"
+    ]
+   ],
+   "row_count": 2,
+   "elapsed_ms": 0.118,
+   "notes": {
+    "approach": [
+     "Start from the date dimension.",
+     "Count distinct days and divide the rides by them."
+    ],
+    "why": "A day with no rides still counts as a day.",
+    "trap": "Check day_count against the calendar: September has 30 days."
+   }
+  },
+  {
+   "id": "q05_plan_changers",
+   "question": "Do members who changed plan ride more per day before or after the change?",
+   "reader": "Membership manager, deciding upgrade offers.",
+   "sql": "-- question: Do members who changed plan ride more per day before or after the change?\n-- reader: Membership manager, deciding upgrade offers.\nWITH changers AS (\n    SELECT member_id\n    FROM bikeshare.dim_member\n    GROUP BY member_id\n    HAVING count(*) > 1\n),\n\nobserved AS (\n    SELECT\n        min(full_date) AS first_day,\n        max(full_date) + 1 AS end_day\n    FROM bikeshare.dim_date\n)\n\nSELECT\n    m.member_id AS member,\n    m.plan,\n    d.days,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / d.days, 2) AS per_day\nFROM bikeshare.dim_member AS m\nINNER JOIN changers AS c ON m.member_id = c.member_id\nCROSS JOIN observed AS o\nCROSS JOIN LATERAL (\n    SELECT\n        least(m.valid_to::date, o.end_day)\n        - greatest(m.valid_from::date, o.first_day) AS days\n) AS d\nLEFT JOIN bikeshare.fct_ride AS r ON m.member_key = r.member_key\nGROUP BY m.member_key, d.days\nORDER BY m.member_id, m.valid_from;\n",
+   "columns": [
+    "member",
+    "plan",
+    "days",
+    "rides",
+    "per_day"
+   ],
+   "rows": [
+    [
+     "M-1004",
+     "casual",
+     16,
+     5,
+     "0.31"
+    ],
+    [
+     "M-1004",
+     "annual",
+     14,
+     1,
+     "0.07"
+    ],
+    [
+     "M-1016",
+     "monthly",
+     13,
+     1,
+     "0.08"
+    ],
+    [
+     "M-1016",
+     "casual",
+     17,
+     6,
+     "0.35"
+    ],
+    [
+     "M-1019",
+     "monthly",
+     14,
+     2,
+     "0.14"
+    ],
+    [
+     "M-1019",
+     "annual",
+     16,
+     7,
+     "0.44"
+    ],
+    [
+     "M-1022",
+     "annual",
+     11,
+     5,
+     "0.45"
+    ],
+    [
+     "M-1022",
+     "monthly",
+     19,
+     4,
+     "0.21"
+    ],
+    [
+     "M-1023",
+     "monthly",
+     17,
+     4,
+     "0.24"
+    ],
+    [
+     "M-1023",
+     "annual",
+     13,
+     1,
+     "0.08"
+    ],
+    [
+     "M-1024",
+     "annual",
+     12,
+     3,
+     "0.25"
+    ],
+    [
+     "M-1024",
+     "casual",
+     18,
+     7,
+     "0.39"
+    ],
+    [
+     "M-1026",
+     "annual",
+     11,
+     1,
+     "0.09"
+    ],
+    [
+     "M-1026",
+     "casual",
+     19,
+     3,
+     "0.16"
+    ],
+    [
+     "M-1027",
+     "annual",
+     12,
+     5,
+     "0.42"
+    ],
+    [
+     "M-1027",
+     "monthly",
+     18,
+     2,
+     "0.11"
+    ]
+   ],
+   "row_count": 16,
+   "elapsed_ms": 0.143,
+   "notes": {
+    "approach": [
+     "Find the members with more than one version.",
+     "Count the days each version was in force inside the month.",
+     "Divide rides by those days."
+    ],
+    "why": "Two plans held for different lengths of time only compare as rates.",
+    "trap": "The days of one member's two plans must add up to the month."
+   }
+  },
+  {
+   "id": "q06_repair_turnaround",
+   "question": "How long does a repair take by bike type, and how many are still open?",
+   "reader": "Workshop manager, deciding staffing.",
+   "sql": "-- question: How long does a repair take by bike type, and how many are still open?\n-- reader: Workshop manager, deciding staffing.\nSELECT\n    b.bike_type,\n    count(*) AS repairs,\n    count(*) FILTER (WHERE f.returned_at IS NULL) AS still_open,\n    round(avg(extract(EPOCH FROM f.returned_at - f.reported_at) / 3600), 1)\n        AS avg_hours_to_return\nFROM bikeshare.fct_bike_repair AS f\nINNER JOIN bikeshare.dim_bike AS b ON f.bike_key = b.bike_key\nGROUP BY b.bike_type\nORDER BY b.bike_type;\n",
+   "columns": [
+    "bike_type",
+    "repairs",
+    "still_open",
+    "avg_hours_to_return"
+   ],
+   "rows": [
+    [
+     "classic",
+     7,
+     0,
+     "48.7"
+    ],
+    [
+     "electric",
+     8,
+     2,
+     "42.8"
+    ]
+   ],
+   "row_count": 2,
+   "elapsed_ms": 0.047,
+   "notes": {
+    "approach": [
+     "Keep one row per repair.",
+     "Average only the repairs that have a return time and count the open ones beside it."
+    ],
+    "why": "AVG ignores NULL, so an unfinished repair does not pull the figure down.",
+    "trap": "Compare the average with and without the open repairs."
+   }
+  },
+  {
+   "id": "q07_top_flows",
+   "question": "Which station pairs carry the most one-way rides?",
+   "reader": "Rebalancing team lead, planning van routes.",
+   "sql": "-- question: Which station pairs carry the most one-way rides?\n-- reader: Rebalancing team lead, planning van routes.\nSELECT\n    a.station_id AS from_station,\n    z.station_id AS to_station,\n    count(*) AS rides\nFROM bikeshare.fct_ride AS r\nINNER JOIN bikeshare.dim_station AS a ON r.start_station_key = a.station_key\nINNER JOIN bikeshare.dim_station AS z ON r.end_station_key = z.station_key\nWHERE a.station_id <> z.station_id\nGROUP BY a.station_id, z.station_id\nORDER BY rides DESC, from_station ASC, to_station ASC\nLIMIT 5;\n",
+   "columns": [
+    "from_station",
+    "to_station",
+    "rides"
+   ],
+   "rows": [
+    [
+     "ST-04",
+     "ST-06",
+     8
+    ],
+    [
+     "ST-01",
+     "ST-04",
+     6
+    ],
+    [
+     "ST-02",
+     "ST-06",
+     6
+    ],
+    [
+     "ST-05",
+     "ST-04",
+     6
+    ],
+    [
+     "ST-06",
+     "ST-08",
+     6
+    ]
+   ],
+   "row_count": 5,
+   "elapsed_ms": 0.15,
+   "notes": {
+    "approach": [
+     "Look up the station behind each end of the ride.",
+     "Drop round trips and group by the two station ids."
+    ],
+    "why": "A route is between stations, whichever version of them was in force.",
+    "trap": "Count one pair by station id. A smaller figure in the answer means its rides were split."
+   }
+  },
+  {
+   "id": "q08_bikes_overnight",
+   "question": "How many bikes are waiting at each station on an average night?",
+   "reader": "Rebalancing team lead, deciding overnight van loads.",
+   "sql": "-- question: How many bikes are waiting at each station on an average night?\n-- reader: Rebalancing team lead, deciding overnight van loads.\nSELECT\n    s.station_id,\n    count(*) AS nights,\n    round(avg(f.bikes_available), 1) AS bikes\nFROM bikeshare.fct_station_day AS f\nINNER JOIN bikeshare.dim_station AS s ON f.station_key = s.station_key\nGROUP BY s.station_id\nORDER BY s.station_id;\n",
+   "columns": [
+    "station_id",
+    "nights",
+    "bikes"
+   ],
+   "rows": [
+    [
+     "ST-01",
+     14,
+     "4.4"
+    ],
+    [
+     "ST-02",
+     14,
+     "2.6"
+    ],
+    [
+     "ST-03",
+     14,
+     "3.0"
+    ],
+    [
+     "ST-04",
+     14,
+     "4.2"
+    ],
+    [
+     "ST-05",
+     14,
+     "3.4"
+    ],
+    [
+     "ST-06",
+     14,
+     "3.6"
+    ],
+    [
+     "ST-07",
+     14,
+     "0.4"
+    ],
+    [
+     "ST-08",
+     14,
+     "2.5"
+    ]
+   ],
+   "row_count": 8,
+   "elapsed_ms": 0.076,
+   "notes": {
+    "approach": [
+     "Read the nightly snapshot.",
+     "Average across nights and group by station."
+    ],
+    "why": "A level can be added across stations on one night, but not across nights.",
+    "trap": "No station should show more bikes than the fleet holds."
+   }
+  },
+  {
+   "id": "q09_parts_per_repair",
+   "question": "What do parts cost per repair, for each bike type?",
+   "reader": "Workshop manager, deciding the parts budget.",
+   "sql": "-- question: What do parts cost per repair, for each bike type?\n-- reader: Workshop manager, deciding the parts budget.\nWITH parts AS (\n    SELECT\n        repair_id,\n        sum(cost_eur) AS parts_eur\n    FROM bikeshare.fct_part_used\n    GROUP BY repair_id\n)\n\nSELECT\n    b.bike_type,\n    count(*) AS repairs,\n    sum(p.parts_eur) AS parts_eur,\n    round(coalesce(sum(p.parts_eur), 0) / count(*), 2) AS eur_per_repair\nFROM bikeshare.fct_bike_repair AS f\nINNER JOIN bikeshare.dim_bike AS b ON f.bike_key = b.bike_key\nLEFT JOIN parts AS p ON f.repair_id = p.repair_id\nGROUP BY b.bike_type\nORDER BY b.bike_type;\n",
+   "columns": [
+    "bike_type",
+    "repairs",
+    "parts_eur",
+    "eur_per_repair"
+   ],
+   "rows": [
+    [
+     "classic",
+     7,
+     "204.00",
+     "29.14"
+    ],
+    [
+     "electric",
+     8,
+     "207.20",
+     "25.90"
+    ]
+   ],
+   "row_count": 2,
+   "elapsed_ms": 0.077,
+   "notes": {
+    "approach": [
+     "Add the parts up to one row per repair first.",
+     "Join that to the repairs and keep the repairs with no part yet."
+    ],
+    "why": "Both sides of the join are at the grain of one repair.",
+    "trap": "Count the repairs before and after the join."
+   }
+  },
+  {
+   "id": "q10_fee_revenue",
+   "question": "What do plan fees bring in after refunds, for each payment method?",
+   "reader": "Pricing manager, deciding which payment methods to keep.",
+   "sql": "-- question: What do plan fees bring in after refunds, for each payment method?\n-- reader: Pricing manager, deciding which payment methods to keep.\nSELECT\n    p.method_name,\n    count(*) AS charges,\n    sum(c.amount_eur) AS billed_eur,\n    sum(c.amount_eur - coalesce(c.refunded_eur, 0)) AS net_eur\nFROM bikeshare.fct_charge AS c\nINNER JOIN bikeshare.dim_payment_method AS p ON c.payment_method_key = p.payment_method_key\nGROUP BY p.method_name\nORDER BY p.method_name;\n",
+   "columns": [
+    "method_name",
+    "charges",
+    "billed_eur",
+    "net_eur"
+   ],
+   "rows": [
+    [
+     "Bank card",
+     6,
+     "135.00",
+     "126.00"
+    ],
+    [
+     "Direct debit",
+     2,
+     "18.00",
+     "18.00"
+    ],
+    [
+     "Phone wallet",
+     6,
+     "216.00",
+     "166.50"
+    ]
+   ],
+   "row_count": 3,
+   "elapsed_ms": 0.044,
+   "notes": {
+    "approach": [
+     "Treat a missing refund as zero.",
+     "Subtract on each row, then add up."
+    ],
+    "why": "NULL means no refund here, and arithmetic with NULL gives NULL.",
+    "trap": "Net should equal billed minus the refunds added on their own."
+   }
+  }
+ ]
+}

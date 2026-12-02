@@ -1,0 +1,11 @@
+.history-stage { width: 100%; max-width: 24rem; margin: 0 auto; }
+.history-stage svg { display: block; width: 100%; height: auto; }
+.history-stage text { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; }
+.history-stage .head { font-weight: 600; }
+.history-stage .legend { color: var(--muted-foreground); margin: 8px 0 0; font-size: 0.8125rem; text-align: center; }
+.history-stage .box { fill: var(--plate); stroke: var(--edge); }
+.history-stage [data-on] .box { fill: var(--accent-tint); stroke: var(--accent); }
+.history-stage path { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-linecap: round; }
+.history-stage g { transition: opacity 700ms var(--ease-hl); }
+.history-stage .box { transition: fill 700ms var(--ease-hl), stroke 700ms var(--ease-hl); }
+@media (prefers-reduced-motion: reduce) { .history-stage g, .history-stage .box { transition: none; } }

@@ -1,0 +1,42 @@
+slug: job-sequencing-and-isolation
+title: 'Job sequencing and isolation'
+summary: Order dependent work and bound what one failure reruns.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--default-waits-for-all-upstream
+- airflow--xcom-small-only
+- airflow--pass-large-data-by-path
+- airflow--never-read-latest
+- airflow--default-task-retries-zero
+- airflow--default-retry-delay-300
+- airflow--task-idempotent-rerun
+- postgres--pg16-transaction-atomic
+- airflow--clear-resets-task
+- airflow--clear-option-downstream
+- snowflake--task-graph-retry-last
+- snowflake--task-graph-auto-retry-whole
+- snowflake--retry-advanced-branching
+- snowflake--task-graph-suspend-after-10
+- snowflake--task-graph-failed-parent-stops
+- airflow--taskgroup-same-dag
+- airflow--external-task-sensor-waits
+- airflow--asset-and-condition
+- airflow--external-task-marker-clear
+- airflow--depends-on-past
+- airflow--upstream-failed-state
+- aws--sfn-redrive-from-failed-step
+- aws--sfn-redrive-14-days
+- aws--lambda-web-api
+- aws--cloudwatch-missing-data-default
+- aws--elasticache-lazy-loading
+components: [C2, C3]
+versions: {airflow: '3.4', postgres: '16'}
+evidence: docs
+related: [idempotency-keys, readiness-markers-and-triggers]
+listing:
+  media:
+    src: /stills/job-sequencing-and-isolation.png
+    alt: Five tasks run in order and each stores a result the next one reads

@@ -1,0 +1,32 @@
+title: Physical layout for models
+summary: List the queries first, then choose partitions and indexes from their filters, and see what partitioning changes for loads.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--pg16-partition-key-from-where
+- postgres--partition-pruning-where-clause
+- postgres--pg16-explain-buffers
+- postgres--pg16-multicolumn-leading-columns
+- postgres--pg16-cluster-one-time
+- postgres--pg16-brin-correlated-columns
+- snowflake--clustering-not-for-all-tables
+- snowflake--clustering-columns-used-in-filters
+- delta--partitioning-cardinality-and-size
+- iceberg--hidden-partitioning-transforms
+- iceberg--hidden-partitioning-automatic-pruning
+- postgres--pg16-too-many-partitions
+- postgres--pg16-drop-partition-faster
+- postgres--pg16-insert-needs-matching-partition
+- postgres--pg16-unique-includes-partition-key
+- postgres--on-conflict-update-where
+- postgres--pg16-transaction-atomic
+components: [C1, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [grain-and-fact-types, iceberg-partition-evolution, star-snowflake-obt-vault]
+listing:
+  media:
+    src: /stills/physical-layout-for-models.png
+    alt: The months and buffers each query reads with monthly partitions

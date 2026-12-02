@@ -1,0 +1,13 @@
+diff --git a/site/src/components/proto/controls/segmented.tsx b/site/src/components/proto/controls/segmented.tsx
+index ae3d865..6e88049 100644
+--- a/site/src/components/proto/controls/segmented.tsx
++++ b/site/src/components/proto/controls/segmented.tsx
+@@ -68,7 +68,7 @@ export function Segmented({ label, options, value, onChange, variant, disabled,
+     const from = radios.indexOf(event.target as HTMLElement);
+     const step = steps[event.key];
+     let to: number;
+-    if (event.key === "Home") to = 0;
++    if (event.key === "Home") to = radios.length - 1;
+     else if (event.key === "End") to = radios.length - 1;
+     else if (step) to = (from + step + radios.length) % radios.length;
+     else return;

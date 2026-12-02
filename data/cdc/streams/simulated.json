@@ -1,0 +1,1653 @@
+{
+ "simulated": true,
+ "label": "Simulation of the behaviour in Snowflake's documentation. Not run on Snowflake.",
+ "not_modelled": [
+  "SYSTEM$STREAM_HAS_DATA false positives",
+  "stream staleness",
+  "METADATA$ROW_ID values",
+  "concurrent sessions"
+ ],
+ "columns": {
+  "source_steps": [
+   "at",
+   "statement",
+   "order_id",
+   "status"
+  ],
+  "stream": [
+   "order_id",
+   "status",
+   "amount",
+   "METADATA$ACTION",
+   "METADATA$ISUPDATE"
+  ],
+  "current": [
+   "order_id",
+   "status",
+   "amount",
+   "source_version"
+  ],
+  "history": [
+   "order_id",
+   "status",
+   "amount",
+   "valid_from",
+   "valid_to"
+  ],
+  "rejected": [
+   "order_id",
+   "status",
+   "amount",
+   "changed_at"
+  ],
+  "change_log_rows": [
+   "order_id",
+   "status",
+   "source_version",
+   "is_deleted"
+  ],
+  "versions": [
+   "valid_from",
+   "valid_to",
+   "name",
+   "capacity",
+   "zone",
+   "is_active"
+  ],
+  "held": [
+   "source_version",
+   "reason"
+  ]
+ },
+ "orders": {
+  "run1": {
+   "first_select": [
+    [
+     4821,
+     "new",
+     30,
+     "INSERT",
+     false
+    ],
+    [
+     4822,
+     "new",
+     18,
+     "INSERT",
+     false
+    ],
+    [
+     4823,
+     "new",
+     45,
+     "INSERT",
+     false
+    ]
+   ],
+   "second_select": [
+    [
+     4821,
+     "new",
+     30,
+     "INSERT",
+     false
+    ],
+    [
+     4822,
+     "new",
+     18,
+     "INSERT",
+     false
+    ],
+    [
+     4823,
+     "new",
+     45,
+     "INSERT",
+     false
+    ]
+   ],
+   "run_at": "09:00",
+   "source_steps": [],
+   "stream": [
+    [
+     4821,
+     "new",
+     30,
+     "INSERT",
+     false
+    ],
+    [
+     4822,
+     "new",
+     18,
+     "INSERT",
+     false
+    ],
+    [
+     4823,
+     "new",
+     45,
+     "INSERT",
+     false
+    ]
+   ],
+   "error": null,
+   "after": {
+    "stream": [],
+    "current": [
+     [
+      4821,
+      "new",
+      30,
+      1
+     ],
+     [
+      4822,
+      "new",
+      18,
+      1
+     ],
+     [
+      4823,
+      "new",
+      45,
+      1
+     ]
+    ],
+    "history": [
+     [
+      4821,
+      "new",
+      30,
+      "09:00",
+      null
+     ],
+     [
+      4822,
+      "new",
+      18,
+      "09:00",
+      null
+     ],
+     [
+      4823,
+      "new",
+      45,
+      "09:00",
+      null
+     ]
+    ],
+    "rejected": []
+   }
+  },
+  "run2": {
+   "run_at": "09:20",
+   "source_steps": [
+    [
+     "09:05",
+     "update",
+     4821,
+     "paid"
+    ],
+    [
+     "09:10",
+     "update",
+     4821,
+     "refunded"
+    ],
+    [
+     "09:11",
+     "delete",
+     4822,
+     null
+    ],
+    [
+     "09:12",
+     "insert",
+     4824,
+     "new"
+    ],
+    [
+     "09:15",
+     "update",
+     4824,
+     "paid"
+    ],
+    [
+     "09:16",
+     "insert",
+     4825,
+     "new"
+    ],
+    [
+     "09:17",
+     "delete",
+     4825,
+     null
+    ]
+   ],
+   "stream": [
+    [
+     4821,
+     "new",
+     30,
+     "DELETE",
+     true
+    ],
+    [
+     4821,
+     "refunded",
+     30,
+     "INSERT",
+     true
+    ],
+    [
+     4822,
+     "new",
+     18,
+     "DELETE",
+     false
+    ],
+    [
+     4824,
+     "paid",
+     12,
+     "INSERT",
+     false
+    ]
+   ],
+   "error": null,
+   "after": {
+    "stream": [],
+    "current": [
+     [
+      4821,
+      "refunded",
+      30,
+      3
+     ],
+     [
+      4823,
+      "new",
+      45,
+      1
+     ],
+     [
+      4824,
+      "paid",
+      12,
+      2
+     ]
+    ],
+    "history": [
+     [
+      4821,
+      "new",
+      30,
+      "09:00",
+      "09:10"
+     ],
+     [
+      4821,
+      "refunded",
+      30,
+      "09:10",
+      null
+     ],
+     [
+      4822,
+      "new",
+      18,
+      "09:00",
+      "09:20"
+     ],
+     [
+      4823,
+      "new",
+      45,
+      "09:00",
+      null
+     ],
+     [
+      4824,
+      "paid",
+      12,
+      "09:15",
+      null
+     ]
+    ],
+    "rejected": []
+   }
+  },
+  "run3_failed": {
+   "run_at": "09:30",
+   "source_steps": [
+    [
+     "09:25",
+     "update",
+     4823,
+     "paid"
+    ]
+   ],
+   "stream": [
+    [
+     4823,
+     "new",
+     45,
+     "DELETE",
+     true
+    ],
+    [
+     4823,
+     "paid",
+     45,
+     "INSERT",
+     true
+    ]
+   ],
+   "error": "injected failure after the first MERGE",
+   "after": {
+    "stream": [
+     [
+      4823,
+      "new",
+      45,
+      "DELETE",
+      true
+     ],
+     [
+      4823,
+      "paid",
+      45,
+      "INSERT",
+      true
+     ]
+    ],
+    "current": [
+     [
+      4821,
+      "refunded",
+      30,
+      3
+     ],
+     [
+      4823,
+      "new",
+      45,
+      1
+     ],
+     [
+      4824,
+      "paid",
+      12,
+      2
+     ]
+    ],
+    "history": [
+     [
+      4821,
+      "new",
+      30,
+      "09:00",
+      "09:10"
+     ],
+     [
+      4821,
+      "refunded",
+      30,
+      "09:10",
+      null
+     ],
+     [
+      4822,
+      "new",
+      18,
+      "09:00",
+      "09:20"
+     ],
+     [
+      4823,
+      "new",
+      45,
+      "09:00",
+      null
+     ],
+     [
+      4824,
+      "paid",
+      12,
+      "09:15",
+      null
+     ]
+    ],
+    "rejected": []
+   }
+  },
+  "run3": {
+   "run_at": "09:35",
+   "source_steps": [
+    [
+     "09:32",
+     "update",
+     4823,
+     "shipped"
+    ]
+   ],
+   "stream": [
+    [
+     4823,
+     "new",
+     45,
+     "DELETE",
+     true
+    ],
+    [
+     4823,
+     "shipped",
+     45,
+     "INSERT",
+     true
+    ]
+   ],
+   "error": null,
+   "after": {
+    "stream": [],
+    "current": [
+     [
+      4821,
+      "refunded",
+      30,
+      3
+     ],
+     [
+      4823,
+      "shipped",
+      45,
+      3
+     ],
+     [
+      4824,
+      "paid",
+      12,
+      2
+     ]
+    ],
+    "history": [
+     [
+      4821,
+      "new",
+      30,
+      "09:00",
+      "09:10"
+     ],
+     [
+      4821,
+      "refunded",
+      30,
+      "09:10",
+      null
+     ],
+     [
+      4822,
+      "new",
+      18,
+      "09:00",
+      "09:20"
+     ],
+     [
+      4823,
+      "new",
+      45,
+      "09:00",
+      "09:32"
+     ],
+     [
+      4823,
+      "shipped",
+      45,
+      "09:32",
+      null
+     ],
+     [
+      4824,
+      "paid",
+      12,
+      "09:15",
+      null
+     ]
+    ],
+    "rejected": []
+   }
+  },
+  "rerun_empty": {
+   "run_at": "09:40",
+   "source_steps": [],
+   "stream": [],
+   "error": null,
+   "after": {
+    "stream": [],
+    "current": [
+     [
+      4821,
+      "refunded",
+      30,
+      3
+     ],
+     [
+      4823,
+      "shipped",
+      45,
+      3
+     ],
+     [
+      4824,
+      "paid",
+      12,
+      2
+     ]
+    ],
+    "history": [
+     [
+      4821,
+      "new",
+      30,
+      "09:00",
+      "09:10"
+     ],
+     [
+      4821,
+      "refunded",
+      30,
+      "09:10",
+      null
+     ],
+     [
+      4822,
+      "new",
+      18,
+      "09:00",
+      "09:20"
+     ],
+     [
+      4823,
+      "new",
+      45,
+      "09:00",
+      "09:32"
+     ],
+     [
+      4823,
+      "shipped",
+      45,
+      "09:32",
+      null
+     ],
+     [
+      4824,
+      "paid",
+      12,
+      "09:15",
+      null
+     ]
+    ],
+    "rejected": []
+   }
+  },
+  "filtered_dml": {
+   "before": [
+    {
+     "order_id": 4821,
+     "status": "new",
+     "amount": 30,
+     "source_version": 1,
+     "changed_at": "09:00",
+     "METADATA$ACTION": "INSERT",
+     "METADATA$ISUPDATE": false
+    }
+   ],
+   "rows_written": 0,
+   "after": []
+  },
+  "delete_reinsert": {
+   "run_at": "09:05",
+   "source_steps": [
+    [
+     "09:02",
+     "delete",
+     4821,
+     null
+    ],
+    [
+     "09:03",
+     "insert",
+     4821,
+     "new"
+    ]
+   ],
+   "stream": [
+    [
+     4821,
+     "new",
+     30,
+     "DELETE",
+     false
+    ],
+    [
+     4821,
+     "new",
+     30,
+     "INSERT",
+     false
+    ]
+   ],
+   "error": null,
+   "after": {
+    "stream": [],
+    "current": [
+     [
+      4821,
+      "new",
+      30,
+      1
+     ]
+    ],
+    "history": [
+     [
+      4821,
+      "new",
+      30,
+      "09:00",
+      null
+     ]
+    ],
+    "rejected": []
+   }
+  },
+  "late_reinsert": {
+   "run_at": "09:25",
+   "source_steps": [
+    [
+     "09:11",
+     "delete",
+     4822,
+     null
+    ],
+    [
+     "09:15",
+     "insert",
+     4822,
+     "new"
+    ]
+   ],
+   "stream": [
+    [
+     4822,
+     "new",
+     18,
+     "INSERT",
+     false
+    ]
+   ],
+   "error": null,
+   "after": {
+    "stream": [],
+    "current": [
+     [
+      4822,
+      "new",
+      18,
+      1
+     ]
+    ],
+    "history": [
+     [
+      4822,
+      "new",
+      18,
+      "09:00",
+      "09:20"
+     ]
+    ],
+    "rejected": [
+     [
+      4822,
+      "new",
+      18,
+      "09:15"
+     ]
+    ]
+   }
+  },
+  "a_b_a": {
+   "run_at": "09:05",
+   "source_steps": [
+    [
+     "09:02",
+     "update",
+     4821,
+     "paid"
+    ],
+    [
+     "09:03",
+     "update",
+     4821,
+     "new"
+    ]
+   ],
+   "stream": [
+    [
+     4821,
+     "new",
+     30,
+     "DELETE",
+     true
+    ],
+    [
+     4821,
+     "new",
+     30,
+     "INSERT",
+     true
+    ]
+   ],
+   "error": null,
+   "after": {
+    "stream": [],
+    "current": [
+     [
+      4821,
+      "new",
+      30,
+      3
+     ]
+    ],
+    "history": [
+     [
+      4821,
+      "new",
+      30,
+      "09:00",
+      null
+     ]
+    ],
+    "rejected": []
+   }
+  },
+  "duplicate_key": {
+   "run_at": "09:00",
+   "source_steps": [],
+   "stream": [
+    [
+     4821,
+     "new",
+     30,
+     "INSERT",
+     false
+    ],
+    [
+     4821,
+     "paid",
+     30,
+     "INSERT",
+     false
+    ]
+   ],
+   "error": "empty or repeated order_id in the stream: 4821",
+   "after": {
+    "stream": [
+     [
+      4821,
+      "new",
+      30,
+      "INSERT",
+      false
+     ],
+     [
+      4821,
+      "paid",
+      30,
+      "INSERT",
+      false
+     ]
+    ],
+    "current": [],
+    "history": [],
+    "rejected": []
+   }
+  }
+ },
+ "change_log": {
+  "marked": {
+   "runs": [
+    {
+     "batch": [
+      {
+       "order_id": 4821,
+       "op": "update",
+       "status": "paid",
+       "amount": 30,
+       "source_version": 2
+      },
+      {
+       "order_id": 4821,
+       "op": "update",
+       "status": "refunded",
+       "amount": 30,
+       "source_version": 3
+      }
+     ],
+     "error": null,
+     "rows": [
+      [
+       4821,
+       "refunded",
+       3,
+       false
+      ],
+      [
+       4822,
+       "new",
+       1,
+       false
+      ]
+     ]
+    },
+    {
+     "batch": [
+      {
+       "order_id": 4821,
+       "op": "update",
+       "status": "paid",
+       "amount": 30,
+       "source_version": 2
+      },
+      {
+       "order_id": 4822,
+       "op": "delete",
+       "status": "new",
+       "amount": 18,
+       "source_version": 2
+      }
+     ],
+     "error": null,
+     "rows": [
+      [
+       4821,
+       "refunded",
+       3,
+       false
+      ],
+      [
+       4822,
+       "new",
+       2,
+       true
+      ]
+     ]
+    },
+    {
+     "batch": [
+      {
+       "order_id": 4822,
+       "op": "update",
+       "status": "paid",
+       "amount": 18,
+       "source_version": 1
+      }
+     ],
+     "error": null,
+     "rows": [
+      [
+       4821,
+       "refunded",
+       3,
+       false
+      ],
+      [
+       4822,
+       "new",
+       2,
+       true
+      ]
+     ]
+    }
+   ]
+  },
+  "hard_delete": {
+   "runs": [
+    {
+     "batch": [
+      {
+       "order_id": 4821,
+       "op": "update",
+       "status": "paid",
+       "amount": 30,
+       "source_version": 2
+      },
+      {
+       "order_id": 4821,
+       "op": "update",
+       "status": "refunded",
+       "amount": 30,
+       "source_version": 3
+      }
+     ],
+     "error": null,
+     "rows": [
+      [
+       4821,
+       "refunded",
+       3,
+       false
+      ],
+      [
+       4822,
+       "new",
+       1,
+       false
+      ]
+     ]
+    },
+    {
+     "batch": [
+      {
+       "order_id": 4821,
+       "op": "update",
+       "status": "paid",
+       "amount": 30,
+       "source_version": 2
+      },
+      {
+       "order_id": 4822,
+       "op": "delete",
+       "status": "new",
+       "amount": 18,
+       "source_version": 2
+      }
+     ],
+     "error": null,
+     "rows": [
+      [
+       4821,
+       "refunded",
+       3,
+       false
+      ]
+     ]
+    },
+    {
+     "batch": [
+      {
+       "order_id": 4822,
+       "op": "update",
+       "status": "paid",
+       "amount": 18,
+       "source_version": 1
+      }
+     ],
+     "error": null,
+     "rows": [
+      [
+       4821,
+       "refunded",
+       3,
+       false
+      ],
+      [
+       4822,
+       "paid",
+       1,
+       false
+      ]
+     ]
+    }
+   ]
+  },
+  "unseen_delete": {
+   "batch": [
+    {
+     "order_id": 4830,
+     "op": "delete",
+     "status": "new",
+     "amount": 18,
+     "source_version": 4
+    }
+   ],
+   "error": null,
+   "rows": [
+    [
+     4830,
+     "new",
+     4,
+     true
+    ]
+   ]
+  },
+  "tie_in_batch": {
+   "batch": [
+    {
+     "order_id": 4821,
+     "op": "update",
+     "status": "paid",
+     "amount": 30,
+     "source_version": 2
+    },
+    {
+     "order_id": 4821,
+     "op": "update",
+     "status": "refunded",
+     "amount": 30,
+     "source_version": 2
+    }
+   ],
+   "error": "order 4821 version 2 has two contents",
+   "rows": [
+    [
+     4821,
+     "new",
+     1,
+     false
+    ]
+   ]
+  },
+  "tie_later": {
+   "batch": [
+    {
+     "order_id": 4821,
+     "op": "update",
+     "status": "refunded",
+     "amount": 30,
+     "source_version": 2
+    }
+   ],
+   "error": null,
+   "rows": [
+    [
+     4821,
+     "paid",
+     2,
+     false
+    ]
+   ],
+   "conflicts_in_log": [
+    [
+     4821,
+     2
+    ]
+   ]
+  }
+ },
+ "scd": {
+  "inputs": {
+   "versions": [
+    {
+     "station_id": "S1",
+     "source_version": 1,
+     "effective_at": "06-01",
+     "name": "Pier 1",
+     "capacity": 20,
+     "zone": "Harbor",
+     "is_active": true
+    },
+    {
+     "station_id": "S1",
+     "source_version": 2,
+     "effective_at": "07-10",
+     "name": "Pier 1",
+     "capacity": 20,
+     "zone": "Old Town",
+     "is_active": true
+    },
+    {
+     "station_id": "S1",
+     "source_version": 3,
+     "effective_at": "07-15",
+     "name": "Pier One",
+     "capacity": 20,
+     "zone": "Old Town",
+     "is_active": true
+    },
+    {
+     "station_id": "S1",
+     "source_version": 4,
+     "effective_at": "07-20",
+     "name": "Pier One",
+     "capacity": 24,
+     "zone": "Old Town",
+     "is_active": true
+    }
+   ],
+   "ride_starts": [
+    "07-08 09:00",
+    "07-09 23:59:59",
+    "07-10 00:00",
+    "07-12 09:00",
+    "07-21 09:00"
+   ]
+  },
+  "mirror": {
+   "versions": [
+    [
+     "06-01",
+     "07-15",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-15",
+     "07-20",
+     "Pier One",
+     20,
+     "Old Town",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 4,
+    "Old Town": 1
+   },
+   "held": [],
+   "stored_version": 4
+  },
+  "mirror_after_each": {
+   "versions": [
+    [
+     "06-01",
+     "07-10",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-10",
+     "07-20",
+     "Pier One",
+     20,
+     "Old Town",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 2,
+    "Old Town": 3
+   },
+   "held": [],
+   "stored_version": 4
+  },
+  "log": {
+   "versions": [
+    [
+     "06-01",
+     "07-10",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-10",
+     "07-20",
+     "Pier One",
+     20,
+     "Old Town",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 2,
+    "Old Town": 3
+   },
+   "held": [],
+   "stored_version": 4,
+   "pending": [],
+   "gap": []
+  },
+  "there_and_back": {
+   "mirror": {
+    "versions": [
+     [
+      "06-01",
+      null,
+      "Pier 1",
+      20,
+      "Harbor",
+      true
+     ]
+    ],
+    "rides_by_zone": {
+     "Harbor": 5
+    },
+    "held": [],
+    "stored_version": 3
+   },
+   "log": {
+    "versions": [
+     [
+      "06-01",
+      "07-10",
+      "Pier 1",
+      20,
+      "Harbor",
+      true
+     ],
+     [
+      "07-10",
+      "07-15",
+      "Pier 1",
+      20,
+      "Old Town",
+      true
+     ],
+     [
+      "07-15",
+      null,
+      "Pier 1",
+      20,
+      "Harbor",
+      true
+     ]
+    ],
+    "rides_by_zone": {
+     "Harbor": 3,
+     "Old Town": 2
+    },
+    "held": [],
+    "stored_version": 3,
+    "pending": [],
+    "gap": []
+   }
+  },
+  "stale": {
+   "versions": [
+    [
+     "06-01",
+     "07-15",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-15",
+     "07-20",
+     "Pier One",
+     20,
+     "Old Town",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 4,
+    "Old Town": 1
+   },
+   "held": [],
+   "stored_version": 4
+  },
+  "conflict": {
+   "versions": [
+    [
+     "06-01",
+     "07-15",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-15",
+     "07-20",
+     "Pier One",
+     20,
+     "Old Town",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 4,
+    "Old Town": 1
+   },
+   "held": [
+    [
+     4,
+     "conflict"
+    ]
+   ],
+   "stored_version": 4
+  },
+  "late": {
+   "versions": [
+    [
+     "06-01",
+     "07-15",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-15",
+     "07-20",
+     "Pier One",
+     20,
+     "Old Town",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 4,
+    "Old Town": 1
+   },
+   "held": [
+    [
+     5,
+     "late_change"
+    ]
+   ],
+   "stored_version": 4
+  },
+  "soft_delete": {
+   "versions": [
+    [
+     "06-01",
+     "07-10",
+     "Pier 1",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-10",
+     null,
+     "Pier 1",
+     20,
+     "Harbor",
+     false
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 5
+   },
+   "held": [],
+   "stored_version": 2
+  },
+  "hard_delete": {
+   "versions": [
+    [
+     "06-01",
+     null,
+     "Pier 1",
+     20,
+     "Harbor",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 5
+   },
+   "held": [
+    [
+     1,
+     "hard_delete"
+    ]
+   ],
+   "stored_version": 1
+  },
+  "out_of_order": {
+   "first": {
+    "versions": [
+     [
+      "06-01",
+      null,
+      "Pier 1",
+      20,
+      "Harbor",
+      true
+     ]
+    ],
+    "rides_by_zone": {
+     "Harbor": 5
+    },
+    "held": [],
+    "stored_version": 1,
+    "pending": [
+     3
+    ],
+    "gap": [
+     2
+    ]
+   },
+   "second": {
+    "versions": [
+     [
+      "06-01",
+      "07-10",
+      "Pier One",
+      20,
+      "Harbor",
+      true
+     ],
+     [
+      "07-10",
+      null,
+      "Pier One",
+      20,
+      "Old Town",
+      true
+     ]
+    ],
+    "rides_by_zone": {
+     "Harbor": 2,
+     "Old Town": 3
+    },
+    "held": [],
+    "stored_version": 3,
+    "pending": [],
+    "gap": []
+   }
+  },
+  "log_resend": {
+   "versions": [
+    [
+     "06-01",
+     "07-10",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-10",
+     "07-20",
+     "Pier One",
+     20,
+     "Old Town",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 2,
+    "Old Town": 3
+   },
+   "held": [],
+   "stored_version": 4,
+   "pending": [],
+   "gap": []
+  },
+  "log_conflict": {
+   "versions": [
+    [
+     "06-01",
+     "07-10",
+     "Pier 1",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-10",
+     null,
+     "Pier 1",
+     20,
+     "Old Town",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 2,
+    "Old Town": 3
+   },
+   "held": [
+    [
+     2,
+     "conflict"
+    ]
+   ],
+   "stored_version": 2,
+   "pending": [],
+   "gap": []
+  },
+  "log_delete": {
+   "versions": [
+    [
+     "06-01",
+     null,
+     "Pier 1",
+     20,
+     "Harbor",
+     true
+    ]
+   ],
+   "rides_by_zone": {
+    "Harbor": 5
+   },
+   "held": [
+    [
+     2,
+     "hard_delete"
+    ]
+   ],
+   "stored_version": 1,
+   "pending": [],
+   "gap": []
+  },
+  "failure": {
+   "error": "injected failure after the close",
+   "after_failure": [
+    [
+     "06-01",
+     null,
+     "Pier 1",
+     20,
+     "Harbor",
+     true
+    ]
+   ],
+   "stream_after_failure": [
+    [
+     1,
+     "DELETE"
+    ],
+    [
+     3,
+     "INSERT"
+    ]
+   ],
+   "after_retry": [
+    [
+     "06-01",
+     "07-20",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ],
+   "after_empty_rerun": [
+    [
+     "06-01",
+     "07-20",
+     "Pier One",
+     20,
+     "Harbor",
+     true
+    ],
+    [
+     "07-20",
+     null,
+     "Pier One",
+     24,
+     "Old Town",
+     true
+    ]
+   ]
+  }
+ }
+}

@@ -1,0 +1,331 @@
+<section data-section="need">
+
+## The problem
+
+The case we investigate is an operations lead's morning report, joining bike rides to their payments, that crawls today although it was fine yesterday.
+
+Welcome. Nothing in the query changed, but a big load had finished just before. If query plans look like a wall of brackets, you are in the right place. We read one together, from the bottom up, asking at each line: how many rows did the database expect, and how many did it get?
+
+Everything below is about one PostgreSQL 16 server, and the plans are one example on version 16.10. It holds 50 stations and 20,000 rides, each with a payment: station 1, the hub, has 10,000 and station 7 has 204. Then 21 March arrives with 5,000 more.
+
+**Requirements**
+
+- You can find the step in a plan where the guess and the truth part.
+- You can name the likely cause and a repair that fits it.
+- A repair changes how the answer is found, not which rows come back.
+
+</section>
+
+<section data-section="flow">
+
+## Read a plan
+
+A **plan** is the list of steps the database chose to answer your query, and the fix starts with reading it.
+
+Each step is called a **node**. The nodes form a tree, with the steps that read tables (scans) at the bottom. <Cite id="postgres--pg16-plan-is-a-tree" /> The part of the database that chooses, the planner, picks the plan it estimates to be cheapest. <Cite id="postgres--pg16-cheapest-estimated-plan" /> Its `cost` numbers are in the planner's own units, not units of time. <Cite id="postgres--pg16-cost-arbitrary-units" />
+
+Put `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)` in front of the query:
+
+<ReportSql />
+
+`ANALYZE` here runs the statement and shows the **actual** rows beside the **estimate**, the planner's guess. <Cite id="postgres--pg16-explain-analyze-executes" /> Compare those two first. <Cite id="postgres--pg16-estimate-versus-actual" />
+
+Three words in a plan line are worth a pause:
+
+<Reveal label="Show rows, loops and Buffers">
+
+- `rows` is what a node hands up, not what it scanned. <Cite id="postgres--pg16-rows-is-emitted" /> A `Rows Removed` line shows what a filter threw away, and appears when it threw away at least one. <Cite id="postgres--pg16-rows-removed-by-filter" />
+- `loops` is how many times a node ran. Above 1, the actual rows shown are an average per run, so multiply by the loops for an approximate total. <Cite id="postgres--pg16-loops-are-averages" />
+- `Buffers` reports block activity (a block, or page, is the unit of data): blocks found in cache (a hit), read, dirtied or written. <Cite id="postgres--pg16-explain-buffers-hit" /> Temp blocks are working space for sorts and hashes. <Cite id="postgres--pg16-explain-temp-blocks" /> `TIMING OFF` leaves out per-node timing, which can itself slow a query. <Cite id="postgres--pg16-explain-timing-overhead" />
+
+</Reveal>
+
+### The report, before and after ANALYZE
+
+Right after the load, the planner expected 1 row for 21 March at both scans and at the join. All of them returned 5,000 rows each time they ran.
+
+The planner guesses from **statistics**, a stored summary that the `ANALYZE` command writes. <Cite id="postgres--pg16-statistics-approximate" /> These were written before 21 March existed. The planner scales the table's size to what is on disk now, <Cite id="postgres--pg16-reltuples-scaled" /> but, as we read it, the values are as the last `ANALYZE` saw them.
+
+The plan it chose was a nested loop. The scan of payments ran 5,000 times, and the join filter removed 24,995,000 pairs.
+
+<Reveal label="Show the plan before ANALYZE as printed">
+
+In this plan, 190,000 of the `shared hit=190038` come from one scan run 5,000 times, 38 hits a time: repeated accesses, not that many different pages or disk reads.
+
+<PlanBefore />
+
+</Reveal>
+
+The repair is one statement, as the last step of the load: <Cite id="postgres--pg16-analyze-random-sample" />
+
+<LoadEndSql />
+
+Afterwards both day scans expected 5,000 and the join became a hash join. The join estimate moved toward the truth, from 1 to 1,000, but 5,000 rows still came out of it. Statistics are approximate even when fresh. <Cite id="postgres--pg16-statistics-approximate" /> Both versions returned the same rows.
+
+<Reveal label="Show the plan after ANALYZE as printed">
+
+<PlanAfter />
+
+</Reveal>
+
+Automatic analyze was off for these tables. Where it is on, it or another session can refresh statistics between two runs, and the plan may change.
+
+## Scans, joins and statistics
+
+A scan reads rows from a table and a join matches two sets of rows, and each has a few kinds.
+
+A **sequential scan** reads the table. An **index scan** finds rows through an index, a side structure for looking up values. A **bitmap scan** first collects where the matching rows are, sorts those places into the order they sit on disk, then reads them. <Cite id="postgres--pg16-plan-is-a-tree" /> <Cite id="postgres--pg16-bitmap-sorts-locations" />
+
+You might expect the hub, half of all rides, to read the whole table. Here it did not: both stations got a bitmap heap scan, and only the row counts differ.
+
+<Scans />
+
+There are three ways to join. <Cite id="postgres--pg16-nested-loop-join" /> <Cite id="postgres--pg16-hash-join" /> <Cite id="postgres--pg16-merge-join" /> Where we would expect each is our reading, not a rule.
+
+- **Nested loop** scans the right side once for every row on the left. We expect it with few left rows and an index on the right.
+- **Hash join** loads the right side into a hash table, then the left side looks keys up. We expect it with larger inputs joined on equal keys.
+- **Merge join** needs both sides in key order, then walks them together. PostgreSQL gets that order from a suitable path, such as an index, or adds a Sort step where it needs one. <Cite id="postgres--pg16-merge-join" /> We expect it when inputs are already in key order.
+
+Seeing a nested loop is not the bug. Read the actual rows feeding it before you call it wrong.
+
+### One node, many loops
+
+For station 7's rides and payments the planner chose a hash join, so no node ran more than once. To see `loops`, we forced a nested loop.
+
+<Reveal label="Show the forced nested loop, its statements and plan">
+
+This is a forced plan, not the planner's choice. Its payments scan reads `rows=1 loops=204`: about 1 row each time, 204 times, so about 204 rows.
+
+<JoinSql />
+
+<ForcedLoop />
+
+<ForcedPlan />
+
+The `enable_` switches are a crude, temporary way to compare another plan, not a fix. <Cite id="postgres--pg16-enable-settings-crude" />
+
+A `SET` lasts to the end of the session. <Cite id="postgres--pg16-set-persists-for-session" /> So for any setting on this page, use a connection of its own, not one from a shared pool, and close it afterwards, even if a statement fails.
+
+</Reveal>
+
+### Skew and columns that move together
+
+**Skew** means some values have far more rows than others, and one planning rule does not fit both.
+
+Statistics list a column's most common values, up to 100 by default, so a busy value and a rare one can be estimated apart. <Cite id="postgres--pg16-statistics-target-default" /> A higher statistics target can help a very uneven column.
+
+### Two columns that say the same thing
+
+The planner normally treats two conditions as independent, so filtering on both can guess far too low. <Cite id="postgres--pg16-conditions-assumed-independent" />
+
+Our `city` follows from the station: station 7 is always in city `c7`. You can tell PostgreSQL the columns depend on each other with `CREATE STATISTICS (dependencies)`. Create it once, as a migration (a one-time schema change); `ANALYZE` then collects the values, and that is the step you repeat. <Cite id="postgres--pg16-create-statistics-needs-analyze" />
+
+<Reveal label="Show the two statements">
+
+<CorrelatedSql />
+
+</Reveal>
+
+They apply to equality with constants and `IN` lists only, <Cite id="postgres--pg16-dependencies-equality-only" /> and they assume the two values fit each other.
+
+<Correlated />
+
+Read the second line carefully. Station 7 is never in city `c1`, yet the estimate went from 110 to 204 while no row matched. The same statistics that fixed the matching pair made the impossible one worse.
+
+### One prepared statement for every value
+
+A **prepared statement** is a query saved with a blank, here `$1`, and run later with a value.
+
+Take a prepared statement with parameters in `auto` mode, the default of the setting `plan_cache_mode`. <Cite id="postgres--pg16-plan-cache-auto" /> The first five runs are planned for their own values (**custom plans**), then costs are compared, and PostgreSQL may switch to one **generic plan** used for every value. <Cite id="postgres--pg16-generic-plan-first-five" /> The same setting can force either kind, which skips that rule. <Cite id="postgres--pg16-force-custom-plan" /> The plans below were forced both ways.
+
+<Prepared />
+
+The generic plan expected 400 rides for the hub and for station 7 alike. The custom plans expected 10,000 and 204. All four plans had the same node types, so what differed here was the estimate, not the kind of scan.
+
+<Reveal label="Show the statements to try both kinds">
+
+<PreparedSql />
+
+</Reveal>
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Each one says what to do and what to expect.
+
+- Run your slow `SELECT` with `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF)` and compare estimate with actual rows from the bottom up. If there is a gap that matters, find the lowest node where it starts. If not, look at the sorts, hashes and loops.
+- On a node with `loops` above 1, multiply actual rows by loops. Expect an approximate total, since the printed figure is a rounded average. <Cite id="postgres--pg16-loops-are-averages" />
+- Look at each Sort and Hash. A sort names its method and whether it used memory or disk; a hash with more than one batch used disk. <Cite id="postgres--pg16-sort-shows-method" /> <Cite id="postgres--pg16-hash-batches-disk" />
+- To find which query to read, use the logs or statement totals.
+
+<Reveal label="Show the settings that find a slow query">
+
+- `log_min_duration_statement` is a time limit for logging slow statements. <Cite id="postgres--pg16-log-min-duration" />
+- `auto_explain.log_min_duration` is a separate time limit for logging plans. It works once the auto_explain module is loaded, for one session or by a preload setting. <Cite id="postgres--pg16-auto-explain-load" /> <Cite id="postgres--pg16-auto-explain-min-duration" />
+- `log_temp_files` is a size limit: it logs temporary files, such as spills, at least that large. <Cite id="postgres--pg16-log-temp-files" /> <Cite id="postgres--pg16-log-temp-files-size" />
+- For totals across queries that differ only in their constants, use `pg_stat_statements`. It must be preloaded, which needs a restart. <Cite id="postgres--pg16-stat-statements-groups" /> <Cite id="postgres--pg16-stat-statements-preload" />
+
+</Reveal>
+
+### An update really runs
+
+`EXPLAIN ANALYZE` on an `UPDATE` or `DELETE` changes the rows. <Cite id="postgres--pg16-explain-analyze-executes" /> With no `BEGIN` before it, a statement that succeeds commits at once; one that fails commits none of its table changes. <Cite id="postgres--pg16-implicit-commit" /> Only matching rows change, so a condition that matches nothing deletes zero rows.
+
+<Reveal label="Show the plain EXPLAIN and rollback routes, with the statements">
+
+For the plan without running anything, use plain `EXPLAIN`. For actual rows, wrap the statement in a transaction and roll back, on a disposable test copy or only after checking the locks and side effects of that write:
+
+<RollbackSql />
+
+That rolls back transactional table changes. It does not reverse everything: a sequence value taken inside is not given back, <Cite id="postgres--pg16-nextval-not-rolled-back" /> and a function may have done something outside the database.
+
+<Rollback />
+
+These are totals only. The rolled-back update left the total as it was; this does not check single rows, sequence values or anything outside the database.
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Start from what the plan shows, then pick the smallest fix that answers it.
+
+- **Run `ANALYZE` on the loaded tables** when an estimate is far off and data arrived since the last one.
+- **Raise a statistics target, or add extended statistics** when a column is very uneven or two filtered columns move together.
+- **Add an index** for a selective filter that runs often, once the estimate is right. It costs space and slower writes.
+- **Raise `work_mem` for one job**, on its own connection that you close afterwards, when a sort or hash spills and you have already cut the rows going in.
+- **Compare generic and custom plans** with your typical values when a prepared statement filters a column where one value is far more common. Force a custom plan, for that statement or job only, if the generic one causes a problem you can observe and custom planning helps enough to pay for planning every run.
+- **Force a join** with `enable_` switches only to compare plans, for a short while. It is not a fix. <Cite id="postgres--pg16-enable-settings-crude" />
+
+Next door: a function wrapped around a column is in [physical layout](/concepts/physical-layout-for-models/), joins across machines in [Spark joins](/concepts/spark-joins-and-aqe/), uneven parallel work in [skew detection](/concepts/skew-and-late-data-detection/) and stored answers in [materialized datasets](/concepts/materialized-datasets/).
+
+### What breaks, and how you repair it
+
+All four leave a clue you can read: old statistics after a load, a partitioned table nobody analyzed, a spill, and one prepared plan on a skewed column.
+
+<Reveal label="Show how you notice and repair each one">
+
+<Failures />
+
+</Reveal>
+
+### When statistics refresh by themselves
+
+By default a table becomes due for an automatic analyze when changed rows pass 50 plus 0.1 times the table size. <Cite id="postgres--pg16-analyze-threshold-default" /> <Cite id="postgres--pg16-analyze-scale-factor-default" /> It does not analyze a partitioned parent table, so run that yourself. <Cite id="postgres--pg16-autovacuum-skips-partitioned" />
+
+A table that grows waits for more changed rows before it is due. In our judgement this is the first limit you meet here.
+
+<Reveal label="Show the arithmetic, small table and large">
+
+For our load, 50 + 0.1 x 20,000 = 2,050 changed rows, so 5,000 new rows would have made the table due. When it then runs is not promised, which is why the load analyzes as its own last step.
+
+Estimated, assuming the stored row count stays at 20,000,000 and nothing refreshes it: 50 + 0.1 x 20,000,000 = 2,000,050 changed rows. At 100,000 new rows a day and no updates, the table is first eligible on day 21. Actual scheduling, and a vacuum or analyze that updates statistics, can change that.
+
+</Reveal>
+
+### Spills and memory
+
+A **spill** is a sort or hash that outgrows its memory and uses disk. The memory limit is `work_mem`, 4MB by default. <Cite id="postgres--pg16-work-mem-default" /> We set it far lower, 64kB, and the sort went to disk and the hash join split into 16 batches. At 64MB the sort stayed in memory and the join used 1 batch.
+
+`work_mem` is per sort or hash operation, not per query or per server. <Cite id="postgres--pg16-work-mem-multiplies" /> By default a hash may use twice as much, because `hash_mem_multiplier` is 2.0. <Cite id="postgres--pg16-hash-mem-multiplier" />
+
+Estimated, assuming 100 sessions each run 3 sorts at 64MB: 100 x 3 x 64 = 19,200MB could be asked for. So raise it for one job first.
+
+<Reveal label="Show the two settings compared, and how to raise it for one job">
+
+<Spill />
+
+<MemorySql />
+
+</Reveal>
+
+Take the method with you, not these numbers: results on a toy-sized table cannot be assumed to apply to large ones. <Cite id="postgres--pg16-small-table-results" />
+
+### Follow-up questions an interviewer asks
+
+Say your answer aloud first. A rough first try is a good start.
+
+<Reveal question="There is a nested loop in the slow plan. Is that the bug?">
+
+**Strong:** not by itself. I check the actual rows feeding it against the estimate.
+
+**Weak:** "Disable nested loops."
+
+</Reveal>
+
+<Reveal question="Why was the same query fine yesterday?">
+
+**Strong:** the data or statistics changed, a generic plan is cached, or memory ran short. I compare the two plans.
+
+**Weak:** "The database is slow."
+
+</Reveal>
+
+<Reveal question="When do you add an index?">
+
+**Strong:** for a selective filter that runs often, after the estimate is right, weighing the write cost.
+
+**Weak:** "Index every filter column."
+
+</Reveal>
+
+<Reveal question="One station is half the table. So what?">
+
+**Strong:** its row estimate differs a lot from a rare station's, so I watch prepared statements and check each plan.
+
+**Weak:** "Postgres handles it."
+
+</Reveal>
+
+<Reveal question="How do you find which query to fix?">
+
+**Strong:** the slow statement log or statement totals, then that query's plan with actual rows.
+
+**Weak:** "Ask users."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 25 minutes: everything you need is in each question, and guessing wrong once is part of it.
+
+<Reveal question="1. Suppose a plan node says estimated 12 rows, actual 480,000. Where do you look first?">
+
+At the statistics for that filter or join input. Has the table been analyzed since the data arrived? Are two filtered columns tied to each other?
+
+</Reveal>
+
+<Reveal question="2. Suppose an inner index scan says rows=1 loops=50000. Roughly how many rows did it produce?">
+
+About 50,000. The figure is an average per loop, so multiply by the loops.
+
+</Reveal>
+
+<Reveal question="3. A table was just analyzed and its stored row estimate is 5,000,000, and nothing refreshes it. It gains 100,000 rows a day, with no updates or deletes. The analyze threshold is 50 rows plus 0.1 times the estimate. When is it first eligible for an automatic analyze?">
+
+50 + 0.1 x 5,000,000 = 500,050 changed rows. Day 5 ends at 500,000, so it becomes eligible during day 6. Actual scheduling and later statistics updates can change the result.
+
+</Reveal>
+
+<Reveal question="4. A teammate runs EXPLAIN ANALYZE DELETE on production, outside a transaction block, to see the plan. What happened?">
+
+If the statement succeeded, the rows matching its condition were deleted and committed. If nothing matched, it deleted zero rows; if it failed, none of its table changes were committed. <Cite id="postgres--pg16-implicit-commit" /> For the plan alone, use plain `EXPLAIN`. For actual rows, use `BEGIN` and `ROLLBACK` on a disposable test copy, or on a write whose locks and side effects you have checked. Rolling back undoes the transactional table changes, not sequence values or what functions did outside the database. The statement still runs, and its locks are normally held until the transaction ends. <Cite id="postgres--pg16-lock-held-to-end" />
+
+</Reveal>
+
+<Reveal question="5. A sort spills to disk with work_mem at 4MB. A teammate proposes work_mem = 1GB for the whole server. What do you say?">
+
+It is a limit per operation and per session, so many together can exhaust memory. Set it for the one job, on its own connection that is closed afterwards, and check whether the query can sort fewer rows.
+
+</Reveal>
+
+</section>

@@ -1,0 +1,40 @@
+title: 'Enrichment joins'
+summary: Choose a static, streaming or temporal join.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- flink--lookup-join-external-system
+- flink--lookup-join-at-processing-time
+- flink--processing-time-latest-value
+- flink--temporal-join-version-at-time
+- flink--versioned-table-needs
+- flink--temporal-join-needs-key
+- flink--temporal-join-watermark-both
+- flink--interval-join-bounded
+- flink--event-time-replayable
+- flink--processing-time-not-deterministic
+- flink--interval-join-append-only-state
+- flink--temporal-join-prunes-versions
+- flink--regular-join-state-forever
+- flink--regular-join-ttl-correctness
+- flink--left-join-keeps-unmatched
+- flink--temporal-join-allows-left
+- flink--source-idle-timeout
+- flink--lookup-cache-off-by-default
+- flink--lookup-cache-might-be-stale
+- spark--stream-static-join
+- spark--stream-static-not-stateful
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+- aws--msk-managed-kafka
+- postgres--pg16-transaction-atomic
+components: [C2, C3]
+versions: {flink: '2.3'}
+evidence: docs
+related: [late-data-into-closed-partitions, replication-with-transformation]
+listing:
+  media:
+    src: /stills/enrichment-joins.png
+    alt: A late ride gets the price of now from a static join and the price of its own time from a temporal join

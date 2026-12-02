@@ -1,0 +1,328 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+At 19:10 operations show 23,031 delivered orders for the 18:00 hour, and the next morning finance reads 23,040 for the same hour.
+
+A food-delivery app in one city wants three numbers, orders, delivery time and courier utilisation, live for operations and daily for finance. Design both paths, the definitions they share, and how you reconcile them: what may differ, by how much, which one wins and when a figure is final.
+
+The apps call an API (application programming interface) that writes PostgreSQL, with the orders and the couriers' shifts, and in the same transaction a row in an outbox table. A relay publishes that table's rows to the Kafka topic `order-events` as `placed`, `accepted`, `picked_up`, `delivered`, `cancelled`, `shift_start` and `shift_end`. The same database is replicated to Snowflake, as in [CDC to the lakehouse](/concepts/cdc-to-lakehouse/). Operations dispatch couriers from a dashboard that must be no more than 1 minute behind (assumed), and finance reads a daily table.
+
+The idea to repeat: **both paths compute the same definition, the daily path owns the answer for a finished day, and a difference is explained by a counted cause, not by a tolerance alone.**
+
+**Functional**
+
+- Show today's orders, delivery time and utilisation within a minute.
+- Publish the same three for each finished day.
+- Say which figure to trust, and why.
+
+**Non-functional**
+
+- A live lag of 1 minute at most.
+- Finance's figures by 08:00.
+- No figure shown without its state.
+
+These needs are assumed for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show the words used on this page">
+
+- The **live path** is the stream job and its serving store, and the **daily path** is one build a day over the database's rows in Snowflake. Their shared **definitions** are one named rule for each metric, kept once.
+- A **window** is 5 minutes of event time, so a day is 288 windows. A **day** is one local day of the city, with one time zone stored in the definition. The watermark is the stream job's estimate of how far event time has got. A window's on-time result fires when the watermark passes the window's end, and the window closes, taking no more events, when the watermark passes its end plus our 5 minutes of allowed lateness.
+- **Utilisation** is busy minutes over on-shift minutes. **Busy minutes** are the minutes in which a courier holds at least one order, from its `accepted` to its `delivered` or `cancelled`. **On-shift minutes** run from `shift_start` to `shift_end`. Both are cut at the window edge.
+- The **dedup state** (deduplication state) is the set of ids the stream job remembers so that it removes repeats.
+- An event is **late** when the watermark is already past the end of its window. The **quarantine topic** holds the late events the live path did not apply.
+- A day is **closed** when the daily path has published it, and **final** when it is closed and past the correction window. A **restated** day is a final day published again as a new version. A figure is **provisional** when it is live, or from a closed day that is not yet final.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">How big</h2>
+
+A city of 120,000 orders a day sends about 500,000 events, and the first thing to grow with volume is the state the stream job holds.
+
+<Size />
+
+<Reveal label="Show the arithmetic behind the table and the peak">
+
+In a peak hour 23,040 orders are delivered (0.6 x 115,200 / 3). With 12,000 couriers on shift and each delivery keeping its courier busy 20 minutes, peak utilisation is 460,800 / 720,000, 64 percent. A delivered order sends 4 events (placed, accepted, picked up, delivered), a cancelled order sends 2, and each courier sends 2 shift events: 460,800 + 9,600 + 30,000 = 500,400.
+
+</Reveal>
+
+The inputs are assumed; in an interview, ask for them.
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Two paths</h2>
+
+We run two paths over one set of definitions: a live path that counts events within a minute, and a daily path that counts the database's rows once a day.
+
+Do you need two? Pick by how fresh a figure must be and who else reads the events. The general choice is on [Lambda and Kappa](/concepts/batch-stream-or-replay/).
+
+<Reveal label="Show the choices">
+
+<Choices />
+
+<MoreChoices />
+
+</Reveal>
+
+<Reveal label="Show why one dynamic table is a few minutes behind">
+
+A dynamic table, a Snowflake table that refreshes itself from a query, over the replicated `orders_current` would compute the definition in one place, so there would be no second implementation to reconcile. Its target lag is measured relative to the base tables at the root of its pipeline, and `orders_current` is a table the feed writes. <Cite id="snowflake--dynamic-target-lag-staleness-target snowflake--dynamic-target-lag-relative-to-base" /> So a figure's age is the feed's lag plus the target lag. The minimum target lag is 60 seconds, and a refresh that takes longer than the lag exceeds it. <Cite id="snowflake--dynamic-lag-exceeded-min-60s" /> Estimated, assuming the 5-minute feed of [OLTP replication in five minutes](/questions/replicate-oltp-to-lake/), a figure is about 6 minutes old, not 1.
+
+</Reveal>
+
+One dynamic table fits when operations can wait for the feed's lag plus its target lag, about 6 minutes. Two paths fit when a figure is needed within a minute, or when the events also drive other consumers. We take two, because dispatch needs the courier state within seconds (assumed).
+
+Each table has one writer. The stream job is the only writer of the serving table, the daily job is the only writer of `daily_metrics`, `day_state` and `reconcile_causes`, and an event loader only appends to `order_events_raw`. Support's tool writes the database only, and readers only read.
+
+</section>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">The shared definitions</h3>
+
+Both paths compute the same five definitions, written once in version control.
+
+<Definitions />
+
+Utilisation adds busy minutes and on-shift minutes across couriers first, then divides. An order placed at 23:55 and delivered at 00:20 is placed on day D and delivered, in 25 minutes, on day D+1.
+
+<Reveal label="Show why the ratio is added first and why the live path keeps no median">
+
+Courier `c7` is on shift 480 minutes and busy 336, 70 percent, and `c9` 240 and 96, 40 percent. The ratio of totals is (336 + 96) / (480 + 240) = 432 / 720 = 60 percent, and the mean of the two ratios is (70 + 40) / 2 = 55 percent. We use 60. <Cite id="azure--measure-non-additive-ratios" />
+
+A median cannot be rebuilt from the medians of windows. Window A delivers in 18, 24 and 31 minutes, median 24, and window B in 52. The average of the two medians is (24 + 52) / 2 = 38.0, and the median of all four values is (24 + 31) / 2 = 27.5. So the live path emits additive parts for each window: the delivered count, the sum of delivery minutes, the count over 45 minutes and the counts per bucket. The buckets are half-open: from 0 up to 20, from 20 up to 30, from 30 up to 45, from 45 up to 60, and 60 and over. The mean is the sum over the count, and the share over 45 minutes is a ratio of two counts.
+
+The exact median and the 90th percentile are computed on the daily path from rows. Inside the warehouse, approximate percentile states can also be combined across partitions, which gives an estimate, not the exact value. <Cite id="snowflake--approx-percentile-combine-states" />
+
+</Reveal>
+
+<Reveal label="Show where the times come from">
+
+Both paths take their event times from the app's own field, not from the broker's. A topic's timestamp is either the producer's create time or the broker's append time, set per topic. <Cite id="kafka--message-timestamp-create-or-append" /> Ours is the app field on the event, so a delayed record still lands in its own window. By default Flink's Kafka source uses the timestamp embedded in the Kafka record, so our watermark strategy extracts the app field from the record instead. <Cite id="flink--kafka-source-record-timestamp-default" /> The daily path reads the same instants from the row's columns, which the API writes with the same values as the event.
+
+</Reveal>
+
+<Reveal label="Show how the definitions stay the same, and change">
+
+The formulas, the event-to-state map, the time zone and day boundary, the window size, the open-shift rule and the correction window are kept once. A contract test runs one small fixed set of events through the live logic and the daily query: 10 orders, 2 couriers, a late event, a repeat, an open shift, two overlapping orders for one courier, an order handed to a second courier, and a clock-change day. It requires the same parts for each window, and for the open shift it requires the daily path to differ by exactly the counted minutes. That is how drift is caught.
+
+When a definition changes, the daily path restates the days it touches, each as a new version, and the live path starts its new logic at a stated time. Days before that time keep the figures computed with the old definition until the daily path has restated them. This is recompute and say so, as in [Metrics on a model](/concepts/metrics-on-a-model/), and here each recompute is a new version.
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">Computing each path</h3>
+
+The live path counts events by event time in 5-minute windows, and the daily path computes the same definitions from rows.
+
+<Reveal label="Show the live path">
+
+A stream job, Flink in our design, counts by event time into 5-minute windows and writes each window's additive parts, with the busy and on-shift minutes, to the serving store that the dashboard reads for today, as in [Real-time analytics serving](/concepts/realtime-analytics-serving/). Each `delivered` event carries the order's `placed` and `accepted` times and the courier id, which the API copies from the row into the outbox in the same transaction, so delivery minutes need no join. The `cancelled` event of an accepted order carries the courier id too.
+
+Busy and on-shift minutes span windows, so the job keeps keyed state for each courier: the open orders, from `accepted`, and the open shift, from `shift_start`. At each window end it adds the minutes in which the courier holds at least one order, and the on-shift minutes, up to that edge. Estimated, assuming the example's peak, that is about 12,000 courier keys holding about 7,700 open orders (23,040 x 20 / 60 = 7,680), small next to the dedup state in How big.
+
+Flink's default event-time trigger fires when the watermark passes the end of a window, and not before. <Cite id="flink--event-time-trigger-fires-at-end" /> To show an open window our job uses its own trigger that fires on a timer and again at the window end, and marks the figure provisional. The Flink Kafka source does not go idle by itself when the job's parallelism is higher than the number of partitions, so on a night with few orders our watermark strategy adds an idle timeout. <Cite id="flink--kafka-source-idle-needs-timeout" /> After a restart the job's state counts each event once. That is a promise about its state, not about the serving table, whose write is keyed so that a repeat replaces. <Cite id="flink--exactly-once-means-state-effect" />
+
+</Reveal>
+
+<Reveal label="Show the events and the repeats">
+
+The events come from an outbox: the order and its event are written in one transaction, so a committed order always has an event. <Cite id="aws--outbox-same-transaction" /> The relay may send a duplicate, so the consumer must be idempotent, and events should be sent in the order the database was updated. <Cite id="aws--outbox-duplicates-idempotent aws--outbox-order" /> An application that sends the same record again is not deduplicated by Kafka's idempotent producer. <Cite id="kafka--producer-app-resends-not-deduplicated" />
+
+Our live job removes repeats by the outbox row's id, which every event carries, and holds each id for 2 hours (assumed). Two hours is far longer than the 10 minutes a window is open on a busy evening, because the watermark closes a window, not the clock: while the relay is down no event arrives, the window stays open, and the relay's first sends after it may be repeats (ours). It does not use the order id and event type, because an order handed to a second courier sends a second `accepted` that is not a repeat. A repeat is counted again only when the state does not hold the first copy while the window is open, as after a start of the job with no state. A repeat that arrives after its window has closed, 5 minutes past the window's end, is dropped as late, so it goes to the quarantine topic and is not counted again.
+
+</Reveal>
+
+<Reveal label="Show what the live path drops">
+
+In Flink, an element of an event-time window is late when the watermark has passed the end of its window. <Cite id="flink--window-late-until-end-plus-lateness" /> Our watermark trails the newest event time by 0 seconds, so all of our 5 minutes is allowed lateness. Allowed lateness defaults to 0, so late elements are dropped. <Cite id="flink--allowed-lateness-default-zero flink--late-elements-dropped-default" /> With allowed lateness, a late element is still added until the watermark passes the window end plus the lateness, and fires a corrected result. <Cite id="flink--window-late-until-end-plus-lateness flink--late-firing-updates-result" /> A side output can collect what was dropped. <Cite id="flink--late-data-side-output" />
+
+Ours: an allowed lateness of 5 minutes and a side output to the quarantine topic. The metric `numLateRecordsDropped` counts the records an operator dropped for arriving late, but it is one total per operator with no event time or type, and the documentation does not say whether it counts records sent to a side output. <Cite id="flink--late-records-dropped-metric" /> So we alert on the quarantine topic's count by event type and window. Late events are in [Event time and watermarks](/concepts/event-time-watermarks/) and [Late data into closed days](/concepts/late-data-into-closed-partitions/), windows in [Windows and stream joins](/concepts/windows-and-stream-joins/), and repeats in [Windowed deduplication](/concepts/windowed-deduplication/).
+
+</Reveal>
+
+<Reveal label="Show the daily path">
+
+The warehouse already holds the database from the change feed. The build for day D reads `orders_history` and `courier_shifts_history`, one row for each change with its position, and takes for each key the row with the highest position at or below the recorded position, so a rerun at the same position reads the same rows. It computes the same definitions from rows and publishes the day by a swap, as in [Batch ELT](/concepts/batch-elt-warehouse/).
+
+It sees what the live path cannot: an order a support agent cancelled after delivery, a shift ended by hand, and the row of an order whose event reached the live job too late. It never reads the broker, because a loader lands every record of `order-events` and of the quarantine topic in Snowflake as `order_events_raw`, with its arrival time, and the daily job reads that table.
+
+</Reveal>
+
+</section>
+
+<h2 id="reconcile">Reconciling the two</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">A difference is a sum of counted causes</h3>
+
+The two paths differ for four reasons, and the daily job counts each one, because a tolerance on the net figure hides them.
+
+<Reveal label="Show the four causes and where each is counted">
+
+<Causes />
+
+</Reveal>
+
+Reason 1 lowers the live count, reason 2 raises it, and reason 3 lowers the daily count. Reason 4 moves utilisation only, with live lower. Both paths use one time zone, so the day boundary differs only through late events.
+
+<DayExample />
+
+A net of +2 hides three causes of 300, 230 and 72, so a tolerance on the net is not a check. Each day the daily job stores the three counters in `reconcile_causes` and subtracts them from the difference. It requires an unexplained remainder of at most 0.1 percent of the daily figure, 0.001 x 114,970 = 114.97, so at most 114 orders (assumed). For utilisation it also stores the shifts it closed by the rule and the on-shift minutes removed. A net of zero with large counters is a pass that still gets read. Totals that match are not proof, as in [Source-target reconciliation](/concepts/source-target-reconciliation/).
+
+<Reveal label="Show the counters and the 18:00 hour">
+
+- **Late:** orders whose first `delivered` record is in the quarantine topic, with a `delivered` time in day D.
+- **Repeats:** outbox ids landed twice inside one window's open period because the state did not hold the first copy, with a `delivered` time in day D.
+- **Corrections:** orders with a `delivered` time in day D that have a later history row setting them cancelled.
+
+The daily count for an hour is the sum of its 12 windows, so any hour can be checked against the live windows, and a difference lands in the window where it began. Estimated, assuming for 18:00 to 19:00 that 58 delivered events were late, 12 repeats were counted again and support cancelled 37 orders afterwards: the truth is 23,040 + 37 = 23,077, the live figure is 23,077 - 58 + 12 = 23,031, and live minus daily is 23,031 - 23,040 = -9 = -58 + 12 + 37. We reconcile hour by hour for closed days, and by the day total for final days.
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Which figure wins, and when it is final</h3>
+
+For a finished day the daily path wins, and for today only the live path has a number, so it is the answer, marked provisional.
+
+Each day is read from exactly one side, as in [Real-time analytics serving](/concepts/realtime-analytics-serving/), with a day as the period. The dashboard reads yesterday from the serving store until the day closes, so the store keeps each day's windows for 7 days after the latest closed day (ours). A day with no build yet still shows its live figure, provisional, and beyond those 7 days it shows not loaded.
+
+<Reveal label="Show the four states of a day">
+
+<States />
+
+</Reveal>
+
+The build starts after the feed has caught up past 01:00 and ends, with its reconciliation, before 08:00 for finance. With a 1 hour build and a half-hour reconciliation (assumed) the latest start is 06:30, and our retry stops at 06:00. The state is set to closed after the reconciliation passed and the swap committed. A correction found within 7 days makes a new version that is still closed, and one found later makes a restated version. The old version is kept. Month-end reports use final days only, and a figure computed from a closed day says so.
+
+<Reveal label="Show what to watch">
+
+- The quarantine topic's count by window, because a rise means the lateness is too short.
+- The unexplained remainder of each day, and the three counters next to it.
+- A day with no closed state at 06:00, which means the build has not passed.
+
+</Reveal>
+
+</section>
+
+<h2 id="breaks">When it goes wrong</h2>
+
+<section data-section="resilience">
+
+Each failure has a sign and a repair that starts from the recorded position or the state of the day.
+
+<Faults />
+
+<Reveal label="Show the order of the two commits, the crash points and a late change">
+
+The daily job writes the day's rows to a build copy, reconciles the copy, and only if it passes swaps it in and then sets the state to closed. A day that fails is not swapped and stays live. Every reader, finance included, reads `daily_metrics` through a view joined to `day_state`, so no row is shown without its state.
+
+A crash between the swap and the state leaves the rows published and the state live. The dashboard keeps showing the live figure, and the view shows the rows as live. The rerun rebuilds the day from the same recorded position and reconciles it. If the live table already holds this version of day D, the rerun only sets the state, as in [Batch ELT](/concepts/batch-elt-warehouse/). Otherwise it swaps and then sets it.
+
+The build reads the history tables up to one recorded position, never the latest, and stores that position and a version in every row it writes. The feed must have caught up first: the newest `updated_at` applied to `orders_current` is at least the newest `updated_at` read from PostgreSQL at or after 01:00, which the API sets on every write, as in the freshness probe of [OLTP replication in five minutes](/questions/replicate-oltp-to-lake/). The control row alone cannot tell a night with no changes from a stopped feed, as in [CDC to the lakehouse](/concepts/cdc-to-lakehouse/). One run of the daily job runs at a time, whatever the day, and a start inside a run is skipped. Restatements run inside the same run, after today's day, one day after another. The live job never writes a closed day.
+
+A correction that arrives while the day is closed or final, such as a delivered order marked cancelled by support 20 days later, is a change in the database. Each night the run compares every closed or final day's stored position with the history tables, and restates a day that has a change with a higher position touching it: a new version with a reason, while the old version stays. A figure a consumer stored, such as a monthly report, keeps its version and the date it was computed.
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">At 10 and 100 times</h2>
+
+At 10 times the volume the stream job holds 376 MB of dedup state, at 100 times 3.76 GB, and that state is the first limit, then the daily build.
+
+The number of windows is 288 on an ordinary day at any volume. A longer dedup time or lateness multiplies the state in the same ratio, and the job's state is checkpointed as in [Flink state and checkpoints](/concepts/flink-state-checkpoints/).
+
+<Reveal label="Show the arithmetic at 10 and 100 times">
+
+At 26.1 events a second, 26.1 x 10 x 7,200 = 1,879,200 keys at 10 times, and 18,792,000 at 100 times.
+
+<Scale />
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 25 minutes, answer first, then open.
+
+<Reveal question="1. Courier c1 is on shift 600 minutes and busy 360, c2 300 and 210, and c3 300 and 60. What is utilisation by the page's rule, and by the mean of the ratios?">
+
+By the rule it is (360 + 210 + 60) / (600 + 300 + 300) = 630 / 1,200 = 52.5 percent. The mean of the ratios is (60 + 70 + 20) / 3 = 50 percent. Use 52.5.
+
+</Reveal>
+
+<Reveal question="2. An order is placed at 23:50 on 3 March and delivered at 00:15 on 4 March. Which day counts it as placed, which as delivered, and where do its delivery minutes belong?">
+
+It is placed on 3 March and delivered on 4 March. Its 25 delivery minutes belong to 4 March, the day of the window of `delivered`.
+
+</Reveal>
+
+<Reveal question="3. For one day the delivered truth is 80,000 orders. 150 arrive later than the lateness, the live state counts 40 repeats again, and support cancels 100 orders afterwards. What do the live and daily paths show, and how do you explain the difference?">
+
+The daily figure is 80,000 - 100 = 79,900, and the live figure is 80,000 - 150 + 40 = 79,890. Live minus daily is -10, which is -150 (late, dropped live) + 40 (repeats counted live) + 100 (cancellations the live path never hears of). The net is small and the three counters are 150, 40 and 100.
+
+</Reveal>
+
+<Reveal question="4. The reconciliation allows an unexplained remainder of 0.1 percent of the daily figure. The daily figure is 79,900 and the counters explain all but 85 orders. Does the day pass?">
+
+No. 0.001 x 79,900 = 79.9, and 85 is above it, so you investigate before the day is closed.
+
+</Reveal>
+
+<Reveal question="5. The build runs only if the feed has caught up past 01:00 of the next day, and it retries every 30 minutes. At 01:30 the feed has applied changes only up to 00:40. Finance needs the figure by 08:00, and the build with its reconciliation takes 1 hour 30 minutes. What is the latest start, and what happens if the feed is still behind at 06:00?">
+
+The latest start is 08:00 - 1:30 = 06:30. Our retry stops at 06:00, so at 06:00 it alerts and the on-call engineer starts the build once the feed has caught up. The day stays live, and finance is told it is not loaded, not 0.
+
+</Reveal>
+
+<Reveal question="Follow-up: two paths or one?">
+
+Strong: one dynamic table if the feed's lag plus the target lag, minutes, is enough; two only for figures within a minute or for other consumers of the events, and then shared definitions and a contract test. Weak: "streaming for the live figure, batch for the daily one".
+
+</Reveal>
+
+<Reveal question="Follow-up: live says 114,972 and daily says 114,970. Which is right?">
+
+Strong: the daily one; the net of +2 hides 300, 230 and 72, so check the causes. Weak: "within 0.01 percent, fine".
+
+</Reveal>
+
+<Reveal question="Follow-up: when is a number final?">
+
+Strong: closed after the reconciliation, final after a stated correction window, and a later change is a new version. Weak: "after midnight".
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you show a median live?">
+
+Strong: you do not; emit counts per bucket and a mean, and compute the exact median daily. Weak: "average the window medians".
+
+</Reveal>
+
+<Reveal question="Follow-up: a courier forgets to end a shift.">
+
+Strong: a rule in the definition, applied by the daily path, with a counter that explains the live difference. Weak: "ignore it".
+
+</Reveal>
+
+</section>

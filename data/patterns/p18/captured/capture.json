@@ -1,0 +1,189 @@
+{
+ "kind": "simulation",
+ "rides": {
+  "north": 40,
+  "south": 30,
+  "east": 20,
+  "west": 10
+ },
+ "arrivals": {
+  "east": "06:10",
+  "north": "06:20",
+  "south": "06:40",
+  "west": "07:40"
+ },
+ "deadline": "07:00",
+ "wait_for_all": [
+  {
+   "at": "07:40",
+   "rides": 100,
+   "zones": 4,
+   "complete": true
+  }
+ ],
+ "partial_at_deadline": [
+  {
+   "at": "07:00",
+   "rides": 90,
+   "zones": 3,
+   "complete": false
+  },
+  {
+   "at": "07:40",
+   "rides": 100,
+   "zones": 4,
+   "complete": true
+  }
+ ],
+ "first_one": [
+  {
+   "at": "06:10",
+   "rides": 20,
+   "zones": 1,
+   "complete": false
+  }
+ ],
+ "cases": [
+  {
+   "case": "retry_of_0740",
+   "result": "duplicate",
+   "rides": 100,
+   "zones": 4
+  },
+  {
+   "case": "replayed_0700_attempt",
+   "result": "stale",
+   "rides": 100,
+   "zones": 4
+  },
+  {
+   "case": "strict_subset_new_attempt",
+   "result": "stale",
+   "rides": 100,
+   "zones": 4
+  },
+  {
+   "case": "lower_attempt_same_set",
+   "result": "stale",
+   "rides": 100,
+   "zones": 4
+  },
+  {
+   "case": "west_v2",
+   "result": "applied",
+   "rides": 102,
+   "zones": 4
+  },
+  {
+   "case": "west_v1_after_v2",
+   "result": "stale",
+   "rides": 102,
+   "zones": 4
+  },
+  {
+   "case": "west_v2_other_content",
+   "result": "conflict",
+   "rides": 102,
+   "zones": 4
+  },
+  {
+   "case": "crash_before_commit_0740",
+   "result": "crashed",
+   "rides": 90,
+   "zones": 3
+  },
+  {
+   "case": "incomparable_same_size",
+   "result": "conflict",
+   "rides": 90,
+   "zones": 3
+  },
+  {
+   "case": "incomparable_smaller",
+   "result": "conflict",
+   "rides": 90,
+   "zones": 3
+  }
+ ],
+ "zone_slot": {
+  "attempt_2": "applied",
+  "attempt_1_after": "stale",
+  "same_version_other_rows": "conflict",
+  "rides": 10
+ },
+ "race": {
+  "a_read": "applied",
+  "b": "applied",
+  "a_commit": "lost",
+  "a_reread": "stale",
+  "rides": 100,
+  "zones": 4
+ },
+ "practice": {
+  "eligible_after": {
+   "all_success": null,
+   "one_success": "01:05",
+   "one_failed": "01:30",
+   "all_done": "02:40"
+  },
+  "publishes": [
+   {
+    "at": "02:00",
+    "result": "applied",
+    "zones": [
+     "east",
+     "north",
+     "south"
+    ],
+    "complete": false
+   },
+   {
+    "at": "02:40",
+    "result": "applied",
+    "zones": [
+     "east",
+     "north",
+     "south",
+     "west"
+    ],
+    "complete": false
+   },
+   {
+    "at": "03:00",
+    "result": "applied",
+    "zones": [
+     "central",
+     "east",
+     "north",
+     "south",
+     "west"
+    ],
+    "complete": true
+   }
+  ],
+  "retry_of_0200_at_0250": "stale"
+ },
+ "estimate": {
+  "days": [
+   {
+    "inputs": 4,
+    "all_on_time_percent": 96.1,
+    "late_days": 14
+   },
+   {
+    "inputs": 20,
+    "all_on_time_percent": 81.8,
+    "late_days": 66
+   },
+   {
+    "inputs": 100,
+    "all_on_time_percent": 36.6,
+    "late_days": 231
+   }
+  ],
+  "joins_for_250_inputs": {
+   "first_level": 3,
+   "final": 1
+  }
+ }
+}

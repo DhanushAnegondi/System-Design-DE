@@ -1,0 +1,170 @@
+<section data-section="need">
+
+## The problem
+
+One ride table has three readers, and each of them asks for a different slice of it.
+
+A support screen wants one rider's newest rides. A daily operations report wants one day. A monthly finance report wants one month. The **layout** of a table, meaning where its rows are put on disk, can suit one of these and do little, or harm, for another.
+
+</section>
+
+<section data-section="flow">
+
+## From queries to a layout
+
+Start by writing the queries down, with the columns each one filters on and how often it runs.
+
+<Queries />
+
+A **partition** is a part of the table that holds one range of values, here one month. The column that decides the part is the **partition key**. PostgreSQL says the best key is often the column or columns most often found in the `WHERE` clauses of your queries. <Cite id="postgres--pg16-partition-key-from-where" /> Here that is `started_at`.
+
+### Partition by month: what is read
+
+Partitions pay off when the database can skip some of them.
+
+Skipping parts it does not need is called **pruning**. It leaves out only partitions that cannot hold a row matching the `WHERE` clause. <Cite id="postgres--partition-pruning-where-clause" />
+
+The table holds 360 rides, 30 in each month of 2026. A **buffer** is one 8 KiB page that PostgreSQL accessed, in its cache or from disk, and `EXPLAIN` can report how many a query used. <Cite id="postgres--pg16-explain-buffers" />
+
+With monthly partitions, the one-day query read only June. The way a filter is written mattered too:
+
+<Spellings />
+
+In our run, `to_char` around the column read every partition, while the same month as a range on `started_at` read one. Filtering the month on the date table and joining did not narrow the ride partitions either.
+
+The member history query filters no date, so no month can be skipped for it: it read all twelve.
+
+### Indexes, order and clustering
+
+A second structure serves the query the partition key does not.
+
+An **index**, here a B-tree, is a separate sorted list that points at rows. A multicolumn one works best when the query constrains its leading columns, so for member history we would put `member_key` first, then `started_at`. <Cite id="postgres--pg16-multicolumn-leading-columns" />
+
+In our run of 30 rides a month, adding that index did not change the plans: PostgreSQL did not use it and scanned all twelve months, so its buffers equal the layout without it. What it does at a larger size is not shown here.
+
+Other engines have their own tools for keeping related rows together. For example:
+
+- PostgreSQL's `CLUSTER` puts a table in index order once; later changes are not kept in that order. <Cite id="postgres--pg16-cluster-one-time" />
+- A **BRIN** index, another PostgreSQL index type, is meant for very large tables whose column values follow the order on disk, such as times that are only appended. <Cite id="postgres--pg16-brin-correlated-columns" />
+- Snowflake says **clustering keys**, columns whose order the engine tries to keep near each other, are not for all tables because they cost compute. It suggests first the columns used in selective filters, for many fact tables the date. <Cite id="snowflake--clustering-not-for-all-tables" /> <Cite id="snowflake--clustering-columns-used-in-filters" />
+- Delta Lake advises against partitioning on a column with very many values, and suggests partitioning only when each partition holds at least 1 GB. <Cite id="delta--partitioning-cardinality-and-size" />
+- Iceberg can derive the partition value from a column, so a query that filters the column prunes without a separate partition column. <Cite id="iceberg--hidden-partitioning-transforms" /> <Cite id="iceberg--hidden-partitioning-automatic-pruning" />
+
+</section>
+
+<section data-section="checks">
+
+## What partitioning changes besides reads
+
+Partitioning also changes how rows arrive, how they leave and what stays unique.
+
+Too few partitions and too many both cost something: too many can lengthen query planning and use more memory. <Cite id="postgres--pg16-too-many-partitions" />
+
+Dropping or detaching a partition is far faster than a bulk delete, so a rule to keep only so many months is a reason to partition by time. <Cite id="postgres--pg16-drop-partition-faster" />
+
+### A row with no partition
+
+A ride that fits no partition is refused.
+
+Something has to create next month's partition before its first ride arrives. <Cite id="postgres--pg16-insert-needs-matching-partition" />
+
+<Refused />
+
+### One ride ID, two rows
+
+The primary key stops protecting the ride ID.
+
+A primary key on a partitioned table must include the partition key. <Cite id="postgres--pg16-unique-includes-partition-key" /> Ours becomes `(ride_id, started_at)`, so the same ride ID with another start time is a different key.
+
+<Repeated />
+
+So a correction that moves a start time, loaded as an upsert on that key, adds a second ride.
+
+### A loader that keeps one row per ride
+
+A small unpartitioned table, `ride_key`, holds one row per ride ID with its version and a deleted flag.
+
+In one transaction the loader raises the key row only when the new version is higher. <Cite id="postgres--on-conflict-update-where" /> Only then does it delete the old ride row and, unless the message is a delete, insert the new one. Other transactions see all of it or none of it. <Cite id="postgres--pg16-transaction-atomic" />
+
+When nothing was written, it compares: an older version is **stale** and ignored, an equal version with the same content is a **duplicate**, and an equal version with different content, or live against deleted, is a **conflict** to report. A deleted ride keeps its key row, so an old message cannot bring it back.
+
+<Loader />
+
+### How you notice a poor layout
+
+- Plans read more partitions than the filter suggests.
+- The data scanned by each query keeps rising.
+- Inserts fail at the start of a month.
+- A count of rows per ride ID finds more than one.
+
+### When not to partition
+
+Leave a table whole when it is small, or when its filters never use the key.
+
+A layout that helps one query can spread another over more parts, and each extra index takes space and slows writes. That is our reasoning, not a measurement. The run itself shows which parts were read on a few hundred rows, not speed or cost at size, and nothing about a columnar warehouse.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top draws one way to keep a partitioned ride fact up to date and read.
+
+The ride API writes to the app database, an extract job copies changed rides to a staging table, and the load job runs the transaction above. A scheduled job creates partitions ahead of time and detaches then drops old ones. Report and trip-history APIs read the fact, with a cache in front of report results.
+
+### What grows at scale
+
+An estimate from stated assumptions:
+
+<Size />
+
+At these sizes the 1 GB guidance points a Delta table to months, not days, and far from a day and station pair.
+
+### Questions an interviewer asks next
+
+- **Which key if the busiest query is by member?** The filter that runs most decides which second structure you add. It does not move the partition key away from time if retention and reports need time.
+- **How do you change the layout of a large table without stopping reads?** Our approach: build the new layout beside the old one, keep both loaded, compare them, then switch readers.
+- **How do you keep ride IDs unique?** With an unpartitioned key table that the loader checks in the same transaction.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 25 minutes and lay out `fct_ride` for 1,000,000 rides a day at 200 bytes a row, both assumed.
+
+The workload: A, rides per station for one day, 400 runs a day. B, one rider's trip history by `member_key`, 20,000 a day. C, revenue by plan for one month, 5 a day. D, delete rides older than 24 months, one run a month.
+
+<Reveal question="1. On a Delta table, would you partition by day or by month, using only the 1 GB guidance?">
+
+A day is 200 MB, below 1 GB. A 30-day month is 6 GB. Month. The one-day query A then reads a month's partition, unless the engine can also skip inside it.
+
+</Reveal>
+
+<Reveal question="2. Which query does that partitioning not help, and what would you add on PostgreSQL?">
+
+B filters no date, so every month is looked at. Add an index on `(member_key, started_at)`. B runs 20,000 times a day, so it decides the second structure even though it does not decide the partition key.
+
+</Reveal>
+
+<Reveal question="3. C is written to_char(started_at, 'YYYY-MM') = '2026-06'. Rewrite it. Is BETWEEN '2026-06-01' AND '2026-06-30' right for a timestamp?">
+
+Use `started_at >= '2026-06-01' AND started_at < '2026-07-01'`. The `BETWEEN` form is wrong: `'2026-06-30'` means midnight at the start of the 30th, so rides later that day are missed.
+
+</Reveal>
+
+<Reveal question="4. D runs on 2026-11-27. Which monthly partitions can be dropped whole?">
+
+The cutoff is 2024-11-27. Partitions up to and including October 2024 hold only older rides and can be dropped. November 2024 holds both: delete rows from it, or keep it until the whole month is older. With a monthly job, keeping it can hold a ride up to about two months past 24, which a legal limit may not allow.
+
+</Reveal>
+
+<Reveal question="5. After partitioning by started_at on PostgreSQL, what no longer guarantees one row per ride?">
+
+The primary key, because it has to include `started_at`. The same ride ID with another start time is accepted.
+
+</Reveal>
+
+</section>

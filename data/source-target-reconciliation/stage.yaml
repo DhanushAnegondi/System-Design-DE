@@ -1,0 +1,59 @@
+# The default stage (components/proto/stage): the flow, and per walkthrough step what is new at that step.
+# Checked by schema/architecture.schema.json and src/sdde/arch/validate.py. Sentences say no more than their cards.
+# Steps 1 to 3 each export a new source snapshot; steps 4 to 6 reuse the third, so only the target side is lit.
+schema: sdde.architecture/1
+id: source-target-reconciliation
+nodes:
+  - id: source
+    label: Source snapshot
+    logo: postgresql
+    role: "The orders table of the Postgres source, exported after a load as the CSV result of a SELECT with COPY TO."
+    cards: [postgres--copy-query-result, postgres--copy-formats]
+    concept: null
+    tables: [public.orders]
+    stage: 0
+    lane: 0
+    evidence: captured
+  - id: target
+    label: Target table
+    logo: iceberg
+    role: "The Parquet data files of the Iceberg table after the same load."
+    cards: [spark--parquet-read]
+    concept: null
+    tables: [db.orders, db.orders_naive]
+    stage: 0
+    lane: 1
+    evidence: captured
+  - id: check
+    label: Check
+    logo: spark
+    role: "Apache Spark reads both sides and compares them; except all keeps the copies a plain except drops."
+    cards: [spark--parquet-read, spark--set-operations-all-keeps-duplicates]
+    concept: null
+    tables: []
+    stage: 1
+    lane: 0
+    evidence: captured
+edges:
+  - id: source-to-check
+    from: source
+    to: check
+    moves: "the rows of the source snapshot"
+    label: snapshot
+    cards: [postgres--copy-query-result]
+    evidence: captured
+  - id: target-to-check
+    from: target
+    to: check
+    moves: "the rows of the target's Parquet files"
+    label: data files
+    cards: [spark--parquet-read]
+    evidence: captured
+variants: []
+steps:
+  load-0001: &both [source, source-to-check, target, target-to-check, check]
+  load-0002: *both
+  load-0003-run1-commit: *both
+  load-0003-run2: &target [target, target-to-check, check]
+  naive-load-0003-run2: *target
+  backfill-commit: *target

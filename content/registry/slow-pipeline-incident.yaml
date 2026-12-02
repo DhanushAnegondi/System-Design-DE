@@ -1,0 +1,60 @@
+title: 'The live map is 11 minutes behind: tell skew, lag, a slow sink and failing checkpoints apart, and repair it without touching the live table.'
+summary: 'Read each subtask, not the job, to find the cause; then run a second job beside the first and switch the view only when the numbers match.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- flink--backpressure-means-downstream-slower
+- flink--backpressure-propagates-upstream
+- flink--metric-busy-idle-backpressured
+- flink--webui-jobgraph-shows-max-subtask
+- flink--webui-per-subtask-busy
+- flink--metric-num-records-in-per-second
+- flink--checkpoint-start-delay
+- flink--checkpoint-async-duration
+- flink--checkpoint-async-duration-unaligned
+- flink--checkpoint-barrier-delay-means-backpressure
+- flink--checkpoint-timeout-default
+- flink--tolerable-checkpoint-failures-zero
+- flink--checkpoint-timeout-counts-as-failure
+- flink--recovery-latest-completed-checkpoint
+- flink--recovery-restores-and-replays
+- flink--checkpoints-not-retained-by-default
+- flink--resume-from-retained-checkpoint
+- flink--key-groups-max-parallelism
+- flink--local-global-two-stages
+- flink--local-global-needs-minibatch
+- flink--local-global-weak-for-distinct
+- flink--split-distinct-bucket-key
+- flink--savepoint-deleted-operator-fails
+- flink--generated-operator-ids-fragile
+- flink--operators-chained-by-default
+- flink--chain-is-one-task
+- flink--unaligned-for-backpressure
+- flink--unaligned-adds-state-io
+- flink--unaligned-does-not-fix-backpressure
+- flink--source-commits-offsets-on-checkpoint
+- flink--kafka-source-start-from-timestamp
+- flink--jdbc-upsert-with-primary-key
+- flink--jdbc-no-connector-for-2-3
+- flink--event-time-determinism-limit
+- flink--allowed-lateness-default-zero
+- flink--max-parallelism-cannot-change
+- kafka--retention-is-a-read-deadline
+- kafka--retention-hours-default
+- postgres--pg16-create-or-replace-view
+- postgres--pg16-view-same-columns
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/slow-pipeline-incident.png
+    alt: Busy time of the eight counting subtasks, with one at its limit
+architecture:
+  id: slow-pipeline-incident
+minutes: 20

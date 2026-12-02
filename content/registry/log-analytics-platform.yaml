@@ -1,0 +1,134 @@
+title: 'Services write about 2 TB of logs a day. Engineers search recent logs fast; analysts query months. Size ingestion and Kafka partitions, lay out the table, set retention, cost a search and a 90 day scan; say what breaks and what a query sees during compaction.'
+summary: 'Land logs in one Iceberg table, search it as of one snapshot with a complete-through time, close each day against the collectors counts, and keep 90 days hot then warm then deleted.'
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- airflow--max-active-runs-per-dag
+- aws--msk-partitions-per-broker
+- aws--s3-glacier-flexible-not-real-time
+- aws--s3-lifecycle-no-completion-time
+- aws--s3-lifecycle-noncurrent-expiration
+- aws--s3-lifecycle-not-for-deadlines
+- aws--s3-lifecycle-small-objects-not-transitioned
+- aws--s3-standard-ia-30-day-minimum
+- aws--s3-standard-ia-retrieval-fee
+- aws--s3-versioning-delete-marker
+- iceberg--columns-tracked-by-id
+- iceberg--commit-atomic-replace
+- iceberg--commit-retry-on-stale-base
+- iceberg--commit-swaps-metadata-pointer
+- iceberg--compaction-commit-validation
+- iceberg--compaction-keeps-old-files
+- iceberg--concurrent-commits-one-wins
+- iceberg--data-file-partition
+- iceberg--expire-default-five-days
+- iceberg--expired-snapshots-no-time-travel
+- iceberg--expire-keeps-referenced-snapshots
+- iceberg--expire-snapshots-keeps-needed-files
+- iceberg--expiry-file-deletion-rule
+- iceberg--files-immutable
+- iceberg--files-table-shows-sizes
+- iceberg--flink-maintenance-one-at-a-time
+- iceberg--hidden-partitioning-automatic-pruning
+- iceberg--hidden-partitioning-transforms
+- iceberg--kc-commit-coordination
+- iceberg--kc-commit-failures-default
+- iceberg--kc-commit-interval-default
+- iceberg--kc-evolve-schema-default-false
+- iceberg--kc-exactly-once
+- iceberg--lower-bound-may-be-below-values
+- iceberg--metadata-delete-after-commit-default-false
+- iceberg--metadata-new-file-per-change
+- iceberg--metrics-default-truncate16
+- iceberg--metrics-first-100-columns
+- iceberg--operation-delete
+- iceberg--orphan-files-causes
+- iceberg--orphan-files-spark-action
+- iceberg--orphan-removal-retention-warning
+- iceberg--partition-evolution
+- iceberg--partition-evolution-split-planning
+- iceberg--readers-consistent-snapshot
+- iceberg--reader-uses-loaded-snapshot
+- iceberg--rewrite-data-files-compacts
+- iceberg--rewrite-min-file-size
+- iceberg--rewrite-min-input-files-5
+- iceberg--rewrite-strategy-binpack-default
+- iceberg--rewrite-where-selects-files
+- iceberg--rewrite-zorder-argument
+- iceberg--s3-delete-disabled-for-lifecycle
+- iceberg--s3-delete-disabled-no-hard-delete
+- iceberg--scan-skips-files-by-column-stats
+- iceberg--scan-skips-manifests-by-partition-range
+- iceberg--schema-evolution-no-side-effects
+- iceberg--small-files-metadata-and-open-cost
+- iceberg--snapshot-field-timestamp
+- iceberg--spark-delete-rewrites-affected-files
+- iceberg--spark-metadata-tables
+- iceberg--streaming-commit-rate
+- iceberg--streaming-makes-small-files
+- iceberg--streaming-small-manifests
+- iceberg--target-file-size-512mb
+- iceberg--transform-bucket
+- iceberg--transform-day
+- iceberg--transform-hour
+- iceberg--update-widens-type
+- iceberg--writers-sort-order-not-required
+- kafka--cannot-reduce-partitions
+- kafka--consumer-group-one-consumer-per-partition
+- kafka--consumer-groups-tool-shows-lag
+- kafka--consumer-rewind-offset
+- kafka--partition-count-consumer-parallelism
+- kafka--producer-app-resends-not-deduplicated
+- kafka--replication-factor-three-common
+- kafka--reset-offsets-inactive
+- kafka--retention-hours-default
+- kafka--retention-is-a-read-deadline
+- kafka--same-key-same-partition
+- kafka--topic-config-add
+- parquet--readers-read-metadata-first
+- snowflake--auto-refresh-default-30s
+- snowflake--auto-refresh-per-table
+- snowflake--auto-refresh-supports-glue
+- snowflake--auto-suspend-default-600
+- snowflake--columnar-scans-referenced-columns
+- snowflake--external-time-travel-needs-refresh
+- snowflake--iceberg-automated-refresh
+- snowflake--iceberg-bucket-transform-performance
+- snowflake--iceberg-external-catalog-controls-expiry
+- snowflake--interactive-5-second-limit
+- snowflake--interactive-auto-suspend-1h
+- snowflake--interactive-cold-cache
+- snowflake--interactive-configure-fallback
+- snowflake--interactive-fallback-is-standard
+- snowflake--interactive-fallback-warehouse
+- snowflake--interactive-low-latency-high-concurrency
+- snowflake--interactive-queries-iceberg-directly
+- snowflake--qualify-filters-window
+- snowflake--query-history-elapsed-bytes
+- snowflake--query-profile-pruning
+- snowflake--row-number-unique-in-partition
+- snowflake--warehouse-cache-dropped-on-suspend
+- snowflake--warehouse-credits-per-size
+- snowflake--warehouse-independent-compute
+- snowflake--warehouse-large-queries-cost-effective
+- snowflake--warehouse-larger-not-faster-small-queries
+- snowflake--warehouse-per-second-60-minimum
+- snowflake--warehouse-xsmall-one-credit
+components:
+- C3
+- C6
+- C16
+versions: {}
+evidence: docs
+listing:
+  media:
+    src: /stills/log-analytics-platform.png
+    alt: Day 14 March of the table app_logs, from small files landing every minute to the day closing, compacting, moving to a cheaper tier and leaving storage
+architecture:
+  id: log-analytics-platform
+prompt_type: Design from scratch
+pattern: Log analytics
+format: Deep dive
+minutes: 25

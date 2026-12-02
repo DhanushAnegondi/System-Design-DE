@@ -1,0 +1,655 @@
+{
+ "label": "worked example, computed, not a run",
+ "known_stations": [
+  "ST-01",
+  "ST-02"
+ ],
+ "bronze": {
+  "six": [
+   {
+    "message": "m1",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50"
+   },
+   {
+    "message": "m2",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50"
+   },
+   {
+    "message": "m3",
+    "ride": "r2",
+    "version": 1,
+    "station": "ST-02",
+    "fare": "3,00"
+   },
+   {
+    "message": "m4",
+    "ride": "r3",
+    "version": 1,
+    "station": "ST-99",
+    "fare": "4.00"
+   },
+   {
+    "message": "m5",
+    "ride": "r4",
+    "version": 1,
+    "station": "ST-02",
+    "fare": "1.50"
+   },
+   {
+    "message": "m6",
+    "ride": "r1",
+    "version": 2,
+    "station": "ST-01",
+    "fare": "2.00"
+   }
+  ],
+  "eight": [
+   {
+    "message": "m1",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50"
+   },
+   {
+    "message": "m2",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50"
+   },
+   {
+    "message": "m3",
+    "ride": "r2",
+    "version": 1,
+    "station": "ST-02",
+    "fare": "3,00"
+   },
+   {
+    "message": "m4",
+    "ride": "r3",
+    "version": 1,
+    "station": "ST-99",
+    "fare": "4.00"
+   },
+   {
+    "message": "m5",
+    "ride": "r4",
+    "version": 1,
+    "station": "ST-02",
+    "fare": "1.50"
+   },
+   {
+    "message": "m6",
+    "ride": "r1",
+    "version": 2,
+    "station": "ST-01",
+    "fare": "2.00"
+   },
+   {
+    "message": "m7",
+    "ride": "r2",
+    "version": 2,
+    "station": "ST-02",
+    "fare": "3.00"
+   },
+   {
+    "message": "m8",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50"
+   }
+  ],
+  "nine": [
+   {
+    "message": "m1",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50"
+   },
+   {
+    "message": "m2",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50"
+   },
+   {
+    "message": "m3",
+    "ride": "r2",
+    "version": 1,
+    "station": "ST-02",
+    "fare": "3,00"
+   },
+   {
+    "message": "m4",
+    "ride": "r3",
+    "version": 1,
+    "station": "ST-99",
+    "fare": "4.00"
+   },
+   {
+    "message": "m5",
+    "ride": "r4",
+    "version": 1,
+    "station": "ST-02",
+    "fare": "1.50"
+   },
+   {
+    "message": "m6",
+    "ride": "r1",
+    "version": 2,
+    "station": "ST-01",
+    "fare": "2.00"
+   },
+   {
+    "message": "m7",
+    "ride": "r2",
+    "version": 2,
+    "station": "ST-02",
+    "fare": "3.00"
+   },
+   {
+    "message": "m8",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50"
+   },
+   {
+    "message": "m9",
+    "ride": "r4",
+    "version": 1,
+    "station": "ST-02",
+    "fare": "9.50"
+   }
+  ]
+ },
+ "runs": {
+  "six": {
+   "silver": [
+    {
+     "message": "m6",
+     "ride": "r1",
+     "version": 2,
+     "station": "ST-01",
+     "fare": "2.00",
+     "station_key": "ST-01"
+    },
+    {
+     "message": "m4",
+     "ride": "r3",
+     "version": 1,
+     "station": "ST-99",
+     "fare": "4.00",
+     "station_key": "unknown"
+    },
+    {
+     "message": "m5",
+     "ride": "r4",
+     "version": 1,
+     "station": "ST-02",
+     "fare": "1.50",
+     "station_key": "ST-02"
+    }
+   ],
+   "quarantine": [
+    {
+     "message": "m3",
+     "ride": "r2",
+     "reason": "fare is not a number: 3,00"
+    }
+   ],
+   "repeats": [
+    "m2"
+   ],
+   "replaced": [
+    "m1"
+   ],
+   "held": [],
+   "counts": {
+    "silver": 3,
+    "quarantine": 1,
+    "repeats": 1,
+    "replaced": 1,
+    "held": 0
+   },
+   "totals": {
+    "ST-01": "2.00",
+    "ST-02": "1.50",
+    "unknown": "4.00"
+   },
+   "total": "7.50"
+  },
+  "eight": {
+   "silver": [
+    {
+     "message": "m6",
+     "ride": "r1",
+     "version": 2,
+     "station": "ST-01",
+     "fare": "2.00",
+     "station_key": "ST-01"
+    },
+    {
+     "message": "m7",
+     "ride": "r2",
+     "version": 2,
+     "station": "ST-02",
+     "fare": "3.00",
+     "station_key": "ST-02"
+    },
+    {
+     "message": "m4",
+     "ride": "r3",
+     "version": 1,
+     "station": "ST-99",
+     "fare": "4.00",
+     "station_key": "unknown"
+    },
+    {
+     "message": "m5",
+     "ride": "r4",
+     "version": 1,
+     "station": "ST-02",
+     "fare": "1.50",
+     "station_key": "ST-02"
+    }
+   ],
+   "quarantine": [
+    {
+     "message": "m3",
+     "ride": "r2",
+     "reason": "fare is not a number: 3,00"
+    }
+   ],
+   "repeats": [
+    "m2",
+    "m8"
+   ],
+   "replaced": [
+    "m1"
+   ],
+   "held": [],
+   "counts": {
+    "silver": 4,
+    "quarantine": 1,
+    "repeats": 2,
+    "replaced": 1,
+    "held": 0
+   },
+   "totals": {
+    "ST-01": "2.00",
+    "ST-02": "4.50",
+    "unknown": "4.00"
+   },
+   "total": "10.50"
+  },
+  "nine": {
+   "silver": [
+    {
+     "message": "m6",
+     "ride": "r1",
+     "version": 2,
+     "station": "ST-01",
+     "fare": "2.00",
+     "station_key": "ST-01"
+    },
+    {
+     "message": "m7",
+     "ride": "r2",
+     "version": 2,
+     "station": "ST-02",
+     "fare": "3.00",
+     "station_key": "ST-02"
+    },
+    {
+     "message": "m4",
+     "ride": "r3",
+     "version": 1,
+     "station": "ST-99",
+     "fare": "4.00",
+     "station_key": "unknown"
+    }
+   ],
+   "quarantine": [
+    {
+     "message": "m3",
+     "ride": "r2",
+     "reason": "fare is not a number: 3,00"
+    }
+   ],
+   "repeats": [
+    "m2",
+    "m8"
+   ],
+   "replaced": [
+    "m1"
+   ],
+   "held": [
+    "m5",
+    "m9"
+   ],
+   "counts": {
+    "silver": 3,
+    "quarantine": 1,
+    "repeats": 2,
+    "replaced": 1,
+    "held": 2
+   },
+   "totals": {
+    "ST-01": "2.00",
+    "ST-02": "3.00",
+    "unknown": "4.00"
+   },
+   "total": "9.00"
+  }
+ },
+ "steps": [
+  {
+   "silver": [
+    {
+     "message": "m1",
+     "ride": "r1",
+     "version": 1,
+     "station": "ST-01",
+     "fare": "2.50",
+     "station_key": "ST-01"
+    }
+   ],
+   "quarantine": [],
+   "repeats": [],
+   "replaced": [],
+   "held": [],
+   "counts": {
+    "silver": 1,
+    "quarantine": 0,
+    "repeats": 0,
+    "replaced": 0,
+    "held": 0
+   },
+   "totals": {
+    "ST-01": "2.50",
+    "ST-02": "0.00",
+    "unknown": "0.00"
+   },
+   "total": "2.50"
+  },
+  {
+   "silver": [
+    {
+     "message": "m1",
+     "ride": "r1",
+     "version": 1,
+     "station": "ST-01",
+     "fare": "2.50",
+     "station_key": "ST-01"
+    }
+   ],
+   "quarantine": [],
+   "repeats": [
+    "m2"
+   ],
+   "replaced": [],
+   "held": [],
+   "counts": {
+    "silver": 1,
+    "quarantine": 0,
+    "repeats": 1,
+    "replaced": 0,
+    "held": 0
+   },
+   "totals": {
+    "ST-01": "2.50",
+    "ST-02": "0.00",
+    "unknown": "0.00"
+   },
+   "total": "2.50"
+  },
+  {
+   "silver": [
+    {
+     "message": "m1",
+     "ride": "r1",
+     "version": 1,
+     "station": "ST-01",
+     "fare": "2.50",
+     "station_key": "ST-01"
+    }
+   ],
+   "quarantine": [
+    {
+     "message": "m3",
+     "ride": "r2",
+     "reason": "fare is not a number: 3,00"
+    }
+   ],
+   "repeats": [
+    "m2"
+   ],
+   "replaced": [],
+   "held": [],
+   "counts": {
+    "silver": 1,
+    "quarantine": 1,
+    "repeats": 1,
+    "replaced": 0,
+    "held": 0
+   },
+   "totals": {
+    "ST-01": "2.50",
+    "ST-02": "0.00",
+    "unknown": "0.00"
+   },
+   "total": "2.50"
+  },
+  {
+   "silver": [
+    {
+     "message": "m1",
+     "ride": "r1",
+     "version": 1,
+     "station": "ST-01",
+     "fare": "2.50",
+     "station_key": "ST-01"
+    },
+    {
+     "message": "m4",
+     "ride": "r3",
+     "version": 1,
+     "station": "ST-99",
+     "fare": "4.00",
+     "station_key": "unknown"
+    }
+   ],
+   "quarantine": [
+    {
+     "message": "m3",
+     "ride": "r2",
+     "reason": "fare is not a number: 3,00"
+    }
+   ],
+   "repeats": [
+    "m2"
+   ],
+   "replaced": [],
+   "held": [],
+   "counts": {
+    "silver": 2,
+    "quarantine": 1,
+    "repeats": 1,
+    "replaced": 0,
+    "held": 0
+   },
+   "totals": {
+    "ST-01": "2.50",
+    "ST-02": "0.00",
+    "unknown": "4.00"
+   },
+   "total": "6.50"
+  },
+  {
+   "silver": [
+    {
+     "message": "m1",
+     "ride": "r1",
+     "version": 1,
+     "station": "ST-01",
+     "fare": "2.50",
+     "station_key": "ST-01"
+    },
+    {
+     "message": "m4",
+     "ride": "r3",
+     "version": 1,
+     "station": "ST-99",
+     "fare": "4.00",
+     "station_key": "unknown"
+    },
+    {
+     "message": "m5",
+     "ride": "r4",
+     "version": 1,
+     "station": "ST-02",
+     "fare": "1.50",
+     "station_key": "ST-02"
+    }
+   ],
+   "quarantine": [
+    {
+     "message": "m3",
+     "ride": "r2",
+     "reason": "fare is not a number: 3,00"
+    }
+   ],
+   "repeats": [
+    "m2"
+   ],
+   "replaced": [],
+   "held": [],
+   "counts": {
+    "silver": 3,
+    "quarantine": 1,
+    "repeats": 1,
+    "replaced": 0,
+    "held": 0
+   },
+   "totals": {
+    "ST-01": "2.50",
+    "ST-02": "1.50",
+    "unknown": "4.00"
+   },
+   "total": "8.00"
+  },
+  {
+   "silver": [
+    {
+     "message": "m6",
+     "ride": "r1",
+     "version": 2,
+     "station": "ST-01",
+     "fare": "2.00",
+     "station_key": "ST-01"
+    },
+    {
+     "message": "m4",
+     "ride": "r3",
+     "version": 1,
+     "station": "ST-99",
+     "fare": "4.00",
+     "station_key": "unknown"
+    },
+    {
+     "message": "m5",
+     "ride": "r4",
+     "version": 1,
+     "station": "ST-02",
+     "fare": "1.50",
+     "station_key": "ST-02"
+    }
+   ],
+   "quarantine": [
+    {
+     "message": "m3",
+     "ride": "r2",
+     "reason": "fare is not a number: 3,00"
+    }
+   ],
+   "repeats": [
+    "m2"
+   ],
+   "replaced": [
+    "m1"
+   ],
+   "held": [],
+   "counts": {
+    "silver": 3,
+    "quarantine": 1,
+    "repeats": 1,
+    "replaced": 1,
+    "held": 0
+   },
+   "totals": {
+    "ST-01": "2.00",
+    "ST-02": "1.50",
+    "unknown": "4.00"
+   },
+   "total": "7.50"
+  }
+ ],
+ "bronze_sum_of_readable_fares": "12.50",
+ "last_arrival_eight": {
+  "silver": [
+   {
+    "message": "m8",
+    "ride": "r1",
+    "version": 1,
+    "station": "ST-01",
+    "fare": "2.50",
+    "station_key": "ST-01"
+   },
+   {
+    "message": "m7",
+    "ride": "r2",
+    "version": 2,
+    "station": "ST-02",
+    "fare": "3.00",
+    "station_key": "ST-02"
+   },
+   {
+    "message": "m4",
+    "ride": "r3",
+    "version": 1,
+    "station": "ST-99",
+    "fare": "4.00",
+    "station_key": "unknown"
+   },
+   {
+    "message": "m5",
+    "ride": "r4",
+    "version": 1,
+    "station": "ST-02",
+    "fare": "1.50",
+    "station_key": "ST-02"
+   }
+  ],
+  "totals": {
+   "ST-01": "2.50",
+   "ST-02": "4.50",
+   "unknown": "4.00"
+  },
+  "total": "11.00"
+ },
+ "estimate": {
+  "bronze_bytes_a_day": 600000000,
+  "silver_bytes_a_day": 200000000
+ }
+}

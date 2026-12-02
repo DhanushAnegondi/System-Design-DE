@@ -1,0 +1,12 @@
+{
+  "1673427146111657993": [
+    {
+      "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet",
+      "records": 155,
+      "bytes": 8408,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    }
+  ]
+}

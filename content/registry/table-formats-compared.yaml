@@ -1,0 +1,78 @@
+title: 'Table formats compared'
+summary: Choose between Iceberg, Delta Lake and Hudi by naming the one requirement that decides.
+tool: iceberg
+register: explainer
+dataset: orders
+traces: []
+cards:
+- aws--s3-single-key-atomic
+- aws--s3-no-atomic-across-keys
+- aws--s3-concurrent-put-latest-wins
+- delta--optimistic-concurrency-three-stages
+- delta--uniform-three-formats-parquet
+- iceberg--catalog-tracks-current-metadata
+- iceberg--commit-atomic-replace
+- delta--delta-log-json-entries
+- delta--self-describing-table
+- hudi--timeline-records-actions
+- hudi--metadata-in-hoodie-dir
+- iceberg--concurrent-commits-one-wins
+- delta--s3-single-driver-writes
+- hudi--concurrency-default-single-writer
+- hudi--multi-writer-needs-lock
+- hudi--multi-writer-lazy-failed-writes
+- hudi--occ-experimental
+- iceberg--identifier-fields-not-unique
+- iceberg--spark-merge-one-source-row
+- delta--merge-multiple-source-rows
+- hudi--upsert-uses-index
+- hudi--upsert-action-by-type
+- iceberg--write-delete-mode-default
+- iceberg--write-merge-mode-default
+- delta--delete-rewrites-file-by-default
+- delta--deletion-vectors-no-rewrite
+- delta--deletion-vectors-reader-upgrade
+- hudi--table-type-default-cow
+- hudi--incremental-query-changes
+- hudi--incremental-latest-per-key
+- hudi--retention-limits-incremental
+- delta--change-data-feed-off-by-default
+- delta--change-data-feed-enable-property
+- delta--change-data-feed-only-after-enable
+- delta--change-data-feed-vacuum
+- iceberg--spark-incremental-read
+- iceberg--spark-incremental-append-only
+- iceberg--spark-changelog-view
+- delta--vacuum-default-retention
+- delta--vacuum-data-vs-log-retention
+- delta--time-travel-needs-log-and-files
+- iceberg--expired-snapshots-no-time-travel
+- iceberg--history-expire-max-age-default
+- iceberg--expire-keeps-referenced-snapshots
+- iceberg--expire-min-snapshots-to-keep
+- hudi--clean-automatic-default
+- hudi--cleaner-retains-10
+- hudi--cleaner-sizing-example
+- iceberg--partition-evolution
+- iceberg--hidden-partitioning-automatic-pruning
+- delta--liquid-clustering-replaces-partitioning
+- iceberg--engines-listed
+- delta--spark-and-engine-connectors
+- hudi--mor-cdc-fit
+- hudi--compaction-mor-only
+- hudi--separate-service-job-is-multiwriting
+- delta--uniform-read-as-iceberg
+- delta--uniform-asynchronous
+- delta--uniform-iceberg-needs-hms
+- delta--clustering-not-with-partitioning
+- postgres--pg16-transaction-atomic
+- postgres--on-conflict-update-atomic
+- postgres--on-conflict-update-where
+components: [C2, C3]
+versions: {iceberg: '1.12.0', delta: latest, hudi: '1.2.1'}
+evidence: docs
+related: [iceberg-one-commit, delta-log-same-commit, hudi-timeline-and-file-groups]
+listing:
+  media:
+    src: /stills/table-formats-compared.png
+    alt: How far back a table keeps history, against how old a reader's last position is

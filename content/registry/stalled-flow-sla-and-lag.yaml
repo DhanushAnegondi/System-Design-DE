@@ -1,0 +1,35 @@
+title: 'Stalled flows, SLA and lag'
+summary: Tell whether data stopped, is late or is falling behind.
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--committed-position-stored
+- kafka--committed-offset-next-message
+- kafka--markers-take-offsets
+- kafka--consumer-groups-tool-shows-lag
+- kafka--message-timestamp-create-or-append
+- airflow--deadline-alert-dag-run-threshold
+- airflow--deadline-alerts-experimental
+- kafka--lag-metric-published-by-consumer
+- kafka--records-lag-max-current-offset
+- aws--cloudwatch-missing-data-default
+- aws--msk-lag-metrics-absent
+- kafka--retention-is-a-read-deadline
+- kafka--committed-offsets-expire
+- aws--sqs-age-of-oldest-message
+- dbt--source-freshness-loaded-at
+- snowflake--freshness-dmf-last-dml-or-column
+- postgres--pg16-transaction-atomic
+- kafka--same-key-same-partition
+- aws--lambda-web-api
+- aws--elasticache-lazy-loading
+components: [C2, C3, C16]
+versions: {postgres: '16', kafka: '4.4'}
+evidence: docs
+related: [kafka-partitions-offsets-groups, source-target-reconciliation, ordered-delivery]
+listing:
+  media:
+    src: /stills/stalled-flow-sla-and-lag.png
+    alt: The command's lag columns and each station's age at one check

@@ -1,0 +1,201 @@
+<section data-section="need">
+
+## A live map that is 20 minutes late
+
+A rider opens the live station map at our bike-share and sees counts from 20 minutes ago, while the dashboard says the job is running.
+
+The ride app sends "ride ended" events to `ride-ended`, a topic (a named list of messages) in Apache Kafka. A job in Apache Flink (a stream processing engine) reads them and counts rides per station each minute for the map. "The job is running" is true and tells us almost nothing. We want to:
+
+- tell a late map from a healthy one, in numbers
+- find which part is the cause, not only that something is wrong
+- be paged (sent an alert that reaches a person) when nobody is looking, including when the job is down
+
+A few words, used the same way all the way down:
+
+- **Backlog** or **lag** is records written to the topic but not yet read.
+- **Event time** is when the ride ended. A **watermark** is the job's claim about how far event time has got.
+- **State** is what the job remembers, such as each station's running count.
+- A **checkpoint** is a saved copy of that state and of how far the input was read.
+- **Back pressure** is a task waiting because the next one cannot take its output.
+- A **sample** is one reading of one metric at one time. A **verdict** is `ok`, `warn` or `unknown`.
+
+One idea carries the page: **there are four questions and four different numbers, and a green one says nothing about the other three.**
+
+</section>
+
+<section data-section="flow">
+
+## Four questions, four numbers
+
+Each question about a streaming job has its own number, and a good answer to one says nothing about the others.
+
+<Questions />
+
+<h3 className="mt-8 text-name">1. Is input waiting?</h3>
+
+Lag is the first number, and there are three places to read it. The Kafka consumer group tool shows each consumer's position and how far behind the end of the log it is. <Cite id="kafka--consumer-groups-tool-shows-lag" />
+
+<Choices />
+
+The choice is our judgement. The consumer metric `records-lag-max` is published by the consumer, not the broker, and it is measured from the current offset, not the committed one. A stopped consumer sends no sample, and no sample is not zero lag. <Cite id="kafka--lag-metric-published-by-consumer kafka--records-lag-max-current-offset" />
+
+A Flink job adds a twist. The Flink Kafka source commits offsets to Kafka when checkpoints complete, and it does not use them for recovery: they are there to show progress. So with checkpointing on and `commit.offsets.on.checkpoint` left on, lag seen from committed offsets falls in steps, one per completed checkpoint. It keeps rising if checkpoints stop completing even while records are still processed. A failed commit also leaves the committed position where it was. It does not affect the offsets in Flink's checkpoints, and `commitsFailed` counts such failures. <Cite id="flink--source-commits-offsets-on-checkpoint flink--kafka-source-offsets-not-for-recovery flink--kafka-offset-commit-failure flink--source-pending-records" />
+
+A count of records is not a delay. 100,000 waiting records are 50 seconds of input at 2,000 a second and about 2.8 hours at 10 a second, so read the time lag too.
+
+<h3 className="mt-8 text-name">2. How late is event time?</h3>
+
+`watermarkLag` is the wall clock time minus the watermark, and `currentEmitEventTimeLag` is the time from an event's timestamp to the source emitting it. <Cite id="flink--source-watermark-lag flink--source-emit-event-time-lag" />
+
+By that formula `watermarkLag` grows whenever the watermark does not move, whether the job is slow or no events arrive. `sourceIdleTime` is how long the source has processed no record, so read it beside the lag. No events arriving shows nothing pending and idle time rising. A stuck or slow job shows records pending. Both show high watermark lag, and neither reading alone proves the cause. <Cite id="flink--source-idle-time" />
+
+`currentInputWatermark` is the last watermark an operator received. Reading it operator by operator shows where the watermark stops. <Cite id="flink--metric-current-input-watermark" />
+
+<Reveal label="Show idle partitions and late drops">
+
+With several inputs, one idle partition can hold the watermark back, because the watermark is the minimum over them. The Flink Kafka source does not go idle by itself if the parallelism is higher than the number of partitions: lower the parallelism or add an idle timeout to the watermark strategy. [Event time and watermarks](/concepts/event-time-watermarks/) covers late data. <Cite id="flink--idle-input-holds-watermark flink--kafka-source-idle-needs-timeout" />
+
+A small watermark lag does not prove complete results either: `numLateRecordsDropped` counts records dropped for arriving late. <Cite id="flink--late-records-dropped-metric" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">3. How much is remembered?</h3>
+
+For state, watch `lastCheckpointFullSize`, which is our proxy for how much the job holds. <Cite id="flink--checkpoint-full-size" />
+
+`lastCheckpointSize` can differ from it with incremental checkpoints or changelog, so a fall in `lastCheckpointSize` does not show that state shrank. <Cite id="flink--checkpoint-incremental-size-differs" /> [Flink state and checkpoints](/concepts/flink-state-checkpoints/) covers what state is kept and for how long.
+
+<Reveal label="Show key and value size tracking">
+
+Flink can also track the key and value sizes of keyed state for the standard state backends. This feature is off by default, and the setting is `state.size-track.keyed-state-enabled`. <Cite id="flink--state-size-tracking-disabled" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">4. Can the job recover?</h3>
+
+Count both completed and failed checkpoints and watch how long they take: `numberOfCompletedCheckpoints`, `numberOfFailedCheckpoints` and `lastCheckpointDuration`. <Cite id="flink--checkpoint-completed-count flink--metric-failed-checkpoints flink--metric-last-checkpoint-duration" />
+
+A checkpoint in progress is not yet a failed one. By default it is discarded after 10 minutes (`execution.checkpointing.timeout`), which counts as a failure, and with the default tolerance of 0 the job then fails over and restarts. So also alert on the time since the completed count last rose, and on `numRestarts`. <Cite id="flink--checkpoint-timeout-default flink--checkpoint-timeout-counts-as-failure flink--tolerable-checkpoint-failures-zero flink--metric-num-restarts" />
+
+<Reveal label="Show why a checkpoint takes long">
+
+The end-to-end duration is set by the last subtask to acknowledge. A checkpoint that takes longer than the interval delays the next one, because the next is not triggered before the one in progress completes. A constantly long wait for the first barrier typically means constant back pressure. <Cite id="flink--checkpoint-end-to-end-duration flink--checkpoint-next-waits-for-current flink--checkpoint-barrier-delay-means-backpressure" />
+
+Restarts also show in the restore count of the checkpoint page. <Cite id="flink--checkpoint-restored-count" />
+
+</Reveal>
+
+<h3 className="mt-8 text-name">Finding the slow part: back pressure</h3>
+
+A subtask's busy, idle and back pressured times add up to about 1,000 ms every second. The web UI calls back pressured time up to 10% OK, up to 50% LOW and above that HIGH. <Cite id="flink--metric-busy-idle-backpressured flink--backpressure-status-levels" />
+
+A back pressured task is producing faster than what follows can consume, and the pressure spreads upstream. So look downstream of the last back pressured task for the slow one. Unaligned checkpoints speed up barriers but do not remove the cause of back pressure. <Cite id="flink--backpressure-means-downstream-slower flink--backpressure-propagates-upstream flink--unaligned-does-not-fix-backpressure" />
+
+<h3 className="mt-8 text-name">Reading them together</h3>
+
+Read the numbers as a set. The suspect in each row is our reading of the numbers above.
+
+<Together />
+
+</section>
+
+<section data-section="size">
+
+## What catching up and state cost
+
+Catch-up time and state size both follow from rates you can state before an incident.
+
+<Sizes />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+On a test job, these show how your own setup reports.
+
+- Stop the job: expect an alarm for missing data, not a lag of zero.
+- Stop the producer: expect watermark lag to rise with nothing pending.
+- Slow the sink: expect back pressure on the tasks before it.
+- Make the checkpoint storage unwritable: expect the failed count to rise.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+The production board at the top shows our design: a metric store collects what the job and the topic report, and alarms read it to page a person.
+
+A consumer with no event-time logic and no state needs only lag and errors, so we would not watch all four questions there. That choice is ours.
+
+<h3 className="mt-8 text-name">What to page on</h3>
+
+- Samples that stop. Silence is itself the alert.
+- Time since the completed checkpoint count last rose, and a rising `numRestarts`.
+- The delay a user feels, such as event-time lag against the freshness we promised.
+- A backlog whose estimated age is near the topic's retention.
+
+<h3 className="mt-8 text-name">Turn readings into a verdict</h3>
+
+These rules are our design.
+
+- Each verdict is computed over one window of samples, assumed to be five minutes here.
+- A signal with no samples is `unknown`: missing is not zero, and a stopped job or consumer reports nothing.
+- Right after a start or restore, rate-based and trend-based verdicts stay `unknown` until a full window exists.
+- Each window is judged anew. A resolved alert opens again on the next bad window, and samples that arrive late do not rewrite a past verdict.
+
+<h3 className="mt-8 text-name">What breaks: open one to see how you notice and repair it</h3>
+
+<Failures />
+
+<Cite id="aws--alarm-missing-data-default aws--alarm-missing-data-breaching kafka--retention-is-a-read-deadline" />
+
+<h3 className="mt-8 text-name">Follow-up questions an interviewer asks</h3>
+
+Say your answer out loud first, then open it.
+
+<FollowUps />
+
+Next to read: [streaming into Iceberg](/concepts/streaming-into-iceberg/) for the commit age of a table, and [windows and stream joins](/concepts/windows-and-stream-joins/) for state that grows.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes.
+
+<Reveal question="1. A Flink job counts rides from a Kafka topic. Input is 500 events a second, its capacity is 800 events a second, and 900,000 events are waiting. How long until the backlog is gone?">
+
+The backlog shrinks by 300 a second: 900,000 / 300 = 3,000 s, which is 50 minutes.
+
+</Reveal>
+
+<Reveal question="2. The same job's input rises to 800 events a second, with the same capacity of 800. What happens to the 900,000 waiting events?">
+
+The backlog never drains, because there is no spare capacity. Add capacity.
+
+</Reveal>
+
+<Reveal question="3. At 03:00 the ride-ended job shows a watermark lag of 15 minutes, pendingRecords of 0 and a source that has processed no record for 15 minutes. Is the job stuck?">
+
+Probably not. Nothing is waiting and the source has seen nothing, so probably no events are arriving. Confirm with the producer, because neither reading alone proves the cause. Windows that are still open wait for the watermark.
+
+</Reveal>
+
+<Reveal question="4. Group tool lag on a Flink Kafka job grows steadily while records processed per second is normal. Completed checkpoints have not risen for 30 minutes. The failed count rose by 3, each a 10-minute timeout, and the tolerable checkpoint failure number is set to 5. What is wrong, and what happens next?">
+
+The committed position is frozen because checkpoints are not completing, so fix the checkpoint. A recovery now would replay from the last completed one. The job tolerates two more timeouts in a row and the third fails it over. With the default tolerance of 0 it would already have restarted, which shows in `numRestarts`.
+
+</Reveal>
+
+<Reveal question="5. After turning on incremental checkpoints, lastCheckpointSize fell by half. Did the state halve?">
+
+That is not shown, because with incremental checkpoints lastCheckpointSize can differ from the full size. Compare the full size, `lastCheckpointFullSize`.
+
+</Reveal>
+
+</section>

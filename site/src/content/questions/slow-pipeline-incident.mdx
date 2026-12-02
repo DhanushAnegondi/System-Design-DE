@@ -1,0 +1,349 @@
+<h2 id="symptom">Symptom</h2>
+
+At 17:20 on Friday 2026-11-27 the live bike-share map still shows 17:09, and dispatchers are sending vans on old counts.
+
+Our ride app writes one event to the topic `ride-ended` when a ride ends. A Flink job counts rides per station per minute for the map on eight subtasks, which are parallel copies of the counting step. It uses a one-minute event-time window, writes each finished minute once, and drops an event that arrives after its minute closed, because allowed lateness defaults to 0. <Cite id="flink--allowed-lateness-default-zero" /> At 17:00 a concert started next to station `S7`.
+
+The rates are assumed. Normally 2,000 events a second arrive with evenly spread keys, so eight subtasks can read 8 x 500 = 4,000 a second, because one counts at most 500. From 17:00, `S7` has 800 a second and all other stations together 1,600, spread evenly.
+
+<section data-section="req">
+
+<h3 id="hold" className="mt-8 text-name">Hold first</h3>
+
+Say that the map is provisional and keep the old job running before you look for the cause.
+
+1. Mark the map **provisional** (shown, and it may be behind or change) with its newest minute, "counts up to 17:09", and tell the dispatch team now.
+2. Do not cancel or restart as a first move. Checkpoints are deleted on cancel unless retention is configured, and a retained one can be resumed from, so check that checkpoints are retained on cancel before any stop. <Cite id="flink--checkpoints-not-retained-by-default flink--resume-from-retained-checkpoint" />
+3. Check the age of the backlog against the topic's retention, which is how long a lagging job has to read. The broker default is 168 hours, so check the topic's own setting. <Cite id="kafka--retention-is-a-read-deadline kafka--retention-hours-default" />
+4. The old job keeps running and stays the only writer of the live table.
+
+The dispatch team is told at the hold, and again when the map is no longer provisional, which the rule under Prove it decides.
+
+**Must stay true while we fix it:** no event is lost, the live table is never rewritten with partial counts, the map keeps working and says how far it is, and there is a way back. These needs and the rates above are given for the exercise; in an interview, ask for them first.
+
+<Reveal label="Show why a restart is not a first move">
+
+Recovery restores the latest completed checkpoint and reads the input after it again. <Cite id="flink--recovery-latest-completed-checkpoint flink--recovery-restores-and-replays" /> So if the last completed checkpoint is 15 minutes old, a restart redoes the 15 minutes of work since then, and the skew is in the data, so the one busy subtask comes back.
+
+</Reveal>
+
+<Reveal label="Show the words used on this page">
+
+- A **subtask** is one parallel copy of a step. It is **busy** for the time per second it works, and **back pressured** for the time per second it waits because what follows is full.
+- The **backlog** is events written and not yet read. A **hot key** is one key with far more events than the others, here station `S7`. **Skew** is one subtask getting much more work than its peers.
+- The **sink** is where the job writes its results. A **checkpoint** is a saved copy of state and input positions.
+- The **old job** is the running one and the **new job** is its replacement.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h3 id="estimate" className="mt-8 text-name">How far behind it gets</h3>
+
+Estimate the backlog first, because it sets how fast the repair must start.
+
+<Blast />
+
+We assume back pressure slows all input alike, so the job reads half of what arrives. After 20 minutes it has read only the first 10 minutes since 17:00, which is why the newest minute is 17:09.
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">Where it breaks</h2>
+
+The hot subtask of the count step limits the whole job, and its back pressure reaches the source.
+
+<Reveal label="Show who reads and writes each part">
+
+- The ride app writes the topic.
+- The old job reads the topic and writes the live counts table, whose primary key is the station and the minute and whose sink upserts. The new job, once it runs, reads the topic and writes only the new counts table.
+- A raw loader job, another consumer of the topic, writes each event once, by event id, to the raw events table.
+- The map reads the view `station_counts`, never a table. At normal times the view selects from the live table.
+- The alerting service reads each job's metrics and pages the on-call person.
+
+</Reveal>
+
+The failing part is the old job, marked red on the In production board above.
+
+<Reveal label="Show why back pressure points downstream and one key is one subtask">
+
+Back pressure means a task produces data faster than the following operators consume it, and it spreads upstream. <Cite id="flink--backpressure-means-downstream-slower flink--backpressure-propagates-upstream" /> So a source that looks slow points downstream, and [Streaming monitoring](/concepts/streaming-monitoring/) covers what each metric means. A key stays on one subtask, because keyed state is divided into key groups and there are as many as the maximum parallelism. <Cite id="flink--key-groups-max-parallelism" /> One key is therefore one subtask's work, and [Flink state and checkpoints](/concepts/flink-state-checkpoints/) covers the state side.
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">First look</h2>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">What the on-call person sees</h3>
+
+Five readings at 17:20 point at one subtask of the count step.
+
+<FirstLook />
+
+Here the average busy time of the eight subtasks is 300 ms a second, which looks healthy on a dashboard that averages subtasks, while the job graph shows the maximum, 1,000, but not that only one subtask is at it.
+
+<Reveal label="Show which metrics to open">
+
+Each subtask reports its busy, idle and back pressured time per second. <Cite id="flink--metric-busy-idle-backpressured" /> The job graph shows the maximum over a task's subtasks, so open the task to see each subtask's share. <Cite id="flink--webui-jobgraph-shows-max-subtask flink--webui-per-subtask-busy" /> The records in per second of each subtask show who receives the work. <Cite id="flink--metric-num-records-in-per-second" />
+
+</Reveal>
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">Name the key</h3>
+
+Count events per station on the raw copy, because the subtask readings say that one key is hot but not which.
+
+On a small sample of the raw copy, station `S7` has 35 of 105 events from 17:00 to 17:05, a third, against 10 of 80 for each station in the five minutes before. If the raw copy is also behind, read the records in per second of each subtask instead.
+
+<Reveal label="Show the query and its result">
+
+<Which />
+
+<Sql of="which_key" />
+
+The statements on this page were run on DuckDB 2.0.1, an in-process SQL database, with `$from_time` and `$to_time` as bound values. A production store may need its own parameter marks. They ran on a sample of 185 events that keeps the incident's shares: 2 events a minute for each of 8 stations, and 7 a minute for `S7` from 17:00.
+
+</Reveal>
+
+</section>
+
+<h2 id="cause">Find the cause</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Ranked causes</h3>
+
+Try four causes in this order, each with the reading that separates it from the others.
+
+<Hypotheses />
+
+In our case the first reading matches: one subtask at 1,000 ms taking 500 a second, the seven others at 200 and 100. The checkpoint is slow, but its start delay is the long part and its async duration is short, so the barrier waited in queued input and the storage is fine.
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Where to look</h3>
+
+Read the checkpoint details and the job graph before you act on a reading.
+
+<Reveal label="Show what the checkpoint details and the job graph tell you">
+
+- In a checkpoint's subtask details, start delay is the time for the first barrier to arrive, and async duration includes writing to checkpoint storage. <Cite id="flink--checkpoint-start-delay flink--checkpoint-async-duration" /> With aligned checkpoints, a long start delay points at queued input and a long async duration at the storage. <Cite id="flink--checkpoint-barrier-delay-means-backpressure" />
+- Check the job graph for a separate sink task before you read the sink row. Flink chains operators by default where it can, and a chained operator shares its task, so a sink chained to the count step makes every count subtask look busy, as in plain lag. <Cite id="flink--operators-chained-by-default flink--chain-is-one-task" /> Ours is a separate task because we set the sink to start a new chain. Busy time may also understate a sink that writes in the background, so check the store's own latency too.
+
+</Reveal>
+
+<Reveal label="Show the checkpoint limits and the lag trap">
+
+- With unaligned checkpoints, async duration also includes waiting for the last barrier and saving in-flight data. <Cite id="flink--checkpoint-async-duration-unaligned" />
+- A checkpoint is discarded after 10 minutes by default, and tolerable failed checkpoints default to 0, so a timeout fails the job over. <Cite id="flink--checkpoint-timeout-default flink--tolerable-checkpoint-failures-zero flink--checkpoint-timeout-counts-as-failure" />
+- With failing checkpoints, lag read from committed offsets rises although records are processed, so read checkpoint completion instead. <Cite id="flink--source-commits-offsets-on-checkpoint" />
+- Unaligned checkpoints are for checkpoints made very slow by back pressure. They add storage writes and do not remove the back pressure. <Cite id="flink--unaligned-for-backpressure flink--unaligned-adds-state-io flink--unaligned-does-not-fix-backpressure" />
+
+</Reveal>
+
+</section>
+
+<section data-section="resilience">
+
+<h2 id="repair">Repair and prove</h2>
+
+Run a second job beside the old one, compare it with the raw copy, and switch the view only when they match.
+
+<h3 id="choose" className="mt-8 text-name">Choose the way out</h3>
+
+Our path is to split the hot key in a new job beside the old one.
+
+<Reveal label="Show the five ways out and why more subtasks do not help much">
+
+<Ways />
+
+More subtasks do not help much. Doubling to 16 leaves the hot subtask 800 + 100 = 900 a second, so the job reads about 1,333 a second, and with any number of subtasks it reads at most 1,500, because `S7` alone is more than one subtask can count. A change of parallelism also needs a completed checkpoint or savepoint, and the maximum parallelism of an operator cannot change without discarding its state. <Cite id="flink--max-parallelism-cannot-change" />
+
+</Reveal>
+
+That path needs four things in place before the incident: a view the map reads, a raw copy of the events, a second version of the job already tested on a busy-station load, and room for a second job and table. Without the tested job the repair also needs its writing and testing time.
+
+Splitting the key counts per station and a split number from 0 to 63 first, then adds the parts per station and minute. The first step is a one-minute window per station and split number, so it sends one partial count per part and minute: the second step gets 64 rows a minute for `S7`, not 800 a second. Started at 17:20 from 16:50, it faces 4,080,000 events and gains 1,600 a second, so it is current after 2,550 seconds, about 18:03, if input stays at 2,400 and the second step and the sink are not limits.
+
+<Reveal label="Show where 4,000 a second and 4,080,000 come from">
+
+If the parts spread evenly, each first-step subtask takes 800 / 8 + 200 = 300 of its 500 a second, so the job can read 4,000 a second. From 16:50 to 17:00 are 600 seconds at 2,000 a second, and from 17:00 to 17:20 are 1,200 seconds at 2,400, which gives 4,080,000.
+
+</Reveal>
+
+<Reveal label="Show why waiting does not clear it">
+
+If the concert ends at 18:00 and input returns to 2,000 a second, the 4,320,000 events still queued are as skewed as when they arrived, so they are read at 1,200 a second until 19:00. By then 7,200,000 newer events wait, and they drain at 4,000 minus 2,000 a second until 20:00. This assumes events are read in roughly the order they arrived and that the keys are evenly spread after the skewed backlog.
+
+</Reveal>
+
+<Reveal label="Show what carries over to distinct counts">
+
+Splitting works for counts and sums because the parts can be added. It does not carry over as it is to distinct counts. Flink SQL has a local-global option for this kind of skew, which splits a group aggregation into a local and a global stage. <Cite id="flink--local-global-two-stages" /> It needs mini-batch, and it handles sum, count, max, min and average but not distinct aggregation well. <Cite id="flink--local-global-needs-minibatch flink--local-global-weak-for-distinct" /> For distinct counts, the SQL split-distinct option buckets by a hash of the distinct key. <Cite id="flink--split-distinct-bucket-key" />
+
+</Reveal>
+
+<h3 id="run" className="mt-8 text-name">Run it beside the old job</h3>
+
+Start the new job with its own state and its own table, and leave the old job and its table alone.
+
+<Reveal label="Show the five steps of the run beside the old job">
+
+1. The new job has its own state and consumer group id, and starts from the first record whose Kafka timestamp is at or after 16:50, 10 minutes of margin before the switch minute. <Cite id="flink--kafka-source-start-from-timestamp" />
+2. It writes only to `station_minute_counts_v2`, with the same key, and keeps rows only for minutes from 17:00.
+3. When the new job is current, compare it with the raw copy per station and minute, for the minutes both have finished.
+4. Switch in one statement: the view takes minutes before 17:00 from the old table and minutes from 17:00 from the new. A replacing view keeps the same column names, order and types, so the map's query is unchanged. <Cite id="postgres--pg16-create-or-replace-view postgres--pg16-view-same-columns" />
+5. Keep the old job until one more compare passes after the switch, because the old view definition is the way back. Then stop only the job: the old table stays, because the view reads minutes before 17:00 from it. Do not prune the raw copy before the day's compare passes.
+
+</Reveal>
+
+Each table has one job. Never point the new job at the old table, because its replay would rewrite rows readers are using.
+
+<Reveal label="Show why the new job has its own state, and how its sink upserts">
+
+A changed job graph may not restore the old state, and a savepoint that holds a deleted operator's state fails to restore by default, so the new job starts with its own state and replays. <Cite id="flink--savepoint-deleted-operator-fails flink--generated-operator-ids-fragile" /> The SQL JDBC sink upserts when the Flink sink table's DDL declares a primary key, so a replay does not add a second row for a station and minute. <Cite id="flink--jdbc-upsert-with-primary-key" /> No JDBC connector is listed for Flink 2.3 yet, so check the connector for your version. <Cite id="flink--jdbc-no-connector-for-2-3" />
+
+</Reveal>
+
+<Reveal label="Show what a crash or a rerun does">
+
+If the new job crashes, it resumes from its own checkpoint and upserts the same keys, and before the switch no reader sees it. Starting it over means emptying the new table first. A crash before the switch leaves the old view, and running the switch statement again gives the same view. After the switch, a restart of the new job re-sends the minutes it finished after its last completed checkpoint. The upserts write the same rows again, and a minute changes only if the replay drops a different set of late events, which is why the numbers are checked, not assumed equal. <Cite id="flink--event-time-determinism-limit" /> Late events are covered on [Event time and watermarks](/concepts/event-time-watermarks/).
+
+</Reveal>
+
+<Reveal label="Show the switch statement">
+
+<Sql of="switch" />
+
+Run twice on the sample, it gives the same 80 rows: 16:59 comes from the old table, and 17:00 on comes from the new one, with `S7` at 7 for 17:00, not the old table's 6.
+
+</Reveal>
+
+<h3 id="prove" className="mt-8 text-name">Prove it</h3>
+
+Prove the repair per station and minute against the raw copy, never by one total.
+
+The compare uses only minutes both the raw copy and the new job have finished. Here it returns no row, and the switched view has 80 rows, with `S7` at 17:00 reading 7, not the live table's 6.
+
+<Reveal label="Show when a minute is finished, what the compare returns for each fault, and its query">
+
+A minute is finished in the raw copy when its loader has read past the minute's end plus the job's out-of-order bound. The raw copy holds one row per event id and the job counts every record, so a resent event shows as a count one too high.
+
+<Compare />
+
+
+<Sql of="compare" />
+
+Set `$from_time` to 17:00 or later, because the new table starts there, and `$to_time` to a minute both the raw copy and the new job have finished.
+
+</Reveal>
+
+The map stays provisional until its newest minute is back to its normal delay and the compare returns no row, or every row it returns is traced to an event the job dropped as late (count low) or to an event id that reached the topic twice (count high). Such minutes stay listed with their cause. If the old job catches up first, the map is correct without a switch.
+
+A late change reopens it: the compare runs again at the end of the day, and a difference marks its minute provisional again.
+
+<Reveal label="Show what counts as a late change">
+
+An event that reached the raw copy after its minute was published shows as a difference. We never hand-write a minute a job may still write; a closed minute is recomputed from the raw copy only after the stray writer is stopped. Any difference not traced to a late-dropped or a resent event reopens the incident.
+
+</Reveal>
+
+<h3 id="breaks" className="mt-8 text-name">What breaks</h3>
+
+Each failure has a sign and a repair.
+
+<Faults />
+
+</section>
+
+<section data-section="scale">
+
+<h2 id="curveball">Stop it recurring</h2>
+
+Watch each subtask, not only the job, and rehearse the split before a concert or match.
+
+- Alert on the gap between the busiest and the median subtask of a step, not only the average. The threshold is our choice.
+- Load test with one key taking a third of the input before an announced concert or match.
+- Where a key can dominate, build the two-step count from the start, at the cost of a second shuffle and more state.
+- Put concerts and matches on a calendar the on-call person sees.
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. Eight counting subtasks each count at most 500 a second. Input is 2,400 a second, of which one station is 800 and the rest are even. The job is changed to 16 subtasks. What read rate does it reach?">
+
+About 1,333 a second. The hot subtask still takes 800 plus 1,600 / 16, which is 900, and counts 500 of them, so the job reads 2,400 x 500 / 900.
+
+</Reveal>
+
+<Reveal question="2. The same eight subtasks get 4,800 a second, and every subtask is busy 1,000 ms a second and takes in 500. What is the cause, and how fast does the backlog grow?">
+
+It is not skew, because every subtask is equally busy: the input is above capacity. Capacity is 8 x 500 = 4,000 a second, so the backlog grows by 800 a second. Add subtasks, within the maximum parallelism, restarting from a savepoint or a retained checkpoint.
+
+</Reveal>
+
+<Reveal question="3. Checkpoints show little back pressure and an async duration near 10 minutes. They expire, and the job keeps restarting. Settings are the defaults, so checkpoints are aligned. What do you look at first?">
+
+The checkpoint storage. Each expiry counts as a failure, and with tolerable failures at 0 it fails the job. Each restart then reads again from the last completed checkpoint.
+
+</Reveal>
+
+<Reveal question="4. A colleague starts the split-key job from 16:50 and points it at the live table. What happens?">
+
+It rewrites 17:00 to 17:09, rows readers already use, and from then on both jobs write every minute: the new job first, and the old job again when it gets there. The last writer wins, so a shown count can change twice. If its filter for minutes from 17:00 is also missing, it writes the minutes before 16:50 from the few late records it sees, and those counts step back. Stop it, compare the touched minutes with the raw copy, recompute the ones that differ, and use a second table.
+
+</Reveal>
+
+<Reveal question="5. The concert ends at 18:00 with 4,320,000 events queued, read at 1,200 a second. Input is then 2,000 a second, and once the skewed events are read the job takes 4,000 a second. When is the job current?">
+
+The skewed backlog clears in 3,600 seconds, at 19:00. By then 7,200,000 newer events wait. They drain at 2,000 a second net, so the job is current at 20:00.
+
+</Reveal>
+
+<Reveal question="Follow-up: the job is lagging. Add workers?">
+
+Strong: first see whether one subtask or all are busy. Weak: "Yes, scale out."
+
+</Reveal>
+
+<Reveal question="Follow-up: checkpoints are slow. Raise the timeout?">
+
+Strong: is the long part the start delay, which is queued input, or the async duration, which is storage? Weak: "Raise it."
+
+</Reveal>
+
+<Reveal question="Follow-up: will a restart clear it?">
+
+Strong: it reads again from the last completed checkpoint, and the skew is in the data. Weak: "Restart first."
+
+</Reveal>
+
+<Reveal question="Follow-up: will the concert ending fix it?">
+
+Strong: not at once, because the queued events are as skewed as when they arrived. Weak: "Yes."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you know the new numbers are right?">
+
+Strong: per station and minute against the raw copy, then switch. Weak: "The totals match."
+
+</Reveal>
+
+</section>

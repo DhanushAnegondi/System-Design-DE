@@ -1,0 +1,487 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "sql": {
+  "build": "-- The build before the fix: a plain join, one output row per matching station row.\nINSERT INTO gold_rides\nSELECT s.ride_id, s.ride_date, s.station_id, d.station_name, s.fare_cents, s.version\nFROM silver_rides s\nJOIN stations d ON d.station_id = s.station_id;\n",
+  "first_look": "SELECT 'silver_rides' AS step, ride_id AS dup_key, count(*) AS copies FROM silver_rides GROUP BY ride_id HAVING count(*) > 1\nUNION ALL\nSELECT 'stations', station_id, count(*) FROM stations GROUP BY station_id HAVING count(*) > 1\nUNION ALL\nSELECT 'gold_rides', ride_id, count(*) FROM gold_rides GROUP BY ride_id HAVING count(*) > 1\n",
+  "tie_check": "SELECT station_id, updated_at, count(*) AS copies FROM stations GROUP BY station_id, updated_at HAVING count(*) > 1\n",
+  "repair": "CREATE OR REPLACE TEMPORARY TABLE bad_keys AS\nSELECT ride_id FROM gold_rides GROUP BY ride_id HAVING count(*) > 1;\n\nCREATE OR REPLACE TEMPORARY TABLE rebuilt AS\nSELECT s.ride_id, s.ride_date, s.station_id, d.station_name, s.fare_cents, s.version\nFROM silver_rides s\nJOIN (SELECT station_id, station_name,\n             row_number() OVER (PARTITION BY station_id ORDER BY updated_at DESC) AS rn\n      FROM stations) d ON d.station_id = s.station_id AND d.rn = 1\nWHERE s.ride_id IN (SELECT ride_id FROM bad_keys);\n\n-- stop unless all three numbers are equal\nSELECT (SELECT count(*) FROM bad_keys), (SELECT count(*) FROM rebuilt), (SELECT count(DISTINCT ride_id) FROM rebuilt);\n\n-- note this number; the delete below must report the same\nSELECT count(*) FROM gold_rides WHERE ride_id IN (SELECT ride_id FROM bad_keys);\n\nBEGIN;\nDELETE FROM gold_rides WHERE ride_id IN (SELECT ride_id FROM bad_keys);\nINSERT INTO gold_rides (ride_id, ride_date, station_id, station_name, fare_cents, version)\nSELECT ride_id, ride_date, station_id, station_name, fare_cents, version FROM rebuilt;\nCOMMIT;\n"
+ },
+ "before": {
+  "rows": {
+   "silver_rides": 108,
+   "stations": 4,
+   "gold_rides": 168
+  },
+  "stations": [
+   {
+    "station_id": "s1",
+    "station_name": "Central",
+    "updated_at": "2026-11-01 05:00:00"
+   },
+   {
+    "station_id": "s4",
+    "station_name": "Old Mill",
+    "updated_at": "2026-11-01 05:00:00"
+   },
+   {
+    "station_id": "s7",
+    "station_name": "Harbour Quay",
+    "updated_at": "2026-11-01 05:00:00"
+   },
+   {
+    "station_id": "s7",
+    "station_name": "Harbour Quay North",
+    "updated_at": "2026-11-10 05:00:00"
+   }
+  ],
+  "r103": {
+   "silver_rides": [
+    {
+     "ride_id": "r103",
+     "ride_date": "2026-11-10",
+     "station_id": "s7",
+     "fare_cents": 350,
+     "version": 1
+    }
+   ],
+   "gold_rides": [
+    {
+     "ride_id": "r103",
+     "ride_date": "2026-11-10",
+     "station_id": "s7",
+     "station_name": "Harbour Quay",
+     "fare_cents": 350,
+     "version": 1
+    },
+    {
+     "ride_id": "r103",
+     "ride_date": "2026-11-10",
+     "station_id": "s7",
+     "station_name": "Harbour Quay North",
+     "fare_cents": 350,
+     "version": 1
+    }
+   ]
+  },
+  "cents_per_day": [
+   {
+    "ride_date": "2026-11-10",
+    "silver": 13400,
+    "gold": 20400
+   },
+   {
+    "ride_date": "2026-11-11",
+    "silver": 13400,
+    "gold": 20400
+   },
+   {
+    "ride_date": "2026-11-12",
+    "silver": 13400,
+    "gold": 20400
+   }
+  ],
+  "first_look": [
+   {
+    "step": "gold_rides",
+    "dup_key": "r101",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r102",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r103",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r104",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r105",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r106",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r107",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r108",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r109",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r110",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r111",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r112",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r113",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r114",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r115",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r116",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r117",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r118",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r119",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r120",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r137",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r138",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r139",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r140",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r141",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r142",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r143",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r144",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r145",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r146",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r147",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r148",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r149",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r150",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r151",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r152",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r153",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r154",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r155",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r156",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r173",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r174",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r175",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r176",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r177",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r178",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r179",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r180",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r181",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r182",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r183",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r184",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r185",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r186",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r187",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r188",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r189",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r190",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r191",
+    "copies": 2
+   },
+   {
+    "step": "gold_rides",
+    "dup_key": "r192",
+    "copies": 2
+   },
+   {
+    "step": "stations",
+    "dup_key": "s7",
+    "copies": 2
+   }
+  ]
+ },
+ "stale_station_row_saved": [
+  {
+   "station_id": "s7",
+   "station_name": "Harbour Quay",
+   "updated_at": "2026-11-01 05:00:00"
+  }
+ ],
+ "tie_check_rows": 0,
+ "repair": {
+  "status": "repaired",
+  "bad_rebuilt_distinct": [
+   60,
+   60,
+   60
+  ],
+  "gold_rows_of_bad_keys": 120,
+  "deleted": 120
+ },
+ "after": {
+  "rows": {
+   "silver_rides": 108,
+   "stations": 3,
+   "gold_rides": 108
+  },
+  "stations": [
+   {
+    "station_id": "s1",
+    "station_name": "Central",
+    "updated_at": "2026-11-01 05:00:00"
+   },
+   {
+    "station_id": "s4",
+    "station_name": "Old Mill",
+    "updated_at": "2026-11-01 05:00:00"
+   },
+   {
+    "station_id": "s7",
+    "station_name": "Harbour Quay North",
+    "updated_at": "2026-11-10 05:00:00"
+   }
+  ],
+  "r103": {
+   "silver_rides": [
+    {
+     "ride_id": "r103",
+     "ride_date": "2026-11-10",
+     "station_id": "s7",
+     "fare_cents": 350,
+     "version": 1
+    }
+   ],
+   "gold_rides": [
+    {
+     "ride_id": "r103",
+     "ride_date": "2026-11-10",
+     "station_id": "s7",
+     "station_name": "Harbour Quay North",
+     "fare_cents": 350,
+     "version": 1
+    }
+   ]
+  },
+  "cents_per_day": [
+   {
+    "ride_date": "2026-11-10",
+    "silver": 13400,
+    "gold": 13400
+   },
+   {
+    "ride_date": "2026-11-11",
+    "silver": 13400,
+    "gold": 13400
+   },
+   {
+    "ride_date": "2026-11-12",
+    "silver": 13400,
+    "gold": 13400
+   }
+  ],
+  "first_look": []
+ },
+ "proof": {
+  "ride_ids_unchanged": true,
+  "rows_differing_from_silver": 0
+ },
+ "second_run": {
+  "status": "repaired",
+  "bad_rebuilt_distinct": [
+   0,
+   0,
+   0
+  ],
+  "gold_rows_of_bad_keys": 0,
+  "deleted": 0
+ }
+}

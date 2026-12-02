@@ -1,0 +1,33 @@
+title: Star, snowflake, one big table, vault
+summary: Lay the same invoices out as a star, a snowflake shape or one big table, and choose from the query mix and update rate.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--star-schema-dimension-and-fact
+- azure--star-dimensions-filter-facts-summarize
+- azure--star-optimized-analytics
+- azure--star-schema-snowflake-dimension
+- azure--dimensions-denormalized
+- azure--snowflake-dimension-conditions
+- azure--normalization-change-everywhere
+- azure--scd2-version-reference
+- azure--star-schema-consistent-grain
+- databricks--star-snowflake-fewer-joins-than-3nf
+- databricks--joins-many-tables-optimizer
+- snowflake--columnar-scans-referenced-columns
+- postgres--pg16-total-relation-size
+- postgres--pg16-update-keeps-old-row-version
+- snowflake--dynamic-table-query-and-target-lag
+- snowflake--dynamic-table-refresh-atomic
+- snowflake--constraints-not-enforced
+- databricks--data-vault-or-3nf-in-silver
+components: [C1, C3]
+versions: {postgres: '16'}
+evidence: docs
+related: [source-models-and-normalization, grain-and-fact-types, dimension-history]
+listing:
+  media:
+    src: /stills/star-snowflake-obt-vault.png
+    alt: The same invoices as a snowflake shape, a star and one big table, with the rows a correction rewrites

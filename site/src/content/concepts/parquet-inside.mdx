@@ -1,0 +1,212 @@
+<section data-section="need">
+
+## The problem
+
+Finance asks for the fares of one day, and the file in front of them holds six days and five columns.
+
+Welcome. This is a friendly one: we open a single file, draw it once, and ask it questions. Our bike-share file has 600 rides with the columns `ride_id`, `day`, `zone`, `fare_cents` and `note`. The days run from 2026-03-01 to 2026-03-06, 100 rides each, written in day order. Fares are in cents.
+
+A reader that can find just the fare column, and just that day's slice, reads a small part of the file. The format is **Apache Parquet**, and the map that makes this possible sits at its end.
+
+**Requirements**
+
+- Reading two columns does not mean reading all five.
+- A filter on one day can leave other days alone.
+- The answer is the same however much gets skipped.
+
+</section>
+
+<section data-section="flow">
+
+## The map is at the end
+
+A Parquet reader starts at the end of the file, where a short index says where everything is.
+
+The file is cut into **row groups**, slices of rows; ours has six of 100 rides. Each row group holds one **column chunk** per column, and a chunk's bytes sit together in one piece. <Cite id="parquet--row-group-column-chunk" />
+
+The index is the **file metadata**, usually called the **footer**. It is written after the data. <Cite id="parquet--metadata-after-data" /> Our unencrypted file ends with the footer, its length in 4 bytes, and the 4 characters `PAR1`, which also open the file. <Cite id="parquet--footer-length-magic" />
+
+The footer holds where every column chunk starts, <Cite id="parquet--metadata-holds-chunk-locations" /> and a reader reads it first to find the chunks it wants. <Cite id="parquet--readers-read-metadata-first" /> So a query for two columns can fetch those chunks alone, whatever order the rows are in. Here the six `fare_cents` chunks add up to 3,628 of 12,699 bytes.
+
+<Chunks />
+
+`note` is empty for 90 of the 100 rides in this group, and the footer counts those nulls. The other four columns have none.
+
+Chunks are divided again into **pages**, and encoding and compression apply to one page at a time. <Cite id="parquet--encoding-compression-per-page parquet--page-compression" />
+
+Here is how to ask the footer yourself, with PyArrow, the Python library for Parquet and in-memory tables. `pq` is `pyarrow.parquet`, `table` holds the 600 rides and `path` is where to write.
+
+<Printed />
+
+## Make it smaller
+
+Two steps shrink a page: first encode the values compactly, then compress the bytes.
+
+**Dictionary encoding** stores each distinct value once, in a dictionary page for the column chunk, <Cite id="parquet--dictionary-per-column-chunk" /> and keeps small ids in place of the values. A zone name such as `north` is then written once per chunk. If the dictionary grows too big, the encoding falls back to plain, which writes the values themselves. <Cite id="parquet--dictionary-falls-back-plain" />
+
+The compression method is called the **codec**, and the writer chooses it. Spark writes Parquet with `snappy` unless `spark.sql.parquet.compression.codec` says otherwise. <Cite id="spark--parquet-compression-default-snappy" />
+
+<Codecs />
+
+This order is for this data only, and it shows size, not speed or CPU time.
+
+## Skip what you do not need
+
+A row group can be left out when its range of values cannot hold what you asked for.
+
+The footer can carry **statistics** for each column chunk: here the lowest value, the highest value and the number of nulls. <Cite id="parquet--column-chunk-statistics" /> Not reading a part that cannot match is called **pruning**. Spark pushes filters down to Parquet by default: `spark.sql.parquet.filterPushdown` is `true`. <Cite id="spark--parquet-filter-pushdown-default" />
+
+Try it in the Interactive view at the top of the page, or read the results here. A selected group is one PyArrow keeps for reading.
+
+- **Day order, filter on 4 March.** 1 of 6 row groups is selected, the fourth.
+- **Same rides shuffled.** Each group now spans 1 to 6 March, so all 6 are selected.
+- **Filter on zone `north`.** North rides sit in every group, so all 6 are selected, in either order and without statistics.
+- **A fare above 99,999 cents, with statistics.** The highest fare in the file is 2,400, so no group is selected.
+- **Written without statistics.** Each of these filters selects all 6.
+
+For each filter, every version of the file returned the same ride ids as filtering the original rows. Skipping changed how much was selected, not the answer.
+
+Skipping whole files, and keeping an order across them, is the next lesson up: [sorting and metadata pruning](/concepts/sorting-and-metadata-pruning/). Here we stay inside one file.
+
+<Reveal label="Show two finer tools: page index and Bloom filters">
+
+A **page index** is optional metadata with statistics for single pages, which can be used to skip pages. <Cite id="parquet--page-index-optional" /> Small pages suit point lookups, and large pages need less metadata. <Cite id="parquet--page-size-tradeoff" />
+
+When a value lies inside a chunk's lowest and highest, that range alone cannot tell whether the chunk holds it. A **Bloom filter**, a small extra summary of the values, can rule out some values that are not there. It is meant for columns with many different values. <Cite id="parquet--bloom-filter-high-cardinality" />
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+### Checks you can run
+
+Open one of your own files and read its footer before you tune anything.
+
+- Number of row groups, and rows in each.
+- Lowest and highest value of the column you filter on, group by group. The same wide range everywhere means nothing is skipped.
+- Whether statistics are present at all.
+- Footer bytes against file bytes.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+A writer makes three choices, and each one has a condition that makes it right.
+
+<Choose />
+
+### How big a row group
+
+Smaller row groups give narrower ranges only if the data is ordered, and they cost metadata. Here are rows per group against file and footer size in bytes.
+
+<GroupSizes />
+
+The Parquet project recommends 512 MB to 1 GB row groups, with HDFS blocks sized to match. <Cite id="parquet--large-row-groups-recommended" /> Our groups of 100 rides are tiny on purpose, so you can see all six.
+
+### What breaks, and how you repair it
+
+All three happen to careful teams, and each leaves a clue.
+
+<WhatBreaks />
+
+A copy of our file without its last byte, or cut to its first half, fails to open with `ArrowInvalid`: "Parquet magic bytes not found in footer". The Parquet project says that if the file metadata is corrupt, the file is lost, and corrupt column metadata loses that column chunk. <Cite id="parquet--corrupt-metadata-file-lost" />
+
+We repair by writing a new file, checking it and then switching readers, not by editing in place. How a table makes that switch is a subject of its own: [one Iceberg commit](/concepts/iceberg-one-commit/).
+
+<Reveal label="Show what changes as files grow">
+
+Each row group adds an entry for every column to the footer, so group size sets how much a reader has to take in first.
+
+<Entries />
+
+Bytes per entry depend on the writer and the column types, so measure your own footer. In our judgement the first limits you meet with tiny groups are a large footer and many tiny reads.
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer aloud first, then compare. A rough first try is fine.
+
+<Reveal question="How does a reader get two columns without reading the rest?">
+
+**Strong:** footer first, which lists where each chunk starts, then fetch only those chunks.
+
+**Weak:** "Columnar is just faster."
+
+</Reveal>
+
+<Reveal question="Statistics exist but nothing is skipped. Why?">
+
+**Strong:** each group's range includes the value, so the data is not clustered on that column.
+
+**Weak:** "Statistics are broken."
+
+</Reveal>
+
+<Reveal question="Does a smaller row group always help skipping?">
+
+**Strong:** narrower ranges can help if the data is ordered, and they cost metadata and compression. I measure.
+
+**Weak:** "Smaller is better."
+
+</Reveal>
+
+<Reveal question="zstd or snappy?">
+
+**Strong:** I test size and CPU time on our data. One file's sizes do not settle it.
+
+**Weak:** "zstd is always better."
+
+</Reveal>
+
+<Reveal question="Can you fix one wrong value in place?">
+
+**Strong:** we do not. We write a new file and swap it in through the table's commit.
+
+**Weak:** "Just update the row."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes: everything you need is in the question, and a wrong first guess is a good way to learn.
+
+<Reveal question="1. A file has three row groups with fare_cents ranges 150 to 900, 100 to 2,400 and 1,000 to 1,500. Which groups must be read for fare_cents > 2000?">
+
+Only the second, 100 to 2,400. The other two have no value above 2000.
+
+</Reveal>
+
+<Reveal question="2. Same three groups: 150 to 900, 100 to 2,400 and 1,000 to 1,500. Which can be skipped by lowest and highest for fare_cents = 1200?">
+
+Only the first, whose highest is 900. The second and third ranges contain 1,200, so both must be read, whether or not a row matches.
+
+</Reveal>
+
+<Reveal question="3. A query reads 2 of 20 equally sized columns from a file with 8 row groups. How many column chunks does it need, out of how many, with no pruning? And if statistics leave 1 group?">
+
+16 of 160: 2 columns times 8 groups. With one group left, 2 of 160.
+
+</Reveal>
+
+<Reveal question="4. A copy of a file is cut short by 1 byte. What does a reader see, and what do you do?">
+
+It cannot open the file, because the ending is wrong. Replace it with a new file from a known-good source. For a copy, match its checksum; for a rebuild, compare rows and keys with the source, since a right row count can hide wrong values. Open it before readers use it. Without a source, you may not get those rows back.
+
+</Reveal>
+
+<Reveal question="5. After a pipeline change the same query takes 6 times longer and returns the same answer. What do you look at first?">
+
+The footer: how many row groups, how big, the lowest and highest of the filtered column, and whether statistics are there. Compare with a file written before the change.
+
+</Reveal>
+
+</section>

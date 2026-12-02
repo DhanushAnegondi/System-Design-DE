@@ -1,0 +1,32 @@
+title: 'Reconciliation: source against target'
+summary: Check that a copy holds what the source holds, with counts, sums and row comparisons.
+tool: iceberg
+register: explainer
+dataset: orders
+traces:
+- question-loads
+- question-naive
+cards:
+- postgres--numeric-for-money
+- postgres--sum-of-no-rows-is-null
+- postgres--transaction-all-or-nothing
+- postgres--select-never-sees-uncommitted
+- spark--parquet-read
+- spark--set-operations-all-keeps-duplicates
+components:
+- C1
+- C3
+- C12
+- C15
+- C16
+- C20
+versions:
+  spark: 4.1.4
+  postgres: '19'
+evidence: captured
+related:
+- idempotent-hourly-orders-load
+listing:
+  media:
+    src: /stills/source-target-reconciliation.png
+    alt: Source and target counts side by side at one load step

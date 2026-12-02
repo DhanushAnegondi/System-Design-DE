@@ -1,0 +1,10 @@
+.grain-stage { width: 100%; max-width: 30rem; margin: 0 auto; }
+.grain-stage svg { display: block; width: 100%; height: auto; }
+.grain-stage text { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; }
+.grain-stage .head { font-weight: 600; }
+.grain-stage .kind { fill: var(--muted-foreground); }
+.grain-stage .box { fill: var(--plate); stroke: var(--edge); }
+.grain-stage [data-on] .box { fill: var(--accent-tint); stroke: var(--accent); }
+.grain-stage path { fill: none; stroke: var(--edge); stroke-width: 1.5px; stroke-linecap: round; }
+.grain-stage [data-on] path { stroke: var(--accent); stroke-width: 2px; }
+.grain-stage .dot { fill: var(--accent); }

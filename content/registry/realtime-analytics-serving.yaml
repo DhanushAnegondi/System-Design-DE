@@ -1,0 +1,77 @@
+title: 'Real-time analytics serving'
+summary: 'Follow one minute of one station from the stream job and the lake to the dashboard: the serving store, the choice between three stores, and the seam that reads each minute from one side.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- flink--event-time-trigger-fires-at-end
+- flink--trigger-registers-timers
+- flink--trigger-result-fire
+- flink--late-elements-dropped-default
+- flink--event-time-trigger-fires-late
+- spark--watermark-late-data-dropped
+- spark--watermark-guarantee-one-direction
+- aws--dynamodb-putitem-replaces
+- flink--exactly-once-end-to-end-conditions
+- flink--dynamodb-sink-batchwriteitem
+- aws--dynamodb-batch-limits
+- flink--dynamodb-overwrite-by-partition-keys
+- flink--dynamodb-overwrite-default-empty
+- aws--dynamodb-batch-same-item-rejected
+- aws--dynamodb-batch-identical-keys
+- aws--dynamodb-batch-no-conditions
+- aws--dynamodb-batch-not-atomic
+- aws--dynamodb-batch-unprocessed-items
+- flink--dynamodb-max-time-in-buffer
+- flink--dynamodb-max-in-flight-requests
+- flink--dynamodb-fail-on-error-default-false
+- aws--dynamodb-single-digit-ms
+- aws--dynamodb-query-needs-partition-key
+- aws--dynamodb-scan-reads-every-item
+- aws--dynamodb-no-joins
+- aws--dynamodb-gsi-eventual
+- aws--dynamodb-eventual-default
+- aws--dynamodb-eventual-half-cost
+- aws--dynamodb-eventual-may-miss-recent-write
+- aws--dynamodb-consistentread-latest
+- aws--dynamodb-partition-maximum
+- aws--dynamodb-partition-hash
+- aws--dynamodb-unit-sizes
+- aws--dynamodb-write-sharding
+- aws--dynamodb-write-key-range-throttle
+- snowflake--interactive-low-latency-high-concurrency
+- snowflake--interactive-repetitive-shapes
+- snowflake--interactive-5-second-limit
+- snowflake--interactive-fallback-warehouse
+- snowflake--interactive-auto-suspend-1h
+- snowflake--interactive-cold-cache
+- snowflake--interactive-queries-iceberg-directly
+- snowflake--interactive-table-target-lag
+- snowflake--dynamic-target-lag-staleness-target
+- snowflake--interactive-target-lag-min-60s
+- snowflake--dynamic-lag-exceeded-min-60s
+- snowflake--iceberg-automated-refresh
+- snowflake--auto-refresh-default-30s
+- snowflake--max-concurrency-default-8
+- snowflake--warehouse-queues-when-full
+- iceberg--spark-commit-metadata
+- iceberg--spark-snapshot-property
+- iceberg--snapshot-field-summary
+- iceberg--snapshot-field-parent-id
+- iceberg--snapshot-embedded-in-metadata
+- iceberg--flink-job-state-in-snapshot-summary
+- snowflake--iceberg-get-table-versions-indexed
+- snowflake--iceberg-at-version-snapshot-id
+- snowflake--iceberg-snapshot-id-not-kept
+- aws--dynamodb-ttl-deletes-late
+- flink--checkpoint-interval-tradeoff
+- flink--late-by-window-end
+components: [C2, C3]
+versions: {kafka: '4.4', spark: 'latest', flink: '2.3', iceberg: 'latest', snowflake: 'current', aws: 'current'}
+evidence: docs
+related: [batch-stream-or-replay, windows-and-stream-joins, flink-state-checkpoints, streaming-into-iceberg, query-engines-over-the-lake]
+listing:
+  media:
+    src: /stills/realtime-analytics-serving.png
+    alt: The lake table, the seam and the serving store side by side, with the lake answering before the seam and the serving store from it

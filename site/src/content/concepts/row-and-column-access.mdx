@@ -1,0 +1,346 @@
+<section data-section="need">
+
+## The problem
+
+A zone manager opens a report and sees another zone's rides, with the riders' email addresses beside them.
+
+Our bike-share keeps every zone's rides in one table, `rides`. Rides `r1`, `r2` and `r3` are in zone `z1`; `r4` and `r5` are in zone `z2`.
+
+**Requirements**
+
+- A zone manager sees only their zone, and never a rider's email.
+- An analyst sees only the zones listed for them.
+- A loader writes every zone, and a report job totals every zone.
+
+</section>
+
+<section data-section="flow">
+
+## Rows, columns and who is not stopped
+
+Ask of every read: which role is connected, what may it touch, and which rows are left for it.
+
+A **role** is who is connected. A **privilege** is what a role may do to a table or column, given by `GRANT`. A **policy** is a rule that decides which rows. <Cite id="postgres--pg16-select-privilege" /> <Cite id="postgres--pg16-rls-per-user-rows" />
+
+With row security disabled, a direct query on the table sees every row, in the columns the role may read. <Cite id="postgres--pg16-rls-default-all-rows" /> With it enabled and no permissive policy that applies, a role subject to row security gets no rows. <Cite id="postgres--pg16-rls-default-deny" />
+
+Take ride `r4` when the manager's zone is `z1`. The role holds `SELECT`, so the query runs. The policy compares `z2` with `z1` and leaves `r4` out. We call that a **hidden row**: no error, the query just returns fewer rows. <Cite id="postgres--pg16-rls-using-visibility" /> An error is a **refused** query.
+
+Writes are checked too: given `UPDATE` and zone `z1`, the API role cannot move `r1` into `z2`; the whole `UPDATE` is aborted. <Cite id="postgres--pg16-rls-whole-command-aborts" />
+
+We add the policies and switch row security on in one transaction, so no one meets a table that is on with no rule:
+
+<Reveal label="Show the rollout SQL, its lock and how writes are checked">
+
+<Card step="rollout" />
+
+A policy's `USING` part decides which existing rows are visible. Its `WITH CHECK` part decides which new rows are accepted, and raises an error otherwise. <Cite id="postgres--pg16-rls-with-check-error" /> Our zone policy for the API role has only `USING`, which then does both jobs. <Cite id="postgres--pg16-rls-using-as-with-check" />
+
+`ALTER TABLE` takes an `ACCESS EXCLUSIVE` lock unless a form says otherwise, <Cite id="postgres--pg16-alter-table-access-exclusive" /> so we set `lock_timeout` and retry. <Cite id="postgres--pg16-lock-timeout" /> A rollback leaves the table as it was. <Cite id="postgres--pg16-transaction-bundles-steps" /> A disabled table ignores its policies, so they can be created first. <Cite id="postgres--pg16-rls-disabled-policies-ignored" />
+
+</Reveal>
+
+### One login for every zone
+
+Our API connects as one role, `ops_api`, so the zone arrives with each request and is set for one transaction. We call it the **request zone**.
+
+<Card step="request" />
+
+`set_config` with `true` lasts for that transaction only. <Cite id="postgres--pg16-set-config-local" /> <Cite id="postgres--pg16-set-local-transaction-only" /> A session-level `SET` stays on the connection, <Cite id="postgres--pg16-set-persists-for-session" /> so with a connection pool the next request inherits it.
+
+Our condition is `zone = nullif(current_setting('app.zone', true), '')`. On a clean connection with no earlier setting, a request that sets no zone gets no rows. <Cite id="postgres--pg16-current-setting-missing-ok" /> Our application also refuses a missing zone, keeps the setting inside its transaction on a connection it holds alone, and takes the zone from trusted sign-in data, never from SQL the caller writes.
+
+The request zone is only as safe as the code that sets it. Any two-part setting name is accepted, <Cite id="postgres--pg16-custom-option-two-part-name" /> so a role that can send its own SQL can set `app.zone` itself. People with a SQL client therefore get their own login, and their policy reads a `staff_zone` table by `current_user`.
+
+<Reveal label="Show what happens when an analyst loses a zone">
+
+A policy runs with the querying role's privileges, <Cite id="postgres--pg16-rls-runs-as-querying-user" /> so the analyst needs `SELECT` on `staff_zone`. Ours may read the whole mapping, login names and zone ids, and may not write it.
+
+A lookup can still see the old mapping for a statement already running, <Cite id="postgres--pg16-rls-subselect-race" /> or in a transaction using an older snapshot. <Cite id="postgres--pg16-rls-subselect-old-snapshot" /> At Read Committed, a statement started after the removal commits sees the new mapping. If old snapshots must stop too: remove the row, end the person's sessions <Cite id="postgres--pg16-terminate-backend" /> and confirm none is left before relying on the new access.
+
+<Card step="end_sessions" />
+
+<Card step="sessions_left" />
+
+</Reveal>
+
+### Columns: grant only what may be read
+
+Column privileges limit columns. We grant the API role only the listed columns, remove any table-wide or email `SELECT` it holds directly, through `PUBLIC` or through an inherited group, and then test as that role.
+
+`SELECT *` and any query that names `rider_email`, even only in a filter, is then refused. A column-level `REVOKE` does nothing against a table-level grant. <Cite id="postgres--pg16-column-revoke-no-effect" />
+
+<Reveal label="Show the column grant and the refused query">
+
+<Card step="column_grant" />
+
+<Card step="email_refused" />
+
+</Reveal>
+
+### Who is not stopped
+
+A policy does not bind every role or every path, so list the ways around it.
+
+- The table owner, normally, unless the table is set to `FORCE ROW LEVEL SECURITY`. <Cite id="postgres--pg16-rls-owner-bypass" />
+- Superusers and roles with `BYPASSRLS`. <Cite id="postgres--pg16-rls-superuser-bypass" /> It is a role attribute: a group member does not get it by membership alone, but one allowed to `SET ROLE` to that group can take it on. <Cite id="postgres--pg16-role-attributes-not-inherited" />
+- A view, by default, because it uses its owner's permissions and policies. <Cite id="postgres--pg16-view-owner-permissions" /> <Cite id="postgres--pg16-view-rls-owner-policies" />
+- `TRUNCATE` and `REFERENCES`, and the checks behind unique, primary key and foreign keys. <Cite id="postgres--pg16-rls-whole-table-ops" /> <Cite id="postgres--pg16-rls-constraints-bypass" />
+
+Our view `ride_list` belongs to the table owner and selects zone, ride id and fare. The `z1` manager, and a role granted only the view, both get all five rides. With `security_invoker` on, the querying role's own permissions and policies apply: <Cite id="postgres--pg16-view-security-invoker" /> a role with no grant on `rides` is refused, and after `SELECT` on the columns the view reads it gets the three `z1` rides.
+
+<Reveal label="Show the view repair SQL and views that hide rows">
+
+<Card step="view_invoker" />
+
+A view that hides rows with its own `WHERE` needs `security_barrier`; without it the view cannot be relied on to conceal the other rows. <Cite id="postgres--pg16-view-rows-need-barrier" /> <Cite id="postgres--pg16-view-security-barrier-use" />
+
+</Reveal>
+
+### How two policies combine
+
+Permissive policies, the default, add up with `OR`; restrictive ones narrow with `AND`. <Cite id="postgres--pg16-rls-permissive-or-restrictive-and" /> A policy with no `TO` applies to every role. <Cite id="postgres--pg16-rls-policy-default-public" />
+
+Support asks to see rides with an open ticket, `r1` and `r4`. Written without `TO`, the policy also shows `z2` ride `r4` to the `z1` manager:
+
+<Reveal label="Show the too-wide policy and its repair">
+
+<Card step="support_policy" />
+
+<Card step="support_repair" />
+
+</Reveal>
+
+A restrictive "open ticket" policy added for the API role would instead leave that manager only `r1`. A role with only restrictive policies gets no rows. <Cite id="postgres--pg16-rls-restrictive-alone-nothing" />
+
+### The loader and the report job
+
+Writing every zone, and counting every zone, each need their own rule.
+
+A rerun-safe load needs more than an insert policy: `ON CONFLICT (zone, ride_id) DO NOTHING` needs `SELECT` on the conflict columns, <Cite id="postgres--pg16-on-conflict-select-columns" /> and the proposed rows are checked against `SELECT` policies. <Cite id="postgres--pg16-rls-on-conflict-needs-select" /> So our loader holds `SELECT` and `INSERT` and one policy for all commands that allows every row. The policy grants no SQL privilege.
+
+A job that must read every row should fail, not shrink. It runs as its own `BYPASSRLS` login with only the table operations it needs, and with `row_security = off`. That setting raises an error where a policy would otherwise apply, even one that allows every row, and does not affect bypass roles. <Cite id="postgres--pg16-rls-row-security-off" /> <Cite id="postgres--pg16-rls-silent-omission" /> It does not notice a table whose row security is disabled, so check each table the job relies on. `pg_dump` sets it off by default. <Cite id="postgres--pg16-dump-row-security-off" />
+
+<Reveal label="Show the loader policy, the load and the report guard">
+
+<Card step="loader_policy" />
+
+<Card step="load" />
+
+`ON CONFLICT DO UPDATE` raises an error, not a skip, when the existing row fails the `UPDATE` policy. <Cite id="postgres--pg16-rls-on-conflict-update-errors" />
+
+<Card step="report_guard" />
+
+</Reveal>
+
+### Which one to use
+
+Pick by who reaches the data and what must stay hidden.
+
+<WhichOne />
+
+<Reveal label="Show the same ideas on Snowflake">
+
+Snowflake has them as policy objects: a row access policy decides whether a row can be viewed, <Cite id="snowflake--row-access-policy-definition" /> and a masking policy changes what a column shows at query time. <Cite id="snowflake--dynamic-masking-at-query-time" /> The row policy is evaluated first <Cite id="snowflake--row-access-before-masking" /> and runs with the policy owner's role. <Cite id="snowflake--row-access-policy-owner-role" /> Both need Enterprise Edition or higher. <Cite id="snowflake--row-access-enterprise" /> <Cite id="snowflake--masking-enterprise" />
+
+Use masking when everyone runs the same query and values differ by role. Hidden in output is not secret from everyone: a role that sees clear values can copy them into a column others read, <Cite id="snowflake--masking-copy-leaks-value" /> and a column hidden by a projection policy can still be used in a filter. <Cite id="snowflake--projection-hidden-still-filterable" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## One zone in a big table
+
+What matters at size is how many rows or pages a zone read must visit, not how many it returns.
+
+<ZoneShare />
+
+The first pressure is those candidate rows and pages: an unindexed lookup can scan the full table. A B-tree index with `zone` first may help a selective lookup, <Cite id="postgres--pg16-multicolumn-leading-columns" /> while a large zone or a broad range can still favour a scan. One policy that reads the request zone replaces 200 policies that would each name a zone.
+
+<Reveal label="Show a test plan and what a condition costs">
+
+<PlanFixture />
+
+A policy expression is evaluated for each row before the query's own conditions, though leakproof functions may go first. <Cite id="postgres--pg16-rls-before-user-conditions" /> <Cite id="postgres--pg16-rls-leakproof-first" /> A condition on the row's own columns is the simplest and best-performing case. <Cite id="postgres--pg16-rls-row-only-best" /> A mapping lookup, a `security_barrier` view <Cite id="postgres--pg16-view-barrier-slower" /> or a Snowflake secure view <Cite id="snowflake--secure-view-slower" /> <Cite id="snowflake--row-access-mapping-table-cost" /> can cost more.
+
+</Reveal>
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Test as each role, never as an administrator, and count rides per zone.
+
+<ReaderCounts />
+
+- Include a request that sets no zone, and every view and table built from `rides`.
+- A role that should see rows and gets none is a fault too: a hidden row raises no error.
+
+<Reveal label="Show the count query and three catalog looks">
+
+<Card step="count_per_zone" />
+
+Is row security on for every table that needs it? <Cite id="postgres--pg16-pg-class-rowsecurity" />
+
+<Card step="rls_on" />
+
+Which roles, kind and condition does each policy have? `public` among the roles means everyone. <Cite id="postgres--pg16-pg-policies-qual" />
+
+<Card step="policies" />
+
+Who goes around all of them? Superusers do, even without the `BYPASSRLS` attribute. <Cite id="postgres--pg16-rls-superuser-bypass" /> <Cite id="postgres--pg16-pg-roles-bypassrls" /> For each role listed, also check who is allowed to `SET ROLE` to it. <Cite id="postgres--pg16-role-attributes-not-inherited" />
+
+<Card step="bypassers" />
+
+</Reveal>
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Row policies are one layer; the owner, superusers, backups and copies are others.
+
+
+### What breaks, and how you repair it
+
+A filtered result looks like a true result, so monitoring must know what each role should see.
+
+- **An owner's view returns every zone.** A per-zone count as `ops_api` with `z1` shows `z2`. Grant its readers the base columns and set `security_invoker`, in one transaction.
+- **A pool keeps the last zone.** A request that sets nothing returns rows. Set the zone per transaction, deploy, then close the old connections.
+- **A policy with no `TO` widens roles.** Counts rise and the policy lists `public`. Recreate it `TO support`.
+- **The loader is refused.** Its `ON CONFLICT` insert errors. Add the loader policy and rerun the file.
+- **The report publishes zeros.** Rides arrived but totals are 0. Use its own bypass login with `row_security = off`, then rerun the day.
+- **A totals table shows every zone.** The per-role count catches it. Add its policy and switch it on in one transaction.
+- **No policy yet.** Application roles read zero rows. Create policies in the transaction that switches row security on.
+
+<Reveal label="Show crashes, reruns and empty days for these repairs">
+
+- **View:** a crash rolls both changes back, and running it again sets the same option. Rows already read stay read, so check who queried. `FORCE` alone is not the fix: an owner's view then returns nothing, and an owner's own backfill changes 0 rows with no error.
+- **Pool:** a session value stays until the session ends, so a code fix alone leaves it behind. A crash mid-request rolls back and a retry sets the zone again. Refuse a user with no zone rather than showing "0 rides".
+- **Support policy:** drop and recreate in one transaction. A crash leaves it wide, so run it again; running it twice ends the same. The fastest containment is the drop alone, after which support sees less.
+- **Loader:** a failed load rolled back, and a rerun inserts only missing keys. Two loaders of one file meet on the primary key. An empty file inserts nothing.
+- **Report job:** a crash leaves the old totals. With no new load, a rerun gives the same rows; a second runner waits on the lock. A completed empty zone publishes 0; a zone with no completion record keeps its old total, marked incomplete, and alerts.
+- **Totals table:** switch it on in the same transaction as its policy, and stop rebuilding it with drop and create.
+- **No policy:** a disabled table ignores its policies, so you can create them first.
+
+</Reveal>
+
+### Copies and totals
+
+A table built from `rides`, such as a daily total or an export, is a different table: policies on `rides` do not follow it.
+
+We put the same rule on the totals table, using its own `zone` column. We replace totals with `DELETE` and `INSERT` in one transaction, which keeps the table, its policies and its grants. <Cite id="postgres--pg16-transaction-bundles-steps" />
+
+Our publish, at Read Committed, takes one advisory lock as its own statement. <Cite id="postgres--pg16-advisory-xact-lock-waits" /> One statement then fixes the day's completed zones and counts their rides, so a load that commits later waits for the next run. <Cite id="postgres--pg16-two-selects-differ" /> The loader commits rides and a completion record together, and the record stays.
+
+<Reveal label="Show the totals policy, the publish and its empty-day rules">
+
+<Card step="totals_policy" />
+
+<Card step="publish" />
+
+Exactly the zones it counted are deleted and inserted again. A completed zone with no rides publishes 0. A zone with no completion record gets no new total: an old one stays, marked incomplete, and the job reports the zone. With no new load, running it again, or a second runner waiting on the lock, gives the same rows.
+
+</Reveal>
+
+### Writers and keys
+
+We do not grant `TRUNCATE`, which row security does not cover.
+
+<Reveal label="Show the rules for a writer limited to one zone">
+
+A writer limited to one zone needs an effective `WITH CHECK`, and every unique key it can reach that must keep zones apart includes `zone`. With the key on `ride_id` alone, a duplicate error tells a `z1` writer that a `z2` ride has that id. Check every unique key such a writer can reach.
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud before you open each one.
+
+<Reveal question="The app already filters by tenant. Why policies?">
+
+**Strong:** every other path to the table skips that filter, while a policy applies to the role whatever query it sends. I keep the filter too if it helps the plan.
+
+**Weak:** "The filter is enough."
+
+</Reveal>
+
+<Reveal question="One pooled login: how does the database know the tenant?">
+
+**Strong:** trusted code sets a value per transaction. A session value leaks to the next request, and anyone who can send SQL can set it.
+
+**Weak:** "Set it when the connection opens."
+
+</Reveal>
+
+<Reveal question="Who is not stopped by row policies?">
+
+**Strong:** the owner unless forced, superusers, `BYPASSRLS` and anyone who can `SET ROLE` to such a role, owner's views, constraint checks, `TRUNCATE`, and copies in other tables.
+
+**Weak:** "Nobody, the database enforces it."
+
+</Reveal>
+
+<Reveal question="How do you test it?">
+
+**Strong:** log in as each role, count per zone, include a request with nothing set, and cover every view and derived table.
+
+**Weak:** "Run the query as admin and read the policy."
+
+</Reveal>
+
+<Reveal question="A person moves zones at noon. When does access change?">
+
+**Strong:** at Read Committed, the next statement after the commit. A running statement or older snapshot keeps the old mapping; if that matters, I end the sessions and confirm none is left.
+
+**Weak:** "Immediately."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 20 minutes, and write each answer before you open it.
+
+Every question uses `rides` with `r1` to `r3` in zone `z1` and `r4`, `r5` in zone `z2`; `r1` and `r4` have an open ticket. Row security is enabled and not forced. The table owner is a separate role that nobody logs in as. The API role `ops_api` is not the owner, has no `BYPASSRLS`, and has the policy `zone = nullif(current_setting('app.zone', true), '')`.
+
+<Reveal question="1. The table owner created a view ride_list without options, selecting zone, ride id and fare of all rides. ops_api, with app.zone set to z1, may select from it and holds no grant on rides. How many rows does it get, and what do you change?">
+
+Five: the view uses the owner's rights and policies, and the owner is not stopped. Set `security_invoker = true` and give `ops_api` `SELECT` on the columns the view reads, in one transaction; then it gets three. Without that grant it is refused. Forcing row security on the owner instead gives zero rows, since no policy names the owner.
+
+</Reveal>
+
+<Reveal question="2. A handler runs SET app.zone = 'z1', outside a transaction, on a pooled connection with no earlier setting. A second handler, which sets nothing, gets the same connection. What does it see? Fix the code and what is already running.">
+
+All three `z1` rides: the session value survives. Set it with `set_config(..., true)` inside each request's transaction, refuse a request with no zone, then close the pooled connections the old code touched. Changing only the second handler leaves the value on the connection.
+
+</Reveal>
+
+<Reveal question="3. Someone added CREATE POLICY ticket ON rides FOR SELECT USING (has_ticket). ops_api holds SELECT on the non-email columns and app.zone is z1. Which rides does it see?">
+
+`r1`, `r2`, `r3` and `r4`: the policy has no `TO`, so it applies to every role, and permissive policies add up with `OR`. Replace it, in one transaction, with the same policy `TO support`.
+
+</Reveal>
+
+<Reveal question="4. A nightly job logs in as a role with SELECT on rides, no policy and no BYPASSRLS. It counts rides for each zone in a zone list and replaces the day's totals. The loader commits each zone's rides and one completion record per zone and day together. Since row security was switched on, the job writes 0 everywhere and succeeds. Explain and repair. What do you publish for a recorded zone with no rides, and for a zone with no record?">
+
+No policy shows that role any row, and hidden rows raise no error. Give the job its own `BYPASSRLS` login with only the table operations it needs, and `row_security = off` so that losing the attribute raises an error. Take a lock, take the day's completed zones and counts in one statement, replace exactly those, then rerun the day. A recorded zone with no rides publishes 0. A zone with no record gets no new total; an old one stays, marked incomplete, and the job alerts. A load that lands during the run waits for the next publish. With no new load, a rerun or a second runner gives the same rows.
+
+</Reveal>
+
+<Reveal question="5. ops_api must never read rider_email. It belongs to no other role, and PUBLIC has no grant on the table. A colleague ran REVOKE SELECT (rider_email) ON rides FROM ops_api after an earlier GRANT SELECT ON rides TO ops_api. Is it done? What changes if it had memberships?">
+
+No: a table-level grant is not reduced by a column-level revoke. Revoke `SELECT` on the table and grant the allowed columns, in one transaction. With memberships or a `PUBLIC` grant, remove the table or email `SELECT` there too, and test as the connected role.
+
+</Reveal>
+
+</section>

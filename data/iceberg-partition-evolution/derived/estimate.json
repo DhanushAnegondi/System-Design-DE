@@ -1,0 +1,88 @@
+{
+  "estimates": [
+    {
+      "id": "kafka_partitions",
+      "value": 13,
+      "unit": "partitions",
+      "formula": "ceil(peak_events_per_second / consumer_events_per_second)",
+      "inputs": {
+        "peak_events_per_second": 50000,
+        "consumer_events_per_second": 4000
+      },
+      "label": "Kafka partitions needed",
+      "decides": {
+        "headline": "Kafka partitions or more",
+        "text": "with fewer, the group cannot run enough consumers that each own a partition. Leave headroom, because adding partitions later can move keys."
+      }
+    },
+    {
+      "id": "hot_partition_rate",
+      "value": 10000,
+      "unit": "events/second",
+      "formula": "peak_events_per_second * hot_key_share",
+      "inputs": {
+        "peak_events_per_second": 50000,
+        "hot_key_share": 0.2
+      },
+      "label": "load from the busiest key",
+      "decides": {
+        "headline": "events per second into one partition",
+        "text": "more than one consumer handles under these inputs. One key stays in one partition, so a higher count does not fix it. Change the key, or give up per-key order."
+      }
+    },
+    {
+      "id": "day_partition",
+      "value": 273972602.74,
+      "unit": "bytes",
+      "formula": "table_bytes / days",
+      "inputs": {
+        "table_bytes": 100000000000,
+        "days": 365
+      },
+      "label": "partition by day",
+      "decides": {
+        "headline": "per day",
+        "text": "under the 1 GB guidance, so do not partition this table by day."
+      }
+    },
+    {
+      "id": "month_partition",
+      "value": 8333333333.33,
+      "unit": "bytes",
+      "formula": "table_bytes / months",
+      "inputs": {
+        "table_bytes": 100000000000,
+        "months": 12
+      },
+      "label": "partition by month",
+      "decides": {
+        "headline": "per month",
+        "text": "over the 1 GB guidance, so month is a candidate partition column."
+      }
+    },
+    {
+      "id": "max_partitions",
+      "value": 100,
+      "unit": "partitions",
+      "formula": "table_bytes / min_partition_bytes",
+      "inputs": {
+        "table_bytes": 100000000000,
+        "min_partition_bytes": 1000000000
+      },
+      "label": "partition values at most",
+      "decides": {
+        "headline": "partition values at most, if rows spread evenly",
+        "text": "a column with more distinct values than this, such as a customer id with thousands, is a clustering candidate and not a partition column."
+      }
+    }
+  ],
+  "terms": {
+    "peak_events_per_second": "events per second at peak",
+    "consumer_events_per_second": "events per second per consumer",
+    "hot_key_share": "share on the busiest key",
+    "table_bytes": "table",
+    "days": "days",
+    "months": "months",
+    "min_partition_bytes": "smallest partition"
+  }
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "catalog_name": "capture",
+    "table_namespace": "db",
+    "table_name": "orders_naive",
+    "metadata_location": "warehouse/naive/db/orders_naive/metadata/00005-67567d9f-384c-4b2a-a79f-b004eab7b358.metadata.json",
+    "previous_metadata_location": "warehouse/naive/db/orders_naive/metadata/00004-fa24ca6d-e3d2-4bb9-adca-d38104da1cc9.metadata.json",
+    "iceberg_type": "TABLE"
+  }
+]

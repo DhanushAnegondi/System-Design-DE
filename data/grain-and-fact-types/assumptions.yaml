@@ -1,0 +1,25 @@
+# M2 claim 28 (content/claims/m2.md). Stated assumptions, not measurements.
+estimation:
+  rides_per_day: 20000
+  days_per_year: 365
+  stations: 800
+
+terms:
+  rides_per_day: completed rides a day (assumed)
+  days_per_year: days
+  stations: stations with a reading every time (assumed)
+  hours_per_day: readings a day
+
+estimates:
+  ride_rows:
+    expr: rides_per_day * days_per_year
+    unit: rows
+    label: transaction fact, one row per completed ride, in a year
+  nightly_rows:
+    expr: stations * days_per_year
+    unit: rows
+    label: snapshot read once a night, in a year
+  hourly_rows:
+    expr: stations * hours_per_day * days_per_year
+    unit: rows
+    label: snapshot read every hour, in a year

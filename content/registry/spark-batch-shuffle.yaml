@@ -1,0 +1,50 @@
+title: 'Spark batch'
+summary: How one nightly job splits into stages and tasks, what the shuffle moves, and why one task can run alone.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- spark--cluster-executors
+- spark--task-unit-of-work
+- spark--dataframe-lazy
+- spark--transformations-lazy
+- spark--job-spawned-by-action
+- spark--job-divided-into-stages
+- spark--stages-separated-by-shuffle
+- spark--explain-partial-sum-then-exchange
+- spark--one-task-per-partition
+- spark--shuffle-key-values-colocated
+- spark--join-and-bykey-shuffle
+- spark--shuffle-expensive-io
+- spark--map-output-sorted-to-file
+- spark--recompute-without-persist
+- spark--lost-cached-partition-recomputed
+- spark--cache-drops-lru
+- spark--files-max-partition-bytes
+- spark--files-open-cost
+- spark--shuffle-partitions-default
+- spark--aqe-enabled-default
+- spark--aqe-coalesce-enabled-default
+- spark--task-max-failures-default
+- spark--task-max-failures-value
+- spark--stage-max-attempts-default
+- spark--speculation-off-by-default
+- spark--task-updates-may-apply-twice
+- spark--web-ui-task-summary
+- spark--web-ui-shuffle-spill
+- spark--web-ui-stage-shuffle-columns
+- spark--aqe-skew-join-split
+- spark--shuffle-spills-to-disk
+- iceberg--spark-insert-overwrite-atomic
+- iceberg--spark-overwrite-default-static
+- iceberg--spark-static-overwrite-filter
+- iceberg--spark-static-overwrite-all
+components: [C2, C3]
+versions: {spark: '4.3.0'}
+evidence: docs
+related: [spark-joins-and-aqe, local-and-distributed-aggregation, partitioning-and-bucketing]
+listing:
+  media:
+    src: /stills/spark-batch-shuffle.png
+    alt: A job from its read stage through the shuffle to its final stage and the day's report

@@ -1,0 +1,12 @@
+{
+  "3112105780003989953": [
+    {
+      "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.parquet",
+      "records": 155,
+      "bytes": 8408,
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      }
+    }
+  ]
+}
