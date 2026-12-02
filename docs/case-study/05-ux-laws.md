@@ -2,7 +2,7 @@
 
 The owner named ten UX laws and asked that every page follow them. Each law became a few short rules with an id, a check and an enforcer.
 About half are proven by a Playwright or unit test on every build. The rest are judged by a review seat looking at real screenshots.
-Known breaks live in a debt file that may only shrink.
+Known breaks live in a debt file that may only shrink; it has been empty since 2026-12-01.
 
 ## Where the laws came from
 
@@ -50,11 +50,11 @@ Other families were added as the owner reviewed pages: R (references), HD (heade
 | HI-2 | A stage opens on step 0, paused, with a default selected | `ux-laws.spec.ts:171` | test | none |
 | HI-3 | The sidebar opens only the current group | Design seat | review | none |
 | HI-4 | At most 7 h2 per page | `ux-laws.spec.ts:198` | test | none |
-| MI-1 | At most about 5 rows per container | `ux-laws.spec.ts:211` | test | 4 pages |
+| MI-1 | At most about 5 rows per container | `ux-laws.spec.ts:211` | test | none (4 pages until f51848b3) |
 | MI-2 | State needed later stays on screen | Design seat | review | none |
-| MI-3 | A read-out is at most 3 lines. A caption is one sentence | `ux-laws.spec.ts:226` | test | 5 pages at 390 |
+| MI-3 | A read-out is at most 3 lines. A caption is one sentence | `ux-laws.spec.ts:226` | test | none (5 pages at 390 until f51848b3) |
 | MI-4 | Production scale shows aggregates, about 5 groups at most | Design seat | review | none |
-| FI-1 | Every control's hit area is at least 24 x 24 px | `ux-laws.spec.ts:237` | test | 1 page, drawn targets |
+| FI-1 | Every control's hit area is at least 24 x 24 px | `ux-laws.spec.ts:237` | test | none (1 page, drawn targets, until f51848b3) |
 | FI-2 | At 390 the control row stays in reach of the frame it drives | `stage-bar.spec.ts`, design seat | test, review | none |
 | FI-3 | Hit areas are rest-pose shapes. Nav rows are clickable full width | Design seat | review | none |
 | SI-1 | A bordered pill in the shell is a control. Static labels are plain mono text | Design seat | review | none |
@@ -142,26 +142,26 @@ Review-only rules are the ones a machine cannot judge well: one moving focus (SA
 
 `site/tests/e2e/ux-laws.debt.json` lists breaks known when a test was added. The spec reads it and compares exactly, so a new or worse break fails, and a fixed break must be taken out of the file too (`site/tests/e2e/ux-laws.spec.ts:16-20`). The rule is to never add to it and to delete a line when it is fixed (`playbook/ux-laws.md:8`).
 
-Open now, with the count of breaks per page:
+The file is empty (`{}`) since commit f51848b3 on 2026-12-01. The owner made an empty file a condition for the first public push (`ledger/lanes.md`, open item 7).
 
-| Law | Page | Breaks |
-|---|---|---|
-| MI-1 | `/concepts/delta-log-same-commit/` | 1 |
-| MI-1 | `/concepts/kafka-partitions-offsets-groups/` | 1 |
-| MI-1 | `/concepts/source-target-reconciliation/` | 2 |
-| MI-1 | `/questions/idempotent-hourly-orders-load/` | 2 |
-| MI-3 at 390 | `/concepts/errors-and-replay/` | 4 |
-| MI-3 at 390 | `/concepts/iceberg-one-commit/` | 4 |
-| MI-3 at 390 | `/concepts/iceberg-partition-evolution/` | 5 |
-| MI-3 at 390 | `/concepts/kafka-partitions-offsets-groups/` | 5 |
-| MI-3 at 390 | `/questions/idempotent-hourly-orders-load/` | 4 |
-| FI-1, drawn targets at 1440 | `/concepts/iceberg-one-commit/` | 33 |
-| FI-1, drawn targets at 390 | `/concepts/iceberg-one-commit/` | 35 |
+On 2026-11-30 it held 11 lines on 6 pages: MI-1 on 4 pages (6 breaks), MI-3 at 390 px on 5 pages (22 breaks) and FI-1 on `/concepts/iceberg-one-commit/` (33 drawn targets at 1440, 35 at 390) (measured, `results/open-fixes/item7/debt-before.json`, development repo). The debt sat on the earliest pages, built before the laws were tests.
 
-The pattern is clear from the list. Debt sits on the earliest pages, built before the laws were tests. The FI-1 lines are the hover targets drawn inside the 3D Iceberg block, which are smaller than 24 px.
+How each law was cleared (f51848b3 commit message; `results/open-fixes/item7/`):
+
+| Law | Fix |
+|---|---|
+| MI-1 | Example tables over 5 rows split into parts under one caption (source-target-reconciliation, delta-log-same-commit, kafka-partitions-offsets-groups, the idempotent load's snapshots by day). Size-estimate tables are exempt; the exemption is written in `playbook/ux-laws.md` |
+| MI-3 | Stage read-outs cut to 3 lines or fewer at 390 px (errors-and-replay, iceberg-partition-evolution). With the owner's agreement the shared captions in `data/orders/captions/*.yaml` and the Kafka step text in `src/sdde/capture/kafka.py` were shortened too, and the traces rebuilt |
+| FI-1 | 24 px transparent hit squares over the Iceberg file marks; the drawing is unchanged |
+
+One lesson came out of it (`ledger/lessons.md`, 2026-12-01): an MI-1 exemption for size estimates had never matched, because the spec looked for a label the table card does not set. Fixing the selector changed the rule silently, so the exemption is now recorded in the playbook in the same commit. Read-out lines are measured with the spec's own method in a headless browser at 390 px; a headed browser over-counted one Kafka step as 4 lines.
+
+Still open after item 7 (not debt, `ledger/state/2026-12-01-laneA-11.md`): a tap at 390 px once landed on the neighbouring Iceberg file mark, and no real phone was checked.
 
 ## First-five-minutes audit
 
 Before any page is shown to the owner it gets a first-five-minutes audit (`first-five-minutes-audit` skill). An auditor walks the first five minutes a newcomer spends on the page, logs every friction step, scores it out of 20 and writes the fix list. The target is 14 or more (DS-8; project `CLAUDE.md`, design rules, owner rule of 2026-11-28).
 
 It is a gate, not a test. It runs once per page in the same single review round as the design, fact and code seats.
+
+At the section end on 2026-12-01 the whole site scored 14 of 20: a pass with no margin (`results/section-end/summary.md`). Its three top frictions were a static figure as the first view, no start action on the home page, and a subline about pointing. Item 10 fixed all three (topics open in the interactive view, one Start or Continue button, a value line with the topic count) and the score rose to 16 of 20 (b1036b1d; DL-N3 in `taste/decision-log.md`). The target of 17 was missed by one point: the home first screen is still a text list (`ledger/state/2026-12-01-laneA-11.md`).

@@ -1,7 +1,7 @@
 # 01 Overview
 
 The site teaches data-engineering system design: core concepts, interview questions, and the data flow behind each, shown with boards, simulators and animation.
-It was planned and built in six days, 2026-11-25 to 2026-11-30, by one owner directing AI agents. This module states what was built, for whom, and how to read the rest.
+It was planned and built in seven days, 2026-11-25 to 2026-12-01, by one owner directing AI agents. This module states what was built, for whom, and how to read the rest.
 
 ## What the site is
 
@@ -29,26 +29,29 @@ The second rule was relaxed on 2026-11-26. Whole architectures are explained fro
 
 ## Outcome so far
 
-Counts measured at commit 8ac386ba (batch 36, the last committed batch), with `git ls-tree` and `git show` at that commit, never the working tree. Rows without a commit are measured on 2026-11-30.
+Counts measured at commit 5fe498c0 (2026-12-01, after the open-issues work), with `git ls-tree` and `git show` at that commit, never the working tree. Rows that name another source say so.
 
 | Measure | Value | Source |
 |---|---|---|
 | Topics planned | 112 across 9 tracks | `content/curriculum.yaml`, rows with a track |
 | Topics by type | 91 concept, 17 question, 4 troubleshooting | `content/curriculum.yaml` |
 | Topics by track | storage 13, ingestion 10, modeling 10, streaming 10, quality 13, platform 13, method 3, questions 9, patterns 31 | `content/curriculum.yaml` |
-| Page files | 91 concept files, 20 question files | file count of `site/src/content/concepts` and `site/src/content/questions` |
-| Batches | batches 4 to 36 closed; batch 37 (topic J2) in progress and not committed; the queue ends at 37 | `ledger/lanes.md` batch queue |
-| Commits | 293 on branch slice-1, up to 8ac386ba | `git log` |
-| Commits per day | 11-25: 224, 11-26: 7, 11-27: 30, 11-28: 14, 11-29: 12, 11-30: 6 | `git log --date=short` |
-| Agent runs logged | 458 rows, 11-25 to 11-29 | `ledger/<date>/runs.jsonl` |
-| Agent trace rows | 115 | `ledger/agent-trace.md` |
-| Unit and component tests in one batch gate (the scripted build and test run that closes each batch) | 4,501 passed, 39 skipped, 192 files | batch 36 gate, `results/batch36/gate-fix/vitest.txt` |
-| Owner text messages | 141, plus 323 screenshot-only messages | owner prompt export, counted per day |
-| Days | 6 | 2026-11-25 to 2026-11-30 |
+| Page files | 91 concept files, 21 question files (the 4 troubleshooting topics use the question route) | file count of `site/src/content/concepts` and `site/src/content/questions` |
+| Batches | batches 4 to 37 closed; batch 37 (topic J2) was the last in the queue (7f98d90b) | `ledger/lanes.md` batch queue |
+| Open-issues work | items 1, 2 and 3, 4, 7, 9 and 10 of the open list, and a breadcrumb, each one commit | `git log fb4ba678..5fe498c0`; [02-timeline.md](02-timeline.md) |
+| Commits | 311 on branch slice-1, up to 5fe498c0 | `git rev-list --count` |
+| Commits per day | 11-25: 224, 11-26: 7, 11-27: 30, 11-28: 14, 11-29: 12, 11-30: 15, 12-01: 9 | `git log --date=short` |
+| Agent runs logged | 458 rows, 11-25 to 11-29; no runs file after 11-29 | `ledger/<date>/runs.jsonl` |
+| Agent trace rows | 239 (measured on 2026-12-01, working tree) | `ledger/agent-trace.md` |
+| Unit and component tests in one gate run (the scripted build and test run that closes each step) | 4,686 passed, 39 skipped, 198 files | item 10 gate, `results/item10/gate/vitest.txt` |
+| UX-law debt | 0 entries (the file is `{}`) | `site/tests/e2e/ux-laws.debt.json`; [05-ux-laws.md](05-ux-laws.md) |
+| First-five-minutes score | 16 of 20 after item 10, up from 14 | `b1036b1d` commit message; `results/section-end/summary.md` |
+| Owner text messages | 141, plus 323 screenshot-only messages, 11-25 to 11-30; 12-01 not counted | owner prompt export, counted per day |
+| Days | 7 | 2026-11-25 to 2026-12-01 |
 
 Two caveats:
 
-- The curriculum `status` field reads 104 draft and 8 planned. It was not updated as batches closed, so the batch queue in `ledger/lanes.md` is the better progress record (inferred from comparing the two).
+- The curriculum `status` field reads 105 draft and 7 planned. It was not updated as batches closed, so the batch queue in `ledger/lanes.md` is the better progress record (inferred from comparing the two).
 - The 224 commits on 11-25 are mostly small merges of phase 0 and component lab tickets from separate worktrees (`git log`, subjects starting "merge:").
 
 ## What did not go as planned
@@ -57,6 +60,8 @@ Two caveats:
 - Most first review verdicts were FAIL. The design review failed its one round in all 28 batches from 10 to 37 (measured: first VERDICT line of each `results/batch<N>/review-design.md`). The fix pass then closed the MUST FIX items before the gate.
 - The owner had to point out the same classes of fault more than once. Each repeat became a rule, a test or a script ([02-timeline.md](02-timeline.md) corrections table).
 - Running three build lanes at once on a 16 GB machine crashed workers on 11-29 (`ledger/lanes.md` header).
+- The section-end design look and the one Fable final gate both failed on question pages (2026-12-01, `results/section-end/summary.md`). The owner then made four calls, built as item 10 (b1036b1d).
+- The first public push was held: the owner wanted the UX-law debt empty and the site clean first (`ledger/state/2026-11-30-laneP-2.md`).
 
 ## How to read this case study
 

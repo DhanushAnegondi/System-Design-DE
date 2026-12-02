@@ -1,6 +1,6 @@
 # How System Design for Data Engineers was built
 
-A case study of a six-day build, 2026-11-25 to 2026-11-30, in which one owner directed AI agents to make a site that teaches data-engineering system design.
+A case study of a seven-day build, 2026-11-25 to 2026-12-01, in which one owner directed AI agents to make a site that teaches data-engineering system design.
 It records what the owner asked for, every change of direction and correction, and the pipeline, checks and agents that came out of them.
 Each claim points at the file it comes from; each number is marked measured or inferred.
 
@@ -24,7 +24,7 @@ Each claim points at the file it comes from; each number is marked measured or i
 
 ## About the paths
 
-Paths under `ledger/`, `taste/`, `playbook/`, `results/`, `agent-skills/`, `.claude/` (including the named skills such as `official-docs-only` and `legit-data`), `docs/` (other than `docs/case-study/` and `docs/plan/02-design-system.md`), `components/`, `scripts/publish/`, and the root `CLAUDE.md` name files in the private development repository. They are not in the public repository. They are cited so the record can be checked by anyone with access.
+Paths under `ledger/`, `taste/`, `playbook/`, `results/`, `agent-skills/`, `.claude/` (including the named skills such as `official-docs-only` and `legit-data`), `docs/` (other than `docs/case-study/` and `docs/plan/02-design-system.md`), `components/`, `scripts/publish/`, `scripts/gate.ps1` and `scripts/gate.sh`, and the root `CLAUDE.md` name files in the private development repository. They are not in the public repository. They are cited so the record can be checked by anyone with access.
 
 ## One page
 

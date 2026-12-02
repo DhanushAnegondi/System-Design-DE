@@ -1,6 +1,6 @@
 # 02 Timeline
 
-Six days, 2026-11-25 to 2026-11-30: a component lab, a first look, a redesign, then batches 4 to 37 of up to three topics each through one fixed pipeline.
+Seven days, 2026-11-25 to 2026-12-01: a component lab, a first look, a redesign, batches 4 to 37 of up to three topics each through one fixed pipeline, then the open-issues work.
 The owner changed direction often. Each change is listed below with the date it was set, the date it was reversed, and what replaced it.
 A second table lists every fault the owner had to point out and the rule or check it produced.
 
@@ -104,9 +104,37 @@ Owner requests:
 - Push a slim version of the site with only the relevant files to the public repository.
 
 Built:
-- Batches 31 to 36 committed (ac1f3d00, e13424f1, 80f08f1c, 8f0133b0, af3a64a2, 8ac386ba). Batch 37 (J2) in progress (`ledger/lanes.md`).
+- Batches 31 to 37 committed (ac1f3d00, e13424f1, 80f08f1c, 8f0133b0, af3a64a2, 8ac386ba, 7f98d90b). Batch 37 (J2) was the last row of the queue (`ledger/lanes.md`).
 - Lane F scope cut to six open items; three deferred (`ledger/lanes.md` "Lane F open list").
-- A publish tool: slim export of a commit to the public repo, with a privacy gate (246b2650).
+- A publish tool: slim export of a commit to the public repo, with a privacy gate (246b2650). The exported copy's own tests pass without dev-only files (431f3932).
+
+### 2026-11-30, evening: open item 1, model routing, the push held
+
+Owner requests:
+- New model routing: builds on Opus at medium effort or Sonnet at high effort, by task; every review on Sonnet at medium effort or Haiku at high effort; Fable only as the final gate (`playbook/routing.md`, first rule).
+- A breadcrumb on every concept and question page: Home / track / topic (`ledger/state/2026-12-01-laneA-11.md`).
+- Hold the first public push: "clear and clean implementation", everything accessible and clean first (`ledger/state/2026-11-30-laneP-2.md`).
+
+Built:
+- Open item 1: the hourly orders load no longer drops a change that an older transaction commits after a newer one was loaded. The source trigger now makes `updated_at` strictly increase per row; a two-session test was seen RED, then GREEN (14e4bf8e; `results/open-fixes/item1/`).
+- The routing change, encoded in `playbook/routing.md`, `.claude/rules/pstack-models.md` and a test that failed on the old table (88cbfe17).
+- The owner upgraded Git for Windows, so the publish clone can reach the public repo over https (`ledger/2026-11-30/logs.md`, lane P). Exports ran without a push from here on.
+
+### 2026-12-01: open items, section-end steps, the owner's four calls
+
+Owner requests:
+- After item 9, four calls on the final gate's findings: remove "How this was made" from the pages that still had it; put the question title block on one left edge; make the question h1 the curriculum title with the prompt under it (left to the lead, decided as below); fit the architecture board at 1280 px and apply the first-five-minutes fixes (`ledger/state/2026-12-01-laneA-11.md` "Waiting on the user").
+- Push the slim copy as a pull request, not straight to the main branch, and open issues from the open list (`ledger/state/2026-11-30-laneP-2.md`).
+
+Built:
+- Open items 2 and 3: every edge into a node gets its own arrowhead, and no board has a wire crossing. Over 118 boards at 1440 and 390 px, shared arrowheads went from 41 and 30 to 0 and 0, crossings from 16 and 16 to 0 and 0 (measured, 30a26b2a; `results/open-fixes/item2/`, `item3/`).
+- The breadcrumb, on the shadcn breadcrumb restyled with site tokens (60711853; `results/open-fixes/crumbs/`).
+- Open item 4: five pages brought under 11,000 px at 390 px by moving second-order detail behind Reveal. A new measuring script found 51 of 112 pages over the limit before the fix (measured, c0ef6c02; `results/open-fixes/item4/baseline-fresh.txt`).
+- Open item 7: the UX-law debt file emptied (f51848b3; see [05-ux-laws.md](05-ux-laws.md)).
+- A publish fix: the export pulls `origin main` by name, so the push tests pass (b5e69aab).
+- Open item 9: the per-section steps over all 9 sections: full suites, the verify skill's 6 flows, a design look, the first-five-minutes audit (14 of 20) and one Fable final gate, which failed on 2 product calls (0bb7541a; `results/section-end/summary.md`).
+- Item 10, the owner's four calls (b1036b1d; `results/item10/`): "How this was made" removed from 38 pages; question h1 is the curriculum title with the prompt as a lead paragraph; the board fits its frame at about 1280 px; topics open in the interactive view; home has one Start or Continue button and a line with the topic count. First-five-minutes score 14 to 16 of 20 (measured by the audit, `b1036b1d` message).
+- The export keeps the claim sheets and leaves out `site/AGENTS.md` (3031d843, 5fe498c0).
 
 ## Batches and commits
 
@@ -120,7 +148,7 @@ One batch is three topics in curriculum order (`playbook/pipeline.md`). Commit s
 | 22 to 24 | A4, A5, B4, B6, B7, G4, C2, C3 | 114cec45, 9f16c151, 3aff1cf4 (inferred) | 11-29 |
 | 25 to 30 | C4 to C7, G2, G3, G5, G6, G12, G14, D1 to D3, D5 to D7, I2, I3 | 25b10f1d to fab75513 | 11-29 |
 | 31 to 36 | E1 to E3, E5, E6, F1 to F5, G7 to G11, G13, G15, J1 | ac1f3d00 to 8ac386ba | 11-30 |
-| 37 | J2 | not committed | 11-30 |
+| 37 | J2 | 7f98d90b | 11-30 |
 
 Topic ids per batch come from `results/batch<N>/` folder names and the batch queue in `ledger/lanes.md`. There are no batch 1 to 3 folders. Work before batch 4 sits in `results/sprint-1`, `results/sprint-2`, `results/redesign` and similar folders.
 
@@ -145,6 +173,11 @@ Topic ids per batch come from `results/batch<N>/` folder names and the batch que
 | 11-27 | agent-browser first for browsing | 11-30 | ego-lite first for page looks and checks from batch 36; Playwright MCP fallback (`ledger/state/2026-11-30-laneA-6.md`) | Owner reported it faster for agent automation |
 | 11-26 | A "How this was made" section on pages | 11-28 | No such section on new pages; allowed only on slugs in `content/made-pages.txt` (553b50a6; `scripts/check_site.py`) | Batch 13 page rules |
 | 11-20, global rule | Opus writes specs and plans only, never leads a build | 11-29 | Opus is the lead in fast mode; Sonnet still builds (`playbook/routing.md`; `ledger/lanes.md`) | Owner's larger plan; text ambiguous, routing.md records the reading |
+| 11-29, later | Fable on the three review seats, Opus skeptics and checks | 11-30, evening | Builds on Opus medium or Sonnet high by task; every review, skeptic, check and test on Sonnet medium or Haiku high; Fable only at the final gate (88cbfe17; `playbook/routing.md`) | Owner decision |
+| 11-28 | "How this was made" kept on the 38 pages built before batch 13 (`content/made-pages.txt`) | 12-01 | Removed from every page; `scripts/check_site.py` refuses it everywhere (b1036b1d) | The Fable final gate failed it; the owner said remove it |
+| 11-25 | Question h1 is the whole interview prompt (deliberate, `results/section-end/summary.md`) | 12-01 | h1 is the curriculum title; the prompt is one lead paragraph under it (DL-N2 in `taste/decision-log.md`; b1036b1d) | The final gate failed the title block; the owner left the choice to the lead |
+| 11-25 | Board toggle opens on the static view first | 12-01 | Topics open in the interactive view; `?view=static` selects static (DL-N3; b1036b1d) | First-five-minutes audit: a newcomer landed on the static figure |
+| 11-30 | Each batch commit exported and pushed to the public repo (`ledger/lanes.md` "Rules every lane keeps") | 11-30, evening | Export without push until the UX-law debt is empty and the site is clean; the first push goes as a pull request (`ledger/state/2026-11-30-laneP-2.md`) | Owner decision |
 
 ## Corrections the owner had to make
 
@@ -171,6 +204,9 @@ Each row is a fault the owner found before the agents did. Sources are `ledger/l
 | 11-29 | "One round" read as "leave OPEN items open" | Fix every MUST FIX plus reader-hit OPEN items | `playbook/pipeline.md` step 6 |
 | 11-29 | The one-round rule had to be restated a second time | Same rule; review runs once, fixes per batch | `playbook/routing.md` |
 | 11-30 | The work was getting slower | Speed comes from less scope, never fewer checks; lane F cut to six items | `ledger/lanes.md` "Lane F open list" |
+| 11-30 | Pages had no breadcrumb | Home / track / topic on every concept and question page | test (`site/tests/component/crumbs.test.tsx`; 60711853) |
+| 11-30 | A push before the site met its own laws | No push while `ux-laws.debt.json` holds an entry | brief (`ledger/lanes.md` item 7); the debt spec |
+| 12-01 | "How this was made", the title block and a static first view, after the final gate | Item 10: section refused on every page, one left edge, Interactive first, a Start button | script (`scripts/check_site.py`); tests (`site/tests/component/board-view.test.tsx`, `home-start-button.test.tsx`) |
 
 Agents found many more faults themselves. Those rules are in [11-agents-and-models.md](11-agents-and-models.md) and [10-testing.md](10-testing.md).
 

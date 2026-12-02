@@ -10,15 +10,24 @@ Files named "(development repo)" are kept private and are not in this repository
 
 ![Build-time data flow into the static site](figures/readme-site.png)
 
+In short:
+
+- **Static export.** `site/next.config.ts` sets `output: "export"`. There is no server and no account. Any static host can serve `site/out/`.
+- **One route per topic.** `site/src/app/concepts/<slug>/page.tsx` joins the MDX text (`site/src/content/concepts/<slug>.mdx`) with the topic's stage parts through `topicRoute` in `site/src/components/page/topic-page.tsx`.
+- **Generated data.** `scripts/site_data.py` checks the registry, curriculum, architecture files and traces, then copies captures, estimates and source cards into `site/src/generated/` with a checksum manifest. Pages import that JSON at build time. The folder is not committed; run the script to make it.
+- **Production build.** `npm run build` runs `site/scripts/build-production.mjs`. It builds a staged copy so a running dev server keeps its files, and it leaves out the `/kit/` component lab, a development-only route.
+
+The sections below give the detail.
+
 ### Routes
 
-| Route | Source | Count at commit `8ac386ba` |
+| Route | Source | Count at commit `5fe498c0` |
 |---|---|---|
 | `/` | `site/src/app/page.tsx`, a topic list with a preview beside it | 1 |
 | `/concepts/<slug>/` | `site/src/app/concepts/<slug>/page.tsx` | 91 |
-| `/questions/<slug>/` | `site/src/app/questions/<slug>/page.tsx`, also used by troubleshooting topics | 20 |
+| `/questions/<slug>/` | `site/src/app/questions/<slug>/page.tsx`, also used by troubleshooting topics | 21 |
 | `/patterns/`, `/colophon/` | `site/src/app/patterns/page.tsx`, `site/src/app/colophon/page.tsx` | 2 |
-| `/kit/...` | the component lab, development only | 19 pages, left out of the production build |
+| `/kit/...` | the component lab, development only | 20 pages, left out of the production build |
 
 Counts come from `git ls-tree` over `site/src/app/` and a recursive listing of `page.tsx` files.
 
@@ -41,12 +50,13 @@ its folder exists, so the menu never lists a page that is not built.
 Two templates fix the section order. `scripts/check_site.py` holds them as lists and fails a page whose built HTML
 misses a section.
 
-- Concept: `head need walk flow size checks prod practice made sources` (`CONCEPT`, `scripts/check_site.py:35`).
-- Question: `prompt req size arch model transform quality observe resilience scale practice made sources`
+- Concept: `head need walk flow size checks prod practice sources` (`CONCEPT`, `scripts/check_site.py:35`).
+- Question: `prompt req size arch model transform quality observe resilience scale practice sources`
   (`QUESTION`, `scripts/check_site.py:36`).
 
-The MDX marks each section with `<section data-section="...">` (`site/src/content/concepts/catalogs.mdx`). The `made`
-section ("How this was made") is required only for slugs in `content/made-pages.txt` and refused elsewhere.
+The MDX marks each section with `<section data-section="...">` (`site/src/content/concepts/catalogs.mdx`). A `made`
+section ("How this was made") was kept on 38 older pages until 2026-12-01; `scripts/check_site.py` now refuses it on
+every page (b1036b1d).
 
 ### Components
 
@@ -61,7 +71,7 @@ section ("How this was made") is required only for slugs in `content/made-pages.
 | `icons/` | Official logos (`icons/marks/`) and the colour role icons for generic parts |
 | `charts/` | Charts from the Bklit registry |
 
-Board data lives in `site/src/content/arch/`, one TypeScript file per topic (114 files at commit `8ac386ba`). A file lists tiers, nodes
+Board data lives in `site/src/content/arch/`, one TypeScript file per topic (115 files at commit `5fe498c0`). A file lists tiers, nodes
 with an icon and grid position, and edges marked `data` or `control`. `site/tests/unit/arch-rules.test.ts` rejects a
 store-to-store edge and a node with no edge.
 
@@ -96,19 +106,19 @@ alternative, importing `../data` directly, would make the build depend on paths 
   static host serves them.
 - `NEXT_DIST_DIR` gives each parallel dev server its own build folder (`.next-w1` to `.next-w3`, ports 4311 to
   4313). Three page builders ran side by side this way.
-- The batch 36 gate build generated 117 static pages (`results/batch36/gate-fix/build.txt`, development repo).
+- The item 10 gate build generated 118 static pages (`results/item10/gate/build.txt`, development repo).
 
 ## Content architecture
 
 | File | Role | Count |
 |---|---|---|
 | `content/curriculum.yaml` | Every topic: id, slug, track, type, promise, evidence (`docs`, `cap`, `cap?`), status | 112 topics, 9 sections |
-| `content/claims/<id>.md` | Claim sheet: claims table, cards table, worked example, words used, capture plan, practice | 103 |
-| `content/sources/<tool>/<slug>.md` | Source card: claim, official URL, doc version, fetch date, verbatim quote | 2,562, 24 tool folders |
-| `content/registry/<slug>.yaml` | Page metadata: title, summary, tool accent, traces, cards in citation order | 111 |
-| `site/src/content/arch/<slug>.ts` | Board data | 114 |
+| `content/claims/<id>.md` | Claim sheet: claims table, cards table, worked example, words used, capture plan, practice | 104 |
+| `content/sources/<tool>/<slug>.md` | Source card: claim, official URL, doc version, fetch date, verbatim quote | 2,582, 24 tool folders |
+| `content/registry/<slug>.yaml` | Page metadata: title, summary, tool accent, traces, cards in citation order | 112 |
+| `site/src/content/arch/<slug>.ts` | Board data | 115 |
 
-Counts measured with `git ls-tree -r` at commit `8ac386ba` and PyYAML over `git show 8ac386ba:content/curriculum.yaml`.
+Counts measured with `git ls-tree -r` at commit `5fe498c0` and PyYAML over `git show 5fe498c0:content/curriculum.yaml`.
 
 A card id is `<tool>--<slug>`, for example `iceberg--audit-branch-ref-expiry`. Its front matter carries the quote
 that `scripts/check_cards.py` looks for on the live page.
@@ -117,7 +127,17 @@ that `scripts/check_cards.py` looks for on the live page.
 
 ![Content pipeline, one batch](figures/readme-pipeline.png)
 
-One batch is three topics. Each step runs once. The rules live in `playbook/pipeline.md` (development repo).
+Topics are built in batches of three. Each step runs once per batch. The rules live in `playbook/pipeline.md` (development repo).
+
+1. **Claim sheet.** Every claim on the page is written down first with the official doc that backs it, a captured run, or written arithmetic (`content/claims/<id>.md`). Each source is a card with the URL, the doc version and a verbatim quote (`content/sources/<tool>/<slug>.md`). `scripts/check_cards.py` fetches each page and fails a card whose quote is not on it.
+2. **Sheet check.** A reviewer reads the claims against the live docs and lists what must change.
+3. **Capture.** Where a concept needs real output, a committed script runs the engine and saves the result under `data/<case>/captured/` (`scripts/capture_*.py`, `src/sdde/capture/`). Whole architectures are never run; they are explained from the docs.
+4. **Page build.** The MDX page (Markdown with React components), its stage, its boards and its tests.
+5. **One review round.** Three reviewers at once: facts, code and tests, design and reader.
+6. **One fix pass.** A fresh agent fixes every must-fix item and reruns only the checks its edits touch.
+7. **Gate.** `scripts/gate.ps1` (or `scripts/gate.sh`) builds the site and runs vitest, lint, typecheck, `check_site.py`, the tool tests and the Playwright layout specs. It exits 1 on any failure. A passing gate leads to a commit and an export of that commit to the public repository (`scripts/publish/export.py`, development repo).
+
+The table below names who ran each step and when it counts as done. Models are as run in batches 4 to 37.
 
 | Step | Role and model | Writes | Done when |
 |---|---|---|---|
@@ -131,7 +151,10 @@ One batch is three topics. Each step runs once. The rules live in `playbook/pipe
 
 Models changed during the build. GPT and Gemini models also reviewed and tested until the morning of 2026-11-29. At
 10:54 that day the owner set "Opus reviews and checks; no GPT or Gemini", and later moved the review seats to Fable
-(`.claude/rules/pstack-models.md`, `playbook/routing.md`, development repo).
+(`.claude/rules/pstack-models.md`, `playbook/routing.md`, development repo). On the evening of 2026-11-30, after batch
+37, the owner set the current rule: builds on Opus medium or Sonnet high by task, every review, skeptic, check and
+test on Sonnet medium or Haiku high, Fable only at the final gate (88cbfe17). The open-issues work of 2026-12-01 ran
+under that rule; see [11-agents-and-models.md](11-agents-and-models.md).
 
 ## Alternatives that lost
 

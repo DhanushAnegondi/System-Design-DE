@@ -1,11 +1,11 @@
 # 11 Agents and models
 
-One lead session directed narrow agents, each with one job, one model and one budget. Sonnet built, Opus planned and checked, Fable sat the review seats and gates, Haiku did rote work.
+One lead session directed narrow agents, each with one job, one model and one budget. In batches 4 to 37 Sonnet built, Opus planned and checked, Fable sat the review seats and gates, and Haiku did rote work. From the evening of 2026-11-30 the owner's new routing applies: builds on Opus or Sonnet by task, every review on Sonnet or Haiku, Fable only at the final gate.
 Every agent left a row in a trace file and a machine-readable report. The failures below each produced a rule that now sits in the playbook or in a check.
 
 ## Roles
 
-The playbook names one page per role (`playbook/README.md` "What to read"; `playbook/roles/`). The model per role is the current rule in `playbook/routing.md`.
+The playbook names one page per role (`playbook/README.md` "What to read"; `playbook/roles/`). The table shows the models as run in batches 4 to 37. The current rule, set on 2026-11-30, follows the table.
 
 | Role | Agent type | Model | Why this model | Writes |
 |---|---|---|---|---|
@@ -22,6 +22,19 @@ The playbook names one page per role (`playbook/README.md` "What to read"; `play
 | Section gate | design-reviewer | Fable, once per section | the final design gate before the owner sees a section (`playbook/pipeline.md` "Per section") | `results/` |
 
 The model split comes from the owner's global rule: Haiku for rote work, Sonnet builds, Opus writes specs and plans, Fable only at a named critical gate (`.claude/rules/pstack-models.md` header). Opus later took the lead and the checks, and Fable took the review seats. See the U-turns in [02-timeline.md](02-timeline.md).
+
+### Routing since 2026-11-30
+
+On the evening of 2026-11-30 the owner replaced the review routing: "use fable as final gate and all the reviews must be done using sonnet medium, or haiku high. And build using opus medium or sonnet high based on the task" (`playbook/routing.md`, first rule; 88cbfe17). No GPT or Gemini.
+
+| Work | Model and effort | Source |
+|---|---|---|
+| Builds: claim sheets, captures, pages, fixes | Opus at medium effort for writing-heavy or judgment-heavy work, else Sonnet at high effort | `playbook/routing.md` rows claim-sheet, capture, page-build, fix |
+| Every review seat, skeptic, sheet check and test step | Sonnet at medium effort, or Haiku at high effort for mechanical checks | rows sheet-check, testing, testing-docker |
+| Final design gate | Fable, one run | `.claude/rules/pstack-models.md` "final gate" |
+| Lead | Opus, high effort, fast mode | `ledger/lanes.md` |
+
+`scripts/model_usage.py` reads the routing table, and `tests/test_model_usage.py` was seen failing on the old table before the change (88cbfe17; `ledger/2026-11-30/logs.md`). Every spawn sets its model and effort. The open-issues work of 2026-12-01 ran under this rule: items 1, 2 and 3, 4, 7 and 10 each had one review round with skeptics (commit messages), and Fable ran once, as the final gate of item 9 (`results/section-end/summary.md`).
 
 ## Counts
 
@@ -43,9 +56,9 @@ Measured from `ledger/<date>/runs.jsonl`, 2026-11-25 to 2026-11-29 (458 rows). T
 - Steps: 17,171 across the 337 rows that record them, about 51 per run.
 - By role, where the row names one: builder 45, ui-builder 43, data-smith 18, docs-researcher 10, content-author 9, test-checker 9. 267 rows name no role.
 
-Measured from `ledger/agent-trace.md` at commit `8ac386ba`, 115 rows, one per delegated agent; its lead column starts at lead 17, so it covers 11-29 and 11-30 (inferred). A model cell can name several models, so these are row mentions in the model column: Sonnet 78, Opus 31, Fable 11, script 10, Haiku 1, GPT 5, Gemini 0.
+Measured from `ledger/agent-trace.md` at commit `5fe498c0`, 237 rows, one per delegated agent; its lead column starts at lead 17, so it covers 11-29 to 12-01 (inferred). A model cell can name several models, so these are row mentions in the model column: Sonnet 157, Opus 49, Fable 17, script 25, Haiku 12, GPT 5, Gemini 0.
 
-Lead sessions: leads 1 to 18 ran one after another, then lane A ran as sessions A-2 to A-7 (measured: commit subjects "handoff to lead N" and the files in `ledger/state/`).
+Lead sessions: leads 1 to 18 ran one after another, then lane A ran as sessions A-2 to A-11, and lane P (publishing and this case study) as P and P-2 (measured: commit subjects "handoff to lead N" and the files in `ledger/state/`).
 
 ## Observability rules
 

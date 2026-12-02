@@ -130,9 +130,7 @@ nav.toc summary{display:block;cursor:pointer;font-weight:600}
 <li class="sub"><a href="#11-agents-and-models--how-the-work-was-kept-clean">How the work was kept clean</a></li>
 <li class="mod"><a href="#12-open-items">12 Open items</a></li>
 <li class="sub"><a href="#12-open-items--work-in-progress">Work in progress</a></li>
-<li class="sub"><a href="#12-open-items--lane-f-open-list">Lane F open list</a></li>
-<li class="sub"><a href="#12-open-items--ux-law-debt">UX-law debt</a></li>
-<li class="sub"><a href="#12-open-items--product-calls-for-the-owner">Product calls for the owner</a></li>
+<li class="sub"><a href="#12-open-items--open-items">Open items</a></li>
 <li class="sub"><a href="#12-open-items--conflicts-the-playbook-records">Conflicts the playbook records</a></li>
 <li class="sub"><a href="#12-open-items--older-items-the-ledger-never-closed">Older items the ledger never closed</a></li>
 <li class="mod"><a href="#13-updating">13 Updating this case study and the public repo</a></li>
@@ -143,7 +141,7 @@ nav.toc summary{display:block;cursor:pointer;font-weight:600}
 <main>
 <section class="module" id="index">
 <h1 id="index--how-system-design-for-data-engineers-was-built">How System Design for Data Engineers was built</h1>
-<p>A case study of a six-day build, 2026-11-25 to 2026-11-30, in which one owner directed AI agents to make a site that teaches data-engineering system design.
+<p>A case study of a seven-day build, 2026-11-25 to 2026-12-01, in which one owner directed AI agents to make a site that teaches data-engineering system design.
 It records what the owner asked for, every change of direction and correction, and the pipeline, checks and agents that came out of them.
 Each claim points at the file it comes from; each number is marked measured or inferred.</p>
 <h2 id="index--modules">Modules</h2>
@@ -210,14 +208,14 @@ Each claim points at the file it comes from; each number is marked measured or i
 </tbody>
 </table></div>
 <h2 id="index--about-the-paths">About the paths</h2>
-<p>Paths under <code>ledger/</code>, <code>taste/</code>, <code>playbook/</code>, <code>results/</code>, <code>agent-skills/</code>, <code>.claude/</code> (including the named skills such as <code>official-docs-only</code> and <code>legit-data</code>), <code>docs/</code> (other than <code>docs/case-study/</code> and <code>docs/plan/02-design-system.md</code>), <code>components/</code>, <code>scripts/publish/</code>, and the root <code>CLAUDE.md</code> name files in the private development repository. They are not in the public repository. They are cited so the record can be checked by anyone with access.</p>
+<p>Paths under <code>ledger/</code>, <code>taste/</code>, <code>playbook/</code>, <code>results/</code>, <code>agent-skills/</code>, <code>.claude/</code> (including the named skills such as <code>official-docs-only</code> and <code>legit-data</code>), <code>docs/</code> (other than <code>docs/case-study/</code> and <code>docs/plan/02-design-system.md</code>), <code>components/</code>, <code>scripts/publish/</code>, <code>scripts/gate.ps1</code> and <code>scripts/gate.sh</code>, and the root <code>CLAUDE.md</code> name files in the private development repository. They are not in the public repository. They are cited so the record can be checked by anyone with access.</p>
 <h2 id="index--one-page">One page</h2>
 <p>All modules on one page: <span>case-study.html <span class="path">(case-study.html)</span></span> (generated from these files).</p>
 </section>
 <section class="module" id="01-overview">
 <h1 id="01-overview--01-overview">01 Overview</h1>
 <p>The site teaches data-engineering system design: core concepts, interview questions, and the data flow behind each, shown with boards, simulators and animation.
-It was planned and built in six days, 2026-11-25 to 2026-11-30, by one owner directing AI agents. This module states what was built, for whom, and how to read the rest.</p>
+It was planned and built in seven days, 2026-11-25 to 2026-12-01, by one owner directing AI agents. This module states what was built, for whom, and how to read the rest.</p>
 <h2 id="01-overview--what-the-site-is">What the site is</h2>
 <ul>
 <li>One site where a data engineer learns system design by watching the mechanism (<code>docs/masterplan.md</code> section 1).</li>
@@ -257,7 +255,7 @@ It was planned and built in six days, 2026-11-25 to 2026-11-30, by one owner dir
 <li>A candidate on <code>/questions/idempotent-hourly-orders-load/</code> reads the sizing (1,500,000 change rows a day, 62,500 an hour), the failure cases and the practice questions, which can be answered before the answers are opened.</li>
 </ul>
 <h2 id="01-overview--outcome-so-far">Outcome so far</h2>
-<p>Counts measured at commit 8ac386ba (batch 36, the last committed batch), with <code>git ls-tree</code> and <code>git show</code> at that commit, never the working tree. Rows without a commit are measured on 2026-11-30.</p>
+<p>Counts measured at commit 5fe498c0 (2026-12-01, after the open-issues work), with <code>git ls-tree</code> and <code>git show</code> at that commit, never the working tree. Rows that name another source say so.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -284,54 +282,69 @@ It was planned and built in six days, 2026-11-25 to 2026-11-30, by one owner dir
 </tr>
 <tr>
 <td>Page files</td>
-<td>91 concept files, 20 question files</td>
+<td>91 concept files, 21 question files (the 4 troubleshooting topics use the question route)</td>
 <td>file count of <code>site/src/content/concepts</code> and <code>site/src/content/questions</code></td>
 </tr>
 <tr>
 <td>Batches</td>
-<td>batches 4 to 36 closed; batch 37 (topic J2) in progress and not committed; the queue ends at 37</td>
+<td>batches 4 to 37 closed; batch 37 (topic J2) was the last in the queue (7f98d90b)</td>
 <td><code>ledger/lanes.md</code> batch queue</td>
 </tr>
 <tr>
+<td>Open-issues work</td>
+<td>items 1, 2 and 3, 4, 7, 9 and 10 of the open list, and a breadcrumb, each one commit</td>
+<td><code>git log fb4ba678..5fe498c0</code>; <a href="#02-timeline">02-timeline.md</a></td>
+</tr>
+<tr>
 <td>Commits</td>
-<td>293 on branch slice-1, up to 8ac386ba</td>
-<td><code>git log</code></td>
+<td>311 on branch slice-1, up to 5fe498c0</td>
+<td><code>git rev-list --count</code></td>
 </tr>
 <tr>
 <td>Commits per day</td>
-<td>11-25: 224, 11-26: 7, 11-27: 30, 11-28: 14, 11-29: 12, 11-30: 6</td>
+<td>11-25: 224, 11-26: 7, 11-27: 30, 11-28: 14, 11-29: 12, 11-30: 15, 12-01: 9</td>
 <td><code>git log --date=short</code></td>
 </tr>
 <tr>
 <td>Agent runs logged</td>
-<td>458 rows, 11-25 to 11-29</td>
+<td>458 rows, 11-25 to 11-29; no runs file after 11-29</td>
 <td><code>ledger/&lt;date&gt;/runs.jsonl</code></td>
 </tr>
 <tr>
 <td>Agent trace rows</td>
-<td>115</td>
+<td>239 (measured on 2026-12-01, working tree)</td>
 <td><code>ledger/agent-trace.md</code></td>
 </tr>
 <tr>
-<td>Unit and component tests in one batch gate (the scripted build and test run that closes each batch)</td>
-<td>4,501 passed, 39 skipped, 192 files</td>
-<td>batch 36 gate, <code>results/batch36/gate-fix/vitest.txt</code></td>
+<td>Unit and component tests in one gate run (the scripted build and test run that closes each step)</td>
+<td>4,686 passed, 39 skipped, 198 files</td>
+<td>item 10 gate, <code>results/item10/gate/vitest.txt</code></td>
+</tr>
+<tr>
+<td>UX-law debt</td>
+<td>0 entries (the file is <code>{}</code>)</td>
+<td><code>site/tests/e2e/ux-laws.debt.json</code>; <a href="#05-ux-laws">05-ux-laws.md</a></td>
+</tr>
+<tr>
+<td>First-five-minutes score</td>
+<td>16 of 20 after item 10, up from 14</td>
+<td><code>b1036b1d</code> commit message; <code>results/section-end/summary.md</code></td>
 </tr>
 <tr>
 <td>Owner text messages</td>
-<td>141, plus 323 screenshot-only messages</td>
+<td>141, plus 323 screenshot-only messages, 11-25 to 11-30; 12-01 not counted</td>
 <td>owner prompt export, counted per day</td>
 </tr>
 <tr>
 <td>Days</td>
-<td>6</td>
-<td>2026-11-25 to 2026-11-30</td>
+<td>7</td>
+<td>2026-11-25 to 2026-12-01</td>
 </tr>
 </tbody>
 </table></div>
 <p>Two caveats:</p>
 <ul>
-<li>The curriculum <code>status</code> field reads 104 draft and 8 planned. It was not updated as batches closed, so the batch queue in <code>ledger/lanes.md</code> is the better progress record (inferred from comparing the two).</li>
+<li>The curriculum <code>status</code> field reads 105 draft and 7 planned. It was not updated as batches closed, so the batch queue in <code>ledger/lanes.md</code> is the better progress record (inferred from comparing the two).</li>
 <li>The 224 commits on 11-25 are mostly small merges of phase 0 and component lab tickets from separate worktrees (<code>git log</code>, subjects starting &quot;merge:&quot;).</li>
 </ul>
 <h2 id="01-overview--what-did-not-go-as-planned">What did not go as planned</h2>
@@ -340,6 +353,8 @@ It was planned and built in six days, 2026-11-25 to 2026-11-30, by one owner dir
 <li>Most first review verdicts were FAIL. The design review failed its one round in all 28 batches from 10 to 37 (measured: first VERDICT line of each <code>results/batch&lt;N&gt;/review-design.md</code>). The fix pass then closed the MUST FIX items before the gate.</li>
 <li>The owner had to point out the same classes of fault more than once. Each repeat became a rule, a test or a script (<a href="#02-timeline">02-timeline.md</a> corrections table).</li>
 <li>Running three build lanes at once on a 16 GB machine crashed workers on 11-29 (<code>ledger/lanes.md</code> header).</li>
+<li>The section-end design look and the one Fable final gate both failed on question pages (2026-12-01, <code>results/section-end/summary.md</code>). The owner then made four calls, built as item 10 (b1036b1d).</li>
+<li>The first public push was held: the owner wanted the UX-law debt empty and the site clean first (<code>ledger/state/2026-11-30-laneP-2.md</code>).</li>
 </ul>
 <h2 id="01-overview--how-to-read-this-case-study">How to read this case study</h2>
 <div class="tablewrap"><table>
@@ -384,7 +399,7 @@ It was planned and built in six days, 2026-11-25 to 2026-11-30, by one owner dir
 </section>
 <section class="module" id="02-timeline">
 <h1 id="02-timeline--02-timeline">02 Timeline</h1>
-<p>Six days, 2026-11-25 to 2026-11-30: a component lab, a first look, a redesign, then batches 4 to 37 of up to three topics each through one fixed pipeline.
+<p>Seven days, 2026-11-25 to 2026-12-01: a component lab, a first look, a redesign, batches 4 to 37 of up to three topics each through one fixed pipeline, then the open-issues work.
 The owner changed direction often. Each change is listed below with the date it was set, the date it was reversed, and what replaced it.
 A second table lists every fault the owner had to point out and the rule or check it produced.</p>
 <p>Owner requests are paraphrased from the owner's prompt export. Times are the owner's local time. Commit ids come from <code>git log</code> on branch slice-1.</p>
@@ -491,9 +506,39 @@ A second table lists every fault the owner had to point out and the rule or chec
 </ul>
 <p>Built:</p>
 <ul>
-<li>Batches 31 to 36 committed (ac1f3d00, e13424f1, 80f08f1c, 8f0133b0, af3a64a2, 8ac386ba). Batch 37 (J2) in progress (<code>ledger/lanes.md</code>).</li>
+<li>Batches 31 to 37 committed (ac1f3d00, e13424f1, 80f08f1c, 8f0133b0, af3a64a2, 8ac386ba, 7f98d90b). Batch 37 (J2) was the last row of the queue (<code>ledger/lanes.md</code>).</li>
 <li>Lane F scope cut to six open items; three deferred (<code>ledger/lanes.md</code> &quot;Lane F open list&quot;).</li>
-<li>A publish tool: slim export of a commit to the public repo, with a privacy gate (246b2650).</li>
+<li>A publish tool: slim export of a commit to the public repo, with a privacy gate (246b2650). The exported copy's own tests pass without dev-only files (431f3932).</li>
+</ul>
+<h3 id="02-timeline--2026-11-30-evening-open-item-1-model-routing-the-push-held">2026-11-30, evening: open item 1, model routing, the push held</h3>
+<p>Owner requests:</p>
+<ul>
+<li>New model routing: builds on Opus at medium effort or Sonnet at high effort, by task; every review on Sonnet at medium effort or Haiku at high effort; Fable only as the final gate (<code>playbook/routing.md</code>, first rule).</li>
+<li>A breadcrumb on every concept and question page: Home / track / topic (<code>ledger/state/2026-12-01-laneA-11.md</code>).</li>
+<li>Hold the first public push: &quot;clear and clean implementation&quot;, everything accessible and clean first (<code>ledger/state/2026-11-30-laneP-2.md</code>).</li>
+</ul>
+<p>Built:</p>
+<ul>
+<li>Open item 1: the hourly orders load no longer drops a change that an older transaction commits after a newer one was loaded. The source trigger now makes <code>updated_at</code> strictly increase per row; a two-session test was seen RED, then GREEN (14e4bf8e; <code>results/open-fixes/item1/</code>).</li>
+<li>The routing change, encoded in <code>playbook/routing.md</code>, <code>.claude/rules/pstack-models.md</code> and a test that failed on the old table (88cbfe17).</li>
+<li>The owner upgraded Git for Windows, so the publish clone can reach the public repo over https (<code>ledger/2026-11-30/logs.md</code>, lane P). Exports ran without a push from here on.</li>
+</ul>
+<h3 id="02-timeline--2026-12-01-open-items-section-end-steps-the-owner-s-four-calls">2026-12-01: open items, section-end steps, the owner's four calls</h3>
+<p>Owner requests:</p>
+<ul>
+<li>After item 9, four calls on the final gate's findings: remove &quot;How this was made&quot; from the pages that still had it; put the question title block on one left edge; make the question h1 the curriculum title with the prompt under it (left to the lead, decided as below); fit the architecture board at 1280 px and apply the first-five-minutes fixes (<code>ledger/state/2026-12-01-laneA-11.md</code> &quot;Waiting on the user&quot;).</li>
+<li>Push the slim copy as a pull request, not straight to the main branch, and open issues from the open list (<code>ledger/state/2026-11-30-laneP-2.md</code>).</li>
+</ul>
+<p>Built:</p>
+<ul>
+<li>Open items 2 and 3: every edge into a node gets its own arrowhead, and no board has a wire crossing. Over 118 boards at 1440 and 390 px, shared arrowheads went from 41 and 30 to 0 and 0, crossings from 16 and 16 to 0 and 0 (measured, 30a26b2a; <code>results/open-fixes/item2/</code>, <code>item3/</code>).</li>
+<li>The breadcrumb, on the shadcn breadcrumb restyled with site tokens (60711853; <code>results/open-fixes/crumbs/</code>).</li>
+<li>Open item 4: five pages brought under 11,000 px at 390 px by moving second-order detail behind Reveal. A new measuring script found 51 of 112 pages over the limit before the fix (measured, c0ef6c02; <code>results/open-fixes/item4/baseline-fresh.txt</code>).</li>
+<li>Open item 7: the UX-law debt file emptied (f51848b3; see <a href="#05-ux-laws">05-ux-laws.md</a>).</li>
+<li>A publish fix: the export pulls <code>origin main</code> by name, so the push tests pass (b5e69aab).</li>
+<li>Open item 9: the per-section steps over all 9 sections: full suites, the verify skill's 6 flows, a design look, the first-five-minutes audit (14 of 20) and one Fable final gate, which failed on 2 product calls (0bb7541a; <code>results/section-end/summary.md</code>).</li>
+<li>Item 10, the owner's four calls (b1036b1d; <code>results/item10/</code>): &quot;How this was made&quot; removed from 38 pages; question h1 is the curriculum title with the prompt as a lead paragraph; the board fits its frame at about 1280 px; topics open in the interactive view; home has one Start or Continue button and a line with the topic count. First-five-minutes score 14 to 16 of 20 (measured by the audit, <code>b1036b1d</code> message).</li>
+<li>The export keeps the claim sheets and leaves out <code>site/AGENTS.md</code> (3031d843, 5fe498c0).</li>
 </ul>
 <h2 id="02-timeline--batches-and-commits">Batches and commits</h2>
 <p>One batch is three topics in curriculum order (<code>playbook/pipeline.md</code>). Commit subjects name the batch from batch 25 on. For batches 4 to 24 the commit range is inferred from the topics each subject names.</p>
@@ -546,7 +591,7 @@ A second table lists every fault the owner had to point out and the rule or chec
 <tr>
 <td>37</td>
 <td>J2</td>
-<td>not committed</td>
+<td>7f98d90b</td>
 <td>11-30</td>
 </tr>
 </tbody>
@@ -683,6 +728,41 @@ A second table lists every fault the owner had to point out and the rule or chec
 <td>Opus is the lead in fast mode; Sonnet still builds (<code>playbook/routing.md</code>; <code>ledger/lanes.md</code>)</td>
 <td>Owner's larger plan; text ambiguous, routing.md records the reading</td>
 </tr>
+<tr>
+<td>11-29, later</td>
+<td>Fable on the three review seats, Opus skeptics and checks</td>
+<td>11-30, evening</td>
+<td>Builds on Opus medium or Sonnet high by task; every review, skeptic, check and test on Sonnet medium or Haiku high; Fable only at the final gate (88cbfe17; <code>playbook/routing.md</code>)</td>
+<td>Owner decision</td>
+</tr>
+<tr>
+<td>11-28</td>
+<td>&quot;How this was made&quot; kept on the 38 pages built before batch 13 (<code>content/made-pages.txt</code>)</td>
+<td>12-01</td>
+<td>Removed from every page; <code>scripts/check_site.py</code> refuses it everywhere (b1036b1d)</td>
+<td>The Fable final gate failed it; the owner said remove it</td>
+</tr>
+<tr>
+<td>11-25</td>
+<td>Question h1 is the whole interview prompt (deliberate, <code>results/section-end/summary.md</code>)</td>
+<td>12-01</td>
+<td>h1 is the curriculum title; the prompt is one lead paragraph under it (DL-N2 in <code>taste/decision-log.md</code>; b1036b1d)</td>
+<td>The final gate failed the title block; the owner left the choice to the lead</td>
+</tr>
+<tr>
+<td>11-25</td>
+<td>Board toggle opens on the static view first</td>
+<td>12-01</td>
+<td>Topics open in the interactive view; <code>?view=static</code> selects static (DL-N3; b1036b1d)</td>
+<td>First-five-minutes audit: a newcomer landed on the static figure</td>
+</tr>
+<tr>
+<td>11-30</td>
+<td>Each batch commit exported and pushed to the public repo (<code>ledger/lanes.md</code> &quot;Rules every lane keeps&quot;)</td>
+<td>11-30, evening</td>
+<td>Export without push until the UX-law debt is empty and the site is clean; the first push goes as a pull request (<code>ledger/state/2026-11-30-laneP-2.md</code>)</td>
+<td>Owner decision</td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="02-timeline--corrections-the-owner-had-to-make">Corrections the owner had to make</h2>
@@ -811,6 +891,24 @@ A second table lists every fault the owner had to point out and the rule or chec
 <td>Speed comes from less scope, never fewer checks; lane F cut to six items</td>
 <td><code>ledger/lanes.md</code> &quot;Lane F open list&quot;</td>
 </tr>
+<tr>
+<td>11-30</td>
+<td>Pages had no breadcrumb</td>
+<td>Home / track / topic on every concept and question page</td>
+<td>test (<code>site/tests/component/crumbs.test.tsx</code>; 60711853)</td>
+</tr>
+<tr>
+<td>11-30</td>
+<td>A push before the site met its own laws</td>
+<td>No push while <code>ux-laws.debt.json</code> holds an entry</td>
+<td>brief (<code>ledger/lanes.md</code> item 7); the debt spec</td>
+</tr>
+<tr>
+<td>12-01</td>
+<td>&quot;How this was made&quot;, the title block and a static first view, after the final gate</td>
+<td>Item 10: section refused on every page, one left edge, Interactive first, a Start button</td>
+<td>script (<code>scripts/check_site.py</code>); tests (<code>site/tests/component/board-view.test.tsx</code>, <code>home-start-button.test.tsx</code>)</td>
+</tr>
 </tbody>
 </table></div>
 <p>Agents found many more faults themselves. Those rules are in <a href="#11-agents-and-models">11-agents-and-models.md</a> and <a href="#10-testing">10-testing.md</a>.</p>
@@ -825,13 +923,21 @@ what pages need into the site. A fixed seven-step pipeline turns one curriculum 
 <p>Files named &quot;(development repo)&quot; are kept private and are not in this repository.</p>
 <h2 id="03-architecture--site-architecture">Site architecture</h2>
 <p><img src="figures/readme-site.png" alt="Build-time data flow into the static site" /></p>
+<p>In short:</p>
+<ul>
+<li><strong>Static export.</strong> <code>site/next.config.ts</code> sets <code>output: &quot;export&quot;</code>. There is no server and no account. Any static host can serve <code>site/out/</code>.</li>
+<li><strong>One route per topic.</strong> <code>site/src/app/concepts/&lt;slug&gt;/page.tsx</code> joins the MDX text (<code>site/src/content/concepts/&lt;slug&gt;.mdx</code>) with the topic's stage parts through <code>topicRoute</code> in <code>site/src/components/page/topic-page.tsx</code>.</li>
+<li><strong>Generated data.</strong> <code>scripts/site_data.py</code> checks the registry, curriculum, architecture files and traces, then copies captures, estimates and source cards into <code>site/src/generated/</code> with a checksum manifest. Pages import that JSON at build time. The folder is not committed; run the script to make it.</li>
+<li><strong>Production build.</strong> <code>npm run build</code> runs <code>site/scripts/build-production.mjs</code>. It builds a staged copy so a running dev server keeps its files, and it leaves out the <code>/kit/</code> component lab, a development-only route.</li>
+</ul>
+<p>The sections below give the detail.</p>
 <h3 id="03-architecture--routes">Routes</h3>
 <div class="tablewrap"><table>
 <thead>
 <tr>
 <th>Route</th>
 <th>Source</th>
-<th>Count at commit <code>8ac386ba</code></th>
+<th>Count at commit <code>5fe498c0</code></th>
 </tr>
 </thead>
 <tbody>
@@ -848,7 +954,7 @@ what pages need into the site. A fixed seven-step pipeline turns one curriculum 
 <tr>
 <td><code>/questions/&lt;slug&gt;/</code></td>
 <td><code>site/src/app/questions/&lt;slug&gt;/page.tsx</code>, also used by troubleshooting topics</td>
-<td>20</td>
+<td>21</td>
 </tr>
 <tr>
 <td><code>/patterns/</code>, <code>/colophon/</code></td>
@@ -858,7 +964,7 @@ what pages need into the site. A fixed seven-step pipeline turns one curriculum 
 <tr>
 <td><code>/kit/...</code></td>
 <td>the component lab, development only</td>
-<td>19 pages, left out of the production build</td>
+<td>20 pages, left out of the production build</td>
 </tr>
 </tbody>
 </table></div>
@@ -877,12 +983,13 @@ its folder exists, so the menu never lists a page that is not built.</p>
 <p>Two templates fix the section order. <code>scripts/check_site.py</code> holds them as lists and fails a page whose built HTML
 misses a section.</p>
 <ul>
-<li>Concept: <code>head need walk flow size checks prod practice made sources</code> (<code>CONCEPT</code>, <code>scripts/check_site.py:35</code>).</li>
-<li>Question: <code>prompt req size arch model transform quality observe resilience scale practice made sources</code>
+<li>Concept: <code>head need walk flow size checks prod practice sources</code> (<code>CONCEPT</code>, <code>scripts/check_site.py:35</code>).</li>
+<li>Question: <code>prompt req size arch model transform quality observe resilience scale practice sources</code>
 (<code>QUESTION</code>, <code>scripts/check_site.py:36</code>).</li>
 </ul>
-<p>The MDX marks each section with <code>&lt;section data-section=&quot;...&quot;&gt;</code> (<code>site/src/content/concepts/catalogs.mdx</code>). The <code>made</code>
-section (&quot;How this was made&quot;) is required only for slugs in <code>content/made-pages.txt</code> and refused elsewhere.</p>
+<p>The MDX marks each section with <code>&lt;section data-section=&quot;...&quot;&gt;</code> (<code>site/src/content/concepts/catalogs.mdx</code>). A <code>made</code>
+section (&quot;How this was made&quot;) was kept on 38 older pages until 2026-12-01; <code>scripts/check_site.py</code> now refuses it on
+every page (b1036b1d).</p>
 <h3 id="03-architecture--components">Components</h3>
 <div class="tablewrap"><table>
 <thead>
@@ -926,7 +1033,7 @@ section (&quot;How this was made&quot;) is required only for slugs in <code>cont
 </tr>
 </tbody>
 </table></div>
-<p>Board data lives in <code>site/src/content/arch/</code>, one TypeScript file per topic (114 files at commit <code>8ac386ba</code>). A file lists tiers, nodes
+<p>Board data lives in <code>site/src/content/arch/</code>, one TypeScript file per topic (115 files at commit <code>5fe498c0</code>). A file lists tiers, nodes
 with an icon and grid position, and edges marked <code>data</code> or <code>control</code>. <code>site/tests/unit/arch-rules.test.ts</code> rejects a
 store-to-store edge and a node with no edge.</p>
 <p>Design tokens are in <code>site/src/styles/tokens.css</code>, the only file allowed raw colour values. <code>npm run lint:tokens</code>
@@ -956,7 +1063,7 @@ and copies the export to <code>site/out/</code>. A running dev server keeps its 
 static host serves them.</li>
 <li><code>NEXT_DIST_DIR</code> gives each parallel dev server its own build folder (<code>.next-w1</code> to <code>.next-w3</code>, ports 4311 to
 4313). Three page builders ran side by side this way.</li>
-<li>The batch 36 gate build generated 117 static pages (<code>results/batch36/gate-fix/build.txt</code>, development repo).</li>
+<li>The item 10 gate build generated 118 static pages (<code>results/item10/gate/build.txt</code>, development repo).</li>
 </ul>
 <h2 id="03-architecture--content-architecture">Content architecture</h2>
 <div class="tablewrap"><table>
@@ -976,31 +1083,41 @@ static host serves them.</li>
 <tr>
 <td><code>content/claims/&lt;id&gt;.md</code></td>
 <td>Claim sheet: claims table, cards table, worked example, words used, capture plan, practice</td>
-<td>103</td>
+<td>104</td>
 </tr>
 <tr>
 <td><code>content/sources/&lt;tool&gt;/&lt;slug&gt;.md</code></td>
 <td>Source card: claim, official URL, doc version, fetch date, verbatim quote</td>
-<td>2,562, 24 tool folders</td>
+<td>2,582, 24 tool folders</td>
 </tr>
 <tr>
 <td><code>content/registry/&lt;slug&gt;.yaml</code></td>
 <td>Page metadata: title, summary, tool accent, traces, cards in citation order</td>
-<td>111</td>
+<td>112</td>
 </tr>
 <tr>
 <td><code>site/src/content/arch/&lt;slug&gt;.ts</code></td>
 <td>Board data</td>
-<td>114</td>
+<td>115</td>
 </tr>
 </tbody>
 </table></div>
-<p>Counts measured with <code>git ls-tree -r</code> at commit <code>8ac386ba</code> and PyYAML over <code>git show 8ac386ba:content/curriculum.yaml</code>.</p>
+<p>Counts measured with <code>git ls-tree -r</code> at commit <code>5fe498c0</code> and PyYAML over <code>git show 5fe498c0:content/curriculum.yaml</code>.</p>
 <p>A card id is <code>&lt;tool&gt;--&lt;slug&gt;</code>, for example <code>iceberg--audit-branch-ref-expiry</code>. Its front matter carries the quote
 that <code>scripts/check_cards.py</code> looks for on the live page.</p>
 <h2 id="03-architecture--the-pipeline-as-run">The pipeline as run</h2>
 <p><img src="figures/readme-pipeline.png" alt="Content pipeline, one batch" /></p>
-<p>One batch is three topics. Each step runs once. The rules live in <code>playbook/pipeline.md</code> (development repo).</p>
+<p>Topics are built in batches of three. Each step runs once per batch. The rules live in <code>playbook/pipeline.md</code> (development repo).</p>
+<ol>
+<li><strong>Claim sheet.</strong> Every claim on the page is written down first with the official doc that backs it, a captured run, or written arithmetic (<code>content/claims/&lt;id&gt;.md</code>). Each source is a card with the URL, the doc version and a verbatim quote (<code>content/sources/&lt;tool&gt;/&lt;slug&gt;.md</code>). <code>scripts/check_cards.py</code> fetches each page and fails a card whose quote is not on it.</li>
+<li><strong>Sheet check.</strong> A reviewer reads the claims against the live docs and lists what must change.</li>
+<li><strong>Capture.</strong> Where a concept needs real output, a committed script runs the engine and saves the result under <code>data/&lt;case&gt;/captured/</code> (<code>scripts/capture_*.py</code>, <code>src/sdde/capture/</code>). Whole architectures are never run; they are explained from the docs.</li>
+<li><strong>Page build.</strong> The MDX page (Markdown with React components), its stage, its boards and its tests.</li>
+<li><strong>One review round.</strong> Three reviewers at once: facts, code and tests, design and reader.</li>
+<li><strong>One fix pass.</strong> A fresh agent fixes every must-fix item and reruns only the checks its edits touch.</li>
+<li><strong>Gate.</strong> <code>scripts/gate.ps1</code> (or <code>scripts/gate.sh</code>) builds the site and runs vitest, lint, typecheck, <code>check_site.py</code>, the tool tests and the Playwright layout specs. It exits 1 on any failure. A passing gate leads to a commit and an export of that commit to the public repository (<code>scripts/publish/export.py</code>, development repo).</li>
+</ol>
+<p>The table below names who ran each step and when it counts as done. Models are as run in batches 4 to 37.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -1057,7 +1174,10 @@ that <code>scripts/check_cards.py</code> looks for on the live page.</p>
 </table></div>
 <p>Models changed during the build. GPT and Gemini models also reviewed and tested until the morning of 2026-11-29. At
 10:54 that day the owner set &quot;Opus reviews and checks; no GPT or Gemini&quot;, and later moved the review seats to Fable
-(<code>.claude/rules/pstack-models.md</code>, <code>playbook/routing.md</code>, development repo).</p>
+(<code>.claude/rules/pstack-models.md</code>, <code>playbook/routing.md</code>, development repo). On the evening of 2026-11-30, after batch
+37, the owner set the current rule: builds on Opus medium or Sonnet high by task, every review, skeptic, check and
+test on Sonnet medium or Haiku high, Fable only at the final gate (88cbfe17). The open-issues work of 2026-12-01 ran
+under that rule; see <a href="#11-agents-and-models">11-agents-and-models.md</a>.</p>
 <h2 id="03-architecture--alternatives-that-lost">Alternatives that lost</h2>
 <div class="tablewrap"><table>
 <thead>
@@ -1434,7 +1554,7 @@ Light theme comes first. Dark is a second pass. A slop budget caps the AI-lookin
 <h1 id="05-ux-laws--05-ux-laws">05 UX laws</h1>
 <p>The owner named ten UX laws and asked that every page follow them. Each law became a few short rules with an id, a check and an enforcer.
 About half are proven by a Playwright or unit test on every build. The rest are judged by a review seat looking at real screenshots.
-Known breaks live in a debt file that may only shrink.</p>
+Known breaks live in a debt file that may only shrink; it has been empty since 2026-12-01.</p>
 <h2 id="05-ux-laws--where-the-laws-came-from">Where the laws came from</h2>
 <p>On 2026-11-26 the owner listed the laws: Parkinson's law, serial position effect, Zeigarnik effect, selective attention, Jakob's law, peak-end rule, Miller's law, Hick's law, Fitts's law and the law of similarity (<code>taste/taste.md:11</code>). Later the same day the instruction was to follow them and enforce them (owner requests of 2026-11-26).</p>
 <p>The meaning and the misuse of each law are written up in <code>taste/ux-laws.md</code>, one section per law (lines 27 to 231). That file also says which law wins when two pull against each other (line 232). The checkable rules, with ids, are in <code>playbook/ux-laws.md</code>. The owner's own words outrank every law (<code>playbook/ux-laws.md:4</code>).</p>
@@ -1598,7 +1718,7 @@ Known breaks live in a debt file that may only shrink.</p>
 <td>At most about 5 rows per container</td>
 <td><code>ux-laws.spec.ts:211</code></td>
 <td>test</td>
-<td>4 pages</td>
+<td>none (4 pages until f51848b3)</td>
 </tr>
 <tr>
 <td>MI-2</td>
@@ -1612,7 +1732,7 @@ Known breaks live in a debt file that may only shrink.</p>
 <td>A read-out is at most 3 lines. A caption is one sentence</td>
 <td><code>ux-laws.spec.ts:226</code></td>
 <td>test</td>
-<td>5 pages at 390</td>
+<td>none (5 pages at 390 until f51848b3)</td>
 </tr>
 <tr>
 <td>MI-4</td>
@@ -1626,7 +1746,7 @@ Known breaks live in a debt file that may only shrink.</p>
 <td>Every control's hit area is at least 24 x 24 px</td>
 <td><code>ux-laws.spec.ts:237</code></td>
 <td>test</td>
-<td>1 page, drawn targets</td>
+<td>none (1 page, drawn targets, until f51848b3)</td>
 </tr>
 <tr>
 <td>FI-2</td>
@@ -2065,77 +2185,37 @@ Known breaks live in a debt file that may only shrink.</p>
 <p>Review-only rules are the ones a machine cannot judge well: one moving focus (SA-5), what state the reader still needs (MI-2), whether the peak step is the right one (PE-1), whether an arrow has its real writer on a hand-drawn board (AR-7), the slop budget (DS-3) and whether a phone layout is its own composition (SC-6).</p>
 <h2 id="05-ux-laws--the-debt-file">The debt file</h2>
 <p><code>site/tests/e2e/ux-laws.debt.json</code> lists breaks known when a test was added. The spec reads it and compares exactly, so a new or worse break fails, and a fixed break must be taken out of the file too (<code>site/tests/e2e/ux-laws.spec.ts:16-20</code>). The rule is to never add to it and to delete a line when it is fixed (<code>playbook/ux-laws.md:8</code>).</p>
-<p>Open now, with the count of breaks per page:</p>
+<p>The file is empty (<code>{}</code>) since commit f51848b3 on 2026-12-01. The owner made an empty file a condition for the first public push (<code>ledger/lanes.md</code>, open item 7).</p>
+<p>On 2026-11-30 it held 11 lines on 6 pages: MI-1 on 4 pages (6 breaks), MI-3 at 390 px on 5 pages (22 breaks) and FI-1 on <code>/concepts/iceberg-one-commit/</code> (33 drawn targets at 1440, 35 at 390) (measured, <code>results/open-fixes/item7/debt-before.json</code>, development repo). The debt sat on the earliest pages, built before the laws were tests.</p>
+<p>How each law was cleared (f51848b3 commit message; <code>results/open-fixes/item7/</code>):</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
 <th>Law</th>
-<th>Page</th>
-<th>Breaks</th>
+<th>Fix</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>MI-1</td>
-<td><code>/concepts/delta-log-same-commit/</code></td>
-<td>1</td>
+<td>Example tables over 5 rows split into parts under one caption (source-target-reconciliation, delta-log-same-commit, kafka-partitions-offsets-groups, the idempotent load's snapshots by day). Size-estimate tables are exempt; the exemption is written in <code>playbook/ux-laws.md</code></td>
 </tr>
 <tr>
-<td>MI-1</td>
-<td><code>/concepts/kafka-partitions-offsets-groups/</code></td>
-<td>1</td>
+<td>MI-3</td>
+<td>Stage read-outs cut to 3 lines or fewer at 390 px (errors-and-replay, iceberg-partition-evolution). With the owner's agreement the shared captions in <code>data/orders/captions/*.yaml</code> and the Kafka step text in <code>src/sdde/capture/kafka.py</code> were shortened too, and the traces rebuilt</td>
 </tr>
 <tr>
-<td>MI-1</td>
-<td><code>/concepts/source-target-reconciliation/</code></td>
-<td>2</td>
-</tr>
-<tr>
-<td>MI-1</td>
-<td><code>/questions/idempotent-hourly-orders-load/</code></td>
-<td>2</td>
-</tr>
-<tr>
-<td>MI-3 at 390</td>
-<td><code>/concepts/errors-and-replay/</code></td>
-<td>4</td>
-</tr>
-<tr>
-<td>MI-3 at 390</td>
-<td><code>/concepts/iceberg-one-commit/</code></td>
-<td>4</td>
-</tr>
-<tr>
-<td>MI-3 at 390</td>
-<td><code>/concepts/iceberg-partition-evolution/</code></td>
-<td>5</td>
-</tr>
-<tr>
-<td>MI-3 at 390</td>
-<td><code>/concepts/kafka-partitions-offsets-groups/</code></td>
-<td>5</td>
-</tr>
-<tr>
-<td>MI-3 at 390</td>
-<td><code>/questions/idempotent-hourly-orders-load/</code></td>
-<td>4</td>
-</tr>
-<tr>
-<td>FI-1, drawn targets at 1440</td>
-<td><code>/concepts/iceberg-one-commit/</code></td>
-<td>33</td>
-</tr>
-<tr>
-<td>FI-1, drawn targets at 390</td>
-<td><code>/concepts/iceberg-one-commit/</code></td>
-<td>35</td>
+<td>FI-1</td>
+<td>24 px transparent hit squares over the Iceberg file marks; the drawing is unchanged</td>
 </tr>
 </tbody>
 </table></div>
-<p>The pattern is clear from the list. Debt sits on the earliest pages, built before the laws were tests. The FI-1 lines are the hover targets drawn inside the 3D Iceberg block, which are smaller than 24 px.</p>
+<p>One lesson came out of it (<code>ledger/lessons.md</code>, 2026-12-01): an MI-1 exemption for size estimates had never matched, because the spec looked for a label the table card does not set. Fixing the selector changed the rule silently, so the exemption is now recorded in the playbook in the same commit. Read-out lines are measured with the spec's own method in a headless browser at 390 px; a headed browser over-counted one Kafka step as 4 lines.</p>
+<p>Still open after item 7 (not debt, <code>ledger/state/2026-12-01-laneA-11.md</code>): a tap at 390 px once landed on the neighbouring Iceberg file mark, and no real phone was checked.</p>
 <h2 id="05-ux-laws--first-five-minutes-audit">First-five-minutes audit</h2>
 <p>Before any page is shown to the owner it gets a first-five-minutes audit (<code>first-five-minutes-audit</code> skill). An auditor walks the first five minutes a newcomer spends on the page, logs every friction step, scores it out of 20 and writes the fix list. The target is 14 or more (DS-8; project <code>CLAUDE.md</code>, design rules, owner rule of 2026-11-28).</p>
 <p>It is a gate, not a test. It runs once per page in the same single review round as the design, fact and code seats.</p>
+<p>At the section end on 2026-12-01 the whole site scored 14 of 20: a pass with no margin (<code>results/section-end/summary.md</code>). Its three top frictions were a static figure as the first view, no start action on the home page, and a subline about pointing. Item 10 fixed all three (topics open in the interactive view, one Start or Continue button, a value line with the topic count) and the score rose to 16 of 20 (b1036b1d; DL-N3 in <code>taste/decision-log.md</code>). The target of 17 was missed by one point: the home first screen is still a text list (<code>ledger/state/2026-12-01-laneA-11.md</code>).</p>
 </section>
 <section class="module" id="06-diagrams">
 <h1 id="06-diagrams--06-diagrams">06 Diagrams</h1>
@@ -2737,7 +2817,7 @@ Tests pin that order and the state at each step.</p>
 </section>
 <section class="module" id="08-page-layout">
 <h1 id="08-page-layout--08-page-layout">08 Page layout</h1>
-<p>Concept and question pages follow fixed templates whose section ids <code>scripts/check_site.py</code> checks; a third, troubleshooting, reuses the question ids and has no built page yet. The page opens with the problem and a stage, and ends with Practice and a closed Deep dive.
+<p>Concept and question pages follow fixed templates whose section ids <code>scripts/check_site.py</code> checks; a third, troubleshooting, reuses the question route and ids (all four troubleshooting topics are built on it). The page opens with the problem and a stage, and ends with Practice and a closed Deep dive.
 Each page is written for two readers at once: a beginner who reads from the top, and a senior engineer who skims the top and reads the depth below.
 A phone gets its own composition and a length limit.</p>
 <p>Pages are prerendered as a Next.js static export, with MDX prose and generated data joined at build (<a href="#03-architecture">module 03</a>). The player, the board toggle and the header run as client components on top, and a theme script sets light or dark before hydration (<code>site/src/app/layout.tsx</code>).</p>
@@ -2781,15 +2861,25 @@ A phone gets its own composition and a length limit.</p>
 <td>One shared left edge and two stage widths</td>
 <td>DL-22 at <code>taste/decision-log.md:313</code></td>
 </tr>
+<tr>
+<td>Breadcrumb</td>
+<td>Home / track / topic, first line of the title header on every concept and question page. The track is the curriculum short name and links to its section on home; the topic is the curriculum title, cut to one line at 390 px</td>
+<td>DL-N1 in <code>taste/decision-log.md</code>; <code>site/src/components/page/crumbs.tsx</code>; 60711853</td>
+</tr>
+<tr>
+<td>Home start</td>
+<td>One primary button, &quot;Start with&quot; the first topic, that reads &quot;Continue with&quot; the next topic for a returning reader, and one value line with the built-topic count</td>
+<td>DL-N3 in <code>taste/decision-log.md</code>; <code>site/src/components/nav/start-button.tsx</code>; b1036b1d</td>
+</tr>
 </tbody>
 </table></div>
 <p>The header shows reading state and no topic links (DL-33, <code>taste/decision-log.md:456</code>). &quot;Next up&quot; is never the part dropped when space runs out (HD-2). Header rules come from the owner on 2026-11-27 (<code>playbook/ux-laws.md</code>, header table). Code: <code>site/src/components/nav/section-nav.tsx</code>, <code>nav/reading-bar.tsx</code>, <code>page/site-menu.tsx</code>. Tests: <code>site/tests/e2e/section-nav.spec.ts</code>.</p>
 <p><img src="figures/08-concept-page-top-1440.png" alt="A concept page at 1440" /></p>
 <h2 id="08-page-layout--title-block-and-first-screen">Title block and first screen</h2>
-<p>The title block holds the title, a one-sentence prompt and one meta line (SP-1). On a concept page the meta line reads &quot;Type: concept.&quot; On a question page it gives the type, the pattern, the format and the time box, for example &quot;Format: Deep dive, 30 minutes&quot; (PA-1). A one-line &quot;Try it:&quot; instruction sits beside the meta line, such as &quot;Try it: choose Interactive, then press next.&quot; (after it on a question page, just before it on a concept page).</p>
-<p>Under that sits the board toggle, Static first, with the stage as the interactive view (<code>site/src/components/page/lesson.tsx:72-85</code>). A row of section links follows the first board.</p>
+<p>The title block holds the title, a one-sentence prompt and one meta line (SP-1). On a question page the h1 is the curriculum title, and the interview prompt is one lead paragraph under it (DL-N2 in <code>taste/decision-log.md</code>, 2026-12-01). Until then the h1 was the whole prompt; the final design gate failed the block and the owner left the choice to the lead. The title block, the view toggle and &quot;Try it&quot; share one left edge at 1440, 1280 and 390 px (b1036b1d). The browser tab title is the curriculum title on every page (0bb7541a). On a concept page the meta line reads &quot;Type: concept.&quot; On a question page it gives the type, the pattern, the format and the time box, for example &quot;Format: Deep dive, 30 minutes&quot; (PA-1). A one-line &quot;Try it:&quot; instruction sits beside the meta line, such as &quot;Try it: choose Interactive, then press next.&quot; (after it on a question page, just before it on a concept page).</p>
+<p>Under that sits the board toggle. Topics open in the interactive view, the stage; <code>?view=static</code> selects the static figure (DL-N3 in <code>taste/decision-log.md</code>; <code>site/tests/component/board-view.test.tsx</code>). Until 2026-12-01 Static came first; the first-five-minutes audit found that a newcomer landed on the static figure. On question pages the architecture board fits its frame at about 1280 px without an inner scroll (b1036b1d; lever <code>site/scripts/board-fit.mjs</code>). A row of section links follows the first board.</p>
 <h2 id="08-page-layout--concept-page">Concept page</h2>
-<p>Section ids are fixed by <code>scripts/check_site.py</code> (<code>CONCEPT</code>): <code>head need walk flow size checks prod practice made sources</code> (<code>playbook/writing.md:35</code>).</p>
+<p>Section ids are fixed by <code>scripts/check_site.py</code> (<code>CONCEPT</code>): <code>head need walk flow size checks prod practice sources</code> (<code>playbook/writing.md:35</code>).</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -2841,13 +2931,13 @@ A phone gets its own composition and a length limit.</p>
 </tr>
 <tr>
 <td>9</td>
-<td>made, sources</td>
-<td>Page furniture after Practice. &quot;How this was made&quot; only on the pages listed in <code>content/made-pages.txt</code> (W13)</td>
+<td>sources</td>
+<td>The closed Deep dive after Practice. No page has a &quot;How this was made&quot; section since 2026-12-01; <code>scripts/check_site.py</code> refuses one (b1036b1d)</td>
 </tr>
 </tbody>
 </table></div>
 <h2 id="08-page-layout--question-page">Question page</h2>
-<p>Section ids (<code>QUESTION</code>): <code>prompt req size arch model transform quality observe resilience scale practice made sources</code> (<code>playbook/writing.md:54</code>).</p>
+<p>Section ids (<code>QUESTION</code>): <code>prompt req size arch model transform quality observe resilience scale practice sources</code> (<code>playbook/writing.md:54</code>).</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -2860,7 +2950,7 @@ A phone gets its own composition and a length limit.</p>
 <tr>
 <td>1</td>
 <td>prompt</td>
-<td>The question as an interviewer asks it, meta line with the time box</td>
+<td>The curriculum title as h1, then the question as an interviewer asks it in one lead paragraph, meta line with the time box</td>
 </tr>
 <tr>
 <td>2</td>
@@ -2904,14 +2994,14 @@ A phone gets its own composition and a length limit.</p>
 </tr>
 <tr>
 <td>10</td>
-<td>made, sources</td>
-<td>Page furniture after Practice, as on a concept page</td>
+<td>sources</td>
+<td>The closed Deep dive after Practice, as on a concept page</td>
 </tr>
 </tbody>
 </table></div>
 <p>The interactive architecture board sits beside the simulator on question pages (<code>taste/taste.md:18</code>).</p>
 <h2 id="08-page-layout--troubleshooting-page">Troubleshooting page</h2>
-<p>It uses the question route and ids (<code>playbook/writing.md:70-97</code>). The file says the skeleton is unproven because no page had been built when it was written.</p>
+<p>It uses the question route and ids (<code>playbook/writing.md:70-97</code>). When that file was written no troubleshooting page existed; all four (G2, G3, G8, I3) are now built on it.</p>
 <p>Six h2 come before Practice: Symptom, Where it breaks, First look, Find the cause, Repair and prove, Stop it recurring (<code>playbook/writing.md:88-89</code>). Containment comes first inside the symptom section: stop the writer, mark the output provisional, keep retention. The board marks the failing part in the fail tone (<code>failing</code> in <code>site/src/content/arch/types.ts:16-17</code>). The stage walks the incident in order: symptom, hold, look, cause, repair, proof.</p>
 <h2 id="08-page-layout--stage-placement">Stage placement</h2>
 <p>From <code>playbook/ux-laws.md</code>, &quot;Where things sit&quot;, approved by the owner on 2026-11-27:</p>
@@ -2985,7 +3075,7 @@ A phone gets its own composition and a length limit.</p>
 <li>A phone gets its own composition, not the desk layout shrunk (SC-6). Each stage has a narrow composition (DL-27, <code>taste/decision-log.md:378</code>).</li>
 <li>Under 640 px only the home link, Menu and the section capsule stick, in 76 px or less. Continue, Next and the read count sit under them and scroll away. Titles wrap, never cut (<code>playbook/ux-laws.md</code>, &quot;Phone header&quot;; DL-SR2 at <code>taste/decision-log.md:953</code>).</li>
 <li>Boards stack their panels on a phone, a production board stacks its tiers, and a 3D block defaults to 2D when its labels would be too small (<a href="#06-diagrams">module 06</a>).</li>
-<li>Height limit: about 11,000 px at 390 with answers closed. Errors and replay, the exemplar, is 9,500 px. Second-order detail, long SQL and runbooks go behind <code>Reveal</code>; folding never drops a condition (W14).</li>
+<li>Height limit: about 11,000 px at 390 with answers closed. Errors and replay, the exemplar, is 9,500 px. Second-order detail, long SQL and runbooks go behind <code>Reveal</code>; folding never drops a condition (W14). The limit is not met yet: <code>site/scripts/phone-height.mjs</code> measured 51 of 112 pages over it on 2026-12-01, and open item 4 brought five of them under (c0ef6c02; <a href="#12-open-items">12-open-items.md</a>).</li>
 <li>No sideways scroll or clipped content at 390 and 1440 (SC-1). Hit areas at least 24 x 24 px (FI-1).</li>
 </ul>
 </section>
@@ -3402,10 +3492,10 @@ when the check is run again.</li>
 </section>
 <section class="module" id="11-agents-and-models">
 <h1 id="11-agents-and-models--11-agents-and-models">11 Agents and models</h1>
-<p>One lead session directed narrow agents, each with one job, one model and one budget. Sonnet built, Opus planned and checked, Fable sat the review seats and gates, Haiku did rote work.
+<p>One lead session directed narrow agents, each with one job, one model and one budget. In batches 4 to 37 Sonnet built, Opus planned and checked, Fable sat the review seats and gates, and Haiku did rote work. From the evening of 2026-11-30 the owner's new routing applies: builds on Opus or Sonnet by task, every review on Sonnet or Haiku, Fable only at the final gate.
 Every agent left a row in a trace file and a machine-readable report. The failures below each produced a rule that now sits in the playbook or in a check.</p>
 <h2 id="11-agents-and-models--roles">Roles</h2>
-<p>The playbook names one page per role (<code>playbook/README.md</code> &quot;What to read&quot;; <code>playbook/roles/</code>). The model per role is the current rule in <code>playbook/routing.md</code>.</p>
+<p>The playbook names one page per role (<code>playbook/README.md</code> &quot;What to read&quot;; <code>playbook/roles/</code>). The table shows the models as run in batches 4 to 37. The current rule, set on 2026-11-30, follows the table.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -3497,6 +3587,40 @@ Every agent left a row in a trace file and a machine-readable report. The failur
 </tbody>
 </table></div>
 <p>The model split comes from the owner's global rule: Haiku for rote work, Sonnet builds, Opus writes specs and plans, Fable only at a named critical gate (<code>.claude/rules/pstack-models.md</code> header). Opus later took the lead and the checks, and Fable took the review seats. See the U-turns in <a href="#02-timeline">02-timeline.md</a>.</p>
+<h3 id="11-agents-and-models--routing-since-2026-11-30">Routing since 2026-11-30</h3>
+<p>On the evening of 2026-11-30 the owner replaced the review routing: &quot;use fable as final gate and all the reviews must be done using sonnet medium, or haiku high. And build using opus medium or sonnet high based on the task&quot; (<code>playbook/routing.md</code>, first rule; 88cbfe17). No GPT or Gemini.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>Model and effort</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Builds: claim sheets, captures, pages, fixes</td>
+<td>Opus at medium effort for writing-heavy or judgment-heavy work, else Sonnet at high effort</td>
+<td><code>playbook/routing.md</code> rows claim-sheet, capture, page-build, fix</td>
+</tr>
+<tr>
+<td>Every review seat, skeptic, sheet check and test step</td>
+<td>Sonnet at medium effort, or Haiku at high effort for mechanical checks</td>
+<td>rows sheet-check, testing, testing-docker</td>
+</tr>
+<tr>
+<td>Final design gate</td>
+<td>Fable, one run</td>
+<td><code>.claude/rules/pstack-models.md</code> &quot;final gate&quot;</td>
+</tr>
+<tr>
+<td>Lead</td>
+<td>Opus, high effort, fast mode</td>
+<td><code>ledger/lanes.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>scripts/model_usage.py</code> reads the routing table, and <code>tests/test_model_usage.py</code> was seen failing on the old table before the change (88cbfe17; <code>ledger/2026-11-30/logs.md</code>). Every spawn sets its model and effort. The open-issues work of 2026-12-01 ran under this rule: items 1, 2 and 3, 4, 7 and 10 each had one review round with skeptics (commit messages), and Fable ran once, as the final gate of item 9 (<code>results/section-end/summary.md</code>).</p>
 <h2 id="11-agents-and-models--counts">Counts</h2>
 <p>Measured from <code>ledger/&lt;date&gt;/runs.jsonl</code>, 2026-11-25 to 2026-11-29 (458 rows). There is no runs file for 11-30.</p>
 <div class="tablewrap"><table>
@@ -3544,8 +3668,8 @@ Every agent left a row in a trace file and a machine-readable report. The failur
 <li>Steps: 17,171 across the 337 rows that record them, about 51 per run.</li>
 <li>By role, where the row names one: builder 45, ui-builder 43, data-smith 18, docs-researcher 10, content-author 9, test-checker 9. 267 rows name no role.</li>
 </ul>
-<p>Measured from <code>ledger/agent-trace.md</code> at commit <code>8ac386ba</code>, 115 rows, one per delegated agent; its lead column starts at lead 17, so it covers 11-29 and 11-30 (inferred). A model cell can name several models, so these are row mentions in the model column: Sonnet 78, Opus 31, Fable 11, script 10, Haiku 1, GPT 5, Gemini 0.</p>
-<p>Lead sessions: leads 1 to 18 ran one after another, then lane A ran as sessions A-2 to A-7 (measured: commit subjects &quot;handoff to lead N&quot; and the files in <code>ledger/state/</code>).</p>
+<p>Measured from <code>ledger/agent-trace.md</code> at commit <code>5fe498c0</code>, 237 rows, one per delegated agent; its lead column starts at lead 17, so it covers 11-29 to 12-01 (inferred). A model cell can name several models, so these are row mentions in the model column: Sonnet 157, Opus 49, Fable 17, script 25, Haiku 12, GPT 5, Gemini 0.</p>
+<p>Lead sessions: leads 1 to 18 ran one after another, then lane A ran as sessions A-2 to A-11, and lane P (publishing and this case study) as P and P-2 (measured: commit subjects &quot;handoff to lead N&quot; and the files in <code>ledger/state/</code>).</p>
 <h2 id="11-agents-and-models--observability-rules">Observability rules</h2>
 <p>Source: <code>CLAUDE.md</code> &quot;Observability&quot; and <code>.claude/rules/pstack-models.md</code> &quot;Run-time rules&quot;.</p>
 <ul>
@@ -3701,8 +3825,9 @@ Every agent left a row in a trace file and a machine-readable report. The failur
 </section>
 <section class="module" id="12-open-items">
 <h1 id="12-open-items--12-open-items">12 Open items</h1>
-<p>This module lists what is still open on 2026-11-30, and where each item is tracked. Nothing here is fixed by writing it down.
-The main list is the lane F open list in <code>ledger/lanes.md</code>. The rest are conflicts the playbook records but does not settle, product calls for the owner, and older items the ledger never closed.</p>
+<p>This module lists what is still open on 2026-12-01, at commit <code>5fe498c0</code>, and where each item is tracked. Nothing here is fixed by writing it down.
+The open-issues list in <code>ledger/lanes.md</code> (&quot;Lane F open list&quot;) had nine items. Items 1, 2, 3, 4, 7 and 9 are done, and so is item 10, the owner's four calls after item 9 (<a href="#02-timeline">02-timeline.md</a>). Items 5, 6 and 8 were deferred by the owner on 2026-11-30.
+Each numbered item below stands alone: a title, why it matters to a reader of the site, and where it is tracked.</p>
 <h2 id="12-open-items--work-in-progress">Work in progress</h2>
 <div class="tablewrap"><table>
 <thead>
@@ -3714,128 +3839,111 @@ The main list is the lane F open list in <code>ledger/lanes.md</code>. The rest 
 </thead>
 <tbody>
 <tr>
-<td>Batch 37, topic J2</td>
-<td>page built; review round and gate pending</td>
-<td><code>ledger/lanes.md</code> batch queue; <code>ledger/state/2026-11-30-laneA-7.md</code></td>
-</tr>
-<tr>
-<td>Publishing the slim public copy</td>
-<td>export tool committed (246b2650); the local git install lacks https support, so the first push needs a repaired git or a Python git client</td>
-<td><code>ledger/2026-11-30/errors.md</code></td>
-</tr>
-<tr>
-<td>Commits</td>
-<td>293 commits on branch slice-1 up to 8ac386ba; the development branch itself is never pushed</td>
-<td><code>git log</code>; <code>ledger/lanes.md</code> &quot;Never push&quot;</td>
+<td>First public push</td>
+<td>Every commit since 14e4bf8e was exported to the publish clone without a push, with 0 privacy hits each time. The owner held the push until the UX-law debt was empty (done in f51848b3), then said the first push goes as a pull request into the main branch, and issues are opened from this list</td>
+<td><code>ledger/state/2026-11-30-laneP-2.md</code>; <code>scripts/publish/export.py</code></td>
 </tr>
 </tbody>
 </table></div>
-<h2 id="12-open-items--lane-f-open-list">Lane F open list</h2>
-<p>Scope set by the owner on 2026-11-30: items 1, 2, 3, 4, 7 and 9, in that order. Items 5, 6 and 8 are deferred (<code>ledger/lanes.md</code> &quot;Lane F open list&quot;).</p>
-<div class="tablewrap"><table>
-<thead>
-<tr>
-<th>No.</th>
-<th>Item</th>
-<th>In scope</th>
-<th>Where</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1</td>
-<td>The idempotent hourly orders load can refuse a later change, because <code>updated_at</code> holds the transaction start time</td>
-<td>yes</td>
-<td><code>results/batch24/fix/sheets.md</code></td>
-</tr>
-<tr>
-<td>2</td>
-<td>Fan-in edges share one arrowhead on some boards; root cause in the layout code at <code>site/src/components/preview/layout.ts:155</code>; also open review items from batch 25</td>
-<td>yes</td>
-<td><code>results/batch26/review-design.md</code></td>
-</tr>
-<tr>
-<td>3</td>
-<td>Diagram crossings: parquet-inside at 1440 px, small-files-and-compaction at 390 px; a shared board caption clips at 390 px</td>
-<td>yes</td>
-<td><code>ledger/lanes.md</code></td>
-</tr>
-<tr>
-<td>4</td>
-<td>Phone pages over 11,000 px tall: E4 11,230, H4 11,457, H5 11,711</td>
-<td>yes</td>
-<td><code>ledger/lanes.md</code></td>
-</tr>
-<tr>
-<td>5</td>
-<td>Wording fixes (G4 rollback, B4 curriculum row, B7 claim sheet) and short rows in the test catalog</td>
-<td>deferred</td>
-<td><code>content/claims/b7.md</code>; <code>tests/CATALOG.md</code></td>
-</tr>
-<tr>
-<td>6</td>
-<td>Open review items in batches 22 to 24</td>
-<td>deferred</td>
-<td><code>results/batch22/</code> to <code>results/batch24/</code></td>
-</tr>
-<tr>
-<td>7</td>
-<td>Clear the UX-law debt file; required before any push</td>
-<td>yes</td>
-<td><code>site/tests/e2e/ux-laws.debt.json</code></td>
-</tr>
-<tr>
-<td>8</td>
-<td>Rebuild the A6 partition evolution page to the paid standard, which removes its &quot;How this was made&quot; section</td>
-<td>deferred</td>
-<td><code>content/claims/a6.md</code></td>
-</tr>
-<tr>
-<td>9</td>
-<td>When a curriculum track is complete, run its section steps: full suites, a Playwright pass, the first-five-minutes audit, one Fable design gate, the run report</td>
-<td>yes</td>
-<td><code>playbook/pipeline.md</code> &quot;Per section&quot;</td>
-</tr>
-</tbody>
-</table></div>
-<h2 id="12-open-items--ux-law-debt">UX-law debt</h2>
-<p>The debt file holds known breaks that tests tolerate until they are fixed. It may only shrink (<a href="#05-ux-laws">05-ux-laws.md</a>). Contents on 2026-11-30 (measured, <code>site/tests/e2e/ux-laws.debt.json</code>):</p>
-<div class="tablewrap"><table>
-<thead>
-<tr>
-<th>Law</th>
-<th>Pages and count</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>MI-1</td>
-<td>delta-log-same-commit 1, kafka-partitions-offsets-groups 1, source-target-reconciliation 2, idempotent-hourly-orders-load 2</td>
-</tr>
-<tr>
-<td>MI-3 at 390 px</td>
-<td>errors-and-replay 4, iceberg-one-commit 4, iceberg-partition-evolution 5, kafka-partitions-offsets-groups 5, idempotent-hourly-orders-load 4</td>
-</tr>
-<tr>
-<td>FI-1 drawn, 1440 px</td>
-<td>iceberg-one-commit 33</td>
-</tr>
-<tr>
-<td>FI-1 drawn, 390 px</td>
-<td>iceberg-one-commit 35</td>
-</tr>
-</tbody>
-</table></div>
-<p><code>playbook/README.md</code> conflict 12 also names SI-2. SI-2 is no longer in the file.</p>
-<h2 id="12-open-items--product-calls-for-the-owner">Product calls for the owner</h2>
-<p>Not for lane F; the owner decides (<code>ledger/lanes.md</code> last line).</p>
+<h2 id="12-open-items--open-items">Open items</h2>
+<h3 id="12-open-items--1-46-pages-are-taller-than-11-000-px-on-a-phone">1. 46 pages are taller than 11,000 px on a phone</h3>
 <ul>
-<li>The Hudi wordmark on diagrams.</li>
-<li>A review of the encryption page.</li>
-<li>A repair of the C1b Kafka page, after the curriculum is done.</li>
+<li>Why it matters: a phone reader scrolls past about 11,000 px of page with every answer closed, which the length rule W14 forbids. Long pages bury the stage and the practice questions.</li>
+<li>State: <code>site/scripts/phone-height.mjs</code> measured 51 of 112 pages over the limit at 390 px (fresh profile). Item 4 brought five under, with thin margins (pipeline-observability-at-500 is 12 px under). A returning reader sees about 311 px more than a fresh one. No test in the gate guards W14. <code>dimension-history</code> was 21,630 px at the final gate (21,014 px in the fresh-profile run).</li>
+<li>Where: <code>results/open-fixes/item4/baseline-fresh.txt</code>; c0ef6c02; <code>ledger/state/2026-12-01-laneA-11.md</code> &quot;Still open&quot;.</li>
+</ul>
+<h3 id="12-open-items--2-wording-fixes-on-g4-b4-and-b7-and-short-test-catalog-rows-deferred-item-5">2. Wording fixes on G4, B4 and B7, and short test-catalog rows (deferred item 5)</h3>
+<ul>
+<li>Why it matters: the G4 rollback page compares a sliced range and should size its day-by-day check; the B4 curriculum row still carries a question mark on its cap; the B7 claim sheet keeps older wording than its page; some <code>tests/CATALOG.md</code> rows are too short to say what break they catch.</li>
+<li>State: deferred by the owner on 2026-11-30. Uncommitted edits exist and must be committed on their own, never with other work.</li>
+<li>Where: <code>ledger/lanes.md</code> item 5; <code>content/claims/b7.md</code>, <code>content/claims/g4.md</code>; <code>results/open-fixes/item5/</code>.</li>
+</ul>
+<h3 id="12-open-items--3-review-findings-left-open-in-batches-22-to-24-deferred-item-6">3. Review findings left open in batches 22 to 24 (deferred item 6)</h3>
+<ul>
+<li>Why it matters: some OPEN findings in those review rounds are faults a reader would hit or statements that are wrong. Later batches fix those in their own fix pass; these three batches came before that rule.</li>
+<li>State: deferred by the owner on 2026-11-30. Each finding still needs a call: fix it, or list it as minor.</li>
+<li>Where: <code>ledger/lanes.md</code> item 6; <code>results/batch22/</code> to <code>results/batch24/</code> review files.</li>
+</ul>
+<h3 id="12-open-items--4-rebuild-the-iceberg-partition-evolution-page-a6-to-the-paid-standard-deferred-item-8">4. Rebuild the Iceberg partition evolution page (A6) to the paid standard (deferred item 8)</h3>
+<ul>
+<li>Why it matters: A6 is one of the earliest pages and does not meet the quality bar of later batches. Its curriculum title is 78 characters and is cut short in the breadcrumb at 390 px. Its &quot;How this was made&quot; section is already gone (b1036b1d).</li>
+<li>State: deferred by the owner on 2026-11-30. Page-check still reports 3 base faults on it.</li>
+<li>Where: <code>ledger/lanes.md</code> item 8; <code>content/claims/a6.md</code>; <code>ledger/state/2026-12-01-laneA-11.md</code>.</li>
+</ul>
+<h3 id="12-open-items--5-python-tests-that-need-docker-fail-instead-of-skipping-when-docker-is-off">5. Python tests that need Docker fail instead of skipping when Docker is off</h3>
+<ul>
+<li>Why it matters: a contributor without Docker running sees red capture tests that say nothing about their change, and may stop trusting the suite.</li>
+<li>State: with Docker off, the capture tests fail; with Docker on, 1,528 tests passed on 2026-12-01 and 2 publish tests failed (fixed in b5e69aab). The tests need a skip when the Docker engine cannot be reached.</li>
+<li>Where: <code>ledger/2026-12-01/logs.md</code> (A-10 item 9 and the item 10 build notes); <code>results/section-end/summary.md</code>.</li>
+</ul>
+<h3 id="12-open-items--6-the-query-lab-replay-test-in-vitest-times-out-under-load">6. The query-lab Replay test in vitest times out under load</h3>
+<ul>
+<li>Why it matters: a gate run can fail on a timing fault, not a code fault. Each such failure costs a rerun and hides real failures in noise.</li>
+<li>State: the test passes alone with <code>--testTimeout=60000</code>; it times out when the full suite runs beside a build. The working rule is to rerun the failing file alone.</li>
+<li>Where: <code>ledger/state/2026-12-01-laneA-11.md</code> &quot;Tests&quot;; gate logs under <code>results/item10/gate/</code>.</li>
+</ul>
+<h3 id="12-open-items--7-hudi-wordmark-on-diagrams-owner-call">7. Hudi wordmark on diagrams (owner call)</h3>
+<ul>
+<li>Why it matters: Hudi appears on boards; every other tool shows its official logo, so a missing or wrong mark stands out.</li>
+<li>State: a product call left to the owner; not started.</li>
+<li>Where: <code>ledger/lanes.md</code>, last line of the open list.</li>
+</ul>
+<h3 id="12-open-items--8-review-of-the-encryption-page-owner-call">8. Review of the encryption page (owner call)</h3>
+<ul>
+<li>Why it matters: security wording must be exact; a wrong statement on encryption misleads readers more than most errors.</li>
+<li>State: a product call left to the owner; not started.</li>
+<li>Where: <code>ledger/lanes.md</code>, last line of the open list.</li>
+</ul>
+<h3 id="12-open-items--9-repair-of-the-c1b-kafka-page-owner-call">9. Repair of the C1b Kafka page (owner call)</h3>
+<ul>
+<li>Why it matters: the owner marked the page for repair; readers of the streaming track meet it early.</li>
+<li>State: to be done after the curriculum is complete, which it now is (batch 37, 7f98d90b).</li>
+<li>Where: <code>ledger/lanes.md</code>, last line of the open list.</li>
+</ul>
+<h3 id="12-open-items--10-the-final-design-gate-s-ranked-open-list">10. The final design gate's ranked open list</h3>
+<ul>
+<li>Why it matters: these are the design faults the one Fable final gate saw across the site. The top one: <code>/questions/delete-a-user-everywhere/</code> showed no logo board in the screens checked, while every question page must have one. Others: the static figure is off the owner's taste (black borders, filled headers, capital mono titles), the h1 left edge differs between page types, the Deep dive and Next labels are right-aligned at the page end, the Iceberg hover card covers the layers it describes, and the header blur smears text behind the centre navigation.</li>
+<li>State: 15 items ranked. Item 10 addressed three of them (board fit at 1280, the question title block, the home start button); the rest are open.</li>
+<li>Where: <code>results/section-end/final-gate.md</code> &quot;OPEN, ranked&quot;; <code>results/section-end/summary.md</code>.</li>
+</ul>
+<h3 id="12-open-items--11-first-five-minutes-score-is-16-of-20-the-target-is-17">11. First-five-minutes score is 16 of 20; the target is 17</h3>
+<ul>
+<li>Why it matters: the audit measures how fast a newcomer reaches the first useful moment. The home first screen is still a text list, and its right half is empty at 1440 px.</li>
+<li>State: 14 of 20 at the section end, 16 after item 10 (b1036b1d).</li>
+<li>Where: <code>results/section-end/design-f5m.md</code>; <code>results/item10/review-design.md</code>.</li>
+</ul>
+<h3 id="12-open-items--12-layout-faults-left-open-by-the-item-10-review">12. Layout faults left open by the item 10 review</h3>
+<ul>
+<li>Why it matters: each is a visible fault on many pages. The stage block sits on a third left edge (x 313) on concept pages. At 390 px the sticky step bar covers part of the ad-click drawing, and the ad-click table is squeezed. The Deep dive sits off the page edge. On question pages the last breadcrumb repeats the h1. The Start or Continue button swaps its label one frame after load. The board-fit lever covers one board only.</li>
+<li>State: listed as OPEN in the review files; not in the owner's item 10 scope.</li>
+<li>Where: <code>results/item10/review-design.md</code>, <code>review-code.md</code>, <code>review-skeptic.md</code>; <code>ledger/state/2026-12-01-laneA-11.md</code>.</li>
+</ul>
+<h3 id="12-open-items--13-stage-bar-faults-on-phones">13. Stage bar faults on phones</h3>
+<ul>
+<li>Why it matters: the stage is the main tool of every page. On a phone the first tap moves the Next button; the replay button widens on the last step; a Reveal leaves an extra paragraph gap.</li>
+<li>State: found in batches 36 and 37; the e2e stage-bar &quot;Next moves&quot; test is a known failure. The ZE-1 spec should name the stage's Next button.</li>
+<li>Where: <code>ledger/state/2026-12-01-laneA-11.md</code> &quot;Batch 36/37 shared faults&quot;; <code>results/section-end/summary.md</code>.</li>
+</ul>
+<h3 id="12-open-items--14-breadcrumb-track-names-differ-from-the-home-section-titles-owner-call">14. Breadcrumb track names differ from the home section titles (owner call)</h3>
+<ul>
+<li>Why it matters: the crumb says &quot;Method&quot;, &quot;Questions&quot;, &quot;Patterns&quot; or &quot;Modeling&quot; while home and the menu use the full section titles, so the same place has two names.</li>
+<li>State: the crumb uses the curriculum <code>short</code> field by design (DL-N1); the wording is the owner's call in <code>content/curriculum.yaml</code>.</li>
+<li>Where: <code>ledger/state/2026-12-01-laneA-11.md</code> &quot;Breadcrumb OPEN&quot;; <code>site/src/components/page/crumbs.tsx</code>.</li>
+</ul>
+<h3 id="12-open-items--15-iceberg-file-marks-a-tap-at-390-px-can-land-on-the-neighbouring-file">15. Iceberg file marks: a tap at 390 px can land on the neighbouring file</h3>
+<ul>
+<li>Why it matters: on the Iceberg concept page a reader taps a file to inspect it; a wrong file means a wrong explanation.</li>
+<li>State: item 7 added 24 px hit squares; one tap at 390 px in Chrome still resolved to a neighbour. No real phone was checked.</li>
+<li>Where: <code>ledger/state/2026-12-01-laneA-11.md</code> &quot;Item 7 OPEN&quot;; <code>results/open-fixes/item7/</code>.</li>
+</ul>
+<h3 id="12-open-items--16-dark-theme-second-pass">16. Dark theme second pass</h3>
+<ul>
+<li>Why it matters: the site has a dark theme switch, but only the light theme was finished and approved, as the owner's rule required. Dark pages may have contrast and token faults no one has looked at.</li>
+<li>State: no dark pass is recorded.</li>
+<li>Where: <code>CLAUDE.md</code> &quot;Light UI first, then dark UI&quot;; <code>ledger/2026-11-26/logs.md</code>.</li>
 </ul>
 <h2 id="12-open-items--conflicts-the-playbook-records">Conflicts the playbook records</h2>
-<p><code>playbook/README.md</code> &quot;Conflicts and gaps&quot; lists these and does not settle them. Conflict 3 is settled (board components win), and so is conflict 13 below.</p>
+<p><code>playbook/README.md</code> &quot;Conflicts and gaps&quot; lists these. Kept for the record; settled ones are marked.</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -3848,12 +3956,17 @@ The main list is the lane F open list in <code>ledger/lanes.md</code>. The rest 
 <tr>
 <td>1</td>
 <td>A results page built by a committed script is required, but neither the page nor <code>scripts/build_results.py</code> exists</td>
-<td>open; the file is still missing (measured)</td>
+<td>open</td>
 </tr>
 <tr>
 <td>2</td>
 <td>Playwright MCP look required for every UI claim; page workers use specs and saved screenshots</td>
 <td>open</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Board components or the stack-diagram skill</td>
+<td>settled: board components</td>
 </tr>
 <tr>
 <td>4</td>
@@ -3867,8 +3980,8 @@ The main list is the lane F open list in <code>ledger/lanes.md</code>. The rest 
 </tr>
 <tr>
 <td>6</td>
-<td>The roster says Sonnet reviews; routing now puts reviews on Opus and Fable</td>
-<td>open in <code>docs/agents/roster.md</code></td>
+<td>The roster says Sonnet reviews; routing had put reviews on Opus and Fable</td>
+<td>settled in practice by the 2026-11-30 routing (reviews on Sonnet or Haiku, 88cbfe17); the roster text is not yet checked</td>
 </tr>
 <tr>
 <td>7</td>
@@ -3887,18 +4000,18 @@ The main list is the lane F open list in <code>ledger/lanes.md</code>. The rest 
 </tr>
 <tr>
 <td>10</td>
-<td>No first-five-minutes score found in early batch reviews</td>
-<td>open; tied to lane F item 9</td>
+<td>No first-five-minutes score in early batch reviews</td>
+<td>settled for the site as a whole: item 9 scored it (14 of 20), item 10 raised it (16)</td>
 </tr>
 <tr>
 <td>11</td>
 <td>Page builders do not log design choices in <code>taste/decision-log.md</code></td>
-<td>open</td>
+<td>open; item 10 logged DL-N2 and DL-N3</td>
 </tr>
 <tr>
 <td>12</td>
 <td>UX-law debt open</td>
-<td>lane F item 7</td>
+<td>settled: the debt file is empty (f51848b3)</td>
 </tr>
 <tr>
 <td>13</td>
@@ -3944,16 +4057,16 @@ The main list is the lane F open list in <code>ledger/lanes.md</code>. The rest 
 <td><code>ledger/2026-11-26/errors.md</code> &quot;atlas-data&quot;</td>
 </tr>
 <tr>
-<td>Dark theme second pass: light was finished first by rule; no dark pass is recorded</td>
-<td><code>CLAUDE.md</code> &quot;Light UI first, then dark UI&quot;; <code>ledger/2026-11-26/logs.md</code> lists dark theme as not run</td>
-</tr>
-<tr>
-<td>Curriculum <code>status</code> field not updated as batches closed: 104 draft, 8 planned (A6, H4, B2, I1, C1, C2, D4, J2) at commit <code>8ac386ba</code></td>
+<td>Curriculum <code>status</code> field not updated as batches closed: 105 draft, 7 planned (A6, H4, B2, I1, C1, C2, D4) at commit <code>5fe498c0</code></td>
 <td><code>content/curriculum.yaml</code></td>
 </tr>
 <tr>
-<td>No runs file for 2026-11-30; model fields missing from runs rows since 11-27</td>
+<td>No runs file after 2026-11-29; model fields missing from runs rows since 11-27</td>
 <td><code>ledger/&lt;date&gt;/runs.jsonl</code></td>
+</tr>
+<tr>
+<td>pyright is not in the gate</td>
+<td><code>playbook/scratchpad.md</code></td>
 </tr>
 <tr>
 <td>Four of eight automation items in the error-pattern plan not marked done: numbers against captures (3), short-form first use (6), link targets (7), a gate log scan (8)</td>
