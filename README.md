@@ -7,12 +7,15 @@ It serves two readers. A beginner gets one problem, one picture and one step at 
 first use. An interview candidate gets the production board, the sizing arithmetic, the failure cases and practice
 questions with hidden answers.
 
+![A 30-second tour: the topic list, one Iceberg commit stepped through, an architecture board with hover cards, a load replayed step by step, practice answers and the dark theme](docs/case-study/figures/demo.gif)
+
 The site is not hosted yet. Build it and open it locally (see [Run it locally](#run-it-locally)).
 
 ## What the site looks like
 
-The screenshots below come from a production build of this repository. `docs/case-study/shots.mjs` makes them, so
-they can be re-made: serve `site/out/`, then run `node docs/case-study/shots.mjs http://localhost:4311`.
+The clip above and the screenshots below come from a production build of this repository. Two scripts make them,
+so they can be re-made: serve `site/out/`, then run `node docs/case-study/demo.mjs http://localhost:4311` for the
+clip (it needs ffmpeg) and `node docs/case-study/shots.mjs http://localhost:4311` for the screenshots.
 
 **Home.** The 112 topics, grouped by track, and the Start button.
 
