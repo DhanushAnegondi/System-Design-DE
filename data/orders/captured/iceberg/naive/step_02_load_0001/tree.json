@@ -4,23 +4,23 @@
     "bytes": 20480
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.parquet",
-    "bytes": 8408
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-d806652a-b751-4ff4-a605-4f9429f3a625.parquet",
+    "bytes": 8684
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/00000-86648cef-aca9-4422-85ab-03b54ba1f437.metadata.json",
-    "bytes": 1460
+    "path": "warehouse/naive/db/orders_naive/metadata/00000-2a678aaf-4ebf-4f48-aff0-82e553d24736.metadata.json",
+    "bytes": 1565
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/00001-5212891d-fad5-46ea-9e84-26023cd45078.metadata.json",
-    "bytes": 2404
+    "path": "warehouse/naive/db/orders_naive/metadata/00001-86cf59ff-75aa-447e-90eb-4decd91cf5d9.metadata.json",
+    "bytes": 2597
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d-m0.avro",
-    "bytes": 5390
+    "path": "warehouse/naive/db/orders_naive/metadata/d806652a-b751-4ff4-a605-4f9429f3a625-m0.avro",
+    "bytes": 5487
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/snap-3112105780003989953-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.avro",
-    "bytes": 1833
+    "path": "warehouse/naive/db/orders_naive/metadata/snap-6110800938059184201-0-d806652a-b751-4ff4-a605-4f9429f3a625.avro",
+    "bytes": 1865
   }
 ]

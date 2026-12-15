@@ -133,7 +133,7 @@ describe("fan-out", () => {
 
   it("names the real limits, five rows at most in each table", () => {
     render(<><AirflowLimits /><CloudLimits /></>);
-    expect(rows("Airflow settings").map((r) => r[0])).toEqual(["max_map_length", "default_pool", "max_active_tis_per_dag"]);
+    expect(rows("Airflow settings").map((r) => r[0])).toEqual(["max_map_length", "default_pool", "max_active_tis_per_dag", "max_active_tasks_per_dag", "parallelism"]);
     const cloud = rows("Step Functions and Snowflake");
     expect(cloud.length).toBe(5);
     expect(cloud.find((r) => r[0] === "Distributed Map")![1]).toContain("up to 10,000");

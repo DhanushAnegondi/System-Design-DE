@@ -14,6 +14,9 @@ cards:
 - snowflake--clustering-not-for-all-tables
 - snowflake--clustering-columns-used-in-filters
 - delta--partitioning-cardinality-and-size
+- databricks--liquid-recommended-over-partitioning
+- databricks--partitioning-table-size-minimum
+- delta--liquid-clustering-replaces-partitioning
 - iceberg--hidden-partitioning-transforms
 - iceberg--hidden-partitioning-automatic-pruning
 - postgres--pg16-too-many-partitions

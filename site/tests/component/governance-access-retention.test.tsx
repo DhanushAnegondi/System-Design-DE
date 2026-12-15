@@ -63,12 +63,12 @@ describe("Governance, access and retention", () => {
     const expected = [
       ["open, deadline 31 Mar 10:00 | u42 rows in rides and riders | 1 Mar 08:00 snapshot, current | files have current versions | hold u42's lines", ["request"]],
       ["hidden, not removed | no u42 row in rides: hidden | 1 Mar 08:00 snapshot holds u42 rows, kept | files have current versions | hold u42's lines", ["request", "tables", "snapshot"]],
-      ["hidden, not removed | no u42 row in rides: hidden | cutoff 1 Mar 02:00: 08:00 is younger, kept | files have current versions | hold u42's lines", ["snapshot"]],
-      ["hidden, not removed | no u42 row in rides: hidden | cutoff 2 Mar 02:00: expired, files deleted | delete markers, old versions kept as noncurrent | hold u42's lines", ["snapshot", "versions"]],
-      ["hidden, not removed | no u42 row in rides: hidden | cutoff 2 Mar 02:00: expired, files deleted | 7-day rule frees them 15 Mar 00:00, no completion time | hold u42's lines", ["versions"]],
-      ["hidden, not removed | no u42 row in rides: hidden | cutoff 2 Mar 02:00: expired, files deleted | deleted by version id, none left | hold u42's lines", ["versions"]],
-      ["hidden, not removed | no u42 row in rides: hidden | cutoff 2 Mar 02:00: expired, files deleted | deleted by version id, none left | rewritten without u42, old version deleted by id", ["raw"]],
-      ["removed: the check found no u42 | no u42 rows | cutoff 2 Mar 02:00: expired, files deleted | deleted by version id, none left | rewritten without u42, old version deleted by id", ["request", "tables"]],
+      ["hidden, not removed | no u42 row in rides or riders: hidden | cutoff 1 Mar 02:00: 08:00 and riders' 03:00 are younger, kept | files have current versions | hold u42's lines", ["tables", "snapshot"]],
+      ["hidden, not removed | no u42 row in rides or riders: hidden | cutoff 2 Mar 02:00: both expired, files deleted | delete markers, old versions kept as noncurrent | hold u42's lines", ["snapshot", "versions"]],
+      ["hidden, not removed | no u42 row in rides or riders: hidden | cutoff 2 Mar 02:00: both expired, files deleted | 7-day rule frees them 15 Mar 00:00, no completion time | hold u42's lines", ["versions"]],
+      ["hidden, not removed | no u42 row in rides or riders: hidden | cutoff 2 Mar 02:00: both expired, files deleted | deleted by version id, none left | hold u42's lines", ["versions"]],
+      ["hidden, not removed | no u42 row in rides or riders: hidden | cutoff 2 Mar 02:00: both expired, files deleted | deleted by version id, none left | rewritten without u42, old version deleted by id", ["raw"]],
+      ["removed: the check found no u42 | no u42 rows | cutoff 2 Mar 02:00: both expired, files deleted | deleted by version id, none left | rewritten without u42, old version deleted by id", ["request", "tables"]],
     ] as const;
     for (const [want, changed] of expected) {
       fireEvent.click(screen.getByRole("button", { name: "next" }));
@@ -161,6 +161,8 @@ describe("Governance, access and retention", () => {
       "Athena",
       "position delete files",
       "VACUUM",
+      "REORG TABLE ... APPLY (PURGE)",
+      "once the retention period has passed since the purge",
       "Time Travel",
       "NoncurrentVersionExpiration",
       "midnight UTC",

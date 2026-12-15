@@ -20,7 +20,7 @@ CREATE TABLE rides (
     ride_id text PRIMARY KEY,
     ride_day date NOT NULL,
     zone text,
-    fare numeric(10, 2) NOT NULL,
+    fare numeric(10, 2) NOT NULL CHECK (fare >= 0 AND fare <> 'NaN'),
     batch_id text NOT NULL REFERENCES batches
 );
 CREATE TABLE profiles (
@@ -79,7 +79,7 @@ BEGIN
 
     SELECT count(*),
            count(*) FILTER (WHERE zone IS NULL),
-           count(*) FILTER (WHERE fare IS NULL),
+           count(*) FILTER (WHERE fare IS NULL OR fare = 'NaN' OR fare < 0),
            count(*) - count(DISTINCT ride_id),
            count(*) FILTER (WHERE ride_day IS DISTINCT FROM b.ride_day),
            percentile_cont(0.5) WITHIN GROUP (ORDER BY fare)

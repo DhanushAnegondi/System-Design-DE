@@ -79,7 +79,7 @@ export function Estimate() {
         Group by rider instead, assuming 10,000,000 riders, and the same limit reads {n(e.rider_rows_bound)} sub-totals. That is no smaller than the input, so the local step may save little.
       </p>
       <p>
-        The receiving side matters too. Moving {mb(e.raw_bytes)} gives {mb(e.bytes_per_partition_of_200)} for each of 200 partitions; at about 64 MB each it would take about {n(Math.round(e.partitions_at_64_mb / 10) * 10)} partitions.
+        The receiving side matters too. Moving {mb(e.raw_bytes)} over 200 partitions gives {mb(e.bytes_per_partition_of_200)} each on average; about {n(Math.round(e.partitions_at_64_mb / 10) * 10)} partitions bring that average down to 64 MB. An average hides skew: a hot key still lands in one partition, so check the largest one too.
       </p>
     </>
   );

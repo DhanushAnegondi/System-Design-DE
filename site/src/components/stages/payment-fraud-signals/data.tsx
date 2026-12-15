@@ -116,9 +116,9 @@ export const Restart = () => (
     rows={[
       { step: "Restart finished", working: "10 + 30 + 9.9", result: `${worst.done} s` },
       { step: "Behind in event time", working: "(30 + 9.9) + 49.9", result: `${worst.behind} s` },
-      { step: "Catch up to within 15 s", working: "(89.8 - 15) x 500 / 4,500", result: `${(Math.round(worst.catchSeconds * 10) / 10).toFixed(1)} s` },
-      { step: "Fresh again", working: "49.9 + 8.3", result: `${(Math.round(worst.freshAt * 10) / 10).toFixed(1)} s` },
-      { step: "Degraded, from 8.8 s", working: "58.2 - 8.8", result: `about ${Math.round(worst.degraded)} s` },
+      { step: "Catch up to within 15 - 5.175 = 9.8 s", working: "(89.8 - 9.8) x 500 / 4,500", result: `${(Math.round(worst.catchSeconds * 10) / 10).toFixed(1)} s` },
+      { step: "Every probe fresh, read by the API", working: "49.9 + 8.9 + 1", result: `${(Math.round(worst.freshAt * 10) / 10).toFixed(1)} s` },
+      { step: "Degraded, from 9.8 s", working: "59.8 - 9.8", result: `about ${Math.round(worst.degraded)} s` },
     ]}
   />
 );
@@ -138,7 +138,7 @@ export const Scale = () => (
 
 const BROKEN = [
   ["The store is slow or down", "the fallback share rises, with basis fallback_timeout or fallback_error", "the store recovers, and the second look scores the approvals. The alert fires at 1 percent"],
-  ["The job restarts", "the oldest probe age passes 15 s, and the basis is fallback_stale for about 49 s at the peak", "none to do. The second look runs after recovery"],
+  ["The job restarts", "the oldest probe age passes 15 s, and the basis is fallback_stale for about 50 s at the peak", "none to do. The second look runs after recovery"],
   ["The defaults are left on: a 100 ms flush interval and a 5000 ms sink buffer", "the oldest probe age at rest swings about 5.3 to 11.3 s instead of 0.2 to 6.2 s", "set the flush interval to 10 ms and the sink buffer to 50 ms"],
   ["The SDK retries inside the budget", "the decision latency 99th percentile sits near 500 ms, with timeouts", "make one attempt and let our own 100 ms deadline decide"],
   ["A burst of one card inside the gap", "review shows many payments of one card inside 175 ms, each with a low count", "a ceiling for one payment, or count in the API if the product accepts a possible over-count"],

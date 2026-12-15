@@ -1,6 +1,6 @@
 {
  "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
- "captured_at": "2026-11-27T04:41:27+00:00",
+ "captured_at": "2026-12-14T20:34:45+00:00",
  "modules": [
   {
    "id": "billing",
@@ -1660,7 +1660,7 @@
     ]
    ],
    "row_count": 8,
-   "elapsed_ms": 0.158
+   "elapsed_ms": 0.205
   },
   {
    "id": "broken_q02_revenue_by_plan",
@@ -1694,80 +1694,89 @@
     ]
    ],
    "row_count": 3,
-   "elapsed_ms": 0.157
+   "elapsed_ms": 0.194
   },
   {
    "id": "broken_q03_rides_per_dock",
    "question": "It divides all of a station's rides by today's capacity, including rides taken before it was resized.",
    "reader": "Capacity planner, deciding which station to resize.",
-   "sql": "-- question: It divides all of a station's rides by today's capacity, including rides taken before it was resized.\n-- reader: Capacity planner, deciding which station to resize.\nSELECT\n    s.station_id,\n    s.capacity,\n    s.valid_from::date AS capacity_since,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / s.capacity, 2) AS rides_per_dock\nFROM bikeshare.dim_station AS s\nINNER JOIN bikeshare.dim_station AS v ON s.station_id = v.station_id\nLEFT JOIN bikeshare.fct_ride AS r ON v.station_key = r.start_station_key\nWHERE s.is_current\nGROUP BY s.station_key\nORDER BY s.station_id;\n",
+   "sql": "-- question: It divides all of a station's rides by today's capacity, including rides taken before it was resized.\n-- reader: Capacity planner, deciding which station to resize.\nWITH observed AS (\n    SELECT\n        min(full_date) AS first_day,\n        max(full_date) + 1 AS end_day\n    FROM bikeshare.dim_date\n)\n\nSELECT\n    s.station_id,\n    s.capacity,\n    s.valid_from::date AS capacity_since,\n    o.end_day - o.first_day AS days,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / (s.capacity * (o.end_day - o.first_day)), 3) AS per_dock_day\nFROM bikeshare.dim_station AS s\nCROSS JOIN observed AS o\nINNER JOIN bikeshare.dim_station AS v ON s.station_id = v.station_id\nLEFT JOIN bikeshare.fct_ride AS r ON v.station_key = r.start_station_key\nWHERE s.is_current\nGROUP BY s.station_key, o.first_day, o.end_day\nORDER BY s.station_id;\n",
    "columns": [
     "station_id",
     "capacity",
     "capacity_since",
+    "days",
     "rides",
-    "rides_per_dock"
+    "per_dock_day"
    ],
    "rows": [
     [
      "ST-01",
      24,
      "2026-01-01",
+     30,
      25,
-     "1.04"
+     "0.035"
     ],
     [
      "ST-02",
      28,
      "2026-09-23",
+     30,
      17,
-     "0.61"
+     "0.020"
     ],
     [
      "ST-03",
      20,
      "2026-09-17",
+     30,
      22,
-     "1.10"
+     "0.037"
     ],
     [
      "ST-04",
      20,
      "2026-09-18",
+     30,
      35,
-     "1.75"
+     "0.058"
     ],
     [
      "ST-05",
      20,
      "2026-01-01",
+     30,
      18,
-     "0.90"
+     "0.030"
     ],
     [
      "ST-06",
      20,
      "2026-01-01",
+     30,
      25,
-     "1.25"
+     "0.042"
     ],
     [
      "ST-07",
      16,
      "2026-01-01",
+     30,
      13,
-     "0.81"
+     "0.027"
     ],
     [
      "ST-08",
      24,
      "2026-09-21",
+     30,
      25,
-     "1.04"
+     "0.035"
     ]
    ],
    "row_count": 8,
-   "elapsed_ms": 0.127
+   "elapsed_ms": 0.176
   },
   {
    "id": "broken_q04_daily_rides",
@@ -1795,7 +1804,7 @@
     ]
    ],
    "row_count": 2,
-   "elapsed_ms": 0.146
+   "elapsed_ms": 0.1
   },
   {
    "id": "broken_q05_plan_changers",
@@ -1924,7 +1933,7 @@
     ]
    ],
    "row_count": 16,
-   "elapsed_ms": 0.147
+   "elapsed_ms": 0.15
   },
   {
    "id": "broken_q06_repair_turnaround",
@@ -1952,7 +1961,7 @@
     ]
    ],
    "row_count": 2,
-   "elapsed_ms": 0.148
+   "elapsed_ms": 0.06
   },
   {
    "id": "broken_q07_top_flows",
@@ -1992,7 +2001,7 @@
     ]
    ],
    "row_count": 5,
-   "elapsed_ms": 0.451
+   "elapsed_ms": 0.171
   },
   {
    "id": "broken_q08_bikes_overnight",
@@ -2047,7 +2056,7 @@
     ]
    ],
    "row_count": 8,
-   "elapsed_ms": 0.075
+   "elapsed_ms": 0.253
   },
   {
    "id": "broken_q09_parts_per_repair",
@@ -2075,7 +2084,7 @@
     ]
    ],
    "row_count": 2,
-   "elapsed_ms": 0.11
+   "elapsed_ms": 0.072
   },
   {
    "id": "broken_q10_fee_revenue",
@@ -2109,7 +2118,7 @@
     ]
    ],
    "row_count": 3,
-   "elapsed_ms": 0.041
+   "elapsed_ms": 0.049
   },
   {
    "id": "q01_station_revenue",
@@ -2164,7 +2173,7 @@
     ]
    ],
    "row_count": 8,
-   "elapsed_ms": 0.146,
+   "elapsed_ms": 0.133,
    "notes": {
     "approach": [
      "Join each ride to the station row it stored.",
@@ -2206,7 +2215,7 @@
     ]
    ],
    "row_count": 3,
-   "elapsed_ms": 0.12,
+   "elapsed_ms": 0.165,
    "notes": {
     "approach": [
      "Join on the member key stored on the ride.",
@@ -2218,110 +2227,124 @@
   },
   {
    "id": "q03_rides_per_dock",
-   "question": "How many rides start per dock, using the capacity in force at the time?",
+   "question": "How many rides start per dock and day, using the capacity in force at the time?",
    "reader": "Capacity planner, deciding which station to resize.",
-   "sql": "-- question: How many rides start per dock, using the capacity in force at the time?\n-- reader: Capacity planner, deciding which station to resize.\nSELECT\n    s.station_id,\n    s.capacity,\n    s.valid_from::date AS capacity_since,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / s.capacity, 2) AS rides_per_dock\nFROM bikeshare.dim_station AS s\nLEFT JOIN bikeshare.fct_ride AS r ON s.station_key = r.start_station_key\nGROUP BY s.station_key\nORDER BY s.station_id, s.valid_from;\n",
+   "sql": "-- question: How many rides start per dock and day, using the capacity in force at the time?\n-- reader: Capacity planner, deciding which station to resize.\nWITH observed AS (\n    SELECT\n        min(full_date) AS first_day,\n        max(full_date) + 1 AS end_day\n    FROM bikeshare.dim_date\n)\n\nSELECT\n    s.station_id,\n    s.capacity,\n    s.valid_from::date AS capacity_since,\n    d.days,\n    count(r.ride_id) AS rides,\n    round(count(r.ride_id)::numeric / (s.capacity * d.days), 3) AS per_dock_day\nFROM bikeshare.dim_station AS s\nCROSS JOIN observed AS o\nCROSS JOIN LATERAL (\n    SELECT\n        least(s.valid_to::date, o.end_day)\n        - greatest(s.valid_from::date, o.first_day) AS days\n) AS d\nLEFT JOIN bikeshare.fct_ride AS r ON s.station_key = r.start_station_key\nGROUP BY s.station_key, d.days\nORDER BY s.station_id, s.valid_from;\n",
    "columns": [
     "station_id",
     "capacity",
     "capacity_since",
+    "days",
     "rides",
-    "rides_per_dock"
+    "per_dock_day"
    ],
    "rows": [
     [
      "ST-01",
      24,
      "2026-01-01",
+     30,
      25,
-     "1.04"
+     "0.035"
     ],
     [
      "ST-02",
      24,
      "2026-01-01",
+     22,
      12,
-     "0.50"
+     "0.023"
     ],
     [
      "ST-02",
      28,
      "2026-09-23",
+     8,
      5,
-     "0.18"
+     "0.022"
     ],
     [
      "ST-03",
      12,
      "2026-01-01",
+     16,
      9,
-     "0.75"
+     "0.047"
     ],
     [
      "ST-03",
      20,
      "2026-09-17",
+     14,
      13,
-     "0.65"
+     "0.046"
     ],
     [
      "ST-04",
      12,
      "2026-01-01",
+     17,
      15,
-     "1.25"
+     "0.074"
     ],
     [
      "ST-04",
      20,
      "2026-09-18",
+     13,
      20,
-     "1.00"
+     "0.077"
     ],
     [
      "ST-05",
      20,
      "2026-01-01",
+     30,
      18,
-     "0.90"
+     "0.030"
     ],
     [
      "ST-06",
      20,
      "2026-01-01",
+     30,
      25,
-     "1.25"
+     "0.042"
     ],
     [
      "ST-07",
      16,
      "2026-01-01",
+     30,
      13,
-     "0.81"
+     "0.027"
     ],
     [
      "ST-08",
      20,
      "2026-01-01",
+     20,
      17,
-     "0.85"
+     "0.043"
     ],
     [
      "ST-08",
      24,
      "2026-09-21",
+     10,
      8,
-     "0.33"
+     "0.033"
     ]
    ],
    "row_count": 12,
-   "elapsed_ms": 0.114,
+   "elapsed_ms": 0.245,
    "notes": {
     "approach": [
      "Start from the station versions so a version with no rides still shows.",
-     "Divide each version's rides by its own capacity."
+     "Count the days each version was in force inside the month.",
+     "Divide each version's rides by its capacity times those days."
     ],
-    "why": "Each ride is measured against the docks that existed when it started.",
+    "why": "Each ride is measured against the docks that existed when it started, and versions held for different lengths of time only compare as rates.",
     "trap": "A resized station should have two rows. One row per station means history was dropped."
    }
   },
@@ -2351,7 +2374,7 @@
     ]
    ],
    "row_count": 2,
-   "elapsed_ms": 0.118,
+   "elapsed_ms": 0.136,
    "notes": {
     "approach": [
      "Start from the date dimension.",
@@ -2488,7 +2511,7 @@
     ]
    ],
    "row_count": 16,
-   "elapsed_ms": 0.143,
+   "elapsed_ms": 0.165,
    "notes": {
     "approach": [
      "Find the members with more than one version.",
@@ -2525,7 +2548,7 @@
     ]
    ],
    "row_count": 2,
-   "elapsed_ms": 0.047,
+   "elapsed_ms": 0.056,
    "notes": {
     "approach": [
      "Keep one row per repair.",
@@ -2573,7 +2596,7 @@
     ]
    ],
    "row_count": 5,
-   "elapsed_ms": 0.15,
+   "elapsed_ms": 0.173,
    "notes": {
     "approach": [
      "Look up the station behind each end of the ride.",
@@ -2636,7 +2659,7 @@
     ]
    ],
    "row_count": 8,
-   "elapsed_ms": 0.076,
+   "elapsed_ms": 0.086,
    "notes": {
     "approach": [
      "Read the nightly snapshot.",
@@ -2672,7 +2695,7 @@
     ]
    ],
    "row_count": 2,
-   "elapsed_ms": 0.077,
+   "elapsed_ms": 0.099,
    "notes": {
     "approach": [
      "Add the parts up to one row per repair first.",
@@ -2714,7 +2737,7 @@
     ]
    ],
    "row_count": 3,
-   "elapsed_ms": 0.044,
+   "elapsed_ms": 0.06,
    "notes": {
     "approach": [
      "Treat a missing refund as zero.",

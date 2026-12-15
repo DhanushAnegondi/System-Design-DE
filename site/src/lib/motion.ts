@@ -3,6 +3,7 @@ export const duration = {
   fast: 260,
   cardIn: 300,
   cardOut: 200,
+  rise: 280,
   paint: 350,
   fade: 500,
   vanish: 550,
@@ -23,6 +24,30 @@ export const duration = {
 // --ease-in, --ease-out and --ease-inout are unmeasured (DS 2.9), so only the signature curve is here.
 export const ease = { hl: [0.32, 0.72, 0, 1] } as const;
 export const spring = { stiffness: 100, damping: 18, mass: 1, maxLiftPx: 14 } as const;
+
+/**
+ * DS 6.1 "Enter": a concept or question page's one entrance at first paint. The header's children rise in turn,
+ * then the stage plate; globals.css runs it (CSS only, so it plays before hydration).
+ */
+export const pageEnter = { items: 5, stagger: duration.staggerRow, rise: duration.rise } as const;
+export const pageEnterTotal = (pageEnter.items - 1) * pageEnter.stagger + pageEnter.rise;
+
+/**
+ * DS 6.1 "Map assemble": the home course map's one load animation, in ms from first paint. Nodes Appear in flow
+ * order, each wire draws when its target node appears, then one packet Travels the whole flow and lands, and the
+ * counters Count at the landing (6.2 rule 2). After `mapAssembleTotal` the map is still.
+ */
+export const mapAssemble = {
+  stagger: duration.staggerRowMax,
+  node: duration.cardIn,
+  wire: duration.fast,
+  lane: duration.paint,
+  packetAt: 540,
+  packet: duration.travel,
+  settle: duration.fast,
+} as const;
+export const mapLanding = mapAssemble.packetAt + mapAssemble.packet;
+export const mapAssembleTotal = mapLanding + mapAssemble.settle;
 
 export type Durations = Record<keyof typeof duration, number>;
 

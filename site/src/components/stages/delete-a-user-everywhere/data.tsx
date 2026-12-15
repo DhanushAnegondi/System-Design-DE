@@ -48,10 +48,10 @@ export const AppCopies = () => (
   <Rows
     caption="Copies next to the app"
     rows={[
-      { copy: "App database", "delete step": "Delete the rows by id, then vacuum once the open transactions end", clock: "Hidden at commit, removed by that vacuum", check: "No live row for the id" },
+      { copy: "App database", "delete step": "Delete the rows by id, then vacuum once the open transactions end", clock: "Hidden at commit; that vacuum frees the space but does not overwrite it", check: "No live row for the id" },
       { copy: "Database log", "delete step": "Wait until every replication slot has read past the delete", clock: "No end while a slot is stalled", check: "Every slot is past the delete" },
       { copy: "Cache", "delete step": "Delete the profile key at once and again one TTL later", clock: "The TTL, 10 minutes", check: "The key is not found" },
-      { copy: "Search index, snapshots", "delete step": "Delete the rider's document by id", clock: "Snapshots hourly, kept 14 days", check: "A search by id finds no hit" },
+      { copy: "Search index, snapshots", "delete step": "Delete by id, rebuild from the app database, then drop the old index", clock: "14 days from the last snapshot of the old files", check: "No hit by id, old index gone and its snapshots expired" },
       { copy: "Database backups", "delete step": "Let the retention period end; after a restore, run the deletion list again", clock: "Retention period of 14 days", check: "The setting and the manual snapshot list match the registry" },
     ]}
   />
@@ -90,7 +90,8 @@ export const Clocks = () => (
       { when: "1 March, 10:02 to 10:30", "what ends": "Hidden: app database, cache and search index 10:02, lake 10:05, warehouse 10:10. Cache key again 10:12. Vacuum by 10:30" },
       { when: "2 March", "what ends": "Raw files rewritten without u42. Persisted query results gone 10:10" },
       { when: "7 to 9 March", "what ends": "Lake table files 7 March 02:00. Fail-safe 9 March 10:10. Kafka not before 8 March 09:59" },
-      { when: "15 March", "what ends": "Kafka by about 10:05. Backup restore window 10:02. Search snapshots 11:00" },
+      { when: "15 March", "what ends": "Kafka by about 10:05. Restores to before the delete end 10:02. Last snapshot of old search files expires by 11:00" },
+      { when: "16 March", "what ends": "The 1 March 03:00 database backup, the last with u42 as a live row, goes from 03:00" },
       { when: "18 March", "what ends": "Application logs by 10:00, the last clock of a deletable copy" },
     ]}
   />

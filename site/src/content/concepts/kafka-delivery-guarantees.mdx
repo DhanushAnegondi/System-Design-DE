@@ -38,7 +38,7 @@ A network error does not tell the producer whether its record was committed. <Ci
 
 An **idempotent producer** can retry without writing extra copies. `enable.idempotence` is on by default unless conflicting settings are set. It needs `acks=all` (`acks` is how many acknowledgements, the broker's "stored" reply, are required), retries above 0 and at most 5 requests in flight. We set `enable.idempotence=true` ourselves, so a conflicting setting raises a `ConfigException` instead of switching it off. <Cite id="kafka--producer-idempotence-default-on kafka--producer-idempotent-delivery kafka--idempotence-preserves-order-five-in-flight" />
 
-That protection covers one producer session. A restarted producer without a transactional id, or your own code calling send again, can add a second copy that Kafka does not remove. <Cite id="kafka--producer-idempotence-single-session kafka--producer-app-resends-not-deduplicated" />
+That protection covers one producer session. A restarted producer, or your own code calling send again, can add a second copy that Kafka does not remove. A transactional id does not change that: on restart it aborts only an unfinished transaction, not a record sent again after one committed. <Cite id="kafka--producer-idempotence-single-session kafka--producer-app-resends-not-deduplicated kafka--init-completes-previous" />
 
 After `send()` returns, `delivery.timeout.ms` limits how long until success or failure is reported (default 2 minutes). A reported failure does not prove the record is absent. <Cite id="kafka--producer-delivery-timeout kafka--producer-delivery-timeout-default" />
 
@@ -66,15 +66,15 @@ The order of two actions, doing the work and committing the position, decides wh
 - **Commit, then work**: a crash between them loses the output. <Cite id="kafka--consumer-commit-before-process" />
 - **Work, then commit**: a crash between them means the next owner does the records again. <Cite id="kafka--consumer-commit-order-semantics" />
 
-`enable.auto.commit` is true by default, so the position is committed in the background. <Cite id="kafka--consumer-auto-commit-default-true kafka--consumer-enable-auto-commit" /> Our writer turns it off. It handles a partition's records one at a time in offset order, and commits only the next position after the last record whose database transaction committed, never past a gap. It stops on a record it cannot store. A failed commit means those records are read again. [Partitions, offsets and groups](/concepts/kafka-partitions-offsets-groups/) walks through this run by run.
+`enable.auto.commit` is true by default, so the position is committed in the background. <Cite id="kafka--consumer-auto-commit-default-true kafka--consumer-enable-auto-commit" /> Our writer turns it off. It takes a partition's records in offset order, a batch (the records handled together) at a time, and stores each batch in one database transaction. It commits only the position after the last batch whose transaction committed, never past a gap. If the database refuses a batch, it stops; records it cannot read are handled further down. A failed commit means those records are read again. [Partitions, offsets and groups](/concepts/kafka-partitions-offsets-groups/) walks through this run by run.
 
-With no usable saved position, `auto.offset.reset` decides, and its default `latest` skips what is already there. <Cite id="kafka--auto-offset-reset-default-latest kafka--consumer-auto-offset-reset" /> We set `earliest` and raise an alert. `earliest` starts at the oldest record still kept: removed records do not come back. On that alert, compare the outbox with the ledger and resend what is missing.
+With no usable saved position, `auto.offset.reset` decides, and its default `latest` skips what is already there. <Cite id="kafka--auto-offset-reset-default-latest kafka--consumer-auto-offset-reset" /> `earliest` would jump back without telling the writer. So we set `none`, which makes the consumer throw an error instead. <Cite id="kafka--auto-offset-reset-none-throws" /> The writer raises an alert, then starts at the oldest record still kept: removed records do not come back. On that alert, compare the outbox with the ledger and resend what is missing.
 
 A consumer that does not call `poll()` (ask for more records) within the allowed interval is treated as failed and its partitions move. <Cite id="kafka--consumer-rebalance-max-poll-interval" /> A slow writer may still be running while another redoes its work. We do not stop it: the database must refuse the second charge.
 
 <h3 className="mt-8 text-name">At the sink: one charge for each fare</h3>
 
-In one database transaction the writer inserts the charge under the key `fare_id` with `ON CONFLICT DO NOTHING` (skip it if that key exists), and adds a **delivery row**: fare id, topic, partition, offset and time. A second insert of a key waits for an uncommitted first one. <Cite id="postgres--pg16-on-conflict-do-nothing postgres--unique-insert-waits-for-uncommitted" />
+In that transaction the writer inserts each record's charge under the key `fare_id` with `ON CONFLICT DO NOTHING` (skip it if that key exists), and adds a **delivery row**: fare id, topic, partition, offset and time. A second insert of a key waits for an uncommitted first one. <Cite id="postgres--pg16-on-conflict-do-nothing postgres--unique-insert-waits-for-uncommitted" />
 
 If no charge row comes back, a following statement reads the stored charge and compares. The same ride and amount is a repeat. Anything else is held for a person, raises an alert and is checked with the fare service. The key prevents a second charge row; it does not show that the first one stored was the right one.
 
@@ -117,10 +117,12 @@ On a test setup, four experiments show each promise holding.
 
 The production board at the top follows a fare from the service that saves it to the rider who sees the charge.
 
+Apply the same delivery boundaries to a collector fleet in [Deduplicate 1M events/s](/questions/dedup-a-million-events-per-second/).
+
 <h3 className="mt-8 text-name">Which way to stop a double charge</h3>
 
 - **A keyed ledger** (our choice): the sink has a stable id to use as a key. It absorbs both kinds of copy.
-- **Position stored with the output**, in the sink's own transaction: for a sink with transactions that only this reader feeds. It does not stop a producer's second copy, which has its own offset. Two owners must also be refused from moving the position backwards. <Cite id="kafka--consumer-offset-stored-with-output" />
+- **Position stored with the output**, in the sink's own transaction: for a sink with transactions that only this reader feeds. It does not stop a producer's second copy, which has its own offset. The transaction must also move the position only from the exact value this writer started at. A slow former owner holding the same records then changes nothing. <Cite id="kafka--consumer-offset-stored-with-output" />
 - **A Kafka transaction**: when the output is Kafka, so positions and output records commit together. Another system's stored output needs its position kept in step with it. <Cite id="kafka--transaction-offsets-with-output kafka--external-system-limitation" />
 
 See [transactional writes](/concepts/transactional-writes/) for Kafka transactions, and [ordered delivery](/concepts/ordered-delivery/) when updates can overtake each other.
@@ -133,7 +135,7 @@ See [transactional writes](/concepts/transactional-writes/) for Kafka transactio
 
 <h3 className="mt-8 text-name">Empty and unreadable batches</h3>
 
-A batch (the records handled together) with nothing in it changes nothing.
+A batch with nothing in it changes nothing.
 
 - **Some records unreadable**: each goes to a rejects table, unique by topic, partition and offset, in the same transaction as the good rows. Then the position moves.
 - **If every record of a batch is unreadable** (a batch of one counts): the writer stops and alerts without committing. The position stays, reject rows are rolled back, and the offsets and error go to the error log, which is outside that transaction.

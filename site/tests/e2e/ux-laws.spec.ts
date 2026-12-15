@@ -448,6 +448,7 @@ for (const width of [1440, 390]) {
 const DASHED: Record<string, string> = {
   "components/preview/arch-map.tsx": "tier group",
   "components/boards/primitives.tsx": "not live",
+  "components/home/course-map.css": "not live",
   "components/nav/branched-menu.tsx": "draw-on animation, no dash shown",
   "components/proto/delta/delta-block/flat.tsx": "not live",
   "components/proto/delta/delta-block/solid.tsx": "not live",

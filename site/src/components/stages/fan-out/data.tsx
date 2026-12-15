@@ -83,6 +83,8 @@ export const AirflowLimits = () => (
       { setting: "max_map_length", "what it does": "one expand creates at most this many tasks, 1,024 by default" },
       { setting: "default_pool", "what it does": "tasks with no pool share it, and it starts with 128 slots" },
       { setting: "max_active_tis_per_dag", "what it does": "you set it on the mapped task to cap how many of its copies run at once" },
+      { setting: "max_active_tasks_per_dag", "what it does": "running tasks in one Dag run, 16 by default" },
+      { setting: "parallelism", "what it does": "running tasks per scheduler, 32 by default" },
     ]}
   />
 );
@@ -94,7 +96,7 @@ export const CloudLimits = () => (
       { where: "Inline Map", "the limit": "up to 40 iterations at once" },
       { where: "Distributed Map", "the limit": "with no concurrency value, or zero: up to 10,000 child executions at once" },
       { where: "Failures", "the limit": "tolerated failure is 0 by default, so one failed child fails a Distributed Map" },
-      { where: "History", "the limit": "25,000 events in one execution, then it fails" },
+      { where: "History", "the limit": "25,000 events in one Standard Workflow execution, then it fails; an Express one has no such limit" },
       { where: "Snowflake", "the limit": "at most 100 child tasks for one task, 1,000 tasks in a graph" },
     ]}
   />
@@ -108,7 +110,7 @@ export const Breaks = () => (
       { break: "Empty zone list", "how you notice": "the list came from a file listing or a broken query: no files are processed and nothing is published", "how you repair": "check the list against the zone registry and fail the list task when it is short; fix the query, then run it and every task after it" },
       { break: "New file type", "how you notice": "the quarantine count rises, or a Choice with no Default errors", "how you repair": "add the rule, have the export send each quarantined file again as a new version, then run those zones and the join" },
       { break: "Database full", "how you notice": "connection errors grow with the number of running files", "how you repair": "lower the cap, run the failed files again, then the join" },
-      { break: "Corrupt file", "how you notice": "the same file fails on every try", "how you repair": "treat a read error as a failed check, so it is quarantined; run it again, then the join" },
+      { break: "Corrupt file", "how you notice": "the same file fails on every try", "how you repair": "treat a file that cannot be parsed as a failed check, so it is quarantined; keep retrying a timeout or access error instead. Run it again, then the join" },
     ]}
   />
 );

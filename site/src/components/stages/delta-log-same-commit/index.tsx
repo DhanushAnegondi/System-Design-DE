@@ -6,6 +6,7 @@ import { DeltaBlock } from "@/components/proto/delta/delta-block";
 import { type LogAction, versionWritten } from "@/components/proto/delta/delta-block/model";
 import { TableCard } from "@/components/proto/tables/table-card";
 import { productionEntry } from "@/components/preview/production-entry";
+import { blockViews } from "@/lib/trace/client";
 import { loadTraces } from "@/lib/trace/load";
 import type { Trace } from "@/player/types";
 import { deltaBoards } from "./boards";
@@ -107,6 +108,6 @@ export default function parts(): TopicParts {
     lede: "Step through commits to db.orders, then point at a commit or a file to read what it holds.",
     walk: { label: "Commit walkthrough", empty: "The table does not exist yet." },
     boards: <BoardDeck label="Delta log boards" boards={[...deltaBoards(trace, views), productionEntry("delta-log-same-commit", "Where a Delta table sits: the writer and upkeep job, the files and log, and the reader.")]} />,
-    stage: <DeltaBlock views={views} />,
+    stage: <DeltaBlock views={blockViews(views)} />,
   };
 }

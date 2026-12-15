@@ -15,7 +15,7 @@ export const RAW_TB = 3;
 export const CHANGE_RATE = 0.01;
 export const TIME_TRAVEL_DAYS = 14;
 export const FAIL_SAFE_DAYS = 7;
-/** Credits an hour of a Gen1 standard warehouse: X-Small 1, Small 2. */
+/** All standard warehouses in the estimate are created with GENERATION = '1'. Hourly rates: X-Small 1, Small 2. */
 export const XSMALL = 1;
 export const SMALL = 2;
 /** The feed warehouse bills the 30 s merge, 60 s of idle and up to 30 s more: 90 to 120 s a wake. */

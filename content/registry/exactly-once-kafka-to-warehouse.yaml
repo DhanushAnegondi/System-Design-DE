@@ -59,6 +59,7 @@ components:
 - C16
 versions: {}
 evidence: docs
+related: [dedup-a-million-events-per-second]
 listing:
   media:
     src: /stills/exactly-once-kafka-to-warehouse.png

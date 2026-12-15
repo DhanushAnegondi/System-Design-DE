@@ -55,7 +55,8 @@ def _event(raw: bytes, fare: Callable[[dict[str, Any]], int | None]) -> Event:
         raise Unreadable(str(bad)) from bad
     if (type(event.ride_id), type(event.version), type(event.status)) != (str, int, str):
         raise Unreadable("ride_id, version or status has the wrong type")
-    # The fare_cents column is a 32-bit INTEGER: a larger fare is a database error, not a parked record.
+    # The fare_cents column is a 32-bit INTEGER: a larger fare is a database error, not a parked
+    # record.
     if event.fare_cents is not None and not -(2**31) <= event.fare_cents < 2**31:
         raise Unreadable("fare_cents is out of range")
     return event

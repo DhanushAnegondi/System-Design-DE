@@ -83,7 +83,7 @@ The loader takes one delivery per transaction, and these are our rules:
 - Same event ID and equal `jsonb` content: a **duplicate**, with no event or reading written. Key order and spacing did not matter in our run.
 - Same event ID with other content: **held**, which means not written and kept with a reason for a person.
 - A reading key already written by another event: the whole message is held.
-- An unknown version or a wrong type: **rejected**, which means it cannot be read yet and is kept to be tried again.
+- An unknown version, or a temperature that is not a number or null: **rejected**, which means it cannot be read yet and is kept to be tried again. Our loader checks only the temperature. Every other field it converts, here `door_open_s` and the two times, needs the same check, or one bad message stops the job on every run.
 
 Event rows, reading rows and the outcome commit together or not at all. <Cite id="postgres--pg16-transaction-atomic" /> A second insert of the same event ID writes nothing, using `ON CONFLICT DO NOTHING`. <Cite id="postgres--pg16-on-conflict-do-nothing" /> The loader then compares the content to decide between duplicate and held.
 

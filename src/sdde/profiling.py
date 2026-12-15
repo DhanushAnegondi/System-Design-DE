@@ -2,7 +2,7 @@
 The printable SQL is sql/patterns/p29/cards.sql. `drop` removes one guard."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Generator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
@@ -146,7 +146,7 @@ class P29(cardrun.Cards):
         }
 
     @contextmanager
-    def held_back(self) -> Iterator[None]:
+    def held_back(self) -> Generator[None]:
         self.ok("SELECT pg_advisory_lock(99, 0)")
         try:
             yield
@@ -154,7 +154,7 @@ class P29(cardrun.Cards):
             self.ok("SELECT pg_advisory_unlock(99, 0)")
 
     @contextmanager
-    def three(self) -> Iterator[tuple[pg.Conn, pg.Conn, ThreadPoolExecutor]]:
+    def three(self) -> Generator[tuple[pg.Conn, pg.Conn, ThreadPoolExecutor]]:
         with pg.session() as a, pg.session() as b, ThreadPoolExecutor(max_workers=2) as pool:
             a.execute("SET application_name = 'pause'")
             for conn in (a, b):
@@ -207,7 +207,7 @@ class P29(cardrun.Cards):
         return {"empty": empty, "later": later, "usual_days": profile[6], "usual_rows": profile[7]}
 
     def history_depth(self) -> dict[str, Any]:
-        out = {}
+        out: dict[str, Any] = {}
         for n in (2, 3):
             self.reset(n)
             result = self.load("short", day(8), 1, rides(day(8), 20))
@@ -222,7 +222,7 @@ class P29(cardrun.Cards):
             | {f"fare_{f}": rides(d, fare=f) for f in (5.99, 6, 24, 24.01)}
             | {f"zones_{n}": rides(d, no_zone=n) for n in (2, 3)}
         )
-        out = {}
+        out: dict[str, Any] = {}
         for version, (name, rows) in enumerate(cases.items(), 1):
             result = self.load(name, d, version, rows)
             out[name] = [result, self.failed(name)]
@@ -234,12 +234,14 @@ class P29(cardrun.Cards):
         good = rides(d)
         cases = {
             "all_fares_missing": [r | {"fare": None} for r in good],
+            "nan_fare": [*good[:-1], good[-1] | {"fare": "NaN"}],
+            "negative_fare": [*good[:-1], good[-1] | {"fare": -1}],
             "repeated_id": [*good[:-1], good[-1] | {"ride_id": good[0]["ride_id"]}],
             "missing_id": [*good[:-1], good[-1] | {"ride_id": None}],
             "other_day": [*good[:-1], good[-1] | {"ride_day": str(day(9))}],
             "no_day": [*good[:-1], good[-1] | {"ride_day": None}],
         }
-        out = {}
+        out: dict[str, Any] = {}
         for version, (name, rows) in enumerate(cases.items(), 1):
             result = self.load(name, d, version, rows)
             failed = self.failed(name)
@@ -351,7 +353,7 @@ class P29(cardrun.Cards):
 
     def step_change(self) -> list[list[Any]]:
         self.reset()
-        out = []
+        out: list[list[Any]] = []
         for n in range(8, 13):
             batch = f"d{n}"
             result = self.load(batch, day(n), 1, rides(day(n), fare=25))

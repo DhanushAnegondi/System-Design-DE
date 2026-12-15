@@ -9,6 +9,7 @@ cards:
 - spark--json-schema-sampling-ratio
 - spark--json-permissive-default
 - spark--json-corrupt-string-field
+- spark--corrupt-record-only-query-disallowed
 - iceberg--spec-avro-row-oriented
 - avro--schema-stored-with-file
 - avro--block-contents

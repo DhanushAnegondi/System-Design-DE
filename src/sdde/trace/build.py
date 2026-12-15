@@ -239,11 +239,13 @@ class Capture:
         for path in self.live(folder):
             parquet = pq.ParquetFile(self.captured / path)
             for record in parquet.read().to_pylist():
-                rows.append({str(k): _value(v) for k, v in record.items()})
+                rows.append({str(k): trace_value(v) for k, v in record.items()})
         return rows
 
 
-def _value(value: Any) -> str | int | None:
+def trace_value(value: Any) -> str | int | None:
+    if isinstance(value, bool):  # the trace schema has no boolean: the `counted` flag reads as text
+        return "true" if value else "false"
     if value is None or (isinstance(value, int | str) and not isinstance(value, bool)):
         return value
     if isinstance(value, datetime):
@@ -505,8 +507,11 @@ class Builder:
     def load_checks(self, folder: str, total: int, rows: list[RowChange]) -> list[Check]:
         verify = self.capture.read(folder, "verify")
         name = folder_id(folder)
+        # The engine's totals read only the rows that count; the backfill keeps excluded
+        # orders, marked.
+        excluded = sum(1 for row in self.capture.rows(folder) if row.get("counted") == "false")
         checks = [
-            _check("rows_total", total, verify["010_totals"][0]["row_count"]),
+            _check("rows_total", total - excluded, verify["010_totals"][0]["row_count"]),
             _check("duplicate_keys", 0, len(verify["020_duplicate_keys"]), must_hold=False),
             _check("diff_source", 0, len(verify["030_diff_source"]), must_hold=False),
         ]

@@ -37,19 +37,19 @@ def test_small_day_is_held(cap: Any) -> None:
 
 def test_station_shape(cap: Any) -> None:
     assert cap["stations"] == [
-        ["S1", 12, 4.0, "0.60", False, False, True],
-        ["S2", 3, 1.0, "0.15", False, False, False],
-        ["S3", 3, 1.0, "0.15", False, False, False],
-        ["S4", 2, pytest.approx(2 / 3), "0.10", False, False, False],
-        ["S5", 0, 0.0, "0.00", True, False, False],
+        ["S1", 12, 4.0, "0.60", False, False, True, False],
+        ["S2", 3, 1.0, "0.15", False, False, False, False],
+        ["S3", 3, 1.0, "0.15", False, False, False, False],
+        ["S4", 2, pytest.approx(2 / 3), "0.10", False, False, False, False],
+        ["S5", 0, 0.0, "0.00", True, False, False, True],
     ]
 
 
 def test_zero_median_flags_the_stations_that_did_send(cap: Any) -> None:
-    silent = [None, "0.00", True, True, False]
+    silent = [None, "0.00", True, True, False, False]
     assert cap["stations_zero_median"] == [
-        ["S1", 90, None, "0.90", False, True, False],
-        ["S2", 10, None, "0.10", False, True, False],
+        ["S1", 90, None, "0.90", False, True, False, False],
+        ["S2", 10, None, "0.10", False, True, False, False],
         ["S3", 0, *silent],
         ["S4", 0, *silent],
         ["S5", 0, *silent],
@@ -58,13 +58,25 @@ def test_zero_median_flags_the_stations_that_did_send(cap: Any) -> None:
 
 def test_all_stations_silent(cap: Any) -> None:
     assert cap["stations_all_zero"] == [
-        [f"S{i}", 0, None, None, True, True, False] for i in range(1, 6)
+        [f"S{i}", 0, None, None, True, True, False, False] for i in range(1, 6)
     ]
 
 
 def test_exactly_three_times_is_not_flagged(cap: Any) -> None:
     # median 3: nine events is 3.0 times, ten is above
     assert cap["ratio_edge"] == {"9": [3.0, False], "10": [pytest.approx(10 / 3), True]}
+
+
+def test_a_third_of_the_middle_count_is_not_flagged(cap: Any) -> None:
+    # median 30: nine events is 0.3 times and flagged, ten is exactly a third and passes
+    assert cap["quiet_edge"] == {
+        "9": [pytest.approx(0.3), True],
+        "10": [pytest.approx(1 / 3), False],
+    }
+
+
+def test_a_day_that_has_not_ended_is_not_closed(cap: Any) -> None:
+    assert cap["too_early"] == {"result": "too early", "days": 0, "holds": 0}
 
 
 def test_empty_day_is_always_held(cap: Any) -> None:
@@ -131,7 +143,8 @@ def test_restate(cap: Any) -> None:
 
 
 def test_late_ids_of_one_day(cap: Any) -> None:
-    # Monday: one in-flight load and three later events. A late event of 11-17 belongs to another day.
+    # Monday: one in-flight load and three later events.
+    # A late event of 11-17 belongs to another day.
     s = cap["late_ids"]
     monday = [["2026-11-23-inflight-001", "S4"]]
     monday += [[f"2026-11-23-late-00{i}", "S4"] for i in (1, 2, 3)]
@@ -169,7 +182,7 @@ def test_arrival_time_also_flags_a_published_event(cap: Any) -> None:
     assert s["published"] is True
     assert s["by_arrival"] == [["S1", 1]]
     assert s["by_id"] == []
-    assert s["delay"] == "02:00:00"
+    assert s["delay"] == "1 day"
 
 
 def test_utc_day_bounds(cap: Any) -> None:

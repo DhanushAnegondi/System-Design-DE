@@ -4,4 +4,4 @@ FROM pipelines p,
      LATERAL generate_series(CAST(date_trunc('day', $from_day) AS TIMESTAMP),
                              $as_of + INTERVAL '48 hours', p.period) AS s(period_start)
 WHERE p.active
-ON CONFLICT (pipeline_id, period_start) DO NOTHING;
+ON CONFLICT (pipeline_id, period_start, period_end) DO NOTHING;

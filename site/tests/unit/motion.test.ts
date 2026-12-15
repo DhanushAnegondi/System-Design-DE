@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { duration, durations, ease, spring } from "../../src/lib/motion";
+import { duration, durations, ease, mapAssemble, mapAssembleTotal, mapLanding, pageEnter, pageEnterTotal, spring } from "../../src/lib/motion";
 
 const css = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../../src/styles/${name}`, import.meta.url)), "utf8");
@@ -12,6 +12,7 @@ const spec = {
   fast: 260,
   cardIn: 300,
   cardOut: 200,
+  rise: 280,
   paint: 350,
   fade: 500,
   vanish: 550,
@@ -73,5 +74,19 @@ describe("motion constants", () => {
     }
     const declared = [...tokens.matchAll(/(--(?:d|stagger)-[a-z-]+):/g)].map((m) => m[1]);
     expect(new Set(declared)).toEqual(new Set(Object.keys(spec).map(cssName)));
+  });
+
+  it("keeps the first-paint moves inside their budgets (DS 6.1 Enter and Map assemble)", () => {
+    // Enter: 240 to 300 ms an item, 40 ms apart, 450 ms in all.
+    expect(pageEnter.rise).toBeGreaterThanOrEqual(240);
+    expect(pageEnter.rise).toBeLessThanOrEqual(300);
+    expect(pageEnter.stagger).toBe(40);
+    expect(pageEnterTotal).toBeLessThanOrEqual(450);
+    // Map assemble: nodes 40 to 60 ms apart; the packet sets off after the last wire is drawn; still by 1.8 s.
+    expect(mapAssemble.stagger).toBeGreaterThanOrEqual(40);
+    expect(mapAssemble.stagger).toBeLessThanOrEqual(60);
+    expect(mapAssemble.packetAt).toBeGreaterThanOrEqual(5 * mapAssemble.stagger + mapAssemble.wire);
+    expect(mapLanding).toBe(mapAssemble.packetAt + duration.travel);
+    expect(mapAssembleTotal).toBeLessThanOrEqual(1800);
   });
 });

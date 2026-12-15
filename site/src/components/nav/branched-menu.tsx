@@ -3,13 +3,14 @@
 // The curriculum as a branched menu. Ported from React Bits "BranchedMenu" (TS + Tailwind),
 // https://reactbits.dev/micro/branched-menu, licence MIT + Commons Clause. Changes: sections and topics
 // come from the curriculum, rows are links, group captions take a row with no branch, own icons,
-// titles wrap (one needs three lines) and the branches follow the measured row centres.
+// titles wrap (one needs three lines), the branches follow the measured row centres and a section's rows
+// are drawn when it is first unfolded.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { TopicIcon } from "@/components/icons/topic-icon";
+import { TopicGlyph, type IconRef } from "@/components/icons/topic-glyph";
 
-export type Section = { id: string; title: string; topics: { slug: string; title: string; group?: string; href?: string }[] };
+export type Section = { id: string; title: string; topics: { slug: string; title: string; group?: string; href?: string; icon?: IconRef }[] };
 
 const ROW = 32;
 const PAD = 4;
@@ -50,6 +51,10 @@ export function BranchedMenu({ sections, close }: { sections: Section[]; close?:
     setSeen(home);
     setOpen(new Set(open).add(home));
   }
+  // Every section unfolded so far. A folded one that never was has no rows: a hundred of them were most of
+  // each page's HTML. Once drawn they stay, so folding still animates.
+  const [drawn, setDrawn] = useState(open);
+  if ([...open].some((i) => !drawn.has(i))) setDrawn(new Set([...drawn, ...open]));
   const id = useId();
   const navRef = useRef<HTMLElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
@@ -71,7 +76,7 @@ export function BranchedMenu({ sections, close }: { sections: Section[]; close?:
     const observer = new ResizeObserver(measure);
     lists.forEach((ul) => observer.observe(ul));
     return () => observer.disconnect();
-  }, [sections]);
+  }, [sections, drawn]);
 
   // The bar beside the current section's name; it glides there and follows layout changes.
   useLayoutEffect(() => {
@@ -101,7 +106,7 @@ export function BranchedMenu({ sections, close }: { sections: Section[]; close?:
       <span ref={marker} aria-hidden className="absolute left-1 top-0 h-4 w-0.5 rounded-full bg-accent opacity-0 transition-[top,opacity] duration-200 data-[on]:opacity-100 motion-reduce:transition-none" />
       {sections.map((section, i) => {
         const isOpen = open.has(i);
-        const rows = rowsOf(section.topics);
+        const rows = drawn.has(i) ? rowsOf(section.topics) : [];
         // A hidden list measures 0 everywhere.
         const rowY = (k: number) => centres[i]?.[k] || guess(k);
         const height = PAD * 2 + rows.length * ROW;
@@ -117,7 +122,7 @@ export function BranchedMenu({ sections, close }: { sections: Section[]; close?:
               aria-expanded={isOpen}
               aria-controls={bodyId}
               onClick={() => toggle(i)}
-              className="cursor-pointer rounded-xs py-2 pl-1 text-left font-medium text-muted-foreground transition-colors hover:text-ink aria-expanded:text-ink"
+              className="cursor-pointer rounded-xs py-2 pl-1 text-left font-medium text-muted-foreground transition-colors duration-(--d-fast) ease-hl hover:bg-row-hover hover:text-ink aria-expanded:text-ink"
             >
               {section.title}
             </button>
@@ -149,7 +154,7 @@ export function BranchedMenu({ sections, close }: { sections: Section[]; close?:
                         );
                       const body = (
                         <>
-                          <TopicIcon slug={row.slug} />
+                          <TopicGlyph icon={row.icon ?? row.slug} />
                           <span data-title className="min-w-0 break-words">
                             {row.title}
                           </span>
@@ -165,7 +170,7 @@ export function BranchedMenu({ sections, close }: { sections: Section[]; close?:
                               style={style}
                               data-brand={isCurrent(row.href) ? "on" : undefined}
                               aria-current={isCurrent(row.href) ? "page" : undefined}
-                              className="group flex items-center gap-2 rounded-xs py-1 pr-1 text-ink hover:bg-row-hover aria-[current=page]:font-semibold"
+                              className="group flex items-center gap-2 rounded-xs py-1 pr-1 text-ink transition-colors duration-(--d-fast) ease-hl hover:bg-row-hover hover:text-accent aria-[current=page]:font-semibold"
                             >
                               {body}
                             </Link>

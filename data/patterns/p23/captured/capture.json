@@ -1,9 +1,9 @@
 {
  "server_version": "16.10 (Debian 16.10-1.pgdg13+1)",
- "captured_at": "2026-11-28T13:50:24+00:00",
+ "captured_at": "2026-12-14T22:27:05+00:00",
  "sql": {
-  "001_schema.sql": "-- P23 fixed input. Dropped and rebuilt before each case; runs as the administrator.\nDROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\nGRANT USAGE ON SCHEMA public TO PUBLIC;\nDROP ROLE IF EXISTS\n    rides_owner, ops_api, ana, view_only, loader, support, report, report_plain,\n    member_of_bypass, bypass_group, restricted_only, zone_writer, ops_group, second_admin;\n\nCREATE ROLE rides_owner NOLOGIN;\nCREATE ROLE ops_api LOGIN;\nCREATE ROLE ana LOGIN;\nCREATE ROLE view_only LOGIN;\nCREATE ROLE loader LOGIN;\nCREATE ROLE support LOGIN;\nCREATE ROLE report LOGIN BYPASSRLS;\nCREATE ROLE report_plain LOGIN;\nCREATE ROLE bypass_group NOLOGIN BYPASSRLS;\nCREATE ROLE member_of_bypass LOGIN IN ROLE bypass_group;\nCREATE ROLE restricted_only LOGIN;\nCREATE ROLE zone_writer LOGIN;\nCREATE ROLE ops_group NOLOGIN;\n-- a superuser without the BYPASSRLS attribute: it still bypasses every policy\nCREATE ROLE second_admin NOLOGIN SUPERUSER;\n\nCREATE TABLE rides (\n    zone text NOT NULL,\n    ride_id text NOT NULL,\n    ride_day date NOT NULL,\n    rider_email text NOT NULL,\n    fare int NOT NULL,\n    has_ticket boolean NOT NULL,\n    PRIMARY KEY (zone, ride_id)\n);\nINSERT INTO rides VALUES\n    ('z1', 'r1', '2026-03-01', 'a@example.com', 10, true),\n    ('z1', 'r2', '2026-03-01', 'b@example.com', 20, false),\n    ('z1', 'r3', '2026-03-01', 'c@example.com', 30, false),\n    ('z2', 'r4', '2026-03-01', 'd@example.com', 40, true),\n    ('z2', 'r5', '2026-03-01', 'e@example.com', 50, false);\n\nCREATE TABLE staff_zone (staff text NOT NULL, zone text NOT NULL, PRIMARY KEY (staff, zone));\nINSERT INTO staff_zone VALUES ('ana', 'z1');\n\nCREATE TABLE ride_load (ride_day date NOT NULL, zone text NOT NULL, PRIMARY KEY (ride_day, zone));\nCREATE TABLE zone_list (zone text PRIMARY KEY);\nCREATE TABLE zone_day_total (\n    zone text NOT NULL,\n    ride_day date NOT NULL,\n    rides int NOT NULL,\n    complete boolean NOT NULL,\n    PRIMARY KEY (zone, ride_day)\n);\nCREATE VIEW ride_list AS SELECT zone, ride_id, fare FROM rides;\n\nALTER TABLE rides OWNER TO rides_owner;\nALTER TABLE staff_zone OWNER TO rides_owner;\nALTER TABLE ride_load OWNER TO rides_owner;\nALTER TABLE zone_list OWNER TO rides_owner;\nALTER TABLE zone_day_total OWNER TO rides_owner;\nALTER VIEW ride_list OWNER TO rides_owner;\n\nGRANT SELECT ON rides, ride_list, zone_day_total TO ops_api;\nGRANT UPDATE (zone, fare) ON rides TO ops_api;\nGRANT SELECT ON ride_list TO view_only;\nGRANT SELECT (zone, ride_id, ride_day, fare, has_ticket) ON rides TO ana, support;\nGRANT SELECT ON staff_zone TO ana;\nGRANT SELECT, INSERT ON rides, ride_load TO loader;\nGRANT SELECT (zone, ride_id, ride_day) ON rides TO report, report_plain;\nGRANT SELECT ON ride_load, zone_list TO report, report_plain;\nGRANT SELECT, INSERT, UPDATE, DELETE ON zone_day_total TO report, report_plain;\nGRANT SELECT ON rides TO member_of_bypass, bypass_group, restricted_only;\nGRANT SELECT, INSERT ON rides TO zone_writer;\n",
-  "cards.sql": "-- step: rollout\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL lock_timeout = '2s';\nCREATE POLICY zone_request ON rides TO ops_api, view_only\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nCREATE POLICY analyst ON rides FOR SELECT TO ana\n    USING (zone IN (SELECT s.zone FROM staff_zone AS s WHERE s.staff = current_user));\nALTER TABLE rides ENABLE ROW LEVEL SECURITY;\nCOMMIT;\n\n-- step: request\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT set_config('app.zone', 'z1', true);\nSELECT ride_id, fare FROM rides ORDER BY ride_id;\nCOMMIT;\n\n-- step: count_per_zone\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT set_config('app.zone', 'z1', true);\nSELECT zone, count(*) FROM rides GROUP BY zone ORDER BY zone;\nCOMMIT;\n\n-- step: column_grant\nBEGIN ISOLATION LEVEL READ COMMITTED;\nREVOKE SELECT ON TABLE rides FROM ops_api;\nGRANT SELECT (zone, ride_id, ride_day, fare, has_ticket) ON TABLE rides TO ops_api;\nCOMMIT;\n\n-- step: email_refused\nSELECT rider_email FROM rides;\n\n-- step: view_invoker\nBEGIN ISOLATION LEVEL READ COMMITTED;\nGRANT SELECT (zone, ride_id, fare) ON TABLE rides TO view_only;\nALTER VIEW ride_list SET (security_invoker = true);\nCOMMIT;\n\n-- step: support_policy\nCREATE POLICY ticket ON rides FOR SELECT USING (has_ticket);\n\n-- step: support_repair\nBEGIN ISOLATION LEVEL READ COMMITTED;\nDROP POLICY ticket ON rides;\nCREATE POLICY ticket ON rides FOR SELECT TO support USING (has_ticket);\nCOMMIT;\n\n-- step: loader_policy\nCREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);\n\n-- step: load\nINSERT INTO rides (zone, ride_id, ride_day, rider_email, fare, has_ticket)\nVALUES\n    ('z1', 'r6', DATE '2026-03-01', 'f@example.com', 12, false),\n    ('z2', 'r7', DATE '2026-03-01', 'g@example.com', 9, false)\nON CONFLICT (zone, ride_id) DO NOTHING;\n\n-- step: report_guard\nSET row_security = off;\nSELECT count(*) FROM rides;\n\n-- step: totals_policy\nBEGIN ISOLATION LEVEL READ COMMITTED;\nCREATE POLICY zone_request ON zone_day_total FOR SELECT TO ops_api\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nALTER TABLE zone_day_total ENABLE ROW LEVEL SECURITY;\nCOMMIT;\n\n-- step: publish\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL row_security = off;\nSELECT pg_advisory_xact_lock(230023);\nCREATE TEMP TABLE publish_set ON COMMIT DROP AS\n    SELECT l.zone, l.ride_day, count(r.ride_id)::int AS rides\n    FROM ride_load AS l\n    LEFT JOIN rides AS r ON r.zone = l.zone AND r.ride_day = l.ride_day\n    WHERE l.ride_day = DATE '2026-03-01'\n    GROUP BY l.zone, l.ride_day;\nDELETE FROM zone_day_total AS t\nUSING publish_set AS s\nWHERE t.zone = s.zone AND t.ride_day = s.ride_day;\nINSERT INTO zone_day_total (zone, ride_day, rides, complete)\n    SELECT zone, ride_day, rides, true FROM publish_set;\nUPDATE zone_day_total AS t SET complete = false\nWHERE t.ride_day = DATE '2026-03-01'\n    AND NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = t.zone);\nSELECT z.zone AS missing_zone\nFROM zone_list AS z\nWHERE NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = z.zone)\nORDER BY z.zone;\nCOMMIT;\n\n-- step: rls_on\nSELECT relname, relrowsecurity\nFROM pg_class\nWHERE relnamespace = 'public'::regnamespace AND relkind = 'r'\nORDER BY relname;\n\n-- step: policies\nSELECT tablename, policyname, permissive, roles::text, cmd, qual\nFROM pg_policies\nORDER BY tablename, policyname;\n\n-- step: bypassers\nSELECT rolname, rolsuper, rolbypassrls\nFROM pg_roles\nWHERE rolsuper OR rolbypassrls\nORDER BY rolname;\n\n-- step: end_sessions\nSELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'ana';\n\n-- step: sessions_left\nSELECT count(*) AS sessions_left FROM pg_stat_activity WHERE usename = 'ana';\n"
+  "001_schema.sql": "-- P23 fixed input. Dropped and rebuilt before each case; runs as the administrator.\nDROP SCHEMA IF EXISTS public CASCADE;\nCREATE SCHEMA public;\nGRANT USAGE ON SCHEMA public TO PUBLIC;\nDROP ROLE IF EXISTS\n    rides_owner, ops_api, ana, view_only, loader, support, report, report_plain,\n    member_of_bypass, bypass_group, restricted_only, zone_writer, ops_group, second_admin, deployer;\n\nCREATE ROLE rides_owner NOLOGIN;\nCREATE ROLE ops_api LOGIN;\nCREATE ROLE ana LOGIN;\nCREATE ROLE view_only LOGIN;\nCREATE ROLE loader LOGIN;\nCREATE ROLE support LOGIN;\nCREATE ROLE report LOGIN BYPASSRLS;\nCREATE ROLE report_plain LOGIN;\nCREATE ROLE bypass_group NOLOGIN BYPASSRLS;\nCREATE ROLE member_of_bypass LOGIN IN ROLE bypass_group;\nCREATE ROLE restricted_only LOGIN;\nCREATE ROLE zone_writer LOGIN;\nCREATE ROLE ops_group NOLOGIN;\n-- a deploy login in the owner role: it inherits the owner's bypass\nCREATE ROLE deployer LOGIN;\n-- a superuser without the BYPASSRLS attribute: it still bypasses every policy\nCREATE ROLE second_admin NOLOGIN SUPERUSER;\n\nCREATE TABLE rides (\n    zone text NOT NULL,\n    ride_id text NOT NULL,\n    ride_day date NOT NULL,\n    rider_email text NOT NULL,\n    fare int NOT NULL,\n    has_ticket boolean NOT NULL,\n    PRIMARY KEY (zone, ride_id)\n);\nINSERT INTO rides VALUES\n    ('z1', 'r1', '2026-03-01', 'a@example.com', 10, true),\n    ('z1', 'r2', '2026-03-01', 'b@example.com', 20, false),\n    ('z1', 'r3', '2026-03-01', 'c@example.com', 30, false),\n    ('z2', 'r4', '2026-03-01', 'd@example.com', 40, true),\n    ('z2', 'r5', '2026-03-01', 'e@example.com', 50, false);\n\nCREATE TABLE staff_zone (staff text NOT NULL, zone text NOT NULL, PRIMARY KEY (staff, zone));\nINSERT INTO staff_zone VALUES ('ana', 'z1');\n\nCREATE TABLE ride_load (ride_day date NOT NULL, zone text NOT NULL, PRIMARY KEY (ride_day, zone));\nCREATE TABLE zone_list (zone text PRIMARY KEY);\nCREATE TABLE zone_day_total (\n    zone text NOT NULL,\n    ride_day date NOT NULL,\n    rides int NOT NULL,\n    complete boolean NOT NULL,\n    PRIMARY KEY (zone, ride_day)\n);\nCREATE VIEW ride_list AS SELECT zone, ride_id, fare FROM rides;\n\nALTER TABLE rides OWNER TO rides_owner;\nALTER TABLE staff_zone OWNER TO rides_owner;\nALTER TABLE ride_load OWNER TO rides_owner;\nALTER TABLE zone_list OWNER TO rides_owner;\nALTER TABLE zone_day_total OWNER TO rides_owner;\nALTER VIEW ride_list OWNER TO rides_owner;\nGRANT rides_owner TO deployer;\n\nGRANT SELECT ON rides, ride_list, zone_day_total TO ops_api;\nGRANT UPDATE (zone, fare) ON rides TO ops_api;\nGRANT SELECT ON ride_list TO view_only;\nGRANT SELECT (zone, ride_id, ride_day, fare, has_ticket) ON rides TO ana, support;\nGRANT SELECT ON staff_zone TO ana;\nGRANT SELECT, INSERT ON rides, ride_load TO loader;\nGRANT SELECT (zone, ride_id, ride_day) ON rides TO report, report_plain;\nGRANT SELECT ON ride_load, zone_list TO report, report_plain;\nGRANT SELECT, INSERT, UPDATE, DELETE ON zone_day_total TO report, report_plain;\nGRANT SELECT ON rides TO member_of_bypass, bypass_group, restricted_only;\nGRANT SELECT, INSERT ON rides TO zone_writer;\n",
+  "cards.sql": "-- step: rollout\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL lock_timeout = '2s';\nCREATE POLICY zone_request ON rides TO ops_api, view_only\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nCREATE POLICY analyst ON rides FOR SELECT TO ana\n    USING (zone IN (SELECT s.zone FROM staff_zone AS s WHERE s.staff = current_user));\nCREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);\nALTER TABLE rides ENABLE ROW LEVEL SECURITY;\nCOMMIT;\n\n-- step: request\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT set_config('app.zone', 'z1', true);\nSELECT ride_id, fare FROM rides ORDER BY ride_id;\nCOMMIT;\n\n-- step: count_per_zone\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT set_config('app.zone', 'z1', true);\nSELECT zone, count(*) FROM rides GROUP BY zone ORDER BY zone;\nCOMMIT;\n\n-- step: column_grant\nBEGIN ISOLATION LEVEL READ COMMITTED;\nREVOKE SELECT ON TABLE rides FROM ops_api;\nGRANT SELECT (zone, ride_id, ride_day, fare, has_ticket) ON TABLE rides TO ops_api;\nCOMMIT;\n\n-- step: email_refused\nSELECT rider_email FROM rides;\n\n-- step: view_invoker\nBEGIN ISOLATION LEVEL READ COMMITTED;\nGRANT SELECT (zone, ride_id, fare) ON TABLE rides TO view_only;\nALTER VIEW ride_list SET (security_invoker = true);\nCOMMIT;\n\n-- step: support_policy\nCREATE POLICY ticket ON rides FOR SELECT USING (has_ticket);\n\n-- step: support_repair\nBEGIN ISOLATION LEVEL READ COMMITTED;\nDROP POLICY ticket ON rides;\nCREATE POLICY ticket ON rides FOR SELECT TO support USING (has_ticket);\nCOMMIT;\n\n-- step: load\nINSERT INTO rides (zone, ride_id, ride_day, rider_email, fare, has_ticket)\nVALUES\n    ('z1', 'r6', DATE '2026-03-01', 'f@example.com', 12, false),\n    ('z2', 'r7', DATE '2026-03-01', 'g@example.com', 9, false)\nON CONFLICT (zone, ride_id) DO NOTHING;\n\n-- step: report_guard\nSET row_security = off;\nSELECT count(*) FROM rides;\n\n-- step: totals_policy\nBEGIN ISOLATION LEVEL READ COMMITTED;\nCREATE POLICY zone_request ON zone_day_total FOR SELECT TO ops_api\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nALTER TABLE zone_day_total ENABLE ROW LEVEL SECURITY;\nCOMMIT;\n\n-- step: publish\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL row_security = off;\nSELECT pg_advisory_xact_lock(230023);\nCREATE TEMP TABLE publish_set ON COMMIT DROP AS\n    SELECT l.zone, l.ride_day, count(r.ride_id)::int AS rides\n    FROM ride_load AS l\n    LEFT JOIN rides AS r ON r.zone = l.zone AND r.ride_day = l.ride_day\n    WHERE l.ride_day = DATE '2026-03-01'\n    GROUP BY l.zone, l.ride_day;\nDELETE FROM zone_day_total AS t\nUSING publish_set AS s\nWHERE t.zone = s.zone AND t.ride_day = s.ride_day;\nINSERT INTO zone_day_total (zone, ride_day, rides, complete)\n    SELECT zone, ride_day, rides, true FROM publish_set;\nUPDATE zone_day_total AS t SET complete = false\nWHERE t.ride_day = DATE '2026-03-01'\n    AND NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = t.zone);\nSELECT z.zone AS missing_zone\nFROM zone_list AS z\nWHERE NOT EXISTS (SELECT FROM publish_set AS s WHERE s.zone = z.zone)\nORDER BY z.zone;\nCOMMIT;\n\n-- step: rls_on\nSELECT relname, relrowsecurity\nFROM pg_class\nWHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')\nORDER BY relname;\n\n-- step: policies\nSELECT tablename, policyname, permissive, roles::text, cmd, qual\nFROM pg_policies\nORDER BY tablename, policyname;\n\n-- step: bypassers\nSELECT rolname, rolsuper, rolbypassrls\nFROM pg_roles\nWHERE rolsuper OR rolbypassrls\nORDER BY rolname;\n\n-- step: owner_members\nSELECT c.relname, r.rolname\nFROM pg_class AS c\nJOIN pg_roles AS r ON pg_has_role(r.oid, c.relowner, 'MEMBER') AND NOT r.rolsuper\nWHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity\nORDER BY c.relname, r.rolname;\n\n-- step: end_sessions\nSELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'ana';\n\n-- step: sessions_left\nSELECT count(*) AS sessions_left FROM pg_stat_activity WHERE usename = 'ana';\n"
  },
  "isolation": "read committed",
  "request": {
@@ -157,6 +157,10 @@
   }
  },
  "loader": {
+  "after_rollout": {
+   "row_count": 2,
+   "rows": []
+  },
   "insert_only_plain": 1,
   "insert_only_conflict": {
    "sqlstate": "42501",
@@ -195,6 +199,7 @@
   },
   "plain_off_disabled_table": 1,
   "report": 5,
+  "owner_member": 5,
   "member": 0,
   "member_after_set_role": 5
  },
@@ -625,7 +630,7 @@
  "cards": {
   "rollout": {
    "role": "sdde",
-   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL lock_timeout = '2s';\nCREATE POLICY zone_request ON rides TO ops_api, view_only\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nCREATE POLICY analyst ON rides FOR SELECT TO ana\n    USING (zone IN (SELECT s.zone FROM staff_zone AS s WHERE s.staff = current_user));\nALTER TABLE rides ENABLE ROW LEVEL SECURITY;\nCOMMIT;",
+   "sql": "BEGIN ISOLATION LEVEL READ COMMITTED;\nSET LOCAL lock_timeout = '2s';\nCREATE POLICY zone_request ON rides TO ops_api, view_only\n    USING (zone = nullif(current_setting('app.zone', true), ''));\nCREATE POLICY analyst ON rides FOR SELECT TO ana\n    USING (zone IN (SELECT s.zone FROM staff_zone AS s WHERE s.staff = current_user));\nCREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);\nALTER TABLE rides ENABLE ROW LEVEL SECURITY;\nCOMMIT;",
    "results": []
   },
   "end_sessions": {
@@ -721,11 +726,6 @@
     ]
    ]
   },
-  "loader_policy": {
-   "role": "sdde",
-   "sql": "CREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);",
-   "results": []
-  },
   "load": {
    "role": "loader",
    "sql": "INSERT INTO rides (zone, ride_id, ride_day, rider_email, fare, has_ticket)\nVALUES\n    ('z1', 'r6', DATE '2026-03-01', 'f@example.com', 12, false),\n    ('z2', 'r7', DATE '2026-03-01', 'g@example.com', 9, false)\nON CONFLICT (zone, ride_id) DO NOTHING;",
@@ -760,7 +760,7 @@
   },
   "rls_on": {
    "role": "ops_api",
-   "sql": "SELECT relname, relrowsecurity\nFROM pg_class\nWHERE relnamespace = 'public'::regnamespace AND relkind = 'r'\nORDER BY relname;",
+   "sql": "SELECT relname, relrowsecurity\nFROM pg_class\nWHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')\nORDER BY relname;",
    "results": [
     [
      [
@@ -858,6 +858,30 @@
       "second_admin",
       true,
       false
+     ]
+    ]
+   ]
+  },
+  "owner_members": {
+   "role": "ops_api",
+   "sql": "SELECT c.relname, r.rolname\nFROM pg_class AS c\nJOIN pg_roles AS r ON pg_has_role(r.oid, c.relowner, 'MEMBER') AND NOT r.rolsuper\nWHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity\nORDER BY c.relname, r.rolname;",
+   "results": [
+    [
+     [
+      "rides",
+      "deployer"
+     ],
+     [
+      "rides",
+      "rides_owner"
+     ],
+     [
+      "zone_day_total",
+      "deployer"
+     ],
+     [
+      "zone_day_total",
+      "rides_owner"
      ]
     ]
    ]

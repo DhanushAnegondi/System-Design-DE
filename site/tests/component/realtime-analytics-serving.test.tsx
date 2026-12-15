@@ -136,7 +136,7 @@ describe("Real-time analytics serving", () => {
     expect(cells()[2][2]).toContain("8 statements at once");
     cleanup();
     render(<Choices />);
-    expect(cells().map((c) => c[0])).toEqual(["Key-value store", "Interactive warehouse", "Lake table"]);
+    expect(cells().map((c) => c[0])).toEqual(["Key-value store", "Interactive warehouse", "Lake table", "OLAP engine"]);
     cleanup();
     render(<Sizes />);
     expect(cells()).toEqual([
@@ -151,8 +151,8 @@ describe("Real-time analytics serving", () => {
     render(<Failures />);
     expect(asked()).toHaveLength(6);
     for (const f of asked()) expect(f.answer, f.question).toMatch(/You notice: .+Repair: .+/);
-    expect(asked()[2].answer).toContain("up to 180 minutes");
-    expect(asked()[3].answer).toContain("failOnError to true");
+    expect(asked()[2].answer).toContain("up to 170 minutes");
+    expect(asked()[3].answer).toContain("Keep failOnError false");
     cleanup();
     render(<FollowUps />);
     expect(asked()).toHaveLength(4);
@@ -210,6 +210,8 @@ describe("Real-time analytics serving", () => {
       "smallest of those values, minus 2 minutes",
       "never publishes a minute with missing files",
       "counts as caught up",
+      "even with nothing to write",
+      "counts distinct event ids",
       "unreferenced files and no entry",
       "last 24 hours",
       "never corrected",
@@ -222,8 +224,12 @@ describe("Real-time analytics serving", () => {
       "typically within a few days",
       "a lower count for a moment",
       "2 minutes and 5 seconds",
+      "up to 1 minute more when a partition has no events",
       "about 19 against 120 retained",
-      "Up to 180 minutes",
+      "up to 170 minutes",
+      "marks a partition idle after 1 minute with no events",
+      "If every partition is silent",
+      "A stalled partition is marked idle too",
       "WriteKeyRangeThroughputThrottleEvents rises",
       "skip all three",
     ]) expect(text.toLowerCase(), words).toContain(words.toLowerCase());
@@ -267,7 +273,7 @@ describe("Real-time analytics serving", () => {
       "keyed by the day, and 1,500 writes of 1 KB",
       "an average of 2.5 writes a second each",
       "failOnError is left at its default",
-      "restarts in a loop",
+      "the minutes arrive late",
       "5,000 viewers refresh every 10 seconds",
       "8 / 0.2 = 40 a second against 500",
       "down since 10:48",

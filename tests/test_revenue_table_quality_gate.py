@@ -195,6 +195,16 @@ def test_the_difference_names_the_published_revision() -> None:
     assert case("difference_first_day") == [[None, "GBP", None, 123900]]
 
 
+def test_the_difference_shows_what_publish_would_write() -> None:
+    # revision 2 is a day with no money: the control row is (GBP, 0, 0) and nothing is staged
+    con = rg.published_revision_1()
+    rg.close(con, 2, [])
+    assert rg.difference(con, 2) == [[1, "GBP", 123900, 0]]  # zero, not missing
+    # staging changed after the gate does not change what the approver reads
+    con.execute("UPDATE staged_lines SET amount_minor = 999")
+    assert rg.difference(con, 1) == [[1, "GBP", 123900, 123900]]
+
+
 def test_an_unpublished_day_is_listed_and_a_published_one_is_not() -> None:
     assert case("attempt_1_drops_refunds")["deadline"] == [DAY]
     assert case("attempt_2_correct")["deadline"] == []

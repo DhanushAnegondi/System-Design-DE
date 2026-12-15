@@ -138,7 +138,9 @@ Be careful with one breaker for several independent providers behind one name. <
 
 Many workers can share one breaker's state. One AWS example keeps it in a DynamoDB table with an expiry time. <Cite id="aws--breaker-state-in-dynamodb" />
 
-When many threads call the same service, the first failed call should set the expiry time, and later failures should not keep pushing it away. <Cite id="aws--breaker-first-failure-sets-expiry aws--breaker-do-not-extend-expiry" />
+Then reading the shared row is not enough. When the pause ends, every worker would send a trial call at once. So a worker first claims a trial with a conditional update: an update that succeeds only if nobody changed the row since it was read. <Cite id="aws--dynamodb-optimistic-locking" /> Cap the number of claims. Give each claim a deadline, so a crashed worker frees it. Number each pause in the row, which we call its round, and ignore a reply from an older round.
+
+In the AWS example, the first failed call sets the expiry time, and later failures should not keep pushing it away. <Cite id="aws--breaker-first-failure-sets-expiry aws--breaker-do-not-extend-expiry" /> Our breaker opens on the third failure, so the call that opens it sets the expiry.
 
 ### Giving people a handle
 
@@ -148,9 +150,9 @@ Send an event each time the state changes. This can help people monitor the heal
 
 ### If the source is Kafka
 
-A Kafka consumer can pause partitions, and later polls return nothing from them until they are resumed. <Cite id="kafka--consumer-pause-until-resume" />
+A Kafka consumer can pause partitions, and later polls return nothing from them until they are resumed. <Cite id="kafka--consumer-pause-until-resume" /> Keep calling `poll()` within `max.poll.interval.ms` while the breaker is open, or Kafka treats the consumer as failed and rebalances its partitions away. <Cite id="kafka--consumer-rebalance-max-poll-interval" />
 
-A rebalance does not keep the pause, so your application code must call `pause` again if the breaker is still open. <Cite id="kafka--consumer-pause-lost-on-rebalance" />
+A rebalance does not keep the pause, so your application code must call `pause` again on newly assigned partitions if the breaker is still open. <Cite id="kafka--consumer-pause-lost-on-rebalance" />
 
 ### What you trade
 

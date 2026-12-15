@@ -11,6 +11,9 @@ cards:
 - postgres--logical-slot-once-and-resend
 - postgres--max-slot-wal-keep-size
 - postgres--pg16-async-failover-data-loss
+- postgres--pg16-sync-commit-waits
+- postgres--pg18-set-transaction-snapshot-first
+- postgres--pg18-slot-snapshot-valid-until-next-command
 - postgres--pg16-no-failover-software
 - postgres--pg16-old-primary-must-be-told
 - postgres--pg16-slot-resend-after-crash

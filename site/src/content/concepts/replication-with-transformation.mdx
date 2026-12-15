@@ -89,7 +89,7 @@ So the job trims spaces and lower-cases the address first, then computes the tok
 
 <Joins />
 
-Only the lower-casing made a difference here, because none of our made-up addresses has extra spaces.
+Only the lower-casing made a difference here, because none of our made-up addresses has extra spaces. The join also assumes each cleaned address belongs to one rider for as long as the ticket matters. If riders share an address, or an old address is reused, equal tokens can match a ticket to several riders or to the wrong one. Then join on a stable rider ID, tokenized if needed, or hold unclear matches for review.
 
 A phone number comes from a small set of values. SHA-256 turns bytes into a hash and takes no key, <Cite id="postgres--pg16-sha256-function" /> so anyone can hash every candidate number and compare.
 

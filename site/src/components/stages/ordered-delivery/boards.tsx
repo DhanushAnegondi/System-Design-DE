@@ -29,7 +29,7 @@ const partition = (x: number, n: number) => {
 const partitions = (
   <Board
     title="One bike, one partition" height={280}
-    description="With the bike ID as the key, each bike's three events sit in one partition in sequence."
+    description="Our one sender keys by bike ID and writes each bike's events in sequence, so its three events sit in one partition in that order."
     panels={[partition(left, 0), partition(middle, 1), partition(right, 2)]}
     // Partitions are independent of each other: no thread between them.
     wires={[]}

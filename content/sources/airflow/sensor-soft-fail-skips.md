@@ -1,10 +1,10 @@
 ---
 id: airflow--sensor-soft-fail-skips
 tool: airflow
-claim: "soft_fail marks the sensor task as skipped on failure."
-url: https://airflow.apache.org/docs/task-sdk/stable/api.html
+claim: "With soft_fail=True, reaching the sensor timeout marks the task SKIPPED instead of FAILED."
+url: https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/sensors.html
 version: "stable"
-fetched: 2026-11-27
-quote: "Set to true to mark the task as SKIPPED on failure."
+fetched: 2026-12-14
+quote: "If set to True, the sensor will be marked as SKIPPED instead of FAILED when the timeout is reached."
 answers: [P03]
 ---

@@ -6,7 +6,9 @@ import { capture, listed, north, rates } from "./scenes";
 const { s1, s2, s4, s5, s6, s7, s8, s9, s10, s11, estimate } = capture;
 const step = (name: string) => stripSqlComments(capture.sql["steps.sql"].split(`-- step: ${name}\n`)[1].split("-- step:")[0]).trim();
 
-export const SwapSql = () => <Code>{`BEGIN;\n${step("publish").replace(/%\((\w+)\)s/g, ":$1")}\n${step("replace_view").replace("{version}", "2")}\nCOMMIT;`}</Code>;
+export const SwapSql = () => (
+  <Code>{`BEGIN;\n${step("publish").replace(/%\((\w+)\)s/g, ":$1")}\n-- If the UPDATE changed 0 rows: ROLLBACK and stop.\n-- If it changed 1 row, the caller puts the same :new in the table name:\n${step("replace_view").replace("{version}", "{new}")}\nCOMMIT;`}</Code>
+);
 
 export const Late = () => (
   <>

@@ -123,8 +123,9 @@ describe("two-year backfill", () => {
     // The late commit may get through: no row may promise that it fails.
     expect(all[1].textContent).toContain("may pass the conflict check");
     expect(all[1].textContent).not.toContain("commit fails");
-    // The source keeps the latest state only, so a lost window cannot be extracted a second time.
-    expect(all[4].textContent).toContain("do not extract the window again");
+    // The source keeps the latest state only: a window read again returns the orders last changed in it, merged by row version.
+    expect(all[4].textContent).toContain("extract the window again");
+    expect(all[4].textContent).toContain("Merge it by row version");
     expect(all[5].textContent).toContain("new saved read of each day");
   });
 
@@ -135,7 +136,7 @@ describe("two-year backfill", () => {
       "REPEATABLE READ", "above zero", "only after the commit", "pg_current_wal_lsn", "pg_last_wal_replay_lsn", "24 hours",
       "isolation-level", "serializable", "validate-from-snapshot-id", "not a lock", "earlier Spark application has ended",
       "all 730 days", "a person has confirmed", "must not be run", "max_active_runs", "window order", "held", "14 days", "redo the whole merge",
-      "Equal totals alone", "higher version", "saved read", "merges that read", "24-hour lookback", "CREATE OR REPLACE", "no report running", "which table it names",
+      "Equal totals alone", "higher version", "saved read", "merge the read by row version", "24-hour lookback", "CREATE OR REPLACE", "no report running", "which table it names",
       "unchecked switch back is not promised", "5 days", "4 readers", "index on placed_at", "fast_forward", "dynamic overwrite", "measure",
     ]) expect(text.toLowerCase(), said).toContain(said.toLowerCase());
     // About 20 hours in one read is not a check: one day per transaction, each at its own source position, with its limits.

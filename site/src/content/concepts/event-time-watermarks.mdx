@@ -36,7 +36,9 @@ Take eight rides at station S7. In the order their messages arrive, with the tim
 
 <h3 className="mt-8 text-name">1. Make the watermark</h3>
 
-A common rule is: watermark = newest event time seen, minus a fixed bound. Our bound is 2 minutes, worked out after each event, so once an 08:06 ride arrives the watermark is 08:04. <Cite id="flink--watermark-lags-max-timestamp flink--watermark-is-max-minus-bound flink--watermark-generator-sees-every-event" />
+A common rule is: watermark = newest event time seen, minus a fixed bound. Our bound is 2 minutes, so once an 08:06 ride arrives the watermark is 08:04. <Cite id="flink--watermark-lags-max-timestamp flink--watermark-is-max-minus-bound flink--watermark-generator-sees-every-event" />
+
+The walkthrough moves the watermark after every event. Flink's built-in rule notes each event's time but sends the watermark on a timer, every 200 ms by default. In a fast replay many events pass between two watermarks, so an event the walkthrough calls late may still count. <Cite id="flink--watermark-periodic-emit flink--auto-watermark-interval-default" />
 
 The watermark says event time has reached that point. Some older events can still arrive. <Cite id="flink--watermark-declares-time-reached flink--late-element-definition" />
 
@@ -138,7 +140,7 @@ A window counts every record it is given, a resent one included. So the raw even
 - It reads reports, events and conflicts, and writes the `final` table, in one transaction (all changes succeed or none do) at Repeatable Read, so every check reads the same data. <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
 - A slot is final when every dock's report is in, reports and raw events agree (a person may set an id aside, with a reason) and no conflict is open. Anything else is marked provisional, even if it was final before.
 - All reports in and empty means a verified zero. A missing report means nobody knows.
-- Final means checked against what that run read. Something arriving later is picked up by a later run: when the raw writer saves an event, report or conflict for a slot more than 6 days old, it adds the slot to a rebuild list in the same transaction. The job removes only the entries it read, in its own transaction.
+- Final means checked against what that run read. Something arriving later is picked up by a later run: when the raw writer saves an event, report or conflict for a slot that closed more than a day ago, so a run may already have judged it, it adds the slot to a rebuild list in the same transaction. A missed night then loses nothing. The job removes only the entries it read, in its own transaction.
 - A bad timestamp is corrected or set aside in the job's input before the affected windows are rebuilt.
 - Only the nightly job writes `final`, one run at a time, so a rerun replaces rows. The dashboard reads a final row first, else the live count.
 For output that has already been published elsewhere, see [late data into closed partitions](/concepts/late-data-into-closed-partitions/). For slots defined by a rider's activity, see [sessionization](/concepts/sessionization/).

@@ -1,0 +1,33 @@
+title: 'Top-K, count-min sketch and t-digest'
+summary: Find the most frequent keys and p99 latency in bounded state, then merge the results across partitions.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- prometheus--classic-histogram-linear-interpolation
+- duckdb--approx-top-k-filtered-space-saving
+- duckdb--approx-quantile-tdigest
+- spark--approx-percentile-accuracy
+- spark--percentile-approx-accuracy
+- spark--percentile-approx-quantile-summaries
+- spark--approxquantile-rank-bound
+- clickhouse--topk-filtered-space-saving
+- clickhouse--quantiletdigest-order
+- druid--topn-local-candidates
+- druid--tdigest-quantile-compression
+- kafka--same-key-same-partition
+components: [C2, C3]
+versions: {prometheus: '3.17.0', duckdb: '2.0.1', spark: '4.3.0', clickhouse: '26.11', druid: '39.0.0'}
+evidence: docs
+related:
+- hyperloglog-distinct-counts
+- windowed-deduplication
+- kafka-partition-sizing
+- skew-and-late-data-detection
+- streaming-monitoring
+- payment-fraud-signals
+listing:
+  media:
+    src: /stills/heavy-hitters-and-quantiles.png
+    alt: Four rows of count-min counters for hashtag traffic and a walkthrough of merging latency digests

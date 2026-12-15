@@ -203,7 +203,7 @@ describe("fan-in", () => {
 
   it("compares the published zone versions with the latest ready ones", () => {
     const job = (id: string) => arch[SLUG].nodes.find((n) => n.id === id)!.job;
-    expect(job("join")).toMatch(/newer ready version, even of a zone already included/);
+    expect(job("join")).toMatch(/lacks a ready zone or holds an older version of one/);
     expect(job("totals")).toMatch(/each zone's version and outcome/);
     expect(job("alert")).toMatch(/compares .* with the latest ready version/);
     render(<Breaks />);

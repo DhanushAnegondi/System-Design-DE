@@ -78,7 +78,7 @@ export const Tables = () => (
     rows={[
       { table: "pipelines", "one row is": "a pipeline: team, tier, period, due_after, active, page_tier. Key: pipeline_id" },
       { table: "dependencies", "one row is": "an edge: the downstream reads the upstream's same span. Key: upstream_id, downstream_id" },
-      { table: "expectations", "one row is": "a period a pipeline owes: period_start, period_end, due_at, delivered_at. Key: pipeline_id, period_start" },
+      { table: "expectations", "one row is": "a period a pipeline owes: period_start, period_end, due_at, delivered_at, waived_at, waived_by, waive_reason. Key: pipeline_id, period_start, period_end" },
       { table: "runs", "one row is": "an attempt at one period, with its status and times, as in observability and lineage" },
       { table: "alerts", "one row is": "a root: page_tier, since, opened_at, notified_at, closed_at, close_reason. Key: pipeline_id" },
     ]}
@@ -122,7 +122,7 @@ export const Cases = () => (
 );
 
 const BROKEN = [
-  ["Generator stops", "it stays green while written rows last; the unwatched query lists a pipeline 12 hours before its last written row is due, 36 hours after the stop when rows end 48 hours ahead", "restart it; after a stop over 48 hours, run it from the first day of the gap to create the missing past periods, then set delivered_at on each from the finished run rows of that period before the next pass judges the gap, because a mark for a period with no row changed nothing"],
+  ["Generator stops", "it stays green while written rows last; the evaluator's unwatched query pages for a pipeline 12 hours before its last written row is due, 36 hours after the stop when rows end 48 hours ahead", "restart it; after a stop over 48 hours, run it from the first day of the gap to create the missing past periods, then set delivered_at on each from the finished run rows of that period before the next pass judges the gap, because a mark for a period with no row changed nothing"],
   ["Evaluator stops", "its heartbeat metric goes missing in the outside monitor", "restart it; the next pass finds every late period still undelivered"],
   ["New pipeline never registered", "a consumer complains", "compare the scheduler's job list with the registry daily"],
   ["Missing dependency edge", "one outage opens several alerts, and the page tier is too low", "add the edge, then recompute the page tier"],

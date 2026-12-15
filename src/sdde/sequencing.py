@@ -175,6 +175,7 @@ def fix_rerun(drop: str = "") -> dict[str, list[dict[str, Any]]]:
     follow("same_rows_fix_number_2")
     return {"cases": cases, "downstream": downstream}
 
+
 def mail_cases() -> list[dict[str, Any]]:
     def emails(checks_key: bool, crash: bool, versions: tuple[int, ...] = (1, 1)) -> int:
         mail, log = Mail(checks_key), set[ReportKey]()

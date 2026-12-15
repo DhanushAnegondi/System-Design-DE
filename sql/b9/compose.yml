@@ -1,0 +1,23 @@
+# B9 log-based CDC capture only (`uv run python scripts/capture_patterns.py b9`): one PostgreSQL with logical
+# decoding on a loopback port of its own. The consumer is scripts/capture_b9.py itself.
+name: sdde-log-cdc
+
+services:
+  postgres:
+    image: postgres:19@sha256:aaa10f7ba7328b4a221a6c3184d83eef885bd16bf1f6de864757863156b0a4d1
+    command: [postgres, -c, wal_level=logical]
+    environment:
+      POSTGRES_USER: sdde
+      POSTGRES_DB: sdde
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      # Replication connections (CREATE_REPLICATION_SLOT) from the host need their own pg_hba line.
+      - ./replication-hba.sh:/docker-entrypoint-initdb.d/replication-hba.sh:ro
+    ports:
+      - "127.0.0.1:${B9_PORT:-55493}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sdde", "-d", "sdde"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+      start_period: 120s

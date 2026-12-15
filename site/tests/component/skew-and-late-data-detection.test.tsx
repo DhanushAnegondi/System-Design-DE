@@ -125,7 +125,7 @@ describe("skew and late data detection", () => {
     expect(plain()).toContain("20 is 0.50 times 40");
   });
 
-  it("flags the loud station and the silent one", () => {
+  it("flags the loud station and the silent one (empty outranks quiet)", () => {
     render(<Stations />);
     expect(rows("Tuesday 24 November by station")).toEqual([
       ["S1", "12", "4.0", "60%", "loud"],

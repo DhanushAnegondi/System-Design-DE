@@ -73,7 +73,7 @@ function steps(variant: Variant): readonly Frame[] {
       readers: source
         ? "nothing to go back from: the readers never left the old side"
         : cold
-          ? "stay on the new side about 21 hours (22.5 if the replay passes 00:30), then one UPDATE"
+          ? "stay on the new side about 22 hours (23.5 if the replay passes 00:30), then one UPDATE"
           : "one UPDATE sets the pointer back to postgres: readers are on the old side within a minute",
       ...(source
         ? {}

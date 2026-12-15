@@ -86,7 +86,7 @@ describe("small files and compaction", () => {
   // (24.16 GB + 0.2 GB) / 134,217,728 = 181.5, so 182. Hourly: (1 + ... + 24) x 200 / 24 = 2,500.
   it("estimates files, open cost and bytes rewritten from stated assumptions", () => {
     render(<><Estimate /><Rewrite /></>);
-    expect(rows("One write a minute, 4 files a write").map((r) => r[1])).toEqual(["5,760", "172,800", "about 34.7 kB", "about 24.2 GB", "at least about 182"]);
+    expect(rows("One write a minute, 4 files a write").map((r) => r[1])).toEqual(["5,760", "172,800", "about 34.7 kB", "about 24.2 GB", "about 182"]);
     expect(rows("Bytes written and kept for 200 MB of rides a day").map((r) => r[1])).toEqual(["2,500 MB, 12.5 times", "200 MB", "about 1 GB", "about 1.4 GB"]);
     expect(document.body.textContent).toContain("Estimated, assuming");
     expect(document.body.textContent).toContain("if each file counts as its size plus 4 MB");

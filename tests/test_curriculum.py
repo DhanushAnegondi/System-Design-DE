@@ -14,24 +14,42 @@ from site_data import collect, curriculum  # noqa: E402
 
 SOURCE = yaml.safe_load((ROOT / "content/curriculum.yaml").read_text("utf-8"))
 BY_ID = {t["id"]: t for t in SOURCE["topics"]}
-SECTIONS = ["storage", "ingestion", "modeling", "streaming", "quality", "platform", "method", "questions", "patterns"]
+SECTIONS = [
+    "storage",
+    "ingestion",
+    "modeling",
+    "streaming",
+    "quality",
+    "platform",
+    "method",
+    "questions",
+    "patterns",
+]
 # Plan 14 sections 1-3, by hand.
 NEW = {
     "method": ["Q0", "Q1", "Q2"],
     "modeling": [f"M{n}" for n in range(10)],
     "patterns": [f"P{n:02}" for n in range(1, 32)],
     "storage": ["A0"],
-    "ingestion": ["B8"],
+    "ingestion": ["B8", "B9"],
     "streaming": ["C1b"],
     "questions": ["G16", "G17", "G18"],
 }
 FAMILIES = {
-    "Ingestion": 3, "Errors": 3, "Idempotency": 5, "Value": 5, "Flow": 4,
-    "Security": 4, "Storage": 3, "Quality": 2, "Observability": 2,
+    "Ingestion": 3,
+    "Errors": 3,
+    "Idempotency": 5,
+    "Value": 7,
+    "Flow": 4,
+    "Security": 4,
+    "Storage": 3,
+    "Quality": 2,
+    "Observability": 2,
 }
 
 
 REGISTRY = ROOT / "content" / "registry"
+AFTER_BOOK = ["P32", "P33"]
 
 
 def test_sections_in_menu_order() -> None:
@@ -70,6 +88,8 @@ def test_no_duckdb_left_in_the_curriculum() -> None:
 def test_the_book_column_stays_out_of_the_site() -> None:
     patterns: list[dict[str, Any]] = [t for t in SOURCE["topics"] if t["track"] == "patterns"]
     assert all(t.get("book") for t in patterns)
+    # Patterns added after the book (gap audit of 2026-12-14) say so instead of naming a chapter.
+    assert [t["id"] for t in patterns if t["book"] == "none"] == AFTER_BOOK
     out = collect(ROOT / "data" / "orders")["curriculum.json"]
     assert not [t for t in json.loads(out)["topics"] if "book" in t]
     committed = (ROOT / "site/src/generated/curriculum.json").read_bytes()

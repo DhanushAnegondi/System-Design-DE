@@ -35,7 +35,7 @@ it("draws the pipeline with both load branches and marks the scheduler as propos
 
 it("states requirements, grain and the assumed arithmetic", () => {
   const text = words("sizing");
-  has(text, ["order_id", "day(placed_at)", "500,000", "1,500,000", "187,500", "48", "168"]);
+  has(text, ["order_id", "day(placed_at)", "500,000", "1,500,000", "187,500", "48", "72", "504"]);
   expect(text).toMatch(/assumed/i);
 });
 
@@ -53,14 +53,14 @@ it("compares the two loads on the captured numbers", () => {
   // A table is drawn column by column: the steps, then naive top to bottom, then idempotent.
   has(text, [
     "naive | 155 | 162 | 171 | 180 | 329 | idempotent | 155 | 158 | 160 | 160 | 154", // rows
-    "naive | 0 | 4 | 10 | 11 | 152 | idempotent | 0 | 0 | 0 | 0 | 0", // duplicate keys (020)
+    "naive | 0 | 4 | 10 | 11 | 158 | idempotent | 0 | 0 | 0 | 0 | 0", // duplicate keys (020)
     "naive | 0 | 4 | 11 | 20 | 169 | idempotent | 0 | 0 | 0 | 0 | 6", // row diff (030)
   ]);
 });
 
-it("shows the snapshot log and the one false row-drop alert, with the committed SQL", () => {
+it("shows the snapshot log and the false row-drop alerts, with the committed SQL", () => {
   const text = words("snapshots");
-  has(text, ["overwrite", "153", "158", "+5", "160", "+2", "delete", "-155", "154", "+149"]);
+  has(text, ["overwrite", "153", "158", "+5", "160", "+2", "delete", "-155", "+155"]);
   const sql = flat(readFileSync(resolve(__dirname, "../../../sql/observe/020_row_drop_alert.sql"), "utf-8"));
   const { container } = render(<>{hourlyBoards.find((b) => b.id === "snapshots")!.content}</>);
   const lines = [...container.querySelectorAll(".sd-board-wide [data-sql] text")].map((t) => flat(t.textContent!));

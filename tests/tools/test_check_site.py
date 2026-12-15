@@ -19,7 +19,9 @@ import yaml
 ROOT = Path(__file__).parents[2]
 SECTIONS = {
     "concept": "head need walk flow size checks prod practice sources",
-    "question": "prompt req size arch model transform quality observe resilience scale practice sources",
+    "question": (
+        "prompt req size arch model transform quality observe resilience scale practice sources"
+    ),
 }
 # Walkthrough and troubleshooting pages use the question template and its route.
 SECTIONS["walkthrough"] = SECTIONS["troubleshooting"] = SECTIONS["question"]
@@ -40,8 +42,9 @@ def put(path: Path, text: str) -> None:
 
 
 def html(kind: str, drop: str = "", practice: str = PRACTICE) -> str:
+    bodies = {"practice": practice, "walk": "<div data-walkthrough-stage>stage</div>"}
     body = "".join(
-        f'<div data-section="{s}">{practice if s == "practice" else "<div data-walkthrough-stage>stage</div>" if s == "walk" else "<p>text</p>"}</div>'
+        f'<div data-section="{s}">{bodies.get(s, "<p>text</p>")}</div>'
         for s in SECTIONS[kind].split()
         if s != drop
     )
@@ -75,7 +78,10 @@ def make_repo(root: Path, kind: str = "concept", evidence: str = "captured") -> 
         "ord": 1,
         "status": "approved",
     }
-    put(root / "content/curriculum.yaml", yaml.safe_dump({"sections": [{"id": "storage"}], "topics": [topic]}))
+    put(
+        root / "content/curriculum.yaml",
+        yaml.safe_dump({"sections": [{"id": "storage"}], "topics": [topic]}),
+    )
     entry: dict[str, Any] = {
         "title": "Demo",
         "summary": "s",
@@ -158,7 +164,7 @@ def test_each_missing_template_section_is_named(
 ) -> None:
     root = make_repo(tmp_path, kind)
     page = root / f"site/out/{ROUTES[kind]}/demo/index.html"
-    optional = {"size", "flow"} if kind == "concept" else set()
+    optional = {"size", "flow"} if kind == "concept" else set[str]()
     for section in [s for s in SECTIONS[kind].split() if s not in optional]:
         # A marker inside a script payload is not a section.
         payload = f'<script>"<div data-section=\\"{section}\\">"</script>'
@@ -368,7 +374,7 @@ def test_the_curriculum_holds_the_rows_of_the_plans_by_track() -> None:
     assert sorted(t["ord"] for t in topics) == list(range(1, len(topics) + 1))
     # Section 8: the first 12 to build or finish.
     first = [t["id"] for t in sorted(topics, key=lambda t: t["ord"])][:12]
-    assert first == "G1 A2 D4 H1 H2 A1 H4 H5 I1 D1 B2 C1".split()
+    assert first == ["G1", "A2", "D4", "H1", "H2", "A1", "H4", "H5", "I1", "D1", "B2", "C1"]
     by_id = {t["id"]: t for t in topics}
     assert "B5" not in by_id
     assert [(by_id[i]["slug"], by_id[i]["status"]) for i in ("G1", "A2", "D4")] == [
@@ -404,11 +410,14 @@ def test_a_markdown_table_left_as_pipe_text_fails(
     put(root / "site/out/concepts/demo/index.html", html("concept").replace("</main>", raw))
     assert "demo: a markdown table was built as plain text (|---)" in problems(root, capsys)
 
-def test_concept_walkthrough_needs_a_stage(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+
+def test_concept_walkthrough_needs_a_stage(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     root = make_repo(tmp_path)
     page = root / "site/out/concepts/demo/index.html"
-    put(page, html("concept").replace(' data-walkthrough-stage', ''))
-    assert 'demo: walkthrough has no stage' in problems(root, capsys)
+    put(page, html("concept").replace(" data-walkthrough-stage", ""))
+    assert "demo: walkthrough has no stage" in problems(root, capsys)
 
 
 @pytest.mark.parametrize(
@@ -516,3 +525,10 @@ def test_a_card_cited_outside_the_registry_list_is_checked_too(
     # A placeholder card: the file is there, check_cards.py never found its quote.
     put(root / "content/sources/iceberg/todo.md", "---\nid: iceberg--todo\nquote: TODO\n---\n")
     assert "demo: card iceberg--todo not verified by check_cards.py" in problems(root, capsys)
+
+
+@pytest.mark.parametrize("written", ['"iceberg--x"', "'iceberg--x'", "iceberg--x"])
+def test_a_card_id_may_be_quoted_in_its_front_matter(tmp_path: Path, written: str) -> None:
+    # YAML reads id: "a--b" and id: a--b as the same id; check_cards.py does too.
+    put(tmp_path / "content/sources/iceberg/x.md", f"---\nid: {written}\nquote: q\n---\n")
+    assert script()._cards(tmp_path) == {"iceberg--x": True}

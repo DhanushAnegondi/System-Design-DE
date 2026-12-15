@@ -44,17 +44,17 @@ export function Tuesdays() {
 }
 
 export function Stations() {
-  const stations = capture.stations as [string, number, number, string, boolean, boolean, boolean][];
+  const stations = capture.stations as [string, number, number, string, boolean, boolean, boolean, boolean][];
   return (
     <Rows
       stack={false}
       caption="Tuesday 24 November by station"
-      rows={stations.map(([station, events, times, share, none, , loud]) => ({
+      rows={stations.map(([station, events, times, share, none, , loud, quiet]) => ({
         Dock: station,
         Sent: events,
         Times: times.toFixed(1),
         Share: `${Math.round(Number(share) * 100)}%`,
-        Flag: none ? "empty" : loud ? "loud" : "",
+        Flag: none ? "empty" : loud ? "loud" : quiet ? "quiet" : "",
       }))}
     />
   );

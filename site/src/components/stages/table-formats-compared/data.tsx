@@ -10,7 +10,7 @@ export const Compare = () => (
   <Rows
     caption="Five questions, three formats"
     rows={[
-      line("Current table named by", "catalog pointer", "numbered log beside the data", "timeline"),
+      line("Current table named by", "catalog pointer", "numbered log beside the data (a catalog-managed table: its catalog)", "timeline"),
       line("Row changes by key", "MERGE; the writer must keep keys unique", "MERGE; optional deletion vectors", "upsert with a key index"),
       line("Changed rows for jobs", "appends by incremental read; changelog view", "change data feed, switched on first", "incremental query"),
       line("Cleanup rule", "expiry: 5-day max snapshot age; keeps referenced and a minimum count", "VACUUM: 7-day default for unused data files; log kept separately", "count-based policy: 10 commits by default"),

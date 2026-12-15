@@ -52,7 +52,7 @@ Here the report reads the charges, the job commits, and the report then reads th
 
 <TwoReads />
 
-Under Repeatable Read, successive `SELECT` commands in one transaction do not see changes that others committed after it started, so the report's two reads agree. <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
+Under Repeatable Read, PostgreSQL takes one snapshot when the transaction's first query starts, here the report's first `SELECT`, not at `BEGIN`. Later `SELECT` commands see that same snapshot, so the report's two reads agree. <Cite id="postgres--pg16-repeatable-read-first-statement postgres--pg16-repeatable-read-one-snapshot" />
 
 ### One big transaction or several
 
@@ -130,7 +130,7 @@ A long transaction delays every `read_committed` reader of that partition.
 
 ### Commit the read position with the output
 
-A service that reads one topic and writes another can commit its read position inside the same transaction as its output. <Cite id="kafka--transaction-offsets-with-output" />
+A service that reads one topic and writes another can commit its read position inside the same transaction as its output. <Cite id="kafka--transaction-offsets-with-output" /> That transaction must be the only thing that moves the position. So set `enable.auto.commit=false` on the input consumer and never commit offsets from it directly; the producer sends them with `sendOffsetsToTransaction`. <Cite id="kafka--send-offsets-no-auto-commit" /> Pass the consumer's own group metadata with them, from `groupMetadata()`. <Cite id="kafka--send-offsets-group-metadata-fencing" /> Kafka can then refuse the commit of a copy that lost its partitions in a rebalance, which separate ids alone would not stop.
 
 Our pricing step reads a ride and writes its fare. We aborted its second transaction on purpose.
 
@@ -193,7 +193,7 @@ Alert on the thing that is missing, as well as on errors.
 It is the wrong tool for some results.
 
 - A result spread over two systems that cannot share a transaction.
-- A replace of a whole table that readers should switch to at once.
+- A very large table replaced on every run. One transaction would switch readers at once, but it stays open for the whole load and leaves old row versions to clean up. [Build a new table and switch a view](/concepts/versioned-view-swap/) instead.
 - Rows that are useful one by one.
 
 <section data-section="checks">

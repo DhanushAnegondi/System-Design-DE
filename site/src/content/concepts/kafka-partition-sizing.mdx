@@ -24,6 +24,8 @@ A few words first:
 - The consumers keep up at peak, and can work off an outage.
 - A partition that falls behind gets noticed.
 
+Track frequent keys in bounded state with [a heavy-hitter summary](/concepts/heavy-hitters-and-quantiles/).
+
 </section>
 
 <section data-section="flow">
@@ -86,7 +88,7 @@ Each partition must fit on one server, so a topic's load spreads over at most as
 
 A broker needs at least 2 memory map areas for every partition it holds. Kafka's docs warn that 50,000 partitions on one broker means 100,000 map areas and a likely crash with the default `vm.max_map_count`, a Linux setting. <Cite id="kafka--partitions-map-areas-limit" />
 
-A hosted service has its own advice. Amazon MSK, AWS's managed Kafka, recommends 1,000 partitions, copies included, for each `kafka.m5.large` Standard broker, and does not enforce it. <Cite id="aws--msk-partitions-per-broker" />
+A hosted service has its own advice. Amazon MSK, AWS's managed Kafka, recommends 1,000 partitions, copies included, for each `kafka.m5.large` Standard broker, and does not enforce that number. Its maximum for that size is 1,500: above it, an overloaded cluster can no longer have its configuration updated or move to a smaller broker size. <Cite id="aws--msk-partitions-per-broker aws--msk-partitions-over-maximum" />
 
 Say you run 200 topics, each with 24 partitions and 3 copies. That is 14,400 partition copies, so by that recommendation alone you would want at least 15 such brokers.
 
@@ -152,7 +154,7 @@ For consumers of a topic that may gain partitions, Kafka recommends `by_duration
 
 With the classic group protocol, that length must exceed your actual metadata refresh interval (`metadata.max.age.ms`, client default 300000 ms) plus the rebalance time. A **rebalance** is the group sharing out partitions again. <Cite id="kafka--by-duration-exceeds-metadata-age" />
 
-`by_duration:PT6M`, six minutes, is an example, not a limit that always holds: a restart, an outage or a slow rebalance can take longer. In a planned change, also set and check each new partition's starting offset while the producers are stopped.
+`by_duration:PT6M`, six minutes, is an example, not a limit that always holds: a restart, an outage or a slow rebalance can take longer. In a planned change, also set and check each new partition's starting offset while the producers and the group's consumers are stopped.
 
 Our rule of thumb: for the same key and more capacity, when a pause is acceptable, look at adding partitions. A different key needs a new topic. Enough partitions from the start avoids adding them later.
 
@@ -163,15 +165,16 @@ Below is an outline of our design, with no guarantee. It is not a Kafka procedur
 **Adding partitions, when each ride's order matters**
 
 1. Stop every producer of the topic and keep them stopped, holding new events upstream. Settle every send that is unfinished or has an unknown result, without letting a ride's later event overtake an earlier one. Record the current step of the change where a restarted producer must read it.
-2. Record each partition's end offset. Every consumer group must have processed and committed up to it. An empty partition counts once its committed, or deliberately set next, offset equals the end.
-3. Add the partitions. Then, before any write, set and check a starting offset on every new partition for every group.
-4. Resume with one publisher that sends each ride's events in order.
+2. Record each partition's end offset. Wait until every consumer group has processed and committed up to it.
+3. Stop every consumer of those groups, and check that no group has a member left. Kafka changes a group's offsets only while its consumers are stopped. <Cite id="kafka--reset-offsets-inactive" /> An empty partition counts once its committed, or deliberately set next, offset equals the end.
+4. Add the partitions. Then, before any write, set and check a starting offset on every new partition for every group, and start the consumers again.
+5. Resume with one publisher that sends each ride's events in order.
 
 After a crash, keep the producers stopped and continue from the recorded step.
 
 **Changing the key, for example from station id to ride id**
 
-Follow the same outline with a new topic. Create it, stop the producers and drain the old topic. Set and check every group's start at the beginning of every new partition, point the groups at the new topic, then start the producers with the new key. Setting `earliest` is not enough on its own: it covers only a group with no saved offset, and the default is `latest`. <Cite id="kafka--auto-offset-reset-default-latest" />
+Follow the same outline with a new topic. Create it, stop the producers and drain the old topic. Stop the groups' consumers. Set and check every group's start at the beginning of every new partition, point the groups at the new topic and start the consumers, then start the producers with the new key. Setting `earliest` is not enough on its own: it covers only a group with no saved offset, and the default is `latest`. <Cite id="kafka--auto-offset-reset-default-latest" />
 
 **What this outline does not settle**
 
@@ -250,7 +253,7 @@ The hot partition gets 2,400 plus 300, which is 2,700, so its lag grows by 1,200
 
 First, a later event of an order can land in another partition and be read before an earlier one. Second, events in a new partition can be skipped before the group discovers it.
 
-An outline with no guarantee: stop every producer and hold new events, settle unfinished sends, wait until the group has processed and committed up to the recorded ends, add the partitions, set and check the group's start on each new one, then resume. `by_duration` is what Kafka recommends instead of `latest`, but a fixed length of time does not cover every delay.
+An outline with no guarantee: stop every producer and hold new events, settle unfinished sends, wait until the group has processed and committed up to the recorded ends, stop its consumers, add the partitions, set and check the group's start on each new one, restart the consumers, then resume. `by_duration` is what Kafka recommends instead of `latest`, but a fixed length of time does not cover every delay.
 
 </Reveal>
 

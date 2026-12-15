@@ -63,8 +63,8 @@ cards:
 - delta--conflicting-write-fails
 - delta--concurrent-append-same-partition
 - delta--conflict-disjoint-files
-- databricks--deleted-recoverable-until-vacuum
-- databricks--deletion-preferable-to-obfuscation
+- delta--deletion-vectors-no-rewrite
+- databricks--purge-before-vacuum-with-deletion-vectors
 components: [C2, C3]
 versions: {delta: 'latest', databricks: 'latest', azure: 'latest'}
 evidence: docs

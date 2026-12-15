@@ -12,6 +12,8 @@ cards:
 - postgres--pg16-sha256-function
 - postgres--pg16-hmac-needs-key
 - postgres--pg16-psql-literal-variable
+- postgres--pg16-pgcrypto-runs-in-server
+- postgres--pg16-logged-statements-sensitive
 - postgres--uuid-v4-random
 - postgres--on-conflict-do-nothing
 - postgres--returning-only-inserted-rows

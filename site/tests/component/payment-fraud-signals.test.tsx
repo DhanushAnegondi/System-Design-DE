@@ -75,21 +75,22 @@ describe("payment fraud signals", () => {
     expect(outlastsAt(60, 50, 397.8)).toBeCloseTo(7.54, 2);
   });
 
-  // 10 + 30 + 9.9 = 49.9; 30 + 9.9 = 39.9; 89.8 behind; (89.8 - 15) x 500 = 37,400 at 4,500 = 8.3 s; fresh at 58.2; probe at 8.8; degraded 49.4.
-  // 500 x 49.4 = 24,700; 0.6 x 24,700 = 14,820; x 20.00 = 296,400.00; 9,880 held.
+  // 10 + 30 + 9.9 = 49.9; 30 + 9.9 = 39.9; 89.8 behind; every probe within 15 s needs the job within 15 - 5.175 = 9.825 s;
+  // (89.8 - 9.825) x 500 = 39,988 at 4,500 = 8.9 s; the API reads 1 s later: fresh at 59.8; probe passes 15 s at 9.8; degraded 50.
+  // 500 x 50 = 25,000; 0.6 x 25,000 = 15,000; x 20.00 = 300,000.00; 10,000 held.
   it("works out the restart, the exposure and the rebuild", () => {
     const r = restart({ notice: 10, start: 30, load: 9.9, interval: 30, checkpoint: 9.9, fresh: 15, rate: 500, catchUp: 5_000, probeEvery: 5, path: 0.175, read: 1, share: 0.6, cap: 20 });
-    expect([r.done, r.replayBack, r.behind, r.events, r.catchSeconds]).toEqual([49.9, 39.9, 89.8, 37_400, expect.closeTo(8.31, 2)]);
-    expect([Math.round(r.freshAt * 10) / 10, Math.round(r.staleAt * 10) / 10, Math.round(r.degraded * 10) / 10]).toEqual([58.2, 8.8, 49.4]);
-    expect([r.payments, r.approved, r.held, r.money]).toEqual([24_700, 14_820, 9_880, 296_400]);
+    expect([r.done, r.replayBack, r.behind, r.within, r.events, r.catchSeconds]).toEqual([49.9, 39.9, 89.8, expect.closeTo(9.825, 3), 39_988, expect.closeTo(8.89, 2)]);
+    expect([Math.round(r.freshAt * 10) / 10, Math.round(r.staleAt * 10) / 10, Math.round(r.degraded * 10) / 10]).toEqual([59.8, 9.8, 50]);
+    expect([r.payments, r.approved, r.held, r.money]).toEqual([25_000, 15_000, 10_000, 300_000]);
     // A 1 minute outage at the peak: 30,000 payments, 18,000 approved, at most 360,000.00, 12,000 held.
     expect(exposure(500, 60, 0.6, 20)).toEqual({ payments: 30_000, approved: 18_000, held: 12_000, money: 360_000 });
     // Practice 4: 800 a second for 3 minutes at 70 percent under 15.00.
     expect(exposure(800, 180, 0.7, 15)).toEqual({ payments: 144_000, approved: 100_800, held: 43_200, money: 1_512_000 });
-    // Practice 3: restart 5 + 20 + 2 = 27; behind 22 + 27 = 49; (49 - 10) x 1,000 = 39,000 at 5,000 = 7.8 s; fresh 34.8; probe at 4.8; degraded 30.
+    // Practice 3: restart 5 + 20 + 2 = 27; behind 22 + 27 = 49; within 10 - 5.2 = 4.8; (49 - 4.8) x 1,000 = 44,200 at 5,000 = 8.84 s; fresh 35.8; probe at 4.8; degraded 31.
     const p = restart({ notice: 5, start: 20, load: 2, interval: 20, checkpoint: 2, fresh: 10, rate: 1_000, catchUp: 6_000, probeEvery: 5, path: 0.2, read: 0, share: 1, cap: 0 });
-    expect([p.done, p.behind, p.events, p.catchSeconds]).toEqual([27, 49, 39_000, 7.8]);
-    expect([Math.round(p.freshAt * 10) / 10, Math.round(p.staleAt * 10) / 10, Math.round(p.degraded)]).toEqual([34.8, 4.8, 30]);
+    expect([p.done, p.behind, p.events, p.catchSeconds]).toEqual([27, 49, 44_200, 8.84]);
+    expect([Math.round(p.freshAt * 10) / 10, Math.round(p.staleAt * 10) / 10, Math.round(p.degraded)]).toEqual([35.8, 4.8, 31]);
     // 9,000,000 / 4,500 = 2,000 s; 500 x 2,000 = 1,000,000; at the average 9,000,000 / 4,900 = 1,837 s and 183,700.
     expect(rebuild(9_000_000, 5_000, 500)).toEqual({ seconds: 2_000, payments: 1_000_000 });
     expect(Math.round(rebuild(9_000_000, 5_000, 100).seconds)).toBe(1_837);
@@ -225,7 +226,7 @@ describe("payment fraud signals", () => {
     const text = plain();
     for (const said of [
       "the decision reads a stored answer and never waits for the stream", "never a silent approve", "10 + 15 + 100 + 20 + 60 + 10 = 215", "500 - 215 = 285",
-      "4 x 100 + (50 + 100 + 200) = 750", "50 + 5 + 20 + 20 + 10 + 50 + 20 = 175", "989,000,000", "30 s x 100 MB a second = 3,000 MB", "about 49 s", "296,400.00", "360,000.00",
+      "4 x 100 + (50 + 100 + 200) = 750", "50 + 5 + 20 + 20 + 10 + 50 + 20 = 175", "989,000,000", "30 s x 100 MB a second = 3,000 MB", "about 50 s", "300,000.00", "360,000.00", "21,600,000.00",
       "40 + 30 + 0 = 70", "A read that times out or fails is a fallback, never a missing item", "execution.buffer-timeout.interval", "setMaxTimeInBufferMS",
       "setOverwriteByPartitionKeys", "setFailOnError", "setMaxInFlightRequests", "WriteKeyRangeThroughputThrottleEvents",
       "A late payment changes the features later decisions read and never a decision already made",
@@ -251,7 +252,7 @@ describe("payment fraud signals", () => {
     const text = plain();
     expect(page().match(/<Reveal question="\d\./g)).toHaveLength(5);
     expect(page().match(/<Reveal question="Follow-up:/g)).toHaveLength(5);
-    for (const said of ["185 ms of reserve", "4 x 100 + 350 = 750", "397.8 MB", "7.5 times", "39,000 events", "about 30 s", "1,512,000.00", "43,200", "10:01:05", "the 10:00 bucket"]) expect(text, said).toContain(said);
+    for (const said of ["185 ms of reserve", "4 x 100 + 350 = 750", "397.8 MB", "7.5 times", "44,200 events", "about 31 s", "1,512,000.00", "43,200", "10:01:05", "the 10:00 bucket"]) expect(text, said).toContain(said);
     for (const answer of page().match(/Strong: [^\n]+/g)!) expect(answer).toMatch(/Strong: .+Weak: .+/);
   });
 

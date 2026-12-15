@@ -22,6 +22,7 @@ cards:
 - snowflake--dmf-system-metrics
 - databricks--data-profiling-over-time
 - aws--glue-data-quality-dqdl
+- postgres--pg16-numeric-nan-greater
 components: [C2, C3]
 versions: {postgres: '16'}
 evidence: docs

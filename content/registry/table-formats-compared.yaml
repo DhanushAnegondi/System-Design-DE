@@ -14,6 +14,7 @@ cards:
 - iceberg--commit-atomic-replace
 - delta--delta-log-json-entries
 - delta--self-describing-table
+- delta--catalog-managed-commits
 - hudi--timeline-records-actions
 - hudi--metadata-in-hoodie-dir
 - iceberg--concurrent-commits-one-wins
@@ -36,6 +37,8 @@ cards:
 - hudi--incremental-query-changes
 - hudi--incremental-latest-per-key
 - hudi--retention-limits-incremental
+- hudi--cdc-query-before-after
+- hudi--cdc-cow-only
 - delta--change-data-feed-off-by-default
 - delta--change-data-feed-enable-property
 - delta--change-data-feed-only-after-enable
@@ -68,6 +71,7 @@ cards:
 - postgres--pg16-transaction-atomic
 - postgres--on-conflict-update-atomic
 - postgres--on-conflict-update-where
+- delta--partition-data-predicates
 components: [C2, C3]
 versions: {iceberg: '1.12.0', delta: latest, hudi: '1.2.1'}
 evidence: docs

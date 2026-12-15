@@ -1,11 +1,12 @@
--- Rows that differ between the source snapshot and the target, counting copies.
+-- Rows that differ between the source snapshot and the target's counted rows, counting copies.
 with source_rows as (
     select * from source
 ),
 
 target_rows as (
-    -- The load stamps these two columns on each row; the source has neither.
-    select * except (_load_id, _extracted_at) from target
+    -- The load adds these three columns to each row; the source has none of them.
+    select * except (_load_id, _extracted_at, counted) from target
+    where counted
 ),
 
 missing_rows as (

@@ -1,11 +1,11 @@
 {
-  "snapshot_id": 1873173618768591558,
+  "snapshot_id": 8806256314311855813,
   "filter": "placed_at on 2026-11-24",
   "row_count": 11,
   "planned_files": [
-    "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-1aeff481-09e2-4538-8fe5-d6132518365a.parquet",
-    "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-8e2c9eb9-989a-4187-bbea-dd5245fa44e8.parquet",
-    "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-9c67a756-1f4d-44b2-8c94-9f397e69a1e9.parquet"
+    "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-2ccdb5e4-81ab-4687-bd80-830d0f9a1610.parquet",
+    "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-bc568c46-3210-4e4b-8058-b06ce508eedb.parquet",
+    "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-d2f8c82d-39a9-4705-a7a1-5921c2682da1.parquet"
   ],
   "rows": [
     {
@@ -20,7 +20,8 @@
       "placed_at": "2026-11-24T01:56:50Z",
       "updated_at": "2026-11-24T01:56:50Z",
       "_load_id": "load_0003",
-      "_extracted_at": "2026-11-24T02:00:00Z"
+      "_extracted_at": "2026-11-24T02:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_4841",
@@ -34,7 +35,8 @@
       "placed_at": "2026-11-24T01:56:50Z",
       "updated_at": "2026-11-24T01:56:50Z",
       "_load_id": "load_0003",
-      "_extracted_at": "2026-11-24T02:00:00Z"
+      "_extracted_at": "2026-11-24T02:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_4878",
@@ -48,7 +50,8 @@
       "placed_at": "2026-11-24T00:19:45Z",
       "updated_at": "2026-11-24T00:41:23Z",
       "_load_id": "load_0002",
-      "_extracted_at": "2026-11-24T01:00:00Z"
+      "_extracted_at": "2026-11-24T01:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_4905",
@@ -62,7 +65,8 @@
       "placed_at": "2026-11-24T00:20:24Z",
       "updated_at": "2026-11-24T00:36:36Z",
       "_load_id": "load_0002",
-      "_extracted_at": "2026-11-24T01:00:00Z"
+      "_extracted_at": "2026-11-24T01:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_4977",
@@ -76,7 +80,8 @@
       "placed_at": "2026-11-24T00:40:00Z",
       "updated_at": "2026-11-24T00:56:00Z",
       "_load_id": "load_0003",
-      "_extracted_at": "2026-11-24T02:00:00Z"
+      "_extracted_at": "2026-11-24T02:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_4977",
@@ -90,7 +95,8 @@
       "placed_at": "2026-11-24T00:40:00Z",
       "updated_at": "2026-11-24T00:56:00Z",
       "_load_id": "load_0003",
-      "_extracted_at": "2026-11-24T02:00:00Z"
+      "_extracted_at": "2026-11-24T02:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_4977",
@@ -104,7 +110,8 @@
       "placed_at": "2026-11-24T00:40:00Z",
       "updated_at": "2026-11-24T00:56:00Z",
       "_load_id": "load_0002",
-      "_extracted_at": "2026-11-24T01:00:00Z"
+      "_extracted_at": "2026-11-24T01:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_5012",
@@ -118,7 +125,8 @@
       "placed_at": "2026-11-24T01:10:00Z",
       "updated_at": "2026-11-24T01:20:00Z",
       "_load_id": "load_0003",
-      "_extracted_at": "2026-11-24T02:00:00Z"
+      "_extracted_at": "2026-11-24T02:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_5012",
@@ -132,7 +140,8 @@
       "placed_at": "2026-11-24T01:10:00Z",
       "updated_at": "2026-11-24T01:20:00Z",
       "_load_id": "load_0003",
-      "_extracted_at": "2026-11-24T02:00:00Z"
+      "_extracted_at": "2026-11-24T02:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_5012",
@@ -146,7 +155,8 @@
       "placed_at": "2026-11-24T01:10:00Z",
       "updated_at": "2026-11-24T01:20:00Z",
       "_load_id": "load_0003",
-      "_extracted_at": "2026-11-24T02:00:00Z"
+      "_extracted_at": "2026-11-24T02:00:00Z",
+      "counted": true
     },
     {
       "order_id": "ord_5012",
@@ -160,7 +170,8 @@
       "placed_at": "2026-11-24T01:10:00Z",
       "updated_at": "2026-11-24T01:20:00Z",
       "_load_id": "load_0003",
-      "_extracted_at": "2026-11-24T02:00:00Z"
+      "_extracted_at": "2026-11-24T02:00:00Z",
+      "counted": true
     }
   ]
 }

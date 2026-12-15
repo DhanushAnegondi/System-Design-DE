@@ -11,6 +11,8 @@ cards:
 - flink--watermark-lags-max-timestamp
 - flink--watermark-is-max-minus-bound
 - flink--watermark-generator-sees-every-event
+- flink--watermark-periodic-emit
+- flink--auto-watermark-interval-default
 - flink--watermark-declares-time-reached
 - flink--late-element-definition
 - flink--sql-watermark-bounded

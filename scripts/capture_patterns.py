@@ -3,9 +3,9 @@
 `uv run python scripts/capture_patterns.py` writes data/patterns/p09/captured/capture.json from the
 committed orders and sql/patterns/p09/. Needs Docker; stops the container when done.
 Argument `p01`, `p02`, `p05`, `p08`, `p10`, `p11`, `p13`, `p15`, `p16`, `p22`, `p23`, `p25`,
-`p27`, `p28`, `p29`, `p30`, `p31`, `m7`, `h4`, `b4` (Docker) or
+`p27`, `p28`, `p29`, `p30`, `p31`, `m7`, `h4`, `b4`, `a8`, `b9` (Docker) or
 `p03`, `p04`, `p06`, `p07`, `p12`, `p14`, `p17`,
-`p18`, `p19`, `p20`, `p26`, `m6`, `a1` (no Docker) runs that one;
+`p18`, `p19`, `p20`, `p26`, `p32`, `g21`, `f6`, `p33`, `m6`, `a1` (no Docker) runs that one;
 `--mutate` after it runs the mutated copy.
 """
 
@@ -199,11 +199,17 @@ def main() -> int:
         "p29",
         "p30",
         "p31",
+        "p32",
+        "g21",
+        "f6",
+        "p33",
         "m6",
         "m7",
         "a1",
         "h4",
         "b4",
+        "a8",
+        "b9",
     )
     if sys.argv[1:2] in [[n] for n in names]:
         module = importlib.import_module(f"capture_{sys.argv[1]}")

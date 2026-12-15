@@ -18,6 +18,7 @@ cards:
 - aws--dynamodb-no-joins
 - aws--dynamodb-item-max-400kb
 - aws--dynamodb-unit-sizes
+- aws--dynamodb-scan-no-snapshot
 - aws--dynamodb-consistentread-latest
 - aws--dynamodb-gsi-eventual
 - aws--dynamodb-conditional-put-no-overwrite

@@ -74,9 +74,9 @@ describe("architecture card content", () => {
     const empty = card("iceberg", null);
     expect(entries(empty)).toEqual([["rows", "0"], ["orders", "0"]]);
     expect(empty.link).toBeUndefined();
-    // 155 + 7 + 9 + 9 + 149 appended rows, 160 different order ids.
+    // 155 + 7 + 9 + 9 + 155 appended rows, 160 different order ids.
     const naive = card("iceberg", "backfill", "question-naive");
-    expect(entries(naive)).toEqual([["rows", "329"], ["orders", "160"]]);
+    expect(entries(naive)).toEqual([["rows", "335"], ["orders", "160"]]);
     expect(naive.link).toBeUndefined();
   });
 

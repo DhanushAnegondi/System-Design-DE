@@ -17,6 +17,7 @@ IDS = "SELECT ride_id FROM rides ORDER BY ride_id"
 COUNT = "SELECT count(*) FROM rides"
 TOTALS = "SELECT zone, rides, complete FROM zone_day_total ORDER BY zone"
 SET_ZONE = "SELECT set_config('app.zone', %s, true)"
+LOADER_ALL = "CREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);"
 LOAD_Z2 = (
     "INSERT INTO rides VALUES ('z2','r4','2026-03-01','d@example.com',40,true), "
     "('z2','r5','2026-03-01','e@example.com',50,false) ON CONFLICT (zone, ride_id) DO NOTHING",
@@ -27,7 +28,7 @@ MUTATIONS = {
     "owner_view": ("view_invoker", "ALTER VIEW ride_list SET (security_invoker = true);\n", ""),
     "no_to_support": ("support_repair", " TO support", ""),
     "loader_no_select": (
-        "loader_policy",
+        "rollout",
         "FOR ALL TO loader USING (true) WITH CHECK (true)",
         "FOR INSERT TO loader WITH CHECK (true)",
     ),
@@ -256,20 +257,28 @@ class P23:
                 out[name] = {"readable": readable, "after_revoke": attempt(api, email)}
         return out
 
+    def loader_policy(self) -> str:
+        """The rollout's own loader policy statement, as sent (mutated in a mutation run)."""
+        return next(s for s in self.cards["rollout"].splitlines() if "loader_all" in s)
+
     def loader(self) -> tuple[dict[str, Any], dict[str, Any]]:
         self.setup()
+        with role("loader") as conn:
+            first: dict[str, Any] = {"after_rollout": attempt(conn, self.cards["load"])}
+        self.admin.execute("DROP POLICY loader_all ON rides")
         self.admin.execute(
             "CREATE POLICY loader_in ON rides FOR INSERT TO loader WITH CHECK (true)"
         )
         new = "INSERT INTO rides VALUES ('z1', %s, '2026-03-01', 'n@example.com', 5, false)"
         upsert = new + " ON CONFLICT (zone, ride_id) DO NOTHING"
         with role("loader") as conn:
-            out: dict[str, Any] = {
+            out: dict[str, Any] = first | {
                 "insert_only_plain": attempt(conn, new, ["n1"])["row_count"],
                 "insert_only_conflict": attempt(conn, upsert, ["n2"]),
             }
         self.admin.execute("DROP POLICY loader_in ON rides")
-        self.card("loader_policy")
+        self.admin.execute("DELETE FROM rides WHERE ride_id IN ('r6', 'r7')")
+        self.admin.execute(cast("LiteralString", self.loader_policy()))
         before = count(self.admin)
         with role("loader") as conn:
             for name in ("first_load", "second_load"):
@@ -330,6 +339,8 @@ class P23:
         with role("report") as report:
             report.execute(off)
             out["report"] = column(report, "SELECT count(ride_id) FROM rides")[0]
+        with role("deployer") as deployer:
+            out["owner_member"] = count(deployer)
         with role("member_of_bypass") as member:
             out["member"] = count(member)
             member.execute("SET ROLE bypass_group")
@@ -354,8 +365,8 @@ class P23:
     def publish_fixture(self, zones: tuple[str, ...], total: tuple[str, int]) -> None:
         self.setup()
         # unmutated: the fixture's own loads must work in every mutation run
-        loader = pg.steps(SQL / "cards.sql")["loader_policy"]
-        self.admin.execute(cast("LiteralString", loader))
+        self.admin.execute("DROP POLICY loader_all ON rides")
+        self.admin.execute(LOADER_ALL)
         self.card("totals_policy")
         self.admin.execute("DELETE FROM rides WHERE zone = 'z2'")
         for zone in zones:
@@ -536,10 +547,10 @@ class P23:
 
     def catalogs(self) -> None:
         self.setup()
-        for name in ("support_policy", "support_repair", "loader_policy", "totals_policy"):
+        for name in ("support_policy", "support_repair", "totals_policy"):
             self.card(name)
         with role("ops_api") as api:
-            for name in ("rls_on", "policies", "bypassers"):
+            for name in ("rls_on", "policies", "bypassers", "owner_members"):
                 self.card(name, api)
 
     def capture(self) -> dict[str, Any]:

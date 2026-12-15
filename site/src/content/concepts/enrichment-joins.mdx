@@ -44,7 +44,7 @@ So the answer depends on when the ride is handled. Ride r2 ended at 11:58 and is
 
 ### Temporal: the price at the ride's time
 
-An **event-time temporal join** gives each ride the version of the price at the ride's own time. <Cite id="flink--temporal-join-version-at-time" />
+An **event-time temporal join** gives each ride the version of the price at the ride's own time, as long as Flink still holds that version. <Cite id="flink--temporal-join-version-at-time" /> Flink removes versions it no longer needs as the watermark moves on. <Cite id="flink--temporal-join-prunes-versions" /> So, by our reading, a ride that arrives behind the watermark can get no price or the wrong one. Keep the raw rides and the price history, so a batch join can repair late rides.
 
 It needs a **versioned table**, one that keeps the versions of each row over time. That table needs a primary key (the column that names the thing, here the zone) and an event-time attribute. <Cite id="flink--versioned-table-needs" /> The equality condition of the join must contain that key. <Cite id="flink--temporal-join-needs-key" />
 
@@ -58,7 +58,7 @@ In Flink 2.3 SQL, with our table names, it reads like this.
 
 Here the thing to join is not a price but another event, the payment, and it may arrive later.
 
-An **interval join** needs an equality condition and a time bound on both sides. <Cite id="flink--interval-join-bounded" /> We match a payment for the same ride, made from the ride's end up to 10 minutes after it, both ends included.
+An **interval join** needs an equality condition and a time bound on both sides. <Cite id="flink--interval-join-bounded" /> We match a payment for the same ride, made from the ride's end up to 10 minutes after it, both ends included. The query below is an inner join, so a ride with no payment in time leaves no row. To count unpaid rides, make it a left join with the same time bound. It also returns each ride that found no match, <Cite id="flink--left-join-keeps-unmatched" /> once the payment watermark has passed the 10-minute deadline.
 
 <IntervalSql />
 
@@ -110,7 +110,7 @@ Our pipeline uses the left join and sends the empty price for review.
 
 An input that stops sending can hold watermarks back, and the joined rows with them.
 
-The setting `table.exec.source.idle-timeout` marks a source that sends nothing for that long as idle, so that downstream tasks can advance their watermarks. <Cite id="flink--source-idle-timeout" />
+The setting `table.exec.source.idle-timeout` marks a source that sends nothing for that long as idle, so that downstream tasks can advance their watermarks. <Cite id="flink--source-idle-timeout" /> Our price stream is quiet most of the day, so this is the usual case, not a rare one. The timeout keeps rides flowing, but a price change that then arrives late can miss rides already priced. Repair those with a batch join.
 
 ### A cached lookup
 
@@ -147,7 +147,7 @@ In our design one stream job does the price and payment joins, and an API serves
 
 The "In production" board at the top shows who writes each store, from the rider's web app to the alerts.
 
-The price publisher saves the number of the last price row it sent only after sending, so a crash can send a row again. Before relying on it, check how your join and your output step treat a repeat.
+The price publisher must not track what it sent by the highest row ID alone. A sequence hands out numbers without waiting for other transactions, <Cite id="postgres--pg16-sequence-nextval-non-blocking" /> so row 11 can commit before row 10, and a publisher already past 11 never sends 10. So it marks each price row sent once Kafka confirms it, or reads a change feed in commit order. A crash can still send a row again. Before relying on it, check how your join and your output step treat a repeat.
 
 "Read up to" on the operations screen is the newest ride time among the priced rows that the reporting API read.
 
@@ -159,6 +159,10 @@ Spark Structured Streaming can join a stream with a static DataFrame (a fixed ta
 
 A static join keeps no history and needs no watermark, and its answer moves with the clock. A temporal join gives the value of the time, and asks for versions, watermarks and state.
 
+### The same join for training data
+
+A model's training rows need the same answer: each label gets the feature value as of the label's own time, not the newest one. [Feature stores and point-in-time correctness](/concepts/feature-stores-point-in-time/) builds that join on DuckDB and shows what the newest value does to a fraud model.
+
 ### When not to use a temporal join
 
 Skip it when the reference value never changes for a given key. When the result can wait for a nightly batch, join in the warehouse instead.
@@ -167,7 +171,7 @@ Skip it when the reference value never changes for a given key. When the result 
 
 These tables apply no watermarks, so they show which rows match and not when each comes out.
 
-They hold no ride that arrives behind the watermark: test what your engine version does with one.
+They hold no ride that arrives behind the watermark. Repair such rides with a batch join, as above.
 
 ### Follow-up questions an interviewer asks
 

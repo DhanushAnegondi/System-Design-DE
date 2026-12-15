@@ -17,4 +17,4 @@ estimates:
   rows_per_rename:
     expr: rides_per_year / start_stations
     unit: rows
-    label: flat sheet rows changed by renaming one start station, start-station copies only
+    label: flat sheet rows changed by renaming one start station, per year of rides kept, start-station copies only

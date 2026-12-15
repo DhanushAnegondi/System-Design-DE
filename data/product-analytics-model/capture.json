@@ -1,0 +1,551 @@
+{
+ "kind": "duckdb run",
+ "engine": "DuckDB v2.0.1",
+ "seed": 20261215,
+ "stream_ms": 30000,
+ "sql": {
+  "batch": "-- The loads this build takes: every committed load not yet built, whatever its id or commit order. They are\n-- recorded as built by the last step, so a build that dies takes the same loads again when rerun.\ncreate or replace table batch as\nselect load_id from loads\nwhere load_id not in (select load_id from built_loads);",
+  "dim_user": "-- One row per account and per plan change, the copy the source wrote last: a resend adds nothing, a corrected time\n-- replaces the old one, and an old file sent again cannot undo a correction. Then one version per listener and start.\n-- A version's key is given once and kept: new versions get the next numbers, old ones are never renumbered. An\n-- erased listener's key row stays, without its user_id, so its number is never given again.\ncreate or replace table account as\nselect * exclude (load_id)\nfrom accounts\nqualify row_number() over (partition by user_id order by updated_at desc, load_id desc) = 1;\ncreate or replace table plan_change as\nselect * exclude (load_id)\nfrom plan_changes\nqualify row_number() over (partition by change_id order by updated_at desc, load_id desc) = 1;\ncreate or replace table user_version as\nselect user_id, plan, valid_from\nfrom (select user_id, first_plan as plan, signup_at as valid_from, 0 as source, updated_at\n      from account\n      union all\n      select user_id, plan, effective_at, 1, updated_at from plan_change)\nqualify row_number() over (partition by user_id, valid_from order by source desc, updated_at desc) = 1;\ninsert into key_user\nselect user_id, valid_from,\n       (select coalesce(max(user_key), 0) from key_user)\n         + row_number() over (order by user_id, valid_from)\nfrom user_version v\nwhere not exists (select 1 from key_user k\n                  where k.user_id = v.user_id and k.valid_from = v.valid_from);\ncreate or replace table dim_user as\nselect k.user_key, v.user_id, v.plan, v.valid_from,\n       coalesce(lead(v.valid_from) over (partition by v.user_id order by v.valid_from),\n                'infinity'::timestamptz) as valid_to\nfrom user_version v\njoin key_user k using (user_id, valid_from)\nunion all\nselect -1, null, 'unknown', '-infinity'::timestamptz, 'infinity'::timestamptz;",
+  "touched": "-- The local days this batch changes: the days of its plays (a progress or end event less the time heard gives the\n-- start), and the days its listener and track rows cover, from the earliest start any copy of that row gave; that\n-- also re-keys plays left on the unknown key -1. A copy of a row an earlier load brought marks nothing. A day\n-- whose raw events have expired is never rebuilt, which would delete its plays: its rows stay as built. A local\n-- day is at most 14 hours from its UTC date, so the date bounds only let a fact partitioned by day be pruned.\ncreate or replace table touched as\nwith batch_play as (\n  select play_id,\n         cast(timezone(tz, event_at - to_milliseconds(coalesce(ms_played, 0))) as date) as local_date\n  from events\n  where load_id in (select load_id from batch)\n    and event_type in ('play_start', 'play_progress', 'play_end')\n),\nnew_user as (\n  select a.user_id, o.signup_at as valid_from\n  from accounts a join accounts o using (user_id)\n  where a.load_id in (select load_id from batch)\n    and not exists (select 1 from accounts b\n                    where b.load_id not in (select load_id from batch)\n                      and b.user_id = a.user_id and b.updated_at = a.updated_at)\n  union all\n  select c.user_id, o.effective_at\n  from plan_changes c join plan_changes o using (change_id)\n  where c.load_id in (select load_id from batch)\n    and not exists (select 1 from plan_changes b\n                    where b.load_id not in (select load_id from batch)\n                      and b.change_id = c.change_id and b.updated_at = c.updated_at)\n),\nnew_track as (\n  select t.track_id, t.valid_from\n  from track_versions t\n  where t.load_id in (select load_id from batch)\n    and not exists (select 1 from track_versions b\n                    where b.load_id not in (select load_id from batch)\n                      and b.track_id = t.track_id and b.valid_from = t.valid_from\n                      and b.updated_at = t.updated_at)\n)\nselect local_date\nfrom (select local_date from batch_play\n      union\n      select local_date from fact_play where play_id in (select play_id from batch_play)\n      union\n      select f.local_date from fact_play f join new_user v\n        on v.user_id = f.user_id and f.start_at >= v.valid_from\n      where f.local_date >= (select cast(min(valid_from) as date) - 1 from new_user)\n      union\n      select f.local_date from fact_play f join new_track v\n        on v.track_id = f.track_id and f.start_at >= v.valid_from\n      where f.local_date >= (select cast(min(valid_from) as date) - 1 from new_track))\nwhere local_date > (select since from raw_events_kept);",
+  "events_clean": "-- Only the events of the marked days, read by UTC date with a day either side, so a raw table partitioned by\n-- event date is pruned. Every copy of those events is read, whatever its load, so a resend is dropped.\ncreate or replace table events_clean as\nselect *\nfrom events\nwhere cast(event_at as date) in (select local_date + d from touched, (values (-1), (0), (1)) r(d))\nqualify row_number() over (partition by event_id order by load_id, received_at) = 1;",
+  "play": "-- A play whose start event never arrived takes its start from a later event, less the time it reports heard.\ncreate or replace table play as\nselect *, cast(timezone(tz, start_at) as date) as local_date\nfrom (\n  select play_id,\n         any_value(user_id) as user_id,\n         any_value(track_id) as track_id,\n         any_value(device_id) as device_id,\n         any_value(source) as source,\n         any_value(tz) as tz,\n         coalesce(min(event_at) filter (where event_type = 'play_start'),\n                  min(event_at - to_milliseconds(ms_played))) as start_at,\n         not bool_or(event_type = 'play_start') as start_inferred,\n         coalesce(max(ms_played), 0) as ms_played,\n         any_value(end_reason) filter (where event_type = 'play_end') as end_reason,\n         min(received_at) filter (where ms_played >= 30000) as stream_seen_at\n  from events_clean\n  where event_type in ('play_start', 'play_progress', 'play_end')\n  group by play_id\n);",
+  "fact_play": "delete from fact_play where local_date in (select local_date from touched);\ninsert into fact_play by name\nselect p.play_id, coalesce(u.user_key, -1) as user_key, coalesce(t.track_key, -1) as track_key,\n       p.user_id, p.track_id, p.device_id, p.source, p.tz, p.start_at, p.start_inferred,\n       p.local_date, p.ms_played, p.end_reason,\n       p.ms_played >= 30000 as is_stream,\n       coalesce(p.end_reason = 'skip' and p.ms_played < 30000, false) as is_skip,\n       p.stream_seen_at\nfrom play p\nleft join dim_user u\n  on u.user_id = p.user_id and p.start_at >= u.valid_from and p.start_at < u.valid_to\nleft join dim_track t\n  on t.track_id = p.track_id and p.start_at >= t.valid_from and p.start_at < t.valid_to\nwhere p.local_date in (select local_date from touched);",
+  "sessions": "-- Redone for each listener with plays on the marked days, from the start of their last session before the earliest\n-- of those plays. A session is named by its first play's start, so the sessions before keep their names.\ncreate or replace table redo as\nwith first_play as (\n  select user_id, min(start_at) as at\n  from (select user_id, start_at from fact_play\n        where local_date in (select local_date from touched)\n        union all\n        select s.user_id, s.start_at from play_session s join fact_play f using (play_id)\n        where f.local_date in (select local_date from touched))\n  group by user_id\n)\nselect r.user_id,\n       coalesce(max(s.session_start), '-infinity'::timestamptz) as from_at\nfrom first_play r\nleft join play_session s on s.user_id = r.user_id and s.session_start < r.at\ngroup by r.user_id;\ndelete from play_session\nwhere play_id in (select play_id from fact_play where local_date in (select local_date from touched))\n   or play_id in (select s.play_id from play_session s\n                  join redo r on r.user_id = s.user_id and s.start_at >= r.from_at);\ninsert into play_session\nselect play_id, user_id, start_at,\n       max(case when gap is null or gap > interval 30 minute then start_at end)\n         over (partition by user_id order by start_at, play_id) as session_start\nfrom (\n  select f.play_id, f.user_id, f.start_at,\n         f.start_at - lag(f.start_at) over (partition by f.user_id order by f.start_at, f.play_id) as gap\n  from fact_play f\n  join redo r on r.user_id = f.user_id and f.start_at >= r.from_at\n);",
+  "user_day": "delete from fact_user_day where local_date in (select local_date from touched);\ninsert into fact_user_day\nselect f.user_id, f.local_date,\n       arg_max(u.plan, f.start_at) as plan,\n       count(*) as plays,\n       count(*) filter (where f.is_stream) as streams,\n       count(*) filter (where f.is_skip) as skips,\n       sum(f.ms_played) as ms_played\nfrom fact_play f\njoin dim_user u using (user_key)\nwhere f.local_date in (select local_date from touched)\ngroup by f.user_id, f.local_date;",
+  "done": "-- Last, after every step above: the batch's loads are built.\ninsert into built_loads select load_id from batch;",
+  "retention": "with cohort as (\n  select user_id, cast(timezone(home_tz, signup_at) as date) as day0\n  from account\n  where cast(timezone(home_tz, signup_at) as date) between date '2026-11-01' and date '2026-11-23'\n)\nselect count(*) as cohort,\n       count(d.user_id) as retained\nfrom cohort c\nleft join fact_user_day d\n  on d.user_id = c.user_id and d.local_date = c.day0 + 7 and d.streams > 0;"
+ },
+ "sources": {
+  "accounts": 1000,
+  "plan_changes": 170,
+  "track_versions": 306,
+  "credits": 359,
+  "events": 184299
+ },
+ "counts": {
+  "raw_rows": 92340,
+  "events": 90950,
+  "starts_raw": 33413,
+  "progress_raw": 25163
+ },
+ "plays": {
+  "plays": 33084,
+  "streams": 24780,
+  "skips": 8150,
+  "streams_without_end": 1191,
+  "plays_without_end": 1345,
+  "skip_rate": 24.6,
+  "stream_share": 74.9
+ },
+ "day": {
+  "date": "2026-11-19",
+  "zones": [
+   {
+    "tz": "America/Los_Angeles",
+    "local_day": 68,
+    "utc_day": 83
+   },
+   {
+    "tz": "Asia/Kolkata",
+    "local_day": 56,
+    "utc_day": 56
+   },
+   {
+    "tz": "Europe/London",
+    "local_day": 75,
+    "utc_day": 75
+   }
+  ],
+  "local": 199,
+  "utc": 214
+ },
+ "zone_month": [
+  {
+   "tz": "America/Los_Angeles",
+   "streams": 9876,
+   "other_utc_date": 5161
+  },
+  {
+   "tz": "Asia/Kolkata",
+   "streams": 6346,
+   "other_utc_date": 0
+  },
+  {
+   "tz": "Europe/London",
+   "streams": 8558,
+   "other_utc_date": 0
+  }
+ ],
+ "month": {
+  "mau": 870,
+  "mau_approx": 887,
+  "summed_dau": 6007,
+  "active_user_days": 6007,
+  "dau_mean": 200.2,
+  "stickiness": 23.0,
+  "streams_per_active_day": 4.1,
+  "approx_error": 2.0
+ },
+ "week": {
+  "weekly": 591,
+  "summed_daily": 1417
+ },
+ "bridge": {
+  "streams": 24780,
+  "summed_over_artists": 29741,
+  "weighted": 24780
+ },
+ "credits": [
+  {
+   "artists": 1,
+   "tracks": 252
+  },
+  {
+   "artists": 2,
+   "tracks": 37
+  },
+  {
+   "artists": 3,
+   "tracks": 11
+  }
+ ],
+ "by_plan": [
+  {
+   "model": "arrival",
+   "plan": "free",
+   "plays": 23080,
+   "streams": 16622,
+   "skips": 6353,
+   "skip_rate": 27.5
+  },
+  {
+   "model": "arrival",
+   "plan": "premium",
+   "plays": 10004,
+   "streams": 8158,
+   "skips": 1797,
+   "skip_rate": 18.0
+  },
+  {
+   "model": "current",
+   "plan": "free",
+   "plays": 21465,
+   "streams": 15485,
+   "skips": 5882,
+   "skip_rate": 27.4
+  },
+  {
+   "model": "current",
+   "plan": "premium",
+   "plays": 11619,
+   "streams": 9295,
+   "skips": 2268,
+   "skip_rate": 19.5
+  },
+  {
+   "model": "effective",
+   "plan": "free",
+   "plays": 22981,
+   "streams": 16544,
+   "skips": 6333,
+   "skip_rate": 27.6
+  },
+  {
+   "model": "effective",
+   "plan": "premium",
+   "plays": 10103,
+   "streams": 8236,
+   "skips": 1817,
+   "skip_rate": 18.0
+  }
+ ],
+ "repointed": 115,
+ "orphans": {
+  "missing": 0,
+  "unknown": 0,
+  "no_start": 257,
+  "no_start_streams": 188
+ },
+ "daily": {
+  "builds": 67,
+  "days_marked_max": 8,
+  "days_marked_median": 8,
+  "oldest_day_age": 7,
+  "off_version": 0,
+  "incomplete": 0,
+  "shared_keys": 0,
+  "rows": 64432,
+  "rows_differ": 0,
+  "user_days_differ": 0
+ },
+ "keys": {
+  "kept": {
+   "keys": 933,
+   "changed": 0,
+   "other_listener": 0
+  },
+  "renumbered": {
+   "keys": 933,
+   "changed": 786,
+   "other_listener": 774
+  },
+  "rows": 42017,
+  "rows_other_listener": 34165
+ },
+ "billing_only": {
+  "date": "2026-11-06",
+  "by_changes": {
+   "days_marked": 2,
+   "off_version": 0
+  },
+  "by_events": {
+   "days_marked": 0,
+   "off_version": 11
+  }
+ },
+ "hostile": {
+  "input": {
+   "resent_listener": "u0032",
+   "resent_changes": 170,
+   "first_effective": "2026-11-02T18:37:00+00:00",
+   "corrected_effective": "2026-11-05T18:37:00+00:00",
+   "corrected_written": "2026-11-09T09:00:00+00:00",
+   "replayed": "2026-11-12T11:00:00+00:00",
+   "delay_minutes": 60,
+   "late_account": "u0561",
+   "account_loaded": "2026-11-15T11:00:00+00:00",
+   "sale_loaded": "2026-11-30T11:00:00+00:00",
+   "credits_resent": "2026-11-20T11:00:00+00:00",
+   "out_of_order": "2026-10-14T12:00:00+00:00",
+   "crash": "2026-10-24T12:00:00+00:00"
+  },
+  "model": {
+   "builds": 67,
+   "rows_differ": 0,
+   "user_days_differ": 0,
+   "builds_flagged": 0,
+   "incomplete": 0,
+   "off_version": 0,
+   "weights_off": 0,
+   "shared_keys": 0,
+   "unknown_listener": 0,
+   "unknown_track": 0,
+   "streams_old_label": 0,
+   "missing": 0,
+   "u0032": {
+    "snapshot_plays": 55,
+    "fact_plays": 55,
+    "premium_from": "2026-11-05T18:37:00+00:00",
+    "premium_plays": 7
+   },
+   "snapshot_plays": 64432,
+   "fact_plays": 64432,
+   "buyer_streams": 1179,
+   "retention": {
+    "cohort": 150,
+    "retained": 23
+   },
+   "weighted_streams": 24780
+  },
+  "by_repeats": {
+   "unknown_listener": 0,
+   "unknown_track": 0,
+   "streams_old_label": 0,
+   "missing": 0,
+   "u0032": {
+    "snapshot_plays": 109,
+    "fact_plays": 55,
+    "premium_from": "2026-11-02T18:37:00+00:00",
+    "premium_plays": 25
+   },
+   "snapshot_plays": 128863,
+   "fact_plays": 64432,
+   "buyer_streams": 1179,
+   "retention": {
+    "cohort": 300,
+    "retained": 46
+   },
+   "weighted_streams": 49560,
+   "shared_keys": 1171
+  },
+  "by_events": {
+   "builds": 67,
+   "rows_differ": 901,
+   "user_days_differ": 23,
+   "builds_flagged": 0,
+   "incomplete": 0,
+   "off_version": 9696,
+   "weights_off": 0,
+   "shared_keys": 0,
+   "unknown_listener": 164,
+   "unknown_track": 0,
+   "streams_old_label": 558,
+   "missing": 0,
+   "u0032": {
+    "snapshot_plays": 55,
+    "fact_plays": 55,
+    "premium_from": "2026-11-05T18:37:00+00:00",
+    "premium_plays": 7
+   },
+   "snapshot_plays": 64432,
+   "fact_plays": 64432,
+   "buyer_streams": 621,
+   "retention": {
+    "cohort": 150,
+    "retained": 23
+   },
+   "weighted_streams": 24780
+  },
+  "by_high_water": {
+   "builds": 67,
+   "rows_differ": 8,
+   "user_days_differ": 1,
+   "builds_flagged": 31,
+   "incomplete": 1401,
+   "off_version": 3,
+   "weights_off": 0,
+   "shared_keys": 0,
+   "unknown_listener": 0,
+   "unknown_track": 0,
+   "streams_old_label": 0,
+   "missing": 8,
+   "u0032": {
+    "snapshot_plays": 55,
+    "fact_plays": 55,
+    "premium_from": "2026-11-05T18:37:00+00:00",
+    "premium_plays": 7
+   },
+   "snapshot_plays": 64424,
+   "fact_plays": 64424,
+   "buyer_streams": 1179,
+   "retention": {
+    "cohort": 150,
+    "retained": 23
+   },
+   "weighted_streams": 24780
+  },
+  "by_stamp": {
+   "builds": 67,
+   "rows_differ": 2,
+   "user_days_differ": 1,
+   "builds_flagged": 1,
+   "incomplete": 2,
+   "off_version": 0,
+   "weights_off": 0,
+   "shared_keys": 0,
+   "unknown_listener": 0,
+   "unknown_track": 0,
+   "streams_old_label": 0,
+   "missing": 2,
+   "u0032": {
+    "snapshot_plays": 55,
+    "fact_plays": 55,
+    "premium_from": "2026-11-02T18:37:00+00:00",
+    "premium_plays": 13
+   },
+   "snapshot_plays": 64430,
+   "fact_plays": 64430,
+   "buyer_streams": 1179,
+   "retention": {
+    "cohort": 150,
+    "retained": 23
+   },
+   "weighted_streams": 24780
+  }
+ },
+ "past_retention": {
+  "model": {
+   "purged_before": "2026-11-01",
+   "track": "t001",
+   "listener": "u0681",
+   "before": {
+    "october": 31348,
+    "november": 33084,
+    "listeners": 1000,
+    "tracks": 300
+   },
+   "after": {
+    "october": 31348,
+    "november": 33084,
+    "listeners": 1000,
+    "tracks": 300
+   },
+   "days_marked": 29,
+   "oldest_day": "2026-11-02",
+   "off_version": 0
+  },
+  "unannounced": {
+   "purged_before": "2026-11-01",
+   "track": "t001",
+   "listener": "u0681",
+   "before": {
+    "october": 31348,
+    "november": 33084,
+    "listeners": 1000,
+    "tracks": 300
+   },
+   "after": {
+    "october": 8645,
+    "november": 33084,
+    "listeners": 1000,
+    "tracks": 300
+   },
+   "days_marked": 52,
+   "oldest_day": "2026-10-10",
+   "off_version": 0
+  }
+ },
+ "month_close": {
+  "streams": 24780,
+  "on_1_december": 24584,
+  "on_8_december": 24780
+ },
+ "approx": {
+  "runs": 200,
+  "rms": 2.4,
+  "worst": 7.9
+ },
+ "late_changes": {
+  "changes": 111,
+  "over_a_day": 43,
+  "longest": 428880.0,
+  "longest_days": 5.0
+ },
+ "month_end": {
+  "premium": 309,
+  "premium_known": 299
+ },
+ "late": {
+  "streams": 24780,
+  "in_first_build": 22765,
+  "with_two_day_rebuild": 23548,
+  "day_users": 199,
+  "day_users_first_build": 186,
+  "longest_wait": 519791.0,
+  "first_build_share": 91.9,
+  "longest_wait_days": 6.0
+ },
+ "sessions": {
+  "sessions": 18275,
+  "split_by_day": 18294,
+  "across_midnight": 19
+ },
+ "retention": {
+  "right": {
+   "cohort": 150,
+   "retained": 23,
+   "rate": 15.3
+  },
+  "wrong": {
+   "cohort": 784,
+   "retained": 199,
+   "rate": 25.4
+  }
+ },
+ "funnel": {
+  "searched": 687,
+  "played": 629,
+  "streamed": 562,
+  "added": 246
+ },
+ "track_history": [
+  {
+   "label_id": "lb03",
+   "streams": 244
+  },
+  {
+   "label_id": "lb06",
+   "streams": 158
+  },
+  {
+   "label_id": "lb12",
+   "streams": 198
+  },
+  {
+   "label_id": "lb13",
+   "streams": 214
+  },
+  {
+   "label_id": "lb19",
+   "streams": 137
+  },
+  {
+   "label_id": "lb20",
+   "streams": 141
+  },
+  {
+   "label_id": "lb21",
+   "streams": 1179
+  }
+ ],
+ "example_play": {
+  "events": [
+   {
+    "event_id": "e0014631",
+    "event_type": "play_start",
+    "ms_played": null,
+    "end_reason": null,
+    "local_at": "2026-11-06T20:29:45",
+    "received_at": "2026-11-12T20:59:50+00:00",
+    "tz": "America/Los_Angeles"
+   },
+   {
+    "event_id": "e0014632",
+    "event_type": "play_progress",
+    "ms_played": 30000,
+    "end_reason": null,
+    "local_at": "2026-11-06T20:30:15",
+    "received_at": "2026-11-12T20:59:50+00:00",
+    "tz": "America/Los_Angeles"
+   },
+   {
+    "event_id": "e0014633",
+    "event_type": "play_end",
+    "ms_played": 164000,
+    "end_reason": "done",
+    "local_at": "2026-11-06T20:32:29",
+    "received_at": "2026-11-12T20:59:50+00:00",
+    "tz": "America/Los_Angeles"
+   },
+   {
+    "event_id": "e0014633",
+    "event_type": "play_end",
+    "ms_played": 164000,
+    "end_reason": "done",
+    "local_at": "2026-11-06T20:32:29",
+    "received_at": "2026-11-12T21:01:20+00:00",
+    "tz": "America/Los_Angeles"
+   }
+  ],
+  "fact": {
+   "play_id": "p005172",
+   "user_key": 104,
+   "track_key": 23,
+   "local_date": "2026-11-06",
+   "ms_played": 164000,
+   "is_stream": true,
+   "is_skip": false,
+   "local_start": "2026-11-06T20:29:45"
+  }
+ },
+ "example_change": {
+  "user_id": "u0032",
+  "plan": "premium",
+  "effective_at": "2026-11-02T18:37:00+00:00",
+  "received_at": "2026-11-06T07:21:00+00:00",
+  "home_tz": "America/Los_Angeles",
+  "plays": 6,
+  "versions": [
+   {
+    "user_key": 37,
+    "plan": "free",
+    "local_from": "2026-10-16T06:46:00"
+   },
+   {
+    "user_key": 38,
+    "plan": "premium",
+    "local_from": "2026-11-02T10:37:00"
+   }
+  ]
+ }
+}

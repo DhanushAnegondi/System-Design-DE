@@ -11,6 +11,7 @@ cards:
 - postgres--pg16-exclusion-non-overlap
 - postgres--pg16-check-no-other-rows
 - postgres--pg16-check-assumes-immutable
+- postgres--pg16-advisory-xact-lock-waits
 - iceberg--audit-branch-validate
 - postgres--check-passes-on-null
 - postgres--pg16-unique-nulls-not-equal
@@ -31,6 +32,9 @@ cards:
 - postgres--pg16-validate-lock
 - postgres--pg16-not-valid-fk-check-only
 - postgres--pg16-set-not-null-skips-scan
+- postgres--pg16-add-constraint-using-index
+- postgres--pg16-concurrent-index-invalid
+- postgres--pg16-lock-timeout
 - delta--constraint-violation-throws
 - delta--add-constraint-checks-existing
 - delta--check-true-for-each-row

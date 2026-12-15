@@ -29,9 +29,9 @@ These needs are assumed for the exercise; in an interview, ask for them first. T
 <Reveal label="Show the words used on this page">
 
 - A **copy** is one place where `u42`'s data, or the id that points to it, is stored. The **registry** is our list of copies, kept in version control.
-- **Hidden** means queries of the current data no longer return the row. **Removed** means no kept file holds it. **Verified** means a check on that copy found no row for the id after its clock ended.
+- **Hidden** means queries of the current data no longer return the row. **Removed** means no kept file holds it, except in the app database, where a vacuumed row counts although its bytes can remain. **Verified** means a check on that copy found no row for the id after its clock ended.
 - A **clock** is how long a copy keeps data after its delete. An **exception** is a copy we cannot delete in time, with its end date and an owner written down.
-- The **deletion list** is our list of riders who asked to be deleted, read by every writer, as on [catalogs](/concepts/catalogs/). A request is **closed** when it is hidden in every copy the job deletes from at once (the app database, cache, search index, lake tables and Snowflake tables and their copies) and every load or backfill that started before it has committed or failed. Closed is not removed: raw files go on the next daily run, and Kafka, the database log, backups, snapshots and logs hold the data until their clocks end. It is **complete** when every copy is verified or an exception is recorded.
+- The **deletion list** is our list of riders who asked to be deleted, read by every writer, as on [catalogs](/concepts/catalogs/). A request is **closed** when it is hidden in every copy the job deletes from at once (the app database, cache, search index, lake tables and Snowflake tables and their copies) and every load or backfill that started before it has committed or failed. Raw files go on the next daily run. The old search index, Kafka, the database log, backups, snapshots and logs can still hold the data after closure. It is **complete** when every copy is verified or an exception is recorded.
 - A **TTL** (time to live) is the number of seconds until a cache key expires. **Time Travel** and **Fail-safe** are the two periods for which Snowflake keeps changed data: Time Travel lets you query it, and only Snowflake can recover from Fail-safe. A **vacuum** is PostgreSQL's cleanup of dead row versions, and a **replication slot** marks how far a reader of its log has read.
 
 </Reveal>
@@ -121,11 +121,11 @@ The order is fixed: close the account, list the id, delete at the source, then e
 2. The id goes on the deletion list, which every load and backfill reads at the start of each batch.
 3. The app database delete runs. Deleting at the source means a rebuild from it cannot bring the rider back.
 4. The job fans out to the other copies.
-5. The request waits until every load and backfill that started before it has committed or failed, then the lake and warehouse delete runs once more.
+5. The request waits until every load and backfill that started before it has committed or failed, then the lake, warehouse and search deletes run once more.
 6. Each copy's clock runs.
 7. Checks run daily until the last clock and a margin have passed.
 
-Every step deletes by the rider's id, so a step run twice changes nothing the second time.
+Deletes by rider id can be retried safely.
 
 For `u42` the clocks end on these dates.
 
@@ -135,7 +135,7 @@ Query history is not in the table. It is an exception, shown for one year (our r
 
 <Reveal label="Show the app database and its log">
 
-A DELETE does not remove the old version of a row at once, and the standard VACUUM removes dead row versions and marks the space reusable. <Cite id="postgres--pg16-delete-keeps-old-version postgres--pg16-vacuum-removes-dead-versions" /> A row version is kept while it can still be visible to another transaction. <Cite id="postgres--pg16-version-kept-while-visible" /> So the row is hidden at commit, and our job runs the vacuum on the touched tables after every transaction open at the delete has ended, when the vacuum can remove the old version. The documentation says the space is marked available for reuse, not that the bytes are overwritten.
+A DELETE does not remove the old version of a row at once, and the standard VACUUM removes dead row versions and marks the space reusable. <Cite id="postgres--pg16-delete-keeps-old-version postgres--pg16-vacuum-removes-dead-versions" /> A row version is kept while it can still be visible to another transaction. <Cite id="postgres--pg16-version-kept-while-visible" /> So the row is hidden at commit, and our job runs the vacuum on the touched tables after every transaction open at the delete has ended, when the vacuum can remove the old version. The documentation says the space is marked available for reuse, not that the bytes are overwritten. So they can stay in the table's file, and in later backups, until the space is reused. We count the row removed because no query or restore returns it from there. That is our rule, not proof of erasure: to make the bytes unreadable, encrypt per rider, as under the backups.
 
 A replication slot prevents removal of the log it needs even when nothing is connected to it, which consumes storage. <Cite id="postgres--replication-slot-retains-wal" /> A stalled slot is therefore a copy with no clock, so we alert on slot lag and treat the local log as removed when every slot has passed the delete. The copy that Amazon RDS uploads for point-in-time restore is on the backup clock. <Cite id="aws--rds-logs-every-five-minutes" />
 
@@ -187,7 +187,9 @@ Query history and persisted results are copies we cannot clean. The `query_text`
 
 A TTL is the number of seconds until a key expires, and a read of an expired key is treated as not found. <Cite id="aws--elasticache-ttl-expires-key aws--elasticache-expired-key-not-found" /> The job deletes `profile:u42` at once. A read that began before the delete can still fill the cache after it, so the job deletes the key again one TTL after the first delete, at 10:12. This holds because the app's request timeout is under 10 minutes, so a fill from a read that began before 10:02 cannot land after 10:12. A fill that did would expire one TTL after it was written, and the check would find it and reopen the request. The cache cluster keeps no backups (assumed), and ElastiCache backups would be another copy.
 
-Deleting from the search index is our own step. The support index is rebuilt from the app database on its normal schedule, the job deletes the rider's document by id, and the check searches the index by id. Our index runs on Amazon OpenSearch Service with an OpenSearch engine (assumed). All domains take automated snapshots, and on these it takes hourly snapshots and keeps up to 336 of them for 14 days, so the index has a backup copy. <Cite id="aws--opensearch-all-domains-automated-snapshots aws--opensearch-hourly-snapshots-14-days" /> The last snapshot before the delete, taken by 1 March at 11:00, ages out by 15 March at 11:00, and a restore of a snapshot is a restore, so the deletion list runs again.
+The job deletes the rider's document by id in Amazon OpenSearch Service. A search can confirm it is hidden. The document can still sit in a **segment**, one of the files that hold the index. <Cite id="opensearch--deleted-documents-stay-in-segments" /> Our next rebuild reads the cleaned app database into a fresh index, switches readers to it and drops the old index.
+
+Hourly snapshots can still hold the old files for 14 days. <Cite id="opensearch--snapshots-copy-lucene-files aws--opensearch-hourly-snapshots-14-days" /> We assume the old index is dropped and the last snapshot that holds its files is taken by 1 March at 11:00. Check that the old index is gone and that snapshot and any earlier copies have expired, by 15 March at 11:00 in this example. After a restore, apply the deletion list again.
 
 Every export of rider data is a row in an export registry with the file, the rider ids, the destination and a delete-by date. Files on our storage expire by that date, and a versioned bucket needs the delete by version id as in the lake. A recipient outside our systems is sent a deletion notice, and the copy is waiting, never verified, until they confirm.
 
@@ -197,7 +199,7 @@ Every export of rider data is a row in an export registry with the file, the rid
 
 RDS saves automated backups for the retention period you set, and you can restore to any point in time in it. A restore creates a new instance, and manual snapshots are independent of automated backups. <Cite id="aws--rds-automated-backup-retention-period aws--rds-pitr-new-instance aws--rds-restore-new-instance aws--rds-snapshot-independent-of-automated" /> An automated backup is a storage volume snapshot of the whole instance, and RDS uploads the transaction logs to S3 every five minutes for point-in-time restore. <Cite id="aws--rds-backup-storage-volume-snapshot" /> So we do not edit a backup. It is a copy with a clock.
 
-With a retention of 14 days and one automated backup a day at 03:00, a point-in-time restore to a moment before the 10:02 delete stays possible until 15 March at 10:02, and that is the clock. Manual and final snapshots are not deleted with the instance, so the retention period does not end them. <Cite id="aws--rds-manual-snapshots-kept-on-delete" /> Each is its own registry row with a delete-by date, and none is kept past the deadline with rider data. After any restore the deletion list is run again.
+With a retention of 14 days and one automated backup a day at 03:00, a point-in-time restore to a moment before the 10:02 delete stays possible until 15 March at 10:02. The backup of 1 March at 03:00 still holds u42, and a restore to any later time on 1 March starts from it, so it goes only once the window has passed the next backup: the clock is 16 March at 03:00 or later. The check lists the automated backups and finds none taken before the delete, so no restore returns the row, though a later backup can still hold its bytes. Time the instance spends stopped makes the clock later. <Cite id="aws--rds-stopped-backups-kept-longer" /> Manual and final snapshots are not deleted with the instance, so the retention period does not end them. <Cite id="aws--rds-manual-snapshots-kept-on-delete" /> Each is its own registry row with a delete-by date, and none is kept past the deadline with rider data. After any restore the deletion list is run again.
 
 When a backup must outlive the deadline, encrypt each rider's personal values under a key of their own and delete the key. After a KMS (Key Management Service) key is deleted the data under it can no longer be decrypted, so disable it first if you are unsure. <Cite id="aws--kms-deleted-key-data-unrecoverable aws--kms-disable-instead-of-delete" /> KMS deletes a key only after a waiting period of 7 to 30 days, 30 by default, and the key cannot be used while it waits, so schedule the deletion inside the deadline. <Cite id="aws--kms-deletion-waiting-period aws--kms-deletion-default-30 aws--kms-pending-deletion-no-crypto" /> It costs a key lookup on every read of those values.
 
@@ -205,7 +207,7 @@ CloudWatch Logs stores log data indefinitely unless a retention is set, and then
 
 </Reveal>
 
-What we keep, and how. Payments must be kept, assumed for 7 years. The kept row loses the name and email, its rider id is replaced by a random token, and the mapping row is deleted. The token is carried into the warehouse copies of `payments`, so the warehouse step swaps the id for the token there too. Aggregates computed before the request that no longer identify a rider are kept. Whether that is anonymous enough is a legal question this page does not claim.
+What we keep, and how. Payments must be kept, assumed for 7 years. The kept row loses the name and email, its rider id is replaced by a random token, and the mapping row is deleted. The token is carried into the warehouse copies of `payments`, so the warehouse step swaps the id for the token there too. The job writes the token on the request record once, before the first swap, and every store's swap reads it from there, so a retry after a crash uses the same token. The pairing of rider id and token is erased once the last store is verified. Aggregates computed before the request that no longer identify a rider are kept. Whether that is anonymous enough is a legal question this page does not claim.
 
 </section>
 
@@ -315,7 +317,7 @@ A dbt snapshot records changes over time, and with the default `ignore` nothing 
 
 <Reveal question="Follow-up: we deleted the row. Is the rider's data gone?">
 
-Strong: hidden in one copy; names the other copies, their clocks and the check that proves it. Weak: "Yes, the DELETE committed."
+Strong: the row is hidden in one copy. For search, an empty result shows it is hidden. Check that the old index is gone and the last snapshot of its files has expired. Weak: "Yes, the DELETE committed."
 
 </Reveal>
 

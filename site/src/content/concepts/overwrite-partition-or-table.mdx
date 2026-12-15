@@ -52,13 +52,13 @@ We watched one seeded overwrite: an independent reader scanned the table just be
 
 You can name the range with a filter, let the data name it, or replace the whole table.
 
-A dynamic partition overwrite takes the partitions to replace from the data you give it. <Cite id="pyiceberg--dynamic-partition-overwrite" /> So an empty correction names no partition, and the old rows stay. To empty a day, name it: overwrite with a filter, or delete. Switch the input and the scope:
+Our table is partitioned by its plain `day` column. There, PyIceberg 0.12.0's dynamic partition overwrite takes the partitions to replace from the data you give it. <Cite id="pyiceberg--dynamic-partition-overwrite" /> That version refuses a dynamic overwrite when a partition is derived from another column, such as the day or hour of a timestamp. For that layout, overwrite with a filter. <Cite id="pyiceberg--dynamic-overwrite-identity-only" /> So an empty correction names no partition, and the old rows stay. To empty a day, name it: overwrite with a filter, or delete. Switch the input and the scope:
 
 <ScopePicker />
 
 Replacing the whole table suits a small table rebuilt from a complete input. With a partial input it removes everything the input does not carry, as the one-day input did above. This guidance is ours.
 
-**Spark on Iceberg.** Spark's default overwrite mode is static, and Iceberg's documentation recommends dynamic. <Cite id="iceberg--spark-overwrite-default-static" /> In static mode an `INSERT OVERWRITE` with no `PARTITION` clause replaces all partitions, so by our reading a one-day input would leave one day in the table. <Cite id="iceberg--spark-static-overwrite-all" /> The statement is atomic. <Cite id="iceberg--spark-insert-overwrite-atomic" /> In dynamic mode, partitions that have rows in the result are replaced, and what that covers can change if the table's partitioning changes. <Cite id="iceberg--spark-dynamic-overwrite" /> <Cite id="iceberg--spark-dynamic-overwrite-partitioning-changes" />
+**Spark on Iceberg.** Spark's default overwrite mode is static, and Iceberg's documentation recommends dynamic. <Cite id="iceberg--spark-overwrite-default-static" /> In static mode an `INSERT OVERWRITE` with no `PARTITION` clause replaces all partitions, so by our reading a one-day input would leave one day in the table. <Cite id="iceberg--spark-static-overwrite-all" /> So our production job names the day it replaces, `INSERT OVERWRITE ... PARTITION (day = ...)`, and deletes that day explicitly when a correction is empty. The statement is atomic. <Cite id="iceberg--spark-insert-overwrite-atomic" /> In dynamic mode, partitions that have rows in the result are replaced, and what that covers can change if the table's partitioning changes. <Cite id="iceberg--spark-dynamic-overwrite" /> <Cite id="iceberg--spark-dynamic-overwrite-partitioning-changes" />
 
 **Delta.** `replaceWhere` atomically replaces the rows that match a condition and leaves the rest; its documented example first checks that all new rows match. <Cite id="delta--replacewhere-atomic" /> <Cite id="delta--replacewhere-validates" /> Delta also has a dynamic mode that overwrites only the partitions receiving new data. <Cite id="delta--dynamic-partition-overwrite" /> In our delta-rs run, a predicate overwrite replaced only the matching rows and refused an input holding a row outside the predicate:
 
@@ -84,7 +84,7 @@ If the committed day still has rows, an identical retry finds the same revision 
 
 ### One run, one day
 
-An Airflow run has a data interval, the time range it works on. <Cite id="airflow--data-interval" /> We map one daily run to one day partition and take the day from the interval, never from the clock. Airflow can retry a failed task, so its documentation asks that a task produce the same outcome on every re-run. <Cite id="airflow--task-idempotent-rerun" />
+An Airflow run has a data interval, the time range it works on. <Cite id="airflow--data-interval" /> We map one daily run to one day partition and work the day out from the run, never from the clock. With Airflow 3's default trigger timetable the interval has zero width, so the day is the logical date minus one day. <Cite id="airflow--trigger-timetable-zero-width" /> [Airflow Dag runs](/concepts/airflow-dag-run/) shows both timetables. Airflow can retry a failed task, so its documentation asks that a task produce the same outcome on every re-run. <Cite id="airflow--task-idempotent-rerun" />
 
 </section>
 

@@ -78,7 +78,7 @@ const BROKEN = [
   [
     "The loader stops, by an outage or an unsupported schema change",
     "The gap between the source's newest updated_at and the change log's grows while the task stays green.",
-    "Restart the loader from its slot, which still holds the log, and the guard makes the catch-up safe. If capture must restart from a new snapshot instead, use the reload rule.",
+    "Restart the loader from its slot if its wal_status is not lost, and the guard makes the catch-up safe. If the slot was lost, or capture must restart from a new snapshot, use the reload rule.",
   ],
   [
     "A delete never arrives, because the table has no key or the source was truncated",
@@ -93,7 +93,7 @@ const BROKEN = [
   [
     "A schema change fails the stream query",
     "The task fails with a column or NOT NULL error.",
-    "Pause the loader, drain, change the table and the task, and resume. Additive nullable changes need no drain.",
+    "Pause the loader, drain, change the table and the task so it reads the old and the new shape, and resume. Additive nullable changes need no drain.",
   ],
 ] as const;
 

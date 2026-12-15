@@ -134,7 +134,7 @@ describe("Medallion lakehouse", () => {
     expect(grows).toContain("0.5%");
     expect(gold).toContain("before the gold commit");
     expect(late).toContain("new path");
-    expect(gone).toContain("erasure");
+    expect(gone).toContain("If Delta marks rows with deletion vectors, purge the files before vacuuming");
     cleanup();
     render(<FollowUps />);
     expect(asked()).toHaveLength(4);

@@ -132,6 +132,12 @@ export const ROLE_ICONS: Record<RoleIconName, { icon: LucideIcon; token: string 
   secret: { icon: KeyRound, token: "--role-secret" },
 };
 
+/** The mark's own file, for a mark that is not a single-colour path or a role glyph. */
+export function brandFile(name: BrandName): string | undefined {
+  const file = (files as Partial<Record<BrandName, string | { src: string }>>)[name];
+  return typeof file === "string" ? file : file?.src;
+}
+
 export function BrandIcon({ name, size = 16, title }: { name: BrandName; size?: number; title?: string }) {
   const a11y = title ? { role: "img", "aria-label": title } : { "aria-hidden": true };
   // Oracle's mark is a wide wordmark: a square box would draw it a few pixels tall.

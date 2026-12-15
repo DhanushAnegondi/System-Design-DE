@@ -54,7 +54,7 @@ The price of `DELETE` is that old row versions are not removed at once. <Cite id
 
 An incremental load remembers how far it read and asks only for what is newer.
 
-A watermark can be a last updated time or a rising key, and the load takes the rows changed between the old watermark and the new one. <Cite id="azure--adf-watermark-incremental-load" />
+A watermark can be a last updated time or a rising key, and the load takes the rows between the old watermark and the new one. <Cite id="azure--adf-watermark-incremental-load" /> A key that is set only when a row is inserted finds new rides, never updated ones.
 
 Our first run reads everything and saves the highest `updated_at` it read, not the loader's own clock. A run that reads nothing keeps the old watermark. Later runs start 10 minutes before the watermark, which we call the **overlap**. Step through the interactive view at the top to watch seven loads.
 
@@ -106,9 +106,9 @@ The same is true of an edit that leaves an older `updated_at` in place, at or be
 
 ### Reading from a replica
 
-A read replica adds its own delay before a ride can be read at all.
+A read replica shows an older copy of the rides.
 
-Data on a PostgreSQL hot standby is eventually consistent with the primary. <Cite id="postgres--pg16-hot-standby-eventually-consistent" /> The overlap has to cover that delay too.
+Data on a PostgreSQL hot standby is eventually consistent with the primary. <Cite id="postgres--pg16-hot-standby-eventually-consistent" /> It replays the primary's commits in the same order, only later. Our watermark comes from the rows we read, so that delay holds rides back but does not skip them. It does matter for the reconcile: a standby that is behind lacks the newest rides and would mark them deleted. So reconcile against the primary.
 
 ## Reconcile and choose
 
@@ -127,7 +127,7 @@ It applies these rules:
 
 <Reconcile />
 
-A ride marked deleted accepts no later write, because we assume ride IDs are never reused. So a replayed extract cannot bring it back, and a wrong mark waits for a person. A second reconcile also picked up a newer version of `r05` that carried an old stamp.
+A ride marked deleted accepts no later write, because we assume ride IDs are never reused. So a replayed extract cannot bring it back, and a wrong mark waits for a person. The row floor only catches a very short read. A partial read above it would mark live rides deleted, and no later load could undo that. So mark a ride deleted only after a read you know is complete. If you cannot check that, hold the missing keys for review, or take deletes from an explicit delete feed. A second reconcile also picked up a newer version of `r05` that carried an old stamp.
 
 ### Reading the conflicts table
 
@@ -143,7 +143,7 @@ Choose by how fast the table grows and how soon a delete must show.
 
 [Change data capture](/concepts/cdc-wal-debezium/) reads changes instead of asking the table what is new. That page compares the capture methods and what each one can see.
 
-In dbt, `is_incremental()` is true only when the model's table exists, the run does not resolve to a full refresh and the model is incremental. <Cite id="dbt--incremental-is-incremental-conditions" /> Without a `unique_key`, most adapters append what the model returns, duplicates included. <Cite id="dbt--incremental-no-unique-key-appends" /> By default `--full-refresh` drops the table and rebuilds it. <Cite id="dbt--incremental-full-refresh-rebuilds" /> A model's `full_refresh` config overrides the flag, so a model set to `false` stays incremental even with it. <Cite id="dbt--full-refresh-config-overrides-flag" />
+In dbt, `is_incremental()` is true only when the model's table exists, the run does not resolve to a full refresh and the model is incremental. <Cite id="dbt--incremental-is-incremental-conditions" /> Without a `unique_key`, most adapters append what the model returns, duplicates included. <Cite id="dbt--incremental-no-unique-key-appends" /> By default `--full-refresh` rebuilds an incremental model from all its input, as if it were a table model. On adapters that support transactions, dbt builds the new table under a temporary name, then drops the old one and renames the new one in a single transaction. <Cite id="dbt--run-full-refresh-as-table-swap" /> A model's `full_refresh` config overrides the flag, so a model set to `false` stays incremental even with it. <Cite id="dbt--full-refresh-config-overrides-flag" />
 
 </section>
 

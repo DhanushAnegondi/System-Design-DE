@@ -93,7 +93,7 @@ steps:
     - iceberg--files-immutable
   backfill:
     title: Backfill 2026-11-23
-    caption: One overwrite drops the old 2026-11-23 files and appends 149 rows, leaving out six quickly cancelled orders on purpose, so 154 rows remain.
+    caption: One overwrite drops the old 2026-11-23 files and appends the day's 155 orders again, six quickly cancelled ones marked not counted, so 160 rows remain.
     cards:
     - pyiceberg--overwrite-filter
     - pyiceberg--delete-drops-whole-file

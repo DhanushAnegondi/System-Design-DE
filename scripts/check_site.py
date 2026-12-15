@@ -15,7 +15,8 @@ External links sit only in the sources section
 more is shown twice on a phone or on a desk. A hidden or inert block (the other view) is read on
 its own. A block made for one width is read with what every width shows, not with the other
 width's block. The cells of one table row compare results, so they may read the same.
-The repeat check covers the sampled widths only (phone and desk), not every width between breakpoints.
+The repeat check covers the sampled widths only (phone and desk), not every width between
+breakpoints.
 """
 
 import argparse
@@ -298,7 +299,7 @@ def _cards(root: Path) -> dict[str, bool]:
     sources = root / "content" / "sources"
     cards: dict[str, bool] = {}
     for path in sources.glob("*/*.md"):
-        if found := re.search(r"^id: *(\S+)", path.read_text("utf-8"), re.M):
+        if found := re.search(r"""^id: *["']?([^"'\s]+)""", path.read_text("utf-8"), re.M):
             name = path.relative_to(sources).as_posix()
             cards[found[1]] = name in passed or (name in silent and found[1] in NOT_STATED)
     return cards

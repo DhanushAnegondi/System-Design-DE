@@ -31,7 +31,7 @@ For each batch the job does four things, in this order:
 - Recompute each of those days from all its raw readings.
 - Replace only those partitions in the summary table.
 
-We use Apache Iceberg, a table format, through its Python library PyIceberg. Its dynamic partition overwrite replaces the partitions it finds in the data you give it. <Cite id="pyiceberg--dynamic-partition-overwrite" />
+We use Apache Iceberg, a table format, through its Python library PyIceberg. Our summary table is partitioned by its plain event-day column. There, PyIceberg 0.12.0's dynamic partition overwrite replaces the partitions it finds in the data you give it. <Cite id="pyiceberg--dynamic-partition-overwrite" /> That version refuses a dynamic overwrite when a partition is derived from another column, such as a day taken from a timestamp. There, overwrite with a filter instead. <Cite id="pyiceberg--dynamic-overwrite-identity-only" />
 
 Pick a rule and follow the same three batches through it:
 
@@ -100,7 +100,7 @@ From here on the page is about cost, failures and limits.
 
 ### What changes downstream
 
-Restating a day changes everything built from it. In our design the summary job writes a pending row per batch and day, with the old and new values, before it publishes. It releases the row once the published snapshot holds the new values, so a retry can still send the notice. The "After a restatement" board shows who reads the released rows.
+Restating a day changes everything built from it. In our design the summary job writes a pending row per batch and day, with the old and new values, before it publishes. It also tags its commit with the batch and the days in the snapshot summary, a small map of notes that every Iceberg snapshot carries. <Cite id="iceberg--snapshot-summary-map" /> A retry looks for that tag to learn whether its own commit landed. Then it releases the old and new values it first recorded, not the current total. A later batch for the same day waits until then. The "After a restatement" board shows who reads the released rows.
 
 Reopening keeps one simple table but changes numbers people have already seen. Revisions keep that history and make every reader filter for the latest.
 

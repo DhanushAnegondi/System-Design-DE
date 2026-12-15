@@ -102,7 +102,7 @@ So the report runs on a copy. Each night an Apache Airflow job (Airflow runs tas
 
 If a step fails, run the job again: the report table keeps the last good copy. Our procedure does not catch errors, so a failure inside it rolls its transaction back, and a reader never sees a half-replaced table. <Cite id="snowflake--procedure-unhandled-error-rollback snowflake--read-committed-statement-view" />
 
-So that an older copy does not land on a newer one, we set Airflow's `max_active_runs` to 1 and start no run by hand while one runs. A dashboard reads the totals and their "data as of" in one query, so the date belongs to the numbers it shows. <Cite id="airflow--max-active-runs-per-dag snowflake--read-committed-statement-view" />
+So that two runs never overlap, we set Airflow's `max_active_runs` to 1 and start no run by hand while one runs. That does not stop an older run, cleared later, from publishing older data. So the procedure also refuses to publish when its export's start time is not newer than the report's "data as of". A dashboard reads the totals and their "data as of" in one query, so the date belongs to the numbers it shows. <Cite id="airflow--max-active-runs-per-dag snowflake--read-committed-statement-view" />
 
 </Reveal>
 
@@ -124,7 +124,7 @@ At this size, the report reads far more than it needs unless the store can pick 
 
 <SizeReport />
 
-A columnar table can read near the first figure. Reading each row in full is the second. A DynamoDB Scan pays its read units each time the report runs. These are estimates, taking 1 KB as 1,000 bytes. <Cite id="aws--dynamodb-unit-sizes snowflake--columnar-scans-referenced-columns" />
+A columnar table can read near the first figure. Reading each row in full is the second. A DynamoDB Scan pays its read units each time the report runs. It also reads each item at a different moment, even with strong reads, so its total matches no single cutoff. These are estimates, taking 1 KB as 1,000 bytes. <Cite id="aws--dynamodb-unit-sizes aws--dynamodb-scan-no-snapshot snowflake--columnar-scans-referenced-columns" />
 
 Now the sessions: 40,000 eventually consistent reads a second of 2 KB, spread over many ids. A DynamoDB partition is designed for at most 3,000 read units a second. The nightly copy is assumed to move 50 MB a second from end to end. <Cite id="aws--dynamodb-partition-maximum" />
 

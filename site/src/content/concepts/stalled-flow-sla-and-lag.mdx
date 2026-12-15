@@ -43,7 +43,7 @@ The lag grew in both partitions that kept receiving records, and the group showe
 
 In our run, lag did not fall when rows had reached the table but the offset was not yet committed.
 
-Our consumer saves rows, commits the database, and only then commits the offset. We stopped it between those two steps by closing it cleanly, not by crashing it. Three new rows were in the table, and lag still said 3 and 1. After the restart it read those records again. Each row is keyed by its topic, partition and offset, and an insert that finds the key does nothing, so there was no duplicate.
+Our consumer saves rows, commits the database, and only then commits the offset. We stopped it between those two steps by closing it cleanly, not by crashing it. Three new rows were in the table, and lag still said 3 and 1. After the restart it read those records again. Each row is keyed by its topic, partition and offset, and an insert that finds the key does nothing, so there was no duplicate. That key catches a record read twice. An outbox relay that publishes one event twice puts it at a new offset, so in production we also key on the event's own id. <Cite id="aws--outbox-duplicates-idempotent" />
 
 ### A count is not a waiting time
 
@@ -53,15 +53,15 @@ At 09:12 one partition had five records waiting, the first of them for a minute,
 
 <Waiting />
 
-So we also record the age of the first uncommitted record. A second consumer, with its own group name and no commits, seeks to the committed offset and takes the timestamp of the first record it gets, which can have a higher offset where there are gaps. A topic setting decides whether that timestamp is when the producer created the record or when the broker appended it. <Cite id="kafka--message-timestamp-create-or-append" /> Ours uses create time, and our script sets it to the event's own time, so time a dock spends holding an event counts too.
+So we also record the age of the first uncommitted record. A second consumer, with its own group name and no commits, seeks to the committed offset and takes the timestamp of the first record it gets, which can have a higher offset where there are gaps. A topic setting decides whether that timestamp is when the producer created the record or when the broker appended it. <Cite id="kafka--message-timestamp-create-or-append" /> Ours uses create time, and our script sets it to the event's own time, so time a dock spends holding an event counts too. To judge only the consumer, use the broker's append time (`LogAppendTime`) and keep the event time in the row for freshness.
 
-Our limit says a partition is behind when its first unread record has waited more than 5 minutes.
+Our limit says a partition is behind when its first unread record is more than 5 minutes old.
 
 ## Freshness: is anything arriving
 
 A stopped source adds nothing to a backlog, and lag is zero once the consumer catches up, so we also look at how old the newest data is.
 
-Freshness is our name for now minus the newest event time in the table. In our run we stopped sending while the consumer kept running. Both partitions showed no lag, and the newest event kept getting older, reaching 19 minutes at 08:40. Lag alone cannot see a stopped source.
+Freshness is our name for now minus the newest event time in the table. Event time comes from the device, and a fast clock can stamp an event in the future: that one event keeps its station fresh until real time passes the stamp. So the consumer should set aside an event stamped more than a small margin after it arrived, and only accepted events count. In our run we stopped sending while the consumer kept running. Both partitions showed no lag, and the newest event kept getting older, reaching 19 minutes at 08:40. Lag alone cannot see a stopped source.
 
 ### Ask about each station, not the table
 
@@ -81,7 +81,7 @@ Our limit says a station is silent when its newest event is more than 10 minutes
 
 A station can look silent because its events are still waiting to be read.
 
-Look at lag for the partition that station writes to. If there is lag, fix the consumer first. No lag rules out waiting records. It does not rule out a consumer that committed an offset without writing the rows.
+Look at lag for the partition that station writes to. If there is lag, fix the consumer first. Zero lag means nothing waits. The consumer may still have committed an offset without writing the rows.
 
 ## Deadlines: is the result there on time
 
@@ -118,6 +118,8 @@ A separate monitor job asks all these questions on its own schedule and tells a 
 
 The monitor must not depend on the pipeline it checks, and its own silence must raise an alarm.
 
+It also reads the app database. If the oldest unpublished outbox row keeps getting older while lag is zero, the relay has stopped: look there before blaming a station.
+
 ### Missing numbers are news
 
 A consumer that is not running publishes no metrics, so an alarm that waits for a bad value may never fire.
@@ -131,6 +133,8 @@ Amazon MSK (managed Kafka) emits consumer lag metrics only for a group that is `
 With delete retention, Kafka discards old log after the retention time, so a reader who stays away too long can lose data.
 
 The setting is described as a promise about how soon consumers must read. <Cite id="kafka--retention-is-a-read-deadline" /> Our reading is that it applies whether or not your group has read the records. Separately, a group that stays empty longer than the offsets retention period loses its committed offsets. <Cite id="kafka--committed-offsets-expire" />
+
+Either way the group has no valid position, and `auto.offset.reset`, `latest` by default, then starts at the end: unread records are skipped and lag shows 0. <Cite id="kafka--consumer-auto-offset-reset kafka--auto-offset-reset-default-latest" /> A running consumer does this within seconds and commits the new offset, so an alert may never see it. Set `auto.offset.reset` to `none`, so a consumer with no valid position stops with an error instead. <Cite id="kafka--auto-offset-reset-none" /> Also alert on a group with no committed offset, or one older than the oldest record Kafka still holds.
 
 ### The same idea elsewhere
 

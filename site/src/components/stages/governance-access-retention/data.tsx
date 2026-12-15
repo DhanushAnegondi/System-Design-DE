@@ -23,7 +23,7 @@ export const Clocks = () => (
     caption="How long each layer keeps old data, and what ends it"
     rows={[
       { Layer: "Iceberg snapshots", "Old data stays until": "an expiry run removes the snapshot: older than 5 days by default, and never one a branch or tag still references", "What ends it": "our daily run at 02:00, with no tags" },
-      { Layer: "Delta Lake files", "Old data stays until": "VACUUM, which is not triggered automatically and keeps unreferenced files 7 days by default", "What ends it": "a VACUUM run; with deletion vectors some operations mark rows removed without rewriting the file" },
+      { Layer: "Delta Lake files", "Old data stays until": "VACUUM, which is not triggered automatically and keeps unreferenced files 7 days by default", "What ends it": "a VACUUM run. With deletion vectors, DELETE can mark rows without rewriting their files: first run REORG TABLE ... APPLY (PURGE) to rewrite those files, then VACUUM once the retention period has passed since the purge" },
       { Layer: "Snowflake tables", "Old data stays until": "Time Travel ends (1 day by default, up to 90 on Enterprise Edition), then 7 days of Fail-safe on a permanent table", "What ends it": "Fail-safe is not configurable and only Snowflake can recover from it; a transient table has none; a long Time Travel query delays it" },
       { Layer: "S3 object versions", "Old data stays until": "a delete without a version ID, or lifecycle expiry of a current version, only adds a delete marker", "What ends it": "NoncurrentVersionExpiration, or a delete by version ID" },
       { Layer: "Raw files", "Old data stays until": "nothing in table expiry touches them", "What ends it": "our job rewrites them without the rider, or they expire by policy" },

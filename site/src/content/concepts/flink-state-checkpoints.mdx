@@ -82,15 +82,15 @@ With `EXACTLY_ONCE`, readers must read committed data only: set `isolation.level
 
 <Reveal label="Show the timeout arithmetic">
 
-- The broker refuses a producer timeout above `transaction.max.timeout.ms`, which is 15 minutes by default.
+- Flink's `KafkaSink` asks for a 1 hour timeout unless you set one. The broker refuses a producer timeout above `transaction.max.timeout.ms`, which is 15 minutes by default. So on a default broker the exactly-once sink fails to start until one of the two changes.
 - Estimate: a 2 minute longest checkpoint and a 20 minute longest restart are 22 minutes. A one minute interval adds another minute of open transaction, for 23 minutes before headroom.
 - Check the largest transaction age through a recovery. Choose a timeout with margin, and raise the broker ceiling if it is below that value.
 
-<Cite id="kafka--transaction-timeout kafka--transaction-max-timeout-default flink--kafka-sink-transaction-timeout-data-loss" />
+<Cite id="flink--kafka-sink-default-transaction-timeout kafka--transaction-timeout kafka--transaction-max-timeout-default flink--kafka-sink-transaction-timeout-data-loss" />
 
 </Reveal>
 
-**Writing to a database.** The docs say the DataStream JDBC sink (JDBC is Java's database connection) is at least once, and that upsert or idempotent SQL gives the effect of exactly once. It sends its batch when a checkpoint starts, among other triggers. The SQL JDBC sink upserts when the table declares a primary key, and appends otherwise. The Flink 2.3 docs list no JDBC connector for 2.3 yet, so check which connector fits your version. <Cite id="flink--jdbc-datastream-at-least-once flink--jdbc-flushes-at-checkpoint flink--jdbc-upsert-with-primary-key flink--jdbc-no-connector-for-2-3" />
+**Writing to a database.** The DataStream JDBC sink (JDBC is Java's database connection) built with `JdbcSink.sink` is at least once, and the docs say upsert or idempotent SQL gives the effect of exactly once. `JdbcSink.exactlyOnceSink` is exactly once through XA transactions (a standard two-phase commit), which the database and its driver must support. The at-least-once sink sends its batch when a checkpoint starts, among other triggers. The SQL JDBC sink upserts when the table declares a primary key, and appends otherwise. The Flink 2.3 docs list no JDBC connector for 2.3 yet, so check which connector fits your version. <Cite id="flink--jdbc-datastream-at-least-once flink--jdbc-exactly-once-xa flink--jdbc-flushes-at-checkpoint flink--jdbc-upsert-with-primary-key flink--jdbc-no-connector-for-2-3" />
 
 <Reveal label="Show what changes when several inputs meet">
 
@@ -121,7 +121,7 @@ On a test job, four experiments show how yours behaves.
 - Kill a TaskManager (a worker process) mid-run: expect the final counts to match a batch count of the topic.
 - Read the output once with each isolation level: with a transactional sink and a failure, expect the uncommitted reader to see more.
 - Take a savepoint (a snapshot you keep on purpose), change a step, and try the restore before production does.
-- Stop the job for longer than a test transaction timeout, then look for what is missing.
+- Cut the job off from Kafka just after a checkpoint completes, so its commit cannot arrive. Reconnect after more than a short test transaction timeout, then look for what is missing. A plain stop loses nothing: input after the last checkpoint is read again.
 
 </section>
 
@@ -132,6 +132,8 @@ On a test job, four experiments show how yours behaves.
 The production board at the top shows our design: a Flink job that upserts one row per station into PostgreSQL, and saves checkpoints to an object store.
 
 That database write needs a JDBC connector that matches your Flink version.
+
+Estimate a cold restore and the time to drain its backlog in [Deduplicate 1M events/s](/questions/dedup-a-million-events-per-second/).
 
 A key stops a second row, not an older value landing last. So the upsert rests on our rules: one live job writes the table (stop or fence the old one first), a replay computes the same counts (no machine clock, no outside lookups), and the job catches up. Until then readers can see a count go back. If you cannot hold all three, use a sink that accepts only newer versions, or a transaction. A key also leaves repeats already in the source inside the count: [remove those](/concepts/windowed-deduplication/) separately.
 

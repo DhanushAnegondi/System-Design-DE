@@ -31,6 +31,7 @@ cards:
 - flink--checkpoints-recover-state-positions
 - flink--late-data-side-output
 - flink--window-created-on-first-element
+- flink--watermark-generator-from-elements
 - flink--watermark-generator-sees-every-event
 - aws--dynamodb-conditional-put-no-overwrite
 - aws--dynamodb-attribute-not-exists

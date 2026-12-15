@@ -27,12 +27,13 @@ cards:
 - snowflake--three-key-layers
 - snowflake--virtual-warehouse-compute-cluster
 - snowflake--cloud-services-coordinates
-- snowflake--iceberg-external-storage
 - airflow--max-active-tasks-per-dag
 - airflow--parallelism-per-scheduler
 - airflow--default-pool-128
 - airflow--default-task-retries-zero
 - airflow--heartbeat-timeout-fails-or-retries
+- snowflake--iceberg-external-volume-own-storage
+- snowflake--iceberg-snowflake-storage-option
 components: [C2, C3]
 versions: {iceberg: 'latest', airflow: 'stable', snowflake: 'latest', aws: 'latest'}
 evidence: docs

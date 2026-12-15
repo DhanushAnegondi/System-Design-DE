@@ -1,0 +1,310 @@
+<section data-section="need">
+
+## The problem
+
+An analytics team wants every order from the shop's PostgreSQL database in the lake within a minute: new orders, every status change and every deletion.
+
+Polling the table with a "last updated" watermark, as in [full and incremental loads](/concepts/full-and-incremental-loads/), misses rows that are deleted and the changes between two polls. A warehouse stream, as in [change data capture with Snowflake streams](/concepts/cdc-wal-debezium/), only works once the data is already in Snowflake.
+
+**Log-based change data capture (CDC)** reads the database's own record of every committed change instead. In PostgreSQL that record is the **write-ahead log (WAL)**: every change is written there before the table itself is changed. PostgreSQL can decode it for you, so a small program of your own can read every change.
+
+Our example follows orders 4821 to 4825 through PostgreSQL 19 and a Python consumer, into a copy of the table merged in DuckDB.
+
+**Requirements**
+
+- Every insert, update, delete and `TRUNCATE` reaches the target in commit order, with nothing lost or applied twice after a restart.
+- A stopped consumer must not fill the source database's disk.
+- A new column reaches the target without a stop.
+
+</section>
+
+<section data-section="flow">
+
+## From the WAL to a decoded change
+
+### Logical decoding, publications and slots
+
+**Logical decoding** turns WAL records, which describe changes to disk pages, into a stream of row changes. <Cite id="postgres--logical-decoding-wal" /> An **output plugin** chooses the format of that stream. <Cite id="postgres--logical-decoding-output-plugins" /> `pgoutput` is the plugin built into PostgreSQL, the one its own logical replication uses. <Cite id="postgres--pgoutput-standard-plugin" />
+
+A **publication** names the tables whose changes are sent; <Cite id="postgres--publication-change-set" /> here it holds `orders` alone.
+
+A **replication slot** is the reader's bookmark in the WAL, and it keeps two positions. A position in the WAL is a **log sequence number (LSN)**: a byte offset that grows with every record written, shown as two hexadecimal numbers such as `0/01BF9680`. <Cite id="postgres--lsn-increases-monotonically" />
+
+- `confirmed_flush_lsn`: the reader has confirmed every transaction committed before it, and the slot will not send those again. <Cite id="postgres--slot-confirmed-flush-lsn" />
+- `restart_lsn`: the oldest WAL the reader may still need. Checkpoints keep the WAL after it, even while nothing is connected. <Cite id="postgres--slot-restart-lsn-oldest-wal postgres--replication-slot-retains-wal" />
+
+### Snapshot, then stream
+
+The WAL does not hold the table's whole history, so the reader first copies every row, and the copy must meet the stream exactly. Created over a replication connection with `CREATE_REPLICATION_SLOT ... (SNAPSHOT 'export')`, a slot exports a snapshot of the database at its starting point, its **consistent point**. <Cite id="postgres--create-slot-export-snapshot" /> A copy read under that snapshot shows the state after which every change is in the stream. <Cite id="postgres--logical-exported-snapshot-handoff" /> Another session joins it with `SET TRANSACTION SNAPSHOT`. <Cite id="postgres--set-transaction-snapshot" />
+
+The slot started at `0/01BF9680`. While the copy ran, an insert of 4824 committed: the copy held 3 rows while the table already had 4. The insert came as the first transaction of the stream, at `0/01BF9728`. Nothing was in both, and nothing in neither.
+
+### Reading the slot
+
+The consumer reads with `pg_logical_slot_peek_binary_changes`, which stops at the first commit past 10,000 messages, so a larger transaction still comes whole. <Cite id="postgres--logical-peek-upto-nchanges" /> A peek does not consume: the same changes come back on the next call, until the slot is advanced. <Cite id="postgres--logical-peek-not-consumed" /> `pgoutput` needs a protocol version and a publication name, <Cite id="postgres--pgoutput-version-and-publications" /> and sends what `pg_logical_emit_message` writes only with `messages` on. <Cite id="postgres--pgoutput-messages-option" />
+
+<Reveal label="Show the peek">
+
+<PgCard step="peek" />
+
+</Reveal>
+
+Each row holds one binary message. Its first byte names it:
+
+- `B` **Begin**, with the final LSN of the transaction; `C` **Commit**, with the commit LSN and the end LSN. <Cite id="postgres--logicalrep-begin-commit-lsn" /> Everything between them is one transaction. <Cite id="postgres--logicalrep-transactions-one-by-one" />
+- `R` **Relation**: a table's columns, with a flag on each key column. <Cite id="postgres--logicalrep-relation-key-flag" />
+- `I`, `U`, `D`: an insert, update or delete. Each carries its row as a list of columns, the new row marked `N`.
+- `T` **Truncate**, sent by default, <Cite id="postgres--logicalrep-truncate-message postgres--publication-publish-truncate-default" /> and `M` **Message**, outside any transaction if not transactional. <Cite id="postgres--logical-message-transactional" />
+
+Transactions come in commit order, and a rolled-back one never comes at all. <Cite id="postgres--logical-decoded-commit-order" />
+
+### What an update or delete carries: replica identity
+
+The WAL logs only enough of the old row to find it again. **REPLICA IDENTITY** sets how much. <Cite id="postgres--replica-identity-wal" /> `DEFAULT` logs the old primary key; `FULL` logs every old column. <Cite id="postgres--replica-identity-default-full" />
+
+In the stream, an update carries a key tuple `K` only when the key changed, and an old tuple `O` only under `FULL`. <Cite id="postgres--logicalrep-update-old-key-or-tuple" /> A delete carries `K` under `DEFAULT`, or `O` under `FULL`. <Cite id="postgres--logicalrep-delete-key-or-old" />
+
+<Reveal label="Show the old and new tuples for five changes">
+
+<Identity />
+
+The delete of 4822 shows the cost: only its `order_id` came, every other column null. A sink can read only the key from it.
+
+</Reveal>
+
+### Large values: the 'u' marker
+
+PostgreSQL moves a value out of the row once the row is wider than about 2 kB; this is called **TOAST**. <Cite id="postgres--toast-threshold-2kb" /> When an update leaves such a value unchanged, the stream marks the column `u` and sends no value. <Cite id="postgres--logical-unchanged-toast-not-sent" />
+
+When only the status of 4823 changed, its 13,200-character invoice came as `u`. Under `FULL`, its next update carried the invoice in the old tuple, and the new tuple still marked it `u`. A sink that reads `u` as null erases the invoice.
+
+### Transactions and new columns
+
+The insert of 4825 and the refund of 4821 came between one Begin and one Commit, with commit LSN `0/01BF9CF8`. A sink that applies whole transactions never shows half of one.
+
+Logical replication sends no DDL. <Cite id="postgres--logical-ddl-not-replicated" /> A Relation message comes before a table's first change in a session, and again once its definition changes. <Cite id="postgres--logicalrep-relation-before-dml" /> After `ADD COLUMN channel text DEFAULT 'web'` nothing came, even for rows the default changed. 4825's next update came after a Relation message with 7 columns instead of 6, and the consumer added `channel` to the target. 4821 held null there until the next copy: backfill such rows from a copy.
+
+</section>
+
+<section data-section="resilience">
+
+## Restarts, duplicates and the merge
+
+A slot sends each change once in normal operation, but it can send recent changes again, and the client must cope. <Cite id="postgres--logical-slot-once-and-resend postgres--logical-client-handles-repeats" />
+
+### Advance only after the batch commits
+
+`pg_replication_slot_advance` moves the slot's confirmed position forward, never back. <Cite id="postgres--replication-slot-advance" /> So the consumer advances only once a batch is safe in the target.
+
+<Reveal label="Show the advance">
+
+<PgCard step="advance" />
+
+</Reveal>
+
+Batch 2 merged the 7 streamed transactions and committed; only then did the slot move from `0/01BF9680` to `0/01BFA840`.
+
+Updates of 4823 and 4824 were merged as batch 3, then the consumer died before its advance. The slot still confirmed `0/01BFA840`, so the next peek returned both transactions again, with the same commit LSNs. A server crash can do the same: the slot's position is written to disk only at a checkpoint. <Cite id="postgres--logical-slot-once-and-resend" />
+
+### Merge by commit LSN
+
+Transactions are decoded in commit order, and an LSN grows with every WAL record. <Cite id="postgres--logical-decoded-commit-order postgres--lsn-increases-monotonically" /> So of two commits that change a row, the later one has the larger commit LSN. The sink keeps, per key, the commit LSN of the change it applied:
+
+1. It first fills each `u` column: from the old tuple, else the batch's last change to the row, else the stored row.
+2. It keeps the last change per key, by commit LSN, then by place in the transaction.
+3. It skips any change whose commit LSN is not larger than the one stored. Copied rows are stored one below the consistent point, as a commit can start exactly there.
+4. It flags a delete, never removes the row; an update whose `K` or `O` holds another key flags that key, a `TRUNCATE` every row before it.
+
+<Reveal label="Show the merge SQL and each batch">
+
+<Card step="latest" />
+
+<Card step="merge" />
+
+<Card step="truncate" />
+
+<Batches />
+
+Batch 4 is that resend: 2 changes, both skipped. Batch 8 runs batch 2 again after the table has moved on, as a rerun of an old load would, and all 5 keys are skipped. The same batches through a merge without the LSN check and the `u` rule bring 4821, 4823, 4824 and 4825 back after the `TRUNCATE`, 4823 at paid with no invoice.
+
+</Reveal>
+
+<Reveal label="Show five cases a merge must get right">
+
+<Cases />
+
+The consumer passes over messages it does not use, since any session can write one, and stops at a message kind it cannot read. Keeping the last change per key before filling `u` would have left 4826 with no invoice and 4827 with the old one.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## How much WAL a slot holds
+
+A slot holds every WAL byte from its `restart_lsn` on, whatever table it came from.
+
+### A running consumer that holds WAL
+
+When the published tables are quiet, a peek returns nothing to confirm. 40,000 rows written to `clicks`, outside the publication, left its confirmed position at `0/01BFDDD0`, holding 15.2 MiB.
+
+A **heartbeat**, a message the consumer writes with `pg_logical_emit_message`, gives it a commit to confirm. <Cite id="postgres--logical-emit-message" /> The first beat moved the confirmed position to `0/02B32838` at once, yet the slot still held 15.2 MiB. The WAL goes when `restart_lsn` moves, after the decoder reads a record of the running transactions, which PostgreSQL writes from time to time. <Cite id="postgres--log-standby-snapshot" /> After `pg_log_standby_snapshot()` wrote one, the next beat left 168 B. Advancing to the flush LSN read before an empty peek works too, with no write. <Cite id="postgres--replication-slot-advance" />
+
+### An unread slot, and the cap
+
+`max_slot_wal_keep_size` caps the WAL a slot may hold. Past it, a checkpoint may remove that WAL, and the slot is invalidated. <Cite id="postgres--max-slot-wal-keep-size-removal postgres--slot-invalidation-wal-removed" /> With nothing reading it and the cap at 64 MiB, the slot grew to 76.0 MiB. Past the cap it is `unreserved` and `safe_wal_size` is below zero. The next checkpoint removed the WAL: `wal_status` is `lost` and `restart_lsn` is null.
+
+<Reveal label="Show the slot readings">
+
+<Quiet />
+
+An open transaction that has written stops `restart_lsn` at its start, whatever table it writes: with one session `idle in transaction`, the confirmed slot held 15.2 MiB until it committed.
+
+<Stall />
+
+</Reveal>
+
+<Reveal label="Show what a lost slot does when the consumer comes back">
+
+The next peek failed with SQLSTATE 55000: can no longer access replication slot "orders_slot", because it was invalidated due to "wal_removed". The only way on is a new slot and a new copy.
+
+The new slot started at `0/08667990`, and its copy of every column held 4821, 4823 and 4825. Order 4824 was deleted while nothing read the slot, and that change was in the WAL the checkpoint removed. A copy has no row for it and no delete, so the merged table still showed it as live. Only a comparison of keys finds it:
+
+<Card step="reconcile" />
+
+</Reveal>
+
+Without a cap the slot keeps everything until the WAL disk is full, and PostgreSQL may then panic and stop. <Cite id="postgres--wal-disk-full-panic" /> A stop costs the WAL rate times its length:
+
+<Sizing />
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+<Reveal label="Show the slot query">
+
+<PgCard step="slot" />
+
+</Reveal>
+
+- **WAL held.** Page when `retained_bytes` passes a limit set from the free disk, or `wal_status` is `unreserved` or `lost`. `extended` only means more than `max_wal_size` is held. <Cite id="postgres--slot-wal-status-values postgres--slot-wal-status-extended" />
+- **Room left.** `safe_wal_size` is how many bytes can still be written before the slot is in danger. It is empty when there is no cap. <Cite id="postgres--slot-safe-wal-size" />
+- **A slot that does not move.** `confirmed_flush_lsn` stuck: check the heartbeat. Only `restart_lsn` stuck: find the oldest `xact_start` in `pg_stat_activity`.
+- **The target.** After a new snapshot, every live row must equal the copy, column by column.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+### The design
+
+- **Source.** `wal_level = logical`, or `replica` in PostgreSQL 19 once a logical slot exists; <Cite id="postgres--logical-decoding-wal-level" /> a publication; `max_slot_wal_keep_size` well below the free WAL disk, as it applies only at checkpoints. <Cite id="postgres--max-slot-wal-keep-size-removal postgres--max-slot-wal-keep-size-checkpoint" /> By default there is no cap. <Cite id="postgres--max-slot-wal-keep-size" />
+- **Consumer.** Stream with `START_REPLICATION`; <Cite id="postgres--start-replication-logical" /> the consumer here polls, to keep its code short. Commit each batch, ending on a Commit, to a raw change table, keeping which columns came as `u`, then confirm; a heartbeat every second.
+- **Merge.** The four rules above, run from the raw change table, so any batch can run again safely. How a change log becomes current and history tables in the lake is on [CDC to lakehouse](/concepts/cdc-to-lakehouse/).
+- **A Kafka topic, if any.** Write a delete as a tombstone, the key with a null value, so compaction drops it. <Cite id="kafka--compaction-tombstone-delete" />
+- **Check.** The slot query, every minute.
+
+### Which capture to use
+
+<Reveal label="Show five ways to capture changes">
+
+<Compare />
+
+A CDC connector on Kafka Connect reads the same kind of slot; the slot checks above apply to it too.
+
+</Reveal>
+
+For the wider choice, see [ingestion patterns](/concepts/ingestion-patterns/); as an interview question, [replicate an OLTP database to the lake](/questions/replicate-oltp-to-lake/).
+
+### What breaks, and how you repair it
+
+<Reveal label="Show what breaks, how you notice and how you repair it">
+
+- **A slot that fills the disk.** Sign: free space on the WAL volume falls, `retained_bytes` climbs. Repair: start the reader, or add the heartbeat; as a last resort drop the slot and take a new snapshot.
+- **A transaction left open.** Sign: `restart_lsn` stuck while `confirmed_flush_lsn` moves, and a session `idle in transaction` with a `backend_xid` and an old `xact_start`. Repair: end it, and set `idle_in_transaction_session_timeout`. <Cite id="postgres--idle-in-transaction-timeout" />
+- **A source failover.** A slot lives on the primary. From PostgreSQL 17, create it with `FAILOVER` and turn on `sync_replication_slots` at the standby, <Cite id="postgres--create-slot-failover-17 postgres--failover-slot-sync" /> with `primary_slot_name` set, `hot_standby_feedback` on and a `dbname` in `primary_conninfo`; <Cite id="postgres--slot-sync-prerequisites" /> name that physical slot in `synchronized_standby_slots` on the primary, so the consumer cannot get ahead of the standby. <Cite id="postgres--synchronized-standby-slots" /> Without that setup the new primary needs a new slot, a copy and a reconcile, and an asynchronous failover can lose commits the target already holds. <Cite id="postgres--pg16-async-failover-data-loss" /> New commits can then reuse their LSNs, so reset the stored positions first, then copy again and reconcile; otherwise rule 3 skips copied rows and new commits.
+- **A lost slot.** Sign: `wal_status` is `lost`; the next read fails with SQLSTATE 55000. Repair: drop it, create a new slot with an exported snapshot, copy, and reconcile deletes.
+- **Duplicates after a restart.** Sign: the same key, commit LSN and position in the transaction twice in the raw table. Repair: the merge by commit LSN; nothing to do at the source.
+- **A large value erased or stale.** Sign: an invoice that went null, or back to an old one, on an update that did not touch it. Repair: rule 1. `REPLICA IDENTITY FULL` puts the value in the old tuple, which helps only a consumer that reads it, at the cost of more WAL.
+- **A table without a primary key.** Sign: the application's updates fail as soon as the table joins the publication. On a table without a primary key, added to the publication, an UPDATE failed with SQLSTATE 55000: cannot update table "order_notes" because it does not have a replica identity and publishes updates. Repair: add a primary key first, or set `REPLICA IDENTITY FULL`. <Cite id="postgres--publication-no-identity-update-error" />
+- **A dropped or retyped column.** Sign: a Relation message whose columns differ from the target's. Repair: agree changes with the source team first, as in [an upstream schema change](/questions/upstream-schema-change/).
+
+</Reveal>
+
+### When not to use it
+
+Skip it for a table you can copy in full each night, or when daily state is enough. Without replication rights, use triggers into a change table, at one more row written for each row changed, <Cite id="postgres--trigger-for-each-row postgres--trigger-events" /> or poll a watermark.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+<Reveal question="The consumer was down all weekend. What happened at the source, and what do you do on Monday?">
+
+**Strong:** the slot kept every WAL byte since Friday, so the WAL disk grew. If it stayed under `max_slot_wal_keep_size`, the consumer resumes and reads the backlog. If the slot was lost, create a new slot, copy under its snapshot and reconcile deletes, because a copy cannot show a deleted row.
+
+**Weak:** "The slot buffers it, so nothing happens."
+
+</Reveal>
+
+<Reveal question="How do you make the target exactly once?">
+
+**Strong:** accept that the slot can send a transaction again and make the write idempotent: keep the largest commit LSN per key, skip anything not newer, flag deletes, commit the batch, and only then advance the slot.
+
+**Weak:** "Advance the slot before writing, so nothing comes twice." That loses the batch if the writer then crashes.
+
+</Reveal>
+
+<Reveal question="Why is there no old row on an update?">
+
+**Strong:** the table uses `REPLICA IDENTITY DEFAULT`, which logs the old key only, and the key did not change, so the update carries neither `K` nor `O`. Set `FULL` if a consumer needs the old values, and pay for the extra WAL.
+
+**Weak:** "The decoder dropped it."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes, write each answer before you open it, and check the arithmetic.
+
+<Reveal question="1. A slot's restart_lsn is 0/03000000 and the current LSN is 0/05800000. How much WAL does the slot hold?">
+
+0x05800000 − 0x03000000 = 0x02800000 = 41,943,040 bytes, which is 40 MiB.
+
+</Reveal>
+
+<Reveal question="2. A consumer merges a batch every 30 seconds and advances after each commit. The table changes 800 times a second. It crashes just after a commit, before the advance. At most how many changes come again, and with a batch every 5 seconds?">
+
+Up to 30 × 800 = 24,000 changes: the whole batch it merged. With 5 seconds, up to 5 × 800 = 4,000.
+
+</Reveal>
+
+<Reveal question="3. The target holds order 4821 as shipped at commit LSN 0/0200. A batch brings 4821 paid at 0/0150, refunded at 0/0280 and paid at 0/0150 again. What does the target hold after the merge?">
+
+The last in the batch is refunded at 0/0280, which is larger than 0/0200, so 4821 becomes refunded at 0/0280. The two older changes are dropped.
+
+</Reveal>
+
+<Reveal question="4. The source writes 3 GB of WAL an hour. The WAL disk has 200 GB free and max_slot_wal_keep_size is 150 GB. The consumer stops. When is the slot lost, and what happens if there is no cap?">
+
+After about 150 ÷ 3 = 50 hours the slot passes the cap, and the next checkpoint removes its WAL. With no cap the slot keeps it all: after about 200 ÷ 3, near 67 hours, the WAL disk is full, and PostgreSQL may panic and shut down.
+
+</Reveal>
+
+<Reveal question="5. An update brings invoice as u. Earlier in the batch, a change to that order set a new invoice. What must the merge write?">
+
+That new invoice. The `u` means this update did not change it; the stored value is older. Only when no change in the batch sent the invoice does the merge keep the stored one.
+
+</Reveal>
+
+</section>

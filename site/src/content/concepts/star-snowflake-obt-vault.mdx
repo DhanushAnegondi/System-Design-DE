@@ -6,7 +6,7 @@ Finance at a software company asks a simple question: how many euros did we invo
 
 You have invoices, the accounts they belong to and the plans they bill. You can lay those facts out in more than one way. The layout decides how many tables the question has to join, and how many rows one correction has to rewrite.
 
-This page compares three layouts on the same rows, run on PostgreSQL.
+We run three reporting layouts on PostgreSQL.
 
 </section>
 
@@ -80,6 +80,10 @@ Our rule of thumb: start with a star. Split a dimension only for one of the reas
 
 ### Size and rewrites in the run
 
+In our 300-invoice PostgreSQL run, the wide table started smallest and the region correction rewrote the most rows in it.
+
+<Reveal label="Show the measured table sizes and rewrites">
+
 These numbers come from a second, larger set of rows: 300 invoices, 20 accounts, 3 countries and 3 plans, on PostgreSQL 16. <Cite id="postgres--pg16-total-relation-size" /> They say nothing about speed or cost on a warehouse that stores columns separately.
 
 <Sizes />
@@ -87,6 +91,8 @@ These numbers come from a second, larger set of rows: 300 invoices, 20 accounts,
 PostgreSQL does not remove an old row version as soon as an update replaces it. <Cite id="postgres--pg16-update-keeps-old-row-version" /> So we corrected Germany's region on the 300 rows and measured each table before, after, and after cleaning:
 
 <Rewrite />
+
+</Reveal>
 
 ### How you notice a wrong shape
 
@@ -110,11 +116,11 @@ The query you give it decides what it shows. Join on the invoice's row key for t
 
 On standard Snowflake tables a declared primary key is not enforced. <Cite id="snowflake--constraints-not-enforced" /> The load must check that each row key appears once in the dimension, because a duplicate there repeats invoices in the join.
 
-**Data Vault** is a fourth shape you may be asked about. Databricks says the integrated middle layer of a warehouse (its "silver" layer) often follows third normal form or a Data Vault model. <Cite id="databricks--data-vault-or-3nf-in-silver" /> Reporting tables (data marts), often dimensional, sit on top of it. This page does not teach how to build a vault.
+A **Data Vault** combines source data in silver. **Hubs** hold business keys like account IDs. **Links** connect hubs. **Satellites** record changes to a hub or link with the load time and source. <Cite id="databricks--data-vault-or-3nf-in-silver databricks--vault-hubs-links-satellites" /> New versions are appended, so you can trace changes back to their sources. Loads can run in parallel. Reports use a star built from the vault to save joins. <Cite id="automatedv--parallel-vault-loads" />
 
 ### What copying costs at scale
 
-An estimate from stated assumptions, counting only the account attributes, not whole tables:
+This estimate counts account attributes in the reporting layouts.
 
 <Size />
 
@@ -144,9 +150,11 @@ Accounts as (row key, account, country, seats): (1, A1, DE, 10), (2, A2, FR, 5),
 
 Invoices as (invoice, account row key, plan, euros): (i1, 1, team, 100), (i2, 1, team, 50), (i3, 2, annual, 1200), (i4, 3, team, 70), (i5, 3, annual, 600), (i6, 1, annual, 300), (i7, 4, team, 80).
 
-<Reveal question="1. For euros by region and billing period, how many joins does each shape need, and what is the result?">
+<Reveal question="1. For euros by region and billing period, give each reporting layout's join count and totals. Where could you combine billing and CRM?">
 
 Star 2 (`dim_account`, `dim_plan`), snowflake shape 3, one big table none. EMEA monthly 230, EMEA annual 1500, AMER monthly 70, AMER annual 600: total 2400.
+
+If billing and CRM arrive separately and you need to trace their changes, integrate them in a vault and build the reporting star from it.
 
 </Reveal>
 

@@ -123,6 +123,9 @@ def test_correction_rechecks_the_stored_day(cap: Any) -> None:
     assert s["after"] == [["x1", "2026-03-02", 1, 1]]  # id, day, rides, routes
     assert "start again" in s["rerun"]["message"]
     assert s["old_file_held"] == ["x1"]
+    # a deleted ride keeps its key, and a late correction is held, not written
+    assert "hold the correction" in s["after_delete"]["message"]
+    assert s["after_delete"]["rides"] == 0
 
 
 def test_overwriting_only_present_days_keeps_the_old_day(cap: Any) -> None:

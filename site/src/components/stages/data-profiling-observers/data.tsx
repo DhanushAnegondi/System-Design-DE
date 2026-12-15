@@ -57,7 +57,7 @@ export function HardRules() {
       rows={[
         row("ids", "a ride id is repeated or missing"),
         row("other_day", "a ride day is missing or differs from the batch's day"),
-        row("fare_missing", "a ride has no fare"),
+        row("fare_missing", "a ride has no fare, a fare below 0, or NaN"),
       ]}
     />
   );

@@ -378,6 +378,9 @@ const ChartCore = memo(function ChartCore({
     setIsLoaded(animationDuration <= 0 && status !== "loading");
   }
 
+  // Bars after the first start late, so the reveal ends that much later.
+  const staggerMs = data.length > 1 ? animationDuration * 0.4 : 0;
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: revealSignature
   useEffect(() => {
     // While loading, hold the skeleton (no reveal, no interaction). When
@@ -385,12 +388,11 @@ const ChartCore = memo(function ChartCore({
     if (status === "loading") {
       return;
     }
-    const staggerMs = data.length > 1 ? animationDuration * 0.4 : 0;
     const timer = setTimeout(() => {
       setIsLoaded(true);
     }, animationDuration + staggerMs);
     return () => clearTimeout(timer);
-  }, [animationDuration, revealSignature, status]);
+  }, [animationDuration, revealSignature, staggerMs, status]);
 
   useEffect(() => {
     onPhaseChange?.(isLoaded ? "ready" : "revealing");

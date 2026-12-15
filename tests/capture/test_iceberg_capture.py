@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pyarrow.parquet as pq
 import pytest
@@ -132,8 +132,17 @@ class Capture:
         found: Rows = []
         for entry in self.current_files(variant, step):
             table = pq.ParquetFile(self.local(entry["path"])).read(columns=columns)
-            found += [{c: _text(row[c]) for c in columns} for row in table.to_pylist()]
+            for row in table.to_pylist():
+                texts = {c: _text(row[c]) for c in columns}
+                # The orders fill every column; an empty one would not be a row of the extract.
+                assert None not in texts.values(), texts
+                found.append(cast("dict[str, str]", texts))
         return found
+
+    def counted(self, variant: str, step: str) -> Rows:
+        """The rows that count at a step: the checks and the report read only these."""
+        rows = self.rows(variant, step, [*COLUMNS, "counted"])
+        return [{c: r[c] for c in COLUMNS} for r in rows if r["counted"] == "True"]
 
 
 @pytest.fixture(scope="session")
@@ -144,7 +153,10 @@ def fresh(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return out
 
 
-SOURCES = ["fresh"] + (["committed"] if (COMMITTED / "iceberg").is_dir() else [])
+# A fresh capture runs Spark in Docker; the committed one is read from disk.
+SOURCES = [pytest.param("fresh", marks=pytest.mark.docker)] + (
+    ["committed"] if (COMMITTED / "iceberg").is_dir() else []
+)
 
 
 @pytest.fixture(scope="session", params=SOURCES)
@@ -317,18 +329,23 @@ def test_dq2_backdated_refund_reaches_the_target(capture: Capture) -> None:
     assert status("load_0003_run1") == ["refunded"]
 
 
-def test_dq4_backfill_changes_only_day_1(capture: Capture) -> None:
+def test_dq4_backfill_keeps_day_1_and_marks_the_quick_cancellations(capture: Capture) -> None:
     before = capture.rows("idempotent", "load_0003_run2")
-    after = capture.rows("idempotent", "backfill")
-    assert len(day(before, DAY1)) - len(day(after, DAY1)) == 6
-    assert set(by_id(before)) - set(by_id(after)) == DQ4
-    assert day(after, DAY2) == day(before, DAY2)
-    assert set(day(after, DAY1)) < set(day(before, DAY1))
+    flagged = capture.rows("idempotent", "backfill", [*COLUMNS, "counted"])
+    after = [{c: r[c] for c in COLUMNS} for r in flagged]
+    # Every order stays: a replayed older batch must find the excluded ones, or it inserts
+    # them again.
+    assert sorted(map(key, after)) == sorted(map(key, before))
+    assert {r["order_id"] for r in flagged if r["counted"] == "False"} == DQ4
+    assert {r["counted"] for r in flagged} == {"True", "False"}
+    counted = capture.counted("idempotent", "backfill")
+    assert set(by_id(before)) - set(by_id(counted)) == DQ4
+    assert day(counted, DAY2) == day(before, DAY2)
 
     naive_before = capture.rows("naive", "load_0003_run2")
     naive_after = capture.rows("naive", "backfill")
-    corrected = len(day(truth("after_load_0003"), DAY1)) - 6
-    assert len(day(naive_after, DAY1)) - len(day(naive_before, DAY1)) == corrected
+    whole_day = len(day(truth("after_load_0003"), DAY1))
+    assert len(day(naive_after, DAY1)) - len(day(naive_before, DAY1)) == whole_day
     assert set(by_id(naive_after)) >= DQ4
     assert day(naive_after, DAY2) == day(naive_before, DAY2)
 
@@ -336,7 +353,7 @@ def test_dq4_backfill_changes_only_day_1(capture: Capture) -> None:
 def test_verify_results_match_the_data_files(capture: Capture) -> None:
     for variant, steps in STEPS.items():
         for step in steps:
-            rows = capture.rows(variant, step)
+            rows = capture.counted(variant, step)
             [totals] = capture.json(variant, step, "verify.json")["010_totals"]
             assert totals["row_count"] == len(rows), (variant, step)
             assert Decimal(totals["amount"]) == amount(rows), (variant, step)
@@ -484,6 +501,7 @@ def order(order_id: str, status: str, minute: int) -> dict[str, Any]:
         "updated_at": placed + timedelta(minutes=minute),
         "_load_id": "test",
         "_extracted_at": placed,
+        "counted": True,
     }
 
 
@@ -514,6 +532,7 @@ def inputs_copy(tmp_path: Path) -> Path:
     return captured
 
 
+@pytest.mark.docker
 def test_dq2_without_the_overlap_the_target_keeps_paid(tmp_path: Path) -> None:
     captured = inputs_copy(tmp_path)
     path = captured / "extract" / "load_0003.csv"
@@ -536,6 +555,7 @@ def make(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["make", *args], capture_output=True, text=True, cwd=ROOT)
 
 
+@pytest.mark.docker
 def test_second_run_into_the_same_directory_starts_from_empty(tmp_path: Path) -> None:
     counts: list[tuple[int, int]] = []
     for _ in range(2):
@@ -599,6 +619,7 @@ def test_bad_input_exits_2_and_writes_nothing(tmp_path: Path, damage: Any) -> No
     assert not (tmp_path / "out").exists()
 
 
+@pytest.mark.docker
 def test_verify_only_reruns_spark_over_a_saved_capture(tmp_path: Path) -> None:
     for folder in ("iceberg", "warehouse"):
         shutil.copytree(COMMITTED / folder, tmp_path / folder)

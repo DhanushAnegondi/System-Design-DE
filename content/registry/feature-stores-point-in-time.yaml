@@ -1,0 +1,44 @@
+title: 'Feature stores and point-in-time correctness'
+summary: Give every training row the feature value the model could have read at that moment, and serve the same value online.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- feast--pit-constrains-event-timestamp-only
+- duckdb--asof-join-nearest-earlier-row
+- duckdb--asof-join-any-inequality
+- duckdb--asof-left-join-keeps-unmatched
+- feast--ttl-relative-to-each-row
+- feast--online-ttl-outside-max-age
+- feast--pit-event-at-or-before
+- feast--filter-by-created-timestamp
+- feast--created-timestamp-means-online
+- feast--offline-store-two-uses
+- feast--online-store-latest-only
+- feast--materialize-incremental-latest
+- feast--schedule-materialization-yourself
+- aws--dynamodb-putitem-replaces
+- aws--dynamodb-comparator-less-than
+- aws--dynamodb-batch-no-conditions
+- feast--dynamodb-online-write-batch-writer
+- feast--redis-skips-older-write
+- feast--serving-log-metrics
+- aws--dynamodb-eventual-may-miss-recent-write
+- feast--freshness-age-from-max-event
+- feast--in-process-materialization-memory
+- feast--backfilled-value-can-leak
+- iceberg--expire-keeps-referenced-snapshots
+- iceberg--time-travel-by-id-branch-tag
+- feast--point-in-time-reproduces-past-state
+- feast--push-model-consistency
+- kafka--same-key-same-partition
+- flink--process-function-state-and-timers
+components: [C2, C3]
+versions: {duckdb: '2.0.1', feast: '0.69'}
+evidence: docs
+related: [enrichment-joins, payment-fraud-signals, windows-and-stream-joins, dimension-history, iceberg-one-commit]
+listing:
+  media:
+    src: /stills/feature-stores-point-in-time.png
+    alt: One card's feature rows on a time line, and the value each join gives a fraud payment

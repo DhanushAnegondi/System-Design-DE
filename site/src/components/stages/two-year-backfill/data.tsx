@@ -88,7 +88,7 @@ export const EarlyFaults = () =>
 
 export const LateFaults = () =>
   faults("Faults at the gate and after the switch", [
-    ["A batch is missing", "replay stops at the gap", "restore that file from a backup. With none, do not extract the window again, since the source keeps only the latest state. Start over in an empty new table, once the gap is older than the new copy's 24-hour lookback"],
+    ["A batch is missing", "replay stops at the gap", "restore that file from a backup. With none, extract the window again: it returns the latest state of the orders last changed in it, and later changes come in later batches. Merge it by row version, then continue replay"],
     ["The gate shows unexplained differences", "the day-by-day comparison", "fix the cause, then take a new saved read of each day it touched"],
     ["A wrong rule is found after the switch", "finance totals", "check the old table has caught up, point the view back, build again"],
   ]);

@@ -11,6 +11,7 @@ cards:
 - postgres--pg16-transaction-atomic
 - postgres--pg16-two-selects-differ
 - postgres--read-committed-is-default
+- postgres--pg16-repeatable-read-first-statement
 - postgres--pg16-repeatable-read-one-snapshot
 - postgres--pg16-on-conflict-do-nothing
 - postgres--unique-insert-waits-for-uncommitted
@@ -22,6 +23,8 @@ cards:
 - kafka--read-committed-stops-at-open
 - kafka--transaction-timeout
 - kafka--transaction-offsets-with-output
+- kafka--send-offsets-no-auto-commit
+- kafka--send-offsets-group-metadata-fencing
 - kafka--abort-reset-position
 - kafka--init-completes-previous
 - kafka--external-system-limitation

@@ -1,0 +1,2846 @@
+{
+ "engine": [
+  {
+   "name": "postgres",
+   "version": "19.0"
+  },
+  {
+   "name": "duckdb",
+   "version": "2.0.1"
+  },
+  {
+   "name": "psycopg",
+   "version": "3.3.9"
+  }
+ ],
+ "images": [
+  "postgres:19@sha256:aaa10f7ba7328b4a221a6c3184d83eef885bd16bf1f6de864757863156b0a4d1"
+ ],
+ "captured": {
+  "at": "2026-12-15T03:06:54Z",
+  "script": "scripts/capture_b9.py",
+  "command": "uv run python scripts/capture_patterns.py b9"
+ },
+ "settings_at_start": {
+  "wal_level": "logical",
+  "max_wal_size": "1GB",
+  "wal_segment_size": "16MB",
+  "max_slot_wal_keep_size": "-1"
+ },
+ "click_rows": {
+  "idle": 40000,
+  "open": 40000,
+  "stall_1": 100000,
+  "stall_2": 20000
+ },
+ "steps": [
+  {
+   "id": "snapshot",
+   "transactions": [],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "placed",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4822",
+     "status": "placed",
+     "amount": "55.27",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "placed",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "placed",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BF9758",
+    "retained_bytes": 272,
+    "behind_bytes": 216,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "created": {
+    "slot_name": "orders_slot",
+    "consistent_point": "0/01BF9680",
+    "output_plugin": "pgoutput"
+   },
+   "snapshot_rows": [
+    {
+     "order_id": "ord_4821",
+     "customer_id": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "placed",
+     "invoice": null
+    },
+    {
+     "order_id": "ord_4822",
+     "customer_id": "cus_035",
+     "amount": "55.27",
+     "currency": "USD",
+     "status": "placed",
+     "invoice": null
+    },
+    {
+     "order_id": "ord_4823",
+     "customer_id": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "placed",
+     "invoice": "13200 chars, sha256 fc53568192aa"
+    }
+   ],
+   "rows_now": 4,
+   "publication": [
+    {
+     "pubname": "orders_pub",
+     "table_name": "public.orders"
+    }
+   ]
+  },
+  {
+   "id": "insert",
+   "transactions": [
+    {
+     "xid": 671,
+     "final_lsn": "0/01BF9728",
+     "commit_lsn": "0/01BF9728",
+     "end_lsn": "0/01BF9758",
+     "messages": "BRIC",
+     "relations": [
+      {
+       "name": "public.orders",
+       "replica_identity": "d",
+       "columns": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice"
+       ],
+       "key": [
+        "order_id"
+       ]
+      }
+     ],
+     "changes": [
+      {
+       "kind": "insert",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4824",
+         "customer_id": "cus_032",
+         "amount": "45.88",
+         "currency": "USD",
+         "status": "placed",
+         "invoice": null
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "placed",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4822",
+     "status": "placed",
+     "amount": "55.27",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "placed",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "placed",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BF9758",
+    "retained_bytes": 272,
+    "behind_bytes": 216,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   }
+  },
+  {
+   "id": "update",
+   "transactions": [
+    {
+     "xid": 672,
+     "final_lsn": "0/01BF97C0",
+     "commit_lsn": "0/01BF97C0",
+     "end_lsn": "0/01BF97F0",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4821",
+         "customer_id": "cus_021",
+         "amount": "237.51",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": null
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "paid",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4822",
+     "status": "placed",
+     "amount": "55.27",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "placed",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "placed",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BF97F0",
+    "retained_bytes": 424,
+    "behind_bytes": 368,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   }
+  },
+  {
+   "id": "delete",
+   "transactions": [
+    {
+     "xid": 673,
+     "final_lsn": "0/01BF9838",
+     "commit_lsn": "0/01BF9838",
+     "end_lsn": "0/01BF9868",
+     "messages": "BDC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "delete",
+       "relation": "public.orders",
+       "old_kind": "K",
+       "old": {
+        "values": {
+         "order_id": "ord_4822",
+         "customer_id": null,
+         "amount": null,
+         "currency": null,
+         "status": null,
+         "invoice": null
+        },
+        "unchanged": []
+       },
+       "new": null
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "paid",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "placed",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "placed",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BF9868",
+    "retained_bytes": 544,
+    "behind_bytes": 488,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   }
+  },
+  {
+   "id": "toast",
+   "transactions": [
+    {
+     "xid": 674,
+     "final_lsn": "0/01BF9918",
+     "commit_lsn": "0/01BF9918",
+     "end_lsn": "0/01BF9948",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4823",
+         "customer_id": "cus_019",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": null
+        },
+        "unchanged": [
+         "invoice"
+        ]
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "paid",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "paid",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "placed",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BF9948",
+    "retained_bytes": 768,
+    "behind_bytes": 712,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   }
+  },
+  {
+   "id": "full",
+   "transactions": [
+    {
+     "xid": 676,
+     "final_lsn": "0/01BF9B90",
+     "commit_lsn": "0/01BF9B90",
+     "end_lsn": "0/01BF9BC0",
+     "messages": "BRUC",
+     "relations": [
+      {
+       "name": "public.orders",
+       "replica_identity": "f",
+       "columns": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice"
+       ],
+       "key": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice"
+       ]
+      }
+     ],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": "O",
+       "old": {
+        "values": {
+         "order_id": "ord_4824",
+         "customer_id": "cus_032",
+         "amount": "45.88",
+         "currency": "USD",
+         "status": "placed",
+         "invoice": null
+        },
+        "unchanged": []
+       },
+       "new": {
+        "values": {
+         "order_id": "ord_4824",
+         "customer_id": "cus_032",
+         "amount": "45.88",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": null
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "paid",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "paid",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "paid",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BF9BC0",
+    "retained_bytes": 1400,
+    "behind_bytes": 1344,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   }
+  },
+  {
+   "id": "transaction",
+   "transactions": [
+    {
+     "xid": 677,
+     "final_lsn": "0/01BF9CF8",
+     "commit_lsn": "0/01BF9CF8",
+     "end_lsn": "0/01BF9D28",
+     "messages": "BIUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "insert",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4825",
+         "customer_id": "cus_024",
+         "amount": "475.72",
+         "currency": "USD",
+         "status": "placed",
+         "invoice": null
+        },
+        "unchanged": []
+       }
+      },
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": "O",
+       "old": {
+        "values": {
+         "order_id": "ord_4821",
+         "customer_id": "cus_021",
+         "amount": "237.51",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": null
+        },
+        "unchanged": []
+       },
+       "new": {
+        "values": {
+         "order_id": "ord_4821",
+         "customer_id": "cus_021",
+         "amount": "237.51",
+         "currency": "USD",
+         "status": "refunded",
+         "invoice": null
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "paid",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "paid",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "placed",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BF9D28",
+    "retained_bytes": 1760,
+    "behind_bytes": 1704,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   }
+  },
+  {
+   "id": "schema",
+   "transactions": [
+    {
+     "xid": 679,
+     "final_lsn": "0/01BFA810",
+     "commit_lsn": "0/01BFA810",
+     "end_lsn": "0/01BFA840",
+     "messages": "BRUC",
+     "relations": [
+      {
+       "name": "public.orders",
+       "replica_identity": "f",
+       "columns": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice",
+        "channel"
+       ],
+       "key": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice",
+        "channel"
+       ]
+      }
+     ],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": "O",
+       "old": {
+        "values": {
+         "order_id": "ord_4825",
+         "customer_id": "cus_024",
+         "amount": "475.72",
+         "currency": "USD",
+         "status": "placed",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": []
+       },
+       "new": {
+        "values": {
+         "order_id": "ord_4825",
+         "customer_id": "cus_024",
+         "amount": "475.72",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": null,
+         "channel": "app"
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "paid",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "paid",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "paid",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BFA840",
+    "retained_bytes": 4600,
+    "behind_bytes": 4544,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   }
+  },
+  {
+   "id": "merge",
+   "transactions": [],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "paid",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "paid",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "paid",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BFA840",
+    "current_lsn": "0/01BFA840",
+    "retained_bytes": 4600,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "slot_before_advance": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BF9680",
+    "current_lsn": "0/01BFA840",
+    "retained_bytes": 4600,
+    "behind_bytes": 4544,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "advanced_to": "0/01BFA840"
+  },
+  {
+   "id": "crash",
+   "transactions": [
+    {
+     "xid": 680,
+     "final_lsn": "0/01BFDCD8",
+     "commit_lsn": "0/01BFDCD8",
+     "end_lsn": "0/01BFDD08",
+     "messages": "BRUC",
+     "relations": [
+      {
+       "name": "public.orders",
+       "replica_identity": "f",
+       "columns": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice",
+        "channel"
+       ],
+       "key": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice",
+        "channel"
+       ]
+      }
+     ],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": "O",
+       "old": {
+        "values": {
+         "order_id": "ord_4823",
+         "customer_id": "cus_019",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": "13200 chars, sha256 fc53568192aa",
+         "channel": "web"
+        },
+        "unchanged": []
+       },
+       "new": {
+        "values": {
+         "order_id": "ord_4823",
+         "customer_id": "cus_019",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "shipped",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": [
+         "invoice"
+        ]
+       }
+      }
+     ],
+     "logical_messages": []
+    },
+    {
+     "xid": 681,
+     "final_lsn": "0/01BFDDA0",
+     "commit_lsn": "0/01BFDDA0",
+     "end_lsn": "0/01BFDDD0",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": "O",
+       "old": {
+        "values": {
+         "order_id": "ord_4824",
+         "customer_id": "cus_032",
+         "amount": "45.88",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": []
+       },
+       "new": {
+        "values": {
+         "order_id": "ord_4824",
+         "customer_id": "cus_032",
+         "amount": "45.88",
+         "currency": "USD",
+         "status": "shipped",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "shipped",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "shipped",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "paid",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BFA840",
+    "current_lsn": "0/01BFDDD0",
+    "retained_bytes": 18312,
+    "behind_bytes": 13712,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   }
+  },
+  {
+   "id": "redeliver",
+   "transactions": [
+    {
+     "xid": 680,
+     "final_lsn": "0/01BFDCD8",
+     "commit_lsn": "0/01BFDCD8",
+     "end_lsn": "0/01BFDD08",
+     "messages": "BRUC",
+     "relations": [
+      {
+       "name": "public.orders",
+       "replica_identity": "f",
+       "columns": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice",
+        "channel"
+       ],
+       "key": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice",
+        "channel"
+       ]
+      }
+     ],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": "O",
+       "old": {
+        "values": {
+         "order_id": "ord_4823",
+         "customer_id": "cus_019",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": "13200 chars, sha256 fc53568192aa",
+         "channel": "web"
+        },
+        "unchanged": []
+       },
+       "new": {
+        "values": {
+         "order_id": "ord_4823",
+         "customer_id": "cus_019",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "shipped",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": [
+         "invoice"
+        ]
+       }
+      }
+     ],
+     "logical_messages": []
+    },
+    {
+     "xid": 681,
+     "final_lsn": "0/01BFDDA0",
+     "commit_lsn": "0/01BFDDA0",
+     "end_lsn": "0/01BFDDD0",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": "O",
+       "old": {
+        "values": {
+         "order_id": "ord_4824",
+         "customer_id": "cus_032",
+         "amount": "45.88",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": []
+       },
+       "new": {
+        "values": {
+         "order_id": "ord_4824",
+         "customer_id": "cus_032",
+         "amount": "45.88",
+         "currency": "USD",
+         "status": "shipped",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "shipped",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "shipped",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "paid",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BFDDD0",
+    "current_lsn": "0/01BFDDD0",
+    "retained_bytes": 18312,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "advanced_to": "0/01BFDDD0"
+  },
+  {
+   "id": "idle",
+   "transactions": [],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "shipped",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "shipped",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "paid",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BFDDD0",
+    "current_lsn": "0/02B327C8",
+    "retained_bytes": 15962496,
+    "behind_bytes": 15944184,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "slot_before_writes": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/01BFDDD0",
+    "current_lsn": "0/01BFDDD0",
+    "retained_bytes": 18312,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "peeked": 0
+  },
+  {
+   "id": "heartbeat",
+   "transactions": [
+    {
+     "xid": 683,
+     "final_lsn": "0/02B32808",
+     "commit_lsn": "0/02B32808",
+     "end_lsn": "0/02B32838",
+     "messages": "BMC",
+     "relations": [],
+     "changes": [],
+     "logical_messages": [
+      [
+       "heartbeat",
+       "beat"
+      ]
+     ]
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "shipped",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "shipped",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "paid",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/02B32838",
+    "confirmed_flush_lsn": "0/02B328E0",
+    "current_lsn": "0/02B328E0",
+    "retained_bytes": 168,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "message_lsn": "0/02B32808",
+   "advanced_to": "0/02B32838",
+   "slot_after_first": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/01BF9648",
+    "confirmed_flush_lsn": "0/02B32838",
+    "current_lsn": "0/02B32838",
+    "retained_bytes": 15962608,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "beats_after_record": 1
+  },
+  {
+   "id": "open",
+   "transactions": [],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "shipped",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4824",
+     "status": "shipped",
+     "amount": "45.88",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "paid",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/03A65318",
+    "confirmed_flush_lsn": "0/03A653C0",
+    "current_lsn": "0/03A653C0",
+    "retained_bytes": 168,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "slot_before_writes": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/02B32838",
+    "confirmed_flush_lsn": "0/02B328E0",
+    "current_lsn": "0/02B328E0",
+    "retained_bytes": 168,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "slot_while_open": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/02B32838",
+    "confirmed_flush_lsn": "0/03A652E8",
+    "current_lsn": "0/03A652E8",
+    "retained_bytes": 15936176,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "sessions": [
+    {
+     "state": "idle in transaction",
+     "has_xid": true
+    }
+   ],
+   "beats_after_record": 1
+  },
+  {
+   "id": "stall",
+   "transactions": [],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "shipped",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "shipped",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": null,
+    "confirmed_flush_lsn": "0/03A653C0",
+    "current_lsn": "0/08667518",
+    "retained_bytes": null,
+    "behind_bytes": 79700312,
+    "wal_status": "lost",
+    "safe_wal_size": null,
+    "invalidation_reason": "wal_removed"
+   },
+   "slot_at_stop": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/03A65318",
+    "confirmed_flush_lsn": "0/03A653C0",
+    "current_lsn": "0/03A653C0",
+    "retained_bytes": 168,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": null,
+    "invalidation_reason": null
+   },
+   "readings": [
+    {
+     "slot_name": "orders_slot",
+     "plugin": "pgoutput",
+     "slot_type": "logical",
+     "active": false,
+     "restart_lsn": "0/03A65318",
+     "confirmed_flush_lsn": "0/03A653C0",
+     "current_lsn": "0/03A65520",
+     "retained_bytes": 520,
+     "behind_bytes": 352,
+     "wal_status": "reserved",
+     "safe_wal_size": 72985312,
+     "invalidation_reason": null
+    },
+    {
+     "slot_name": "orders_slot",
+     "plugin": "pgoutput",
+     "slot_type": "logical",
+     "active": false,
+     "restart_lsn": "0/03A65318",
+     "confirmed_flush_lsn": "0/03A653C0",
+     "current_lsn": "0/06066480",
+     "retained_bytes": 39850344,
+     "behind_bytes": 39850176,
+     "wal_status": "reserved",
+     "safe_wal_size": 33135488,
+     "invalidation_reason": null
+    },
+    {
+     "slot_name": "orders_slot",
+     "plugin": "pgoutput",
+     "slot_type": "logical",
+     "active": false,
+     "restart_lsn": "0/03A65318",
+     "confirmed_flush_lsn": "0/03A653C0",
+     "current_lsn": "0/08667440",
+     "retained_bytes": 79700264,
+     "behind_bytes": 79700096,
+     "wal_status": "unreserved",
+     "safe_wal_size": -6714432,
+     "invalidation_reason": null
+    },
+    {
+     "slot_name": "orders_slot",
+     "plugin": "pgoutput",
+     "slot_type": "logical",
+     "active": false,
+     "restart_lsn": null,
+     "confirmed_flush_lsn": "0/03A653C0",
+     "current_lsn": "0/08667518",
+     "retained_bytes": null,
+     "behind_bytes": 79700312,
+     "wal_status": "lost",
+     "safe_wal_size": null,
+     "invalidation_reason": "wal_removed"
+    }
+   ],
+   "extra_batches": 5
+  },
+  {
+   "id": "lost",
+   "transactions": [],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "shipped",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "shipped",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": null,
+   "peek": {
+    "sqlstate": "55000",
+    "message": "can no longer access replication slot \"orders_slot\"",
+    "detail": "This replication slot has been invalidated due to \"wal_removed\"."
+   }
+  },
+  {
+   "id": "resnapshot",
+   "transactions": [],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4823",
+     "status": "shipped",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "fc53568192aa"
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "shipped",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/08667958",
+    "confirmed_flush_lsn": "0/08667990",
+    "current_lsn": "0/08667990",
+    "retained_bytes": 56,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": 77170288,
+    "invalidation_reason": null
+   },
+   "created": {
+    "slot_name": "orders_slot",
+    "consistent_point": "0/08667990",
+    "output_plugin": "pgoutput"
+   },
+   "snapshot_rows": [
+    {
+     "order_id": "ord_4821",
+     "customer_id": "cus_021",
+     "amount": "237.51",
+     "currency": "USD",
+     "status": "refunded",
+     "invoice": null,
+     "channel": "web"
+    },
+    {
+     "order_id": "ord_4823",
+     "customer_id": "cus_019",
+     "amount": "45.01",
+     "currency": "USD",
+     "status": "shipped",
+     "invoice": "13200 chars, sha256 fc53568192aa",
+     "channel": "web"
+    },
+    {
+     "order_id": "ord_4825",
+     "customer_id": "cus_024",
+     "amount": "475.72",
+     "currency": "USD",
+     "status": "shipped",
+     "invoice": null,
+     "channel": "app"
+    }
+   ]
+  },
+  {
+   "id": "cases",
+   "transactions": [
+    {
+     "xid": 698,
+     "final_lsn": "0/086688F0",
+     "commit_lsn": "0/086688F0",
+     "end_lsn": "0/08668920",
+     "messages": "BRIC",
+     "relations": [
+      {
+       "name": "public.orders",
+       "replica_identity": "d",
+       "columns": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice",
+        "channel"
+       ],
+       "key": [
+        "order_id"
+       ]
+      }
+     ],
+     "changes": [
+      {
+       "kind": "insert",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4826",
+         "customer_id": "cus_026",
+         "amount": "80.82",
+         "currency": "USD",
+         "status": "placed",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    },
+    {
+     "xid": 699,
+     "final_lsn": "0/0866FF38",
+     "commit_lsn": "0/0866FF38",
+     "end_lsn": "0/0866FF68",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4826",
+         "customer_id": "cus_026",
+         "amount": "80.82",
+         "currency": "USD",
+         "status": "placed",
+         "invoice": "13200 chars, sha256 13ff5fd605da",
+         "channel": "web"
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    },
+    {
+     "xid": 700,
+     "final_lsn": "0/08670038",
+     "commit_lsn": "0/08670038",
+     "end_lsn": "0/08670068",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4826",
+         "customer_id": "cus_026",
+         "amount": "80.82",
+         "currency": "USD",
+         "status": "paid",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": [
+         "invoice"
+        ]
+       }
+      }
+     ],
+     "logical_messages": []
+    },
+    {
+     "xid": 701,
+     "final_lsn": "0/086759F8",
+     "commit_lsn": "0/086759F8",
+     "end_lsn": "0/08675A28",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4823",
+         "customer_id": "cus_019",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "shipped",
+         "invoice": "13200 chars, sha256 eb2b43d2f79c",
+         "channel": "web"
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    },
+    {
+     "xid": 702,
+     "final_lsn": "0/08675AE0",
+     "commit_lsn": "0/08675AE0",
+     "end_lsn": "0/08675B10",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4823",
+         "customer_id": "cus_019",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "delivered",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": [
+         "invoice"
+        ]
+       }
+      }
+     ],
+     "logical_messages": []
+    },
+    {
+     "xid": 703,
+     "final_lsn": "0/08675C70",
+     "commit_lsn": "0/08675C70",
+     "end_lsn": "0/08675CA0",
+     "messages": "BUC",
+     "relations": [],
+     "changes": [
+      {
+       "kind": "update",
+       "relation": "public.orders",
+       "old_kind": "K",
+       "old": {
+        "values": {
+         "order_id": "ord_4823",
+         "customer_id": null,
+         "amount": null,
+         "currency": null,
+         "status": null,
+         "invoice": null,
+         "channel": null
+        },
+        "unchanged": []
+       },
+       "new": {
+        "values": {
+         "order_id": "ord_4827",
+         "customer_id": "cus_019",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "delivered",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": [
+         "invoice"
+        ]
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4821",
+     "status": "refunded",
+     "amount": "237.51",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4825",
+     "status": "shipped",
+     "amount": "475.72",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    },
+    {
+     "order_id": "ord_4826",
+     "status": "paid",
+     "amount": "80.82",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "13ff5fd605da"
+    },
+    {
+     "order_id": "ord_4827",
+     "status": "delivered",
+     "amount": "45.01",
+     "invoice_chars": 13200,
+     "invoice_bytes": 13200,
+     "invoice_sha": "eb2b43d2f79c"
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/08667958",
+    "confirmed_flush_lsn": "0/08675CA0",
+    "current_lsn": "0/08675CA0",
+    "retained_bytes": 58184,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": 77112160,
+    "invalidation_reason": null
+   },
+   "outside": [
+    {
+     "lsn": "0/08675B60",
+     "prefix": "audit",
+     "content": "nightly export started"
+    }
+   ],
+   "message_lsn": "0/08675B60",
+   "advanced_to": "0/08675CA0"
+  },
+  {
+   "id": "truncate",
+   "transactions": [
+    {
+     "xid": 704,
+     "final_lsn": "0/0867B3A0",
+     "commit_lsn": "0/0867B3A0",
+     "end_lsn": "0/0867B510",
+     "messages": "BRTIC",
+     "relations": [
+      {
+       "name": "public.orders",
+       "replica_identity": "d",
+       "columns": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency",
+        "status",
+        "invoice",
+        "channel"
+       ],
+       "key": [
+        "order_id"
+       ]
+      }
+     ],
+     "changes": [
+      {
+       "kind": "truncate",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": null
+      },
+      {
+       "kind": "insert",
+       "relation": "public.orders",
+       "old_kind": null,
+       "old": null,
+       "new": {
+        "values": {
+         "order_id": "ord_4828",
+         "customer_id": "cus_011",
+         "amount": "45.01",
+         "currency": "USD",
+         "status": "placed",
+         "invoice": null,
+         "channel": "web"
+        },
+        "unchanged": []
+       }
+      }
+     ],
+     "logical_messages": []
+    }
+   ],
+   "source": [
+    {
+     "order_id": "ord_4828",
+     "status": "placed",
+     "amount": "45.01",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": {
+    "slot_name": "orders_slot",
+    "plugin": "pgoutput",
+    "slot_type": "logical",
+    "active": false,
+    "restart_lsn": "0/08667958",
+    "confirmed_flush_lsn": "0/0867B510",
+    "current_lsn": "0/0867B510",
+    "retained_bytes": 80824,
+    "behind_bytes": 0,
+    "wal_status": "reserved",
+    "safe_wal_size": 77089520,
+    "invalidation_reason": null
+   },
+   "advanced_to": "0/0867B510"
+  },
+  {
+   "id": "no_key",
+   "transactions": [],
+   "source": [
+    {
+     "order_id": "ord_4828",
+     "status": "placed",
+     "amount": "45.01",
+     "invoice_chars": null,
+     "invoice_bytes": null,
+     "invoice_sha": null
+    }
+   ],
+   "slot": null,
+   "update": {
+    "sqlstate": "55000",
+    "message": "cannot update table \"order_notes\" because it does not have a replica identity and publishes updates"
+   }
+  }
+ ],
+ "batches": [
+  {
+   "batch": 1,
+   "kind": "snapshot",
+   "step": "snapshot"
+  },
+  {
+   "batch": 2,
+   "kind": "stream",
+   "step": "merge"
+  },
+  {
+   "batch": 3,
+   "kind": "stream",
+   "step": "crash"
+  },
+  {
+   "batch": 4,
+   "kind": "stream",
+   "step": "redeliver"
+  },
+  {
+   "batch": 5,
+   "kind": "snapshot",
+   "step": "resnapshot"
+  },
+  {
+   "batch": 6,
+   "kind": "stream",
+   "step": "cases"
+  },
+  {
+   "batch": 7,
+   "kind": "stream",
+   "step": "truncate"
+  }
+ ],
+ "merge": {
+  "sql": {
+   "schema": "-- The columns the first copy found. A column that arrives later is added by add_column before its batch.\ncreate table changes (\n  batch integer, commit_lsn ubigint, seq integer, op varchar, u_filled varchar,\n  order_id varchar, customer_id varchar, amount decimal(10, 2), currency varchar, status varchar, invoice varchar\n);\ncreate table orders (\n  order_id varchar primary key, customer_id varchar, amount decimal(10, 2), currency varchar, status varchar,\n  invoice varchar, deleted boolean, commit_lsn ubigint\n);",
+   "add_column": "-- A Relation message or a copy with a column the target lacks: both tables gain it before the batch is written.\nalter table changes add column {column} varchar;\nalter table orders add column {column} varchar;",
+   "latest": "-- One row per key: its last change after the batch's last TRUNCATE. The consumer has already filled each 'u'.\ncreate or replace temp table latest as\nselect * exclude (batch, seq, op, u_filled), op = 'delete' as deleted\nfrom changes\nwhere batch = $batch and op <> 'truncate'\n  and (commit_lsn, seq) > (\n    select coalesce(max((commit_lsn, seq)), (0, 0)) from changes where batch = $batch and op = 'truncate'\n  )\nqualify row_number() over (partition by order_id order by commit_lsn desc, seq desc) = 1;",
+   "merge": "merge into orders t\nusing latest s\non t.order_id = s.order_id\nwhen matched and s.commit_lsn <= t.commit_lsn then do nothing\nwhen matched and s.deleted then update set deleted = true, commit_lsn = s.commit_lsn\nwhen matched then update by name\nwhen not matched and not s.deleted then insert by name;",
+   "truncate": "-- A TRUNCATE in the batch: every live row written before it is flagged deleted at its commit LSN.\nupdate orders t\nset deleted = true, commit_lsn = c.commit_lsn\nfrom (select max(commit_lsn) as commit_lsn from changes where batch = $batch and op = 'truncate') c\nwhere not t.deleted and t.commit_lsn < c.commit_lsn;",
+   "reconcile": "-- After a new snapshot: a live key it did not return was deleted while nothing read the slot.\nupdate orders t\nset deleted = true, commit_lsn = $snapshot_lsn\nwhere not t.deleted\n  and t.order_id not in (select order_id from changes where batch = $batch);"
+  },
+  "duckdb": "2.0.1",
+  "batches": [
+   {
+    "steps": "snapshot",
+    "replay": false,
+    "batch": 1,
+    "records": 3,
+    "latest": 3,
+    "inserted": 3,
+    "applied": 0,
+    "skipped": 0,
+    "truncated": 0,
+    "added_columns": [],
+    "filled": [],
+    "orders": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BF967F"
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BF967F"
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": false,
+      "commit_lsn": "0/01BF967F"
+     }
+    ]
+   },
+   {
+    "steps": "merge",
+    "replay": false,
+    "batch": 2,
+    "records": 8,
+    "latest": 5,
+    "inserted": 2,
+    "applied": 3,
+    "skipped": 0,
+    "truncated": 0,
+    "added_columns": [
+     "channel"
+    ],
+    "filled": [
+     "ord_4823: invoice from the target"
+    ],
+    "orders": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BF9CF8",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/01BF9838",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "paid",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": false,
+      "commit_lsn": "0/01BF9918",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "currency": "USD",
+      "status": "paid",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BF9B90",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4825",
+      "customer_id": "cus_024",
+      "amount": "475.72",
+      "currency": "USD",
+      "status": "paid",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BFA810",
+      "channel": "app"
+     }
+    ]
+   },
+   {
+    "steps": "crash",
+    "replay": false,
+    "batch": 3,
+    "records": 2,
+    "latest": 2,
+    "inserted": 0,
+    "applied": 2,
+    "skipped": 0,
+    "truncated": 0,
+    "added_columns": [],
+    "filled": [
+     "ord_4823: invoice from the old tuple"
+    ],
+    "orders": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BF9CF8",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/01BF9838",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": false,
+      "commit_lsn": "0/01BFDCD8",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BFDDA0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4825",
+      "customer_id": "cus_024",
+      "amount": "475.72",
+      "currency": "USD",
+      "status": "paid",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BFA810",
+      "channel": "app"
+     }
+    ]
+   },
+   {
+    "steps": "redeliver",
+    "replay": false,
+    "batch": 4,
+    "records": 2,
+    "latest": 2,
+    "inserted": 0,
+    "applied": 0,
+    "skipped": 2,
+    "truncated": 0,
+    "added_columns": [],
+    "filled": [
+     "ord_4823: invoice from the old tuple"
+    ],
+    "orders": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BF9CF8",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/01BF9838",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": false,
+      "commit_lsn": "0/01BFDCD8",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BFDDA0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4825",
+      "customer_id": "cus_024",
+      "amount": "475.72",
+      "currency": "USD",
+      "status": "paid",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BFA810",
+      "channel": "app"
+     }
+    ]
+   },
+   {
+    "steps": "resnapshot",
+    "replay": false,
+    "batch": 5,
+    "records": 3,
+    "latest": 3,
+    "inserted": 0,
+    "applied": 3,
+    "skipped": 0,
+    "truncated": 0,
+    "added_columns": [],
+    "filled": [],
+    "before_reconcile": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/01BF9838",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": false,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/01BFDDA0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4825",
+      "customer_id": "cus_024",
+      "amount": "475.72",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/0866798F",
+      "channel": "app"
+     }
+    ],
+    "orders": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/01BF9838",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": false,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4825",
+      "customer_id": "cus_024",
+      "amount": "475.72",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/0866798F",
+      "channel": "app"
+     }
+    ]
+   },
+   {
+    "steps": "cases",
+    "replay": false,
+    "batch": 6,
+    "records": 7,
+    "latest": 3,
+    "inserted": 2,
+    "applied": 1,
+    "skipped": 0,
+    "truncated": 0,
+    "added_columns": [],
+    "filled": [
+     "ord_4826: invoice from this batch",
+     "ord_4823: invoice from this batch",
+     "ord_4827: invoice from this batch"
+    ],
+    "orders": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/01BF9838",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": true,
+      "commit_lsn": "0/08675C70",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4825",
+      "customer_id": "cus_024",
+      "amount": "475.72",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/0866798F",
+      "channel": "app"
+     },
+     {
+      "order_id": "ord_4826",
+      "customer_id": "cus_026",
+      "amount": "80.82",
+      "currency": "USD",
+      "status": "paid",
+      "invoice": "13200 chars, sha256 13ff5fd605da",
+      "deleted": false,
+      "commit_lsn": "0/08670038",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4827",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "delivered",
+      "invoice": "13200 chars, sha256 eb2b43d2f79c",
+      "deleted": false,
+      "commit_lsn": "0/08675C70",
+      "channel": "web"
+     }
+    ]
+   },
+   {
+    "steps": "truncate",
+    "replay": false,
+    "batch": 7,
+    "records": 2,
+    "latest": 1,
+    "inserted": 1,
+    "applied": 0,
+    "skipped": 0,
+    "truncated": 4,
+    "added_columns": [],
+    "filled": [],
+    "orders": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/01BF9838",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": true,
+      "commit_lsn": "0/08675C70",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4825",
+      "customer_id": "cus_024",
+      "amount": "475.72",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "app"
+     },
+     {
+      "order_id": "ord_4826",
+      "customer_id": "cus_026",
+      "amount": "80.82",
+      "currency": "USD",
+      "status": "paid",
+      "invoice": "13200 chars, sha256 13ff5fd605da",
+      "deleted": true,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4827",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "delivered",
+      "invoice": "13200 chars, sha256 eb2b43d2f79c",
+      "deleted": true,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4828",
+      "customer_id": "cus_011",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "web"
+     }
+    ]
+   },
+   {
+    "steps": "merge",
+    "replay": true,
+    "batch": 8,
+    "records": 8,
+    "latest": 5,
+    "inserted": 0,
+    "applied": 0,
+    "skipped": 5,
+    "truncated": 0,
+    "added_columns": [],
+    "filled": [
+     "ord_4823: invoice from the target"
+    ],
+    "orders": [
+     {
+      "order_id": "ord_4821",
+      "customer_id": "cus_021",
+      "amount": "237.51",
+      "currency": "USD",
+      "status": "refunded",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4822",
+      "customer_id": "cus_035",
+      "amount": "55.27",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/01BF9838",
+      "channel": null
+     },
+     {
+      "order_id": "ord_4823",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": "13200 chars, sha256 fc53568192aa",
+      "deleted": true,
+      "commit_lsn": "0/08675C70",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4824",
+      "customer_id": "cus_032",
+      "amount": "45.88",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/0866798F",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4825",
+      "customer_id": "cus_024",
+      "amount": "475.72",
+      "currency": "USD",
+      "status": "shipped",
+      "invoice": null,
+      "deleted": true,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "app"
+     },
+     {
+      "order_id": "ord_4826",
+      "customer_id": "cus_026",
+      "amount": "80.82",
+      "currency": "USD",
+      "status": "paid",
+      "invoice": "13200 chars, sha256 13ff5fd605da",
+      "deleted": true,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4827",
+      "customer_id": "cus_019",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "delivered",
+      "invoice": "13200 chars, sha256 eb2b43d2f79c",
+      "deleted": true,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "web"
+     },
+     {
+      "order_id": "ord_4828",
+      "customer_id": "cus_011",
+      "amount": "45.01",
+      "currency": "USD",
+      "status": "placed",
+      "invoice": null,
+      "deleted": false,
+      "commit_lsn": "0/0867B3A0",
+      "channel": "web"
+     }
+    ]
+   }
+  ],
+  "append_only": {
+   "rows": 21,
+   "distinct_changes": 19
+  },
+  "naive_after_replay": [
+   {
+    "order_id": "ord_4821",
+    "customer_id": "cus_021",
+    "amount": "237.51",
+    "currency": "USD",
+    "status": "refunded",
+    "invoice": null,
+    "deleted": false,
+    "commit_lsn": "0/01BF9CF8",
+    "channel": null
+   },
+   {
+    "order_id": "ord_4822",
+    "customer_id": "cus_035",
+    "amount": "55.27",
+    "currency": "USD",
+    "status": "placed",
+    "invoice": null,
+    "deleted": true,
+    "commit_lsn": "0/01BF9838",
+    "channel": null
+   },
+   {
+    "order_id": "ord_4823",
+    "customer_id": "cus_019",
+    "amount": "45.01",
+    "currency": "USD",
+    "status": "paid",
+    "invoice": null,
+    "deleted": false,
+    "commit_lsn": "0/01BF9918",
+    "channel": null
+   },
+   {
+    "order_id": "ord_4824",
+    "customer_id": "cus_032",
+    "amount": "45.88",
+    "currency": "USD",
+    "status": "paid",
+    "invoice": null,
+    "deleted": false,
+    "commit_lsn": "0/01BF9B90",
+    "channel": null
+   },
+   {
+    "order_id": "ord_4825",
+    "customer_id": "cus_024",
+    "amount": "475.72",
+    "currency": "USD",
+    "status": "paid",
+    "invoice": null,
+    "deleted": false,
+    "commit_lsn": "0/01BFA810",
+    "channel": "app"
+   },
+   {
+    "order_id": "ord_4826",
+    "customer_id": "cus_026",
+    "amount": "80.82",
+    "currency": "USD",
+    "status": "paid",
+    "invoice": null,
+    "deleted": true,
+    "commit_lsn": "0/0867B3A0",
+    "channel": "web"
+   },
+   {
+    "order_id": "ord_4827",
+    "customer_id": "cus_019",
+    "amount": "45.01",
+    "currency": "USD",
+    "status": "delivered",
+    "invoice": null,
+    "deleted": true,
+    "commit_lsn": "0/0867B3A0",
+    "channel": "web"
+   },
+   {
+    "order_id": "ord_4828",
+    "customer_id": "cus_011",
+    "amount": "45.01",
+    "currency": "USD",
+    "status": "placed",
+    "invoice": null,
+    "deleted": false,
+    "commit_lsn": "0/0867B3A0",
+    "channel": "web"
+   }
+  ]
+ }
+}

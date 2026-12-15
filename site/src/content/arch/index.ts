@@ -51,6 +51,10 @@ import materialized from "./materialized-datasets";
 import constraints from "./constraint-enforcement";
 import skew from "./skew-and-late-data-detection";
 import profiling from "./data-profiling-observers";
+import hyperloglog from "./hyperloglog-distinct-counts";
+import featureStores from "./feature-stores-point-in-time";
+import logCdc from "./log-based-cdc";
+import streamSummaries from "./heavy-hitters-and-quantiles";
 import formats from "./row-vs-columnar-formats";
 import sizing from "./kafka-partition-sizing";
 import backOfEnvelope from "./back-of-envelope-sizing";
@@ -90,6 +94,7 @@ import goldDuplicates from "./duplicates-in-gold-table";
 import schemaChange from "./upstream-schema-change";
 import slowPipeline from "./slow-pipeline-incident";
 import revenueGate from "./revenue-table-quality-gate";
+import productAnalytics from "./product-analytics-model";
 import observability500 from "./pipeline-observability-at-500";
 import catalogsArch from "./catalogs";
 import platformLayers from "./data-platform-layers";
@@ -108,10 +113,12 @@ import replicateOltp from "./replicate-oltp-to-lake";
 import paymentFraud from "./payment-fraud-signals";
 import dataPlatform from "./data-platform-for-new-company";
 import adClicks from "./ad-click-aggregation";
+import eventDedup from "./dedup-a-million-events-per-second";
 import logAnalytics from "./log-analytics-platform";
 import warehouseMigration from "./warehouse-migration-cutover";
+import olapEngines from "./olap-engines-clickhouse-druid-pinot";
 import type { TopicArch } from "./types";
 
 export const arch: Record<string, TopicArch> = Object.fromEntries(
-  [monitoring, recovery, freshness, observability, publishGates, dataContracts,kafkaWarehouse, intoIceberg, quality, lateViews,checkpoints,windowJoins, watermarks,sparkStream, delivery, sparkBatch, airflowRun, mvcc,ingestion,sqlPerformance, objectBlockLocal,storage, distributed,clarifying,backOfEnvelope,sizing, sparkJoins,skew,profiling, formats, constraints, materialized,sorting,partitioning,access,secrets,anonymize,encryption,runners,fanOut,fanIn,sequencing, sessions,envelopes, aggregation,enrich,txWrites, viewSwap,replication,readiness, breaker, metrics, events,shapes,interviewMethod,iceberg, delta, partitions, cdc, hourly, errors, kafka, reconciliation, keys, modelingMethod, keysAndDimensions, normalization, grain, dimensionHistory, overwrite, merge, lateData, dedup, ordering, stall, layerModels, layout, loads, iot, customer360, shop, parquetInside, smallFiles, warehousePruning, transform, hudi,formatsCompared, twoYearBackfill, goldDuplicates, schemaChange, slowPipeline, revenueGate, observability500, catalogsArch, platformLayers, queryEngines, governanceAccess,orchestrationScale,batchStreamOrReplay,cdcToLakehouse,medallionLakehouse,realtimeAnalyticsServing,deleteEverywhere,batchEltWarehouse,warehouseBillDoubled,foodDeliveryMetrics,replicateOltp,paymentFraud,dataPlatform,adClicks,logAnalytics,warehouseMigration].map((topic) => [topic.slug, topic]),
+  [monitoring, recovery, freshness, observability, publishGates, dataContracts,kafkaWarehouse, intoIceberg, quality, lateViews,checkpoints,windowJoins, watermarks,sparkStream, delivery, sparkBatch, airflowRun, mvcc,ingestion,sqlPerformance, objectBlockLocal,storage, distributed,clarifying,backOfEnvelope,sizing, sparkJoins,skew,profiling,hyperloglog,logCdc, formats, constraints, materialized,sorting,partitioning,access,secrets,anonymize,encryption,runners,fanOut,fanIn,sequencing, sessions,envelopes, aggregation,enrich,txWrites, viewSwap,replication,readiness, breaker, metrics, events,shapes,interviewMethod,iceberg, delta, partitions, cdc, hourly, errors, kafka, reconciliation, keys, modelingMethod, keysAndDimensions, normalization, grain, dimensionHistory, overwrite, merge, lateData, dedup, ordering, stall, layerModels, layout, loads, iot, customer360, shop, parquetInside, smallFiles, warehousePruning, transform, hudi,formatsCompared, twoYearBackfill, goldDuplicates, schemaChange, slowPipeline, revenueGate, observability500, catalogsArch, platformLayers, queryEngines, governanceAccess,orchestrationScale,batchStreamOrReplay,cdcToLakehouse,medallionLakehouse,realtimeAnalyticsServing,deleteEverywhere,batchEltWarehouse,featureStores,warehouseBillDoubled,foodDeliveryMetrics,replicateOltp,paymentFraud,dataPlatform,adClicks,eventDedup,logAnalytics,warehouseMigration, streamSummaries, olapEngines, productAnalytics].map((topic) => [topic.slug, topic]),
 );

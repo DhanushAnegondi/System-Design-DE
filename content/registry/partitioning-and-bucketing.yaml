@@ -43,6 +43,8 @@ cards:
 - postgres--pg16-detach-finalize
 - postgres--pg16-inherits-detach-pending
 - iceberg--spark-dynamic-overwrite
+- iceberg--spark-insert-overwrite-atomic
+- iceberg--spark-overwrite-by-filter
 - delta--dynamic-partition-overwrite
 - spark--partition-overwrite-mode-default-static
 - postgres--pg16-default-partition-catches
@@ -67,6 +69,8 @@ cards:
 - spark--storage-partition-join-no-exchange
 - spark--storage-partition-join-v2-only
 - iceberg--preserve-data-grouping-off
+- spark--v2-bucketing-off-before-4-1
+- spark--v2-bucketing-on-from-4-1
 - spark--compatible-transforms-off-by-default
 - spark--compatible-transforms-needs-two-settings
 - aws--athena-projection-ignores-catalog-partitions

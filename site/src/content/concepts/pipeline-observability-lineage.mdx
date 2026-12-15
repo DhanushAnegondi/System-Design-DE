@@ -2,7 +2,7 @@
 
 ## Finance cannot find yesterday's revenue
 
-Our bike-share's finance team says at 07:00 that yesterday's revenue is missing, and the person on call cannot tell which job failed, what else it broke or who has been told.
+Our bike-share's finance team says at 07:00 that yesterday's revenue is missing, and the person on call cannot tell which job failed, what else it broke or whether anyone has been told.
 
 Four jobs build the numbers: `build_rides_clean` makes `rides_clean` from `rides_raw`, `build_revenue` and `build_station_usage` make `revenue_daily` and `station_usage` from it, and `publish_dashboard` makes `revenue_dashboard` from `revenue_daily`. The first job's run for 28 November failed at 02:10 the next morning.
 
@@ -10,7 +10,7 @@ At 07:00 the person on call needs three answers:
 
 - which run failed, and why
 - what else is affected
-- who has been told
+- whether anyone has been told, and when
 
 A few words, used the same way all the way down:
 
@@ -54,7 +54,7 @@ An empty `rows_out` is empty, not 0: attempt 1 failed, so it has no count. A wor
 
 <h3 className="mt-8 text-name">2. Silent runs</h3>
 
-A run that is still `running` with no heartbeat for more than 10 minutes is listed, with its minutes of silence. The alert statements further down open alerts only for failed runs, so have the alert job run this query each pass and page on its rows too.
+A run that is still `running` with no heartbeat for more than 10 minutes is listed, with its minutes of silence. The alert statements further down open alerts only for failed runs. So the alert job also opens an alert of kind `silent` for each row listed, with the same key and `ON CONFLICT` rule, and closes it once that run is no longer listed. It is then sent once, like a failure.
 
 <Sql of="silent" />
 
@@ -123,7 +123,7 @@ Only one alert job runs the open and close statements, one pass at a time. That 
 
 <Reveal label="Show why the key alone is not enough">
 
-The table also declares its key as a primary key, but Snowflake standard tables do not enforce a primary key, <Cite id="snowflake--constraints-not-enforced" /> so there the single alert job is what keeps one row. A store that enforces the key would remove that need.
+The table also declares its key as a primary key, but Snowflake standard tables do not enforce a primary key, <Cite id="snowflake--constraints-not-enforced" /> so there the single alert job is what keeps one row. A store that enforces the key would remove that need. On Snowflake the open statement also changes: write it as a `MERGE`, its insert-or-update command, on the same three columns. <Cite id="snowflake--merge-inserts-updates-deletes" />
 
 </Reveal>
 
@@ -207,7 +207,7 @@ Our rules: an attempt is a row written before the work, an alert is keyed by job
 
 <Reveal question="1. For one job and day, attempt 1 is failed and its alert was opened and sent. Attempt 2 is running, and its last heartbeat was 25 minutes ago. What is open and what is silent?">
 
-The silent list shows attempt 2. The failed alert stays open, because neither the open statement nor the close statement changes it while the highest attempt is `running`.
+The silent list shows attempt 2, so a `silent` alert opens for that job and day. The failed alert stays open, because neither the open statement nor the close statement changes it while the highest attempt is `running`.
 
 </Reveal>
 

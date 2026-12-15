@@ -3,7 +3,7 @@
     "catalog_name": "capture",
     "table_namespace": "db",
     "table_name": "orders",
-    "metadata_location": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json",
+    "metadata_location": "warehouse/idempotent/db/orders/metadata/00000-6b6c4a2a-5d26-475c-bd9c-d72ffb35d0a2.metadata.json",
     "previous_metadata_location": null,
     "iceberg_type": "TABLE"
   }

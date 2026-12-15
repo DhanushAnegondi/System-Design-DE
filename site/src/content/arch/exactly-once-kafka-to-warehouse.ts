@@ -6,7 +6,7 @@ const db: ArchNode = { id: "db", icon: "database", name: "Order database", role:
 const raw: ArchNode = { id: "raw", icon: "snowflake", name: "Raw and error tables", role: "Snowflake", job: "Keep every delivered record with topic, partition and offset; rejected rows go to the error table.", at: [4, 0], cards: ["snowflake--error-logging-table-property"] };
 const merge: ArchNode = { id: "merge", icon: "snowflake", name: "Merge task", role: "one writer", job: "Reads new raw rows from a stream, applies the version rules and sets each day's status, in one transaction.", at: [5, 0], cards: ["snowflake--task-explicit-transaction"] };
 const tables: ArchNode = { id: "tables", icon: "snowflake", name: "Order tables", role: "orders and status", job: "Hold one row per order, applied ids, conflicts and day status.", at: [5, 1], cards: ["snowflake--constraints-not-enforced"] };
-const dash: ArchNode = { id: "dash", icon: "web", name: "Revenue dashboard app", role: "readers", job: "Reads totals and the day's status in one query, with the input boundary checked.", at: [6, 1], cards: ["snowflake--task-one-instance-skips"] };
+const dash: ArchNode = { id: "dash", icon: "web", name: "Revenue dashboard app", role: "readers", job: "Reads totals and the day's status in one query, with the input position checked.", at: [6, 1], cards: ["snowflake--task-one-instance-skips"] };
 const monitor: ArchNode = { id: "monitor", icon: "alert", name: "Monitor job", role: "pages a person", job: "Reads consumer lag, channel errors, day status and the merge task's state, and alerts a person.", at: [4, 2], cards: ["snowflake--offset-not-proof-of-insert"] };
 
 const warehouse = ["raw", "merge", "tables"];

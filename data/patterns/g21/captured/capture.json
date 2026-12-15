@@ -1,0 +1,149 @@
+{
+  "seed": 21,
+  "rate": 100,
+  "seconds": 10800,
+  "events": 1080000,
+  "originals": 1058400,
+  "duplicates": 21600,
+  "packed_bytes_per_key": 24,
+  "exact": [
+    {
+      "seconds": 300,
+      "caught": 18466,
+      "missed": 3134,
+      "false_drops": 0,
+      "peak_keys": 29518,
+      "packed_bytes": 708432
+    },
+    {
+      "seconds": 3600,
+      "caught": 21188,
+      "missed": 412,
+      "false_drops": 0,
+      "peak_keys": 353018,
+      "packed_bytes": 8472432
+    },
+    {
+      "seconds": 7200,
+      "caught": 21551,
+      "missed": 49,
+      "false_drops": 0,
+      "peak_keys": 705649,
+      "packed_bytes": 16935576
+    }
+  ],
+  "bloom": {
+    "caught": 19711,
+    "missed": 1889,
+    "false_drops": 10,
+    "seconds": 3600,
+    "target": 0.0001,
+    "capacity": 360000,
+    "bits": 6901243,
+    "hashes": 13,
+    "payload_bytes": 862656,
+    "probe_count": 200000,
+    "probe_hits": 17,
+    "probe_inserted": 352797,
+    "probe_expected_rate": 8.3277e-05,
+    "unrecovered_ids": 10
+  },
+  "lake": {
+    "unique_ids": 1058400,
+    "duplicate_rows_removed": 21600
+  },
+  "examples": {
+    "retry": {
+      "second": 1,
+      "event_id": 92,
+      "age": 1,
+      "exact_accepts": false,
+      "bloom_accepts": false
+    },
+    "false_positive": {
+      "second": 3162,
+      "event_id": 316290,
+      "age": 0,
+      "exact_accepts": true,
+      "bloom_accepts": false
+    },
+    "boundary": {
+      "second": 3600,
+      "event_id": 340712,
+      "age": 193,
+      "exact_accepts": false,
+      "bloom_accepts": true
+    },
+    "expired": {
+      "second": 3611,
+      "event_id": 1047,
+      "age": 3601,
+      "exact_accepts": true,
+      "bloom_accepts": true
+    }
+  },
+  "sizing": {
+    "rate": 1000000,
+    "partitions": 120,
+    "tasks": 60,
+    "id_bytes": 16,
+    "rocks_bytes_per_key": 32,
+    "heap_bytes_per_key": 100,
+    "restore_task_bytes_per_second": 20000000,
+    "restore_total_bytes_per_second": 600000000,
+    "catchup_capacity": 1250000,
+    "windows": [
+      {
+        "seconds": 3600,
+        "keys": 3600000000,
+        "id_bytes": 57600000000,
+        "id_bytes_per_partition": 480000000,
+        "id_bytes_per_task": 960000000,
+        "rocks_bytes": 115200000000,
+        "rocks_bytes_per_partition": 960000000,
+        "rocks_bytes_per_task": 1920000000,
+        "heap_bytes": 360000000000,
+        "restore_seconds": 192.0
+      },
+      {
+        "seconds": 86400,
+        "keys": 86400000000,
+        "id_bytes": 1382400000000,
+        "id_bytes_per_partition": 11520000000,
+        "id_bytes_per_task": 23040000000,
+        "rocks_bytes": 2764800000000,
+        "rocks_bytes_per_partition": 23040000000,
+        "rocks_bytes_per_task": 46080000000,
+        "heap_bytes": 8640000000000,
+        "restore_seconds": 4608.0
+      }
+    ],
+    "key_groups": [
+      {
+        "max_parallelism": 128,
+        "fewest_groups": 2,
+        "most_groups": 3,
+        "tasks_with_most": 8,
+        "busiest_deliveries_per_second": 23438,
+        "busiest_rocks_bytes": 2700000000
+      },
+      {
+        "max_parallelism": 960,
+        "fewest_groups": 16,
+        "most_groups": 16,
+        "tasks_with_most": 60,
+        "busiest_deliveries_per_second": 16667,
+        "busiest_rocks_bytes": 1920000000
+      }
+    ],
+    "ledger": {
+      "new_ids_per_second": 980000,
+      "rows_per_day": 84672000000,
+      "id_bytes_per_day": 1354752000000,
+      "index_entries_per_hour": 3528000000
+    },
+    "bloom_bits": 69012420318,
+    "bloom_hashes": 13,
+    "bloom_bytes": 8626552540
+  }
+}

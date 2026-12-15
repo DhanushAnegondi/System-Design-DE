@@ -93,7 +93,7 @@ A commit says files are visible, not that an hour is all there. This is our rule
 - The hour is **final** only when every dock on that list has reported, the ids agree with the table, and no conflict (one id with different contents) is open. A missing report means provisional, never zero.
 - An hour where every dock reports an empty list, and the table holds nothing, is final with zero rides.
 - The check stores the hour's count with that recorded snapshot id and those report ids. For a final hour the dashboard shows that stored count, with the snapshot and the time it was checked, never a fresh count of later rows. A later change to the hour is found by the next check, which turns it provisional until the check passes again.
-- Every night one check job rechecks the last 7 days and any hour on the rebuild list. It also looks up the event hours of the rows committed since its last run and puts any older hour among them on the rebuild list, so a late ride like `r6` is picked up at any age.
+- Every night one check job rechecks the last 7 days, every older hour still provisional, and any hour on the rebuild list. It also looks up the event hours of the rows committed since its last run and puts any older hour among them on the rebuild list, so a late ride like `r6` is picked up at any age.
 
 [Event time and watermarks](/concepts/event-time-watermarks/) covers why rides arrive late.
 

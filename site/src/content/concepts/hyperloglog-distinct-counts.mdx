@@ -1,0 +1,263 @@
+<section data-section="need">
+
+## The problem
+
+A product manager asks for unique riders per country: for every day, every week and every month.
+
+Unique means each rider counts once, however often they open the app. That number is a **distinct count**. Counting it exactly means keeping every rider id you have seen and checking each new one against that list. For one day in Portugal in our example that list holds 14,146 ids. For a year across fifty countries it grows to billions of rows to keep and scan.
+
+The tempting shortcut is to add up the daily counts. It is wrong, because a rider who opens the app on Monday and again on Sunday is counted twice. In our week of data, Portugal's seven daily counts add up to 98,208, while only 38,046 different riders used the app.
+
+**HyperLogLog** (HLL) estimates a distinct count in a small, fixed amount of memory: about 12 KiB for a typical error under 1%. Its summaries can be stored per day and combined into a correct week or month. We will build one by hand with 16 registers, then run it at the scale of three countries.
+
+Our example is a bike-share app that logs every app open with the rider's id and country.
+
+**Requirements**
+
+- Daily, weekly and monthly unique riders per country, within a stated error.
+- Memory and storage that stay the same however many riders there are.
+- A week or a month computed from stored daily results, without reading the raw events again.
+- A batch loaded twice does not raise the count.
+
+For frequent keys and latency percentiles, see [Top-K, count-min sketch and t-digest](/concepts/heavy-hitters-and-quantiles/).
+
+</section>
+
+<section data-section="flow">
+
+## How HyperLogLog counts
+
+Each id becomes a string of random-looking bits, and the sketch remembers only the rarest pattern each of its buckets has seen.
+
+### Hash, then pick a register
+
+A **hash** function turns any value into a fixed-length number whose bits look random. The same value always gives the same bits. Ours takes the first 8 bytes of SHA-256, so every hash has 64 bits.
+
+The **sketch** is an array of m small counters called **registers**, where m is 2 to the power p. The first p bits of a hash choose the register. In the walkthrough p is 4, so there are 16 registers, and the hash of rider `r-1869` starts `0001`: register 1.
+
+### Keep the largest rank
+
+The **rank** is the position of the first 1-bit in the bits after those p: one more than the number of leading zeros. Bits starting `1` give rank 1, `01` give rank 2 and `001` give rank 3.
+
+Each register keeps the largest rank it has seen. <Cite id="snowflake--hll-max-leading-zero-count" /> Snowflake's documentation phrases it as the largest count of leading zeros, which is the rank minus one.
+
+Why does that count anything? Half of all hashes start with 1, a quarter with 01 and an eighth with 001. A register that has seen rank 3 has probably seen about 8 different ids. A repeat hashes to the same bits, so it lands in the same register with the same rank and changes nothing. That is why a sketch counts distinct ids rather than events.
+
+One register alone is a wild guess. Many registers, each seeing its own share of the ids, give many guesses to average.
+
+### Turn registers into an estimate
+
+Write M[j] for the value of register j, and S for the sum of 1 ÷ 2 to the power M[j] over all registers. The raw estimate is E = α × m² ÷ S. This is a **harmonic mean**, which keeps one lucky register with a huge rank from dragging the answer up. The constant α corrects a known bias of the formula: 0.673 for 16 registers, and 0.7213 ÷ (1 + 1.079 ÷ m) from 128 registers up.
+
+When E is at most 2.5 × m, some registers are usually still 0, and counting them works better. With V registers at 0 the estimate becomes m × ln(m ÷ V). This is called **linear counting**. The original algorithm also corrects very large counts made with a 32-bit hash; a 64-bit hash makes that step unnecessary.
+
+Monday in the walkthrough ends with five registers at 0, six at 1, three at 2 and two at 3. So S is 5 + 3 + 0.75 + 0.25 = 9, so E = 0.673 × 256 ÷ 9 = 19.1. That is under 40 with 5 empty registers, so the estimate is 16 × ln(16 ÷ 5) = 18.6: about 19 riders, where 14 is exact. Sixteen registers are far too few to be accurate, and the sizing below explains why.
+
+<Reveal label="Show the Python that ran">
+
+<HllCode />
+
+</Reveal>
+
+### Merge sketches, never add counts
+
+Two sketches made with the same p and the same hash merge by keeping the larger value in each register. The result is exactly the sketch you would get by reading both days' events together, so its estimate counts each rider once.
+
+The order of merging does not matter. Merging a day's sketch into a total a second time changes nothing, so a rerun cannot inflate a week.
+
+In the walkthrough, Monday and Tuesday merge into an estimate of 22 riders, where 19 is exact. Adding the two days' exact counts gives 26.
+
+### Union yes; subtract and intersect, no
+
+A sketch cannot say which riders it saw, only roughly how many. So you cannot take one rider out of it, and you cannot subtract one sketch from another.
+
+You can estimate an overlap by **inclusion–exclusion**: the riders in both A and B are A + B − (A or B). Each of the three terms brings its own error, and those errors scale with the large counts, not with the small overlap.
+
+<Overlaps />
+
+Portugal's riders on both Monday and Sunday are a large share of either day, so the answer lands close. Riders in both Portugal and Spain this week are 703 out of 133,240, and the typical error of that union alone is about 1,083 riders. For overlaps, Spark offers a different kind of sketch, Theta, with its own intersection function. <Cite id="spark--theta-intersection" />
+
+### At scale, beside the engine
+
+Now the same code with p = 14 builds one sketch per country and day, for a week of 1,596,036 app opens in Portugal, Spain and France. DuckDB's own `approx_count_distinct`, which uses HyperLogLog, <Cite id="duckdb--approx-count-distinct-hyperloglog" /> counts the same events.
+
+<Daily />
+
+Our sketches were never more than 1.6% off on any of the 21 days. DuckDB's function, which takes only the column to count, missed by up to 6.2%.
+
+The week comes from the stored daily sketches alone. Each sketch is kept as rows of (register, rank) for the registers it uses, so the week is one `GROUP BY` that keeps the largest rank. Portugal's daily sketches used about 9,400 of their 16,384 registers.
+
+<Week />
+
+The seven days added together give more than twice the real number of riders in every country. Each country's merged sketch stays within 0.5% of it. The three countries together hold 703 fewer riders than their weekly counts add up to: the riders who used the app in both Portugal and Spain.
+
+<Reveal label="Show the SQL that ran on DuckDB">
+
+<Card step="schema" />
+
+<Card step="engine_daily" />
+
+<Card step="summed_days" />
+
+<Card step="engine_week" />
+
+<Card step="merge_week" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## How big, and how wrong
+
+The error shrinks with the square root of the number of registers, while memory grows with the number itself.
+
+The typical relative error is 1.04 ÷ √m. With 16,384 registers, p = 14, that is 1.04 ÷ 128, about 0.81%: about two estimates in three land within 0.81% of the truth, and about 19 in 20 within 1.63%. A rank after 14 hash bits is at most 51, so 6 bits hold any register, and 16,384 registers fit in 12 KiB.
+
+BigQuery's table for precision 14 gives the same ±0.81%, at most 16 KiB + 30 B per sketch. <Cite id="bigquery--sketch-precision-14" /> Snowflake uses the upper 12 bits of a 64-bit hash <Cite id="snowflake--hll-upper-bits-sub-streams" /> and states an average error of 1.62338% <Cite id="snowflake--hll-average-relative-error" /> in at most 4,096 bytes. <Cite id="snowflake--hll-4096-bytes" /> Its formula has √(3 ln 2 − 1) on top, which is the 1.04 written exactly.
+
+Estimated, assuming 50 countries, 20 million riders active each day and BigQuery's largest sketch at precision 14:
+
+<Sizing />
+
+Each step up in p doubles the memory and divides the error by about 1.41. Going from 0.81% to 0.41% costs four times the space.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+Compare one day with an exact count, and test the two properties that make merging safe.
+
+- **Exact on one day.** Run an exact distinct count for one country and day beside its sketch. At p = 14 expect a miss under 1.63% about nineteen times in twenty. Ours: Portugal on Monday, 14,046 against 14,146.
+- **Merge with itself.** Merge a day's sketch with itself. The registers, and so the estimate, must not change; a sum would double.
+- **Merge in any order.** Merging the days in another order must give the same registers.
+- **Same settings everywhere.** Every sketch in one merge needs the same precision and the same hash. BigQuery refuses to merge sketches made from different input types, <Cite id="bigquery--hll-count-merge-same-type" /> and Spark refuses different sizes unless you allow it. <Cite id="spark--hll-union-same-lgconfigk" />
+- **No summed distinct counts.** Search reports and dashboards for a weekly or monthly unique count built by adding daily ones.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Store one sketch per country and day, and merge whatever range a reader asks for.
+
+For a membership decision on each arrival, see [Deduplicate 1M events/s](/questions/dedup-a-million-events-per-second/).
+
+### The design
+
+A daily job reads the closed day's events and writes one row per country: the day, the country and its sketch. A week is a merge of 7 rows per country, a month of about 30, and merging every country gives the global number. Snowflake's own example keeps one state per day and combines them into months. <Cite id="snowflake--hll-daily-states-by-month" />
+
+A stored sketch can be merged again later, which is what makes this work. <Cite id="bigquery--sketch-merge-reaggregate" />
+
+<Engines />
+
+<Reveal label="Show what each engine's functions do">
+
+- **Spark.** `approx_count_distinct` uses HyperLogLog++ and takes a maximum relative standard deviation, <Cite id="spark--approx-count-distinct-hllpp" /> 0.05 unless you set it. <Cite id="spark--approx-count-distinct-default-rsd" /> To store sketches, `hll_sketch_agg` builds one whose size you set as log2 of its bucket count, <Cite id="spark--hll-sketch-agg-lgconfigk" /> `hll_union_agg` merges them <Cite id="spark--hll-union-agg-merges" /> and `hll_sketch_estimate` reads the count. <Cite id="spark--hll-sketch-estimate" />
+- **BigQuery.** `HLL_COUNT.INIT` builds a sketch at a precision from 10 to 24, 15 by default. <Cite id="bigquery--hll-count-init-precision" /> `HLL_COUNT.MERGE` returns the count of the union of several sketches, <Cite id="bigquery--hll-count-merge-union" /> and with nothing to merge `HLL_COUNT.EXTRACT` reads one. <Cite id="bigquery--hll-count-extract-no-merge" />
+- **Snowflake.** `APPROX_COUNT_DISTINCT` and `HLL` are the same function. <Cite id="snowflake--approx-count-distinct-alias-hll" /> `HLL_ACCUMULATE` returns the state without estimating, and `HLL_COMBINE` merges states. <Cite id="snowflake--hll-accumulate-combine" />
+- **Databricks.** `approx_count_distinct` is accurate within 5% by default, set by its maximum relative standard deviation. <Cite id="databricks--approx-count-distinct-five-percent" />
+
+</Reveal>
+
+### What HyperLogLog++ adds
+
+HyperLogLog++, published by Google in 2013, keeps the same registers and the same merge. It adds a 64-bit hash, a sparse form that stores only the registers in use while few are, and a bias correction measured by experiment for small counts. <Cite id="bigquery--hllpp-hash-sparse-bias" /> Our table of (register, rank) rows is a simple form of that sparse idea. Each engine has its own hash and storage format, so do not plan to merge one engine's sketches with another's.
+
+### What breaks, and how you repair it
+
+- **Distinct counts added up.** Sign: a weekly number close to seven times a day. Repair: merge the daily sketches.
+- **Mixed settings.** Sign: a merge that fails, or an estimate that jumps after a change. Repair: rebuild the old days with the new precision, and store the precision in each row.
+- **Late events.** Sign: a day's exact check drifts after it closed. Repair: add the late events to that day's sketch, or rebuild the day. A repeat changes nothing, so adding events twice is safe.
+- **A rider who must be deleted.** A sketch cannot forget one id. Repair: rebuild every day that rider touched from the remaining events.
+- **Small overlaps and differences.** Retention, new riders this week, riders in two countries. Repair: count those exactly on a smaller set, or use a sketch made for set operations.
+
+### When not to use it
+
+- Money, billing or anything audited: count exactly.
+- Small sets: an exact count is cheap, and 1% of a small number is noise anyway.
+- When you need to know who, not how many.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+<Reveal question="Why not add up the daily unique counts?">
+
+**Strong:** a rider on two days is counted twice. Store a sketch per day and merge them; the merge counts each rider once.
+
+**Weak:** "Divide by the average number of days a rider is active."
+
+</Reveal>
+
+<Reveal question="How accurate is it, and what does that cost?">
+
+**Strong:** typical error 1.04 ÷ √m. At 16,384 registers about 0.81% in about 12 KiB; halving the error costs four times the memory.
+
+**Weak:** "It's approximate, so roughly right."
+
+</Reveal>
+
+<Reveal question="Can you get riders who came this week but not last week?">
+
+**Strong:** not reliably from two HLL sketches: there is no subtraction, and inclusion–exclusion error scales with the big sets. Use an exact count on a smaller set or a sketch built for set operations.
+
+**Weak:** "Subtract last week's sketch."
+
+</Reveal>
+
+<Reveal question="A batch of events was loaded twice. Is the count wrong?">
+
+**Strong:** no. A repeated id lands in the same register with the same rank, so the sketch does not change.
+
+**Weak:** "Deduplicate first, or the count doubles."
+
+</Reveal>
+
+Monthly listeners per artist on a music app, where merged sketches replace a 28-day re-read, close [the music streaming analytics model](/questions/product-analytics-model/).
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes, write each answer before you open it, and check the arithmetic.
+
+These questions use 64-bit hashes. The first p bits choose the register; the rank is the position of the first 1-bit in the rest.
+
+<Reveal question="1. A sketch uses p = 12. How many registers does it have, what is its typical error, and how much memory do the registers need at 6 bits each?">
+
+2 to the power 12 is 4,096 registers. 1.04 ÷ √4,096 = 1.04 ÷ 64, about 1.63%. 4,096 × 6 bits = 24,576 bits, which is 3,072 bytes.
+
+</Reveal>
+
+<Reveal question="2. With p = 4, a hash starts 1010 0001 1…. Which register does it go to, and what is its rank?">
+
+Register 10, because 1010 is 10. The rest starts 0001, so the first 1-bit is in position 4: rank 4.
+
+</Reveal>
+
+<Reveal question="3. Two sketches of four registers hold [0, 3, 1, 2] and [2, 1, 1, 0]. What does the merged sketch hold?">
+
+The larger value in each register: [2, 3, 1, 2].
+
+</Reveal>
+
+<Reveal question="4. A sketch of 16 registers has 8 registers at 0, and its raw estimate is 12. What does it report?">
+
+12 is at most 2.5 × 16 = 40 and 8 registers are empty, so it uses linear counting: 16 × ln(16 ÷ 8) = 16 × 0.693, about 11.
+
+</Reveal>
+
+<Reveal question="5. Sketches at p = 14 estimate 100,000 riders in A, 80,000 in B, and 178,000 in A or B. What is the overlap estimate, and can you trust it?">
+
+100,000 + 80,000 − 178,000 = 2,000. Not much: the typical error of the 178,000 alone is 0.81% of it, about 1,440 riders, and A and B add their own errors.
+
+</Reveal>
+
+</section>

@@ -8,7 +8,7 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from sdde.obs.report import Run, cell, load, recorded_status, step_limit, total_of, whole
 
@@ -26,7 +26,8 @@ def transcripts(projects: Path, root: Path) -> list[Path]:
 def prompt_text(content: Any) -> str:
     """Text a person or lead sent; tool results give an empty string."""
     if isinstance(content, list):
-        return "\n".join(b.get("text", "") for b in content if b.get("type") == "text")
+        blocks = cast("list[dict[str, Any]]", content)
+        return "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text")
     return str(content or "")
 
 
@@ -38,10 +39,10 @@ def read_session(path: Path, seen: set[str]) -> list[list[Any]]:
     with path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
             try:
-                row = json.loads(line)
+                row: dict[str, Any] = json.loads(line)
             except json.JSONDecodeError:
                 continue  # a running session can end in a half-written line
-            message = row.get("message") or {}
+            message: dict[str, Any] = row.get("message") or {}
             if row.get("type") == "custom-title":
                 title = row.get("customTitle") or title
             elif row.get("type") == "user" and not prompted and not row.get("isMeta"):
@@ -52,7 +53,8 @@ def read_session(path: Path, seen: set[str]) -> list[list[Any]]:
                 model = message.get("model", "-")
                 if counts := message.get("usage"):
                     usage[message["id"]] = (model, [counts.get(key) or 0 for key in USAGE])
-                for block in message.get("content") or []:
+                blocks: list[dict[str, Any]] = message.get("content") or []
+                for block in blocks:
                     if block.get("type") == "tool_use":
                         tools[block["id"]] = (model, block["name"])
     seen.update(usage)  # a resumed session repeats earlier messages in a new file

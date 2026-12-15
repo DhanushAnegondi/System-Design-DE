@@ -33,7 +33,7 @@ export const Size = () => (
 
 export const Cost = () => (
   <Rows
-    caption="Estimated, assuming a Gen1 standard warehouse at 1 credit an hour for X-Small and 2 for Small: credits a month"
+    caption="Estimated monthly credits, with every warehouse set to Gen1"
     rows={[
       { line: "Change feed, X-Small", "assumed use": `${wakesADay(5)} wakes a day of ${WAKE_LOW} to ${WAKE_HIGH} s`, credits: range(FEED_LOW, FEED_HIGH) },
       { line: "Transform, Small", "assumed use": `${TRANSFORM_HOURS} h a night, 30 nights: ${TRANSFORM_HOURS} x 2 x 30`, credits: n(transform()) },
@@ -152,7 +152,7 @@ export const Objectives = () => (
 const BROKEN = [
   ["A setting in prod was changed by hand", "the nightly compare of live settings with the files lists it", "the next deploy restores the files, and the person who changed it opens a change"],
   ["The deploy stops between infrastructure and code", "the release id row still shows the old release", "rerun the same commit; the objects already applied are found there and skipped"],
-  ["The monitors tell nobody", "a spend alert never arrived: the notification list is empty or off", "turn notifications on and fill the list, then test with a low threshold on one warehouse"],
+  ["The monitors tell nobody", "a spend alert never arrived: the notification list is empty or off, or the monitor has no credit quota", "set a quota near each warehouse's normal day, turn notifications on and fill the list, then test with a low threshold on one warehouse"],
   ["The only copy of raw files is replicated corruption", "a replica holds the same wrong file", "recover an earlier version from the source bucket; never rely on replication alone"],
   ["A backup was never restored", "the drill date is empty", "run the drill, record the minutes and set the RTO from them"],
   ["A key was deleted", "reads fail and the data cannot be decrypted", "none for that key's data: disable keys, never delete them"],

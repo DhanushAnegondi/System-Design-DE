@@ -8,7 +8,7 @@ Our rider app emits one ride-start event to a Kafka topic named `ride-events`, a
 
 - **Fresh:** the current minute shows a count that is still rising.
 - **Fast for many:** hundreds of viewers each get an answer from a lookup.
-- **Counted once:** every minute comes from one side only, and a minute we cannot count yet is never shown as zero.
+- **Counted once:** every minute comes from one side only, and a minute the job has not reached is never shown as zero.
 
 <Reveal label="Show the words used on this page">
 
@@ -32,7 +32,7 @@ The stream job feeds the serving store, a Spark job feeds the lake table, and th
 <h3 className="mt-8 text-name">Who writes what</h3>
 
 - **The stream job** is the only writer of the serving table `rides_by_minute`, keyed by station and minute. One operator in it, run as a single instance, also writes the progress item described below.
-- **A raw-file writer**, ours, reads `ride-events` and is the only writer of the raw files.
+- **A raw-file writer**, ours, reads `ride-events` and is the only writer of the raw files. Each event carries an event id set by the app, and the Spark job counts distinct event ids in a minute, so an event the app resent, or a file written again after the writer restarts, is counted once. The stream job counts what arrives, so its count can be high until the minute crosses the seam.
 - **A Spark job** is the only writer of the lake table's data, one run at a time. Table maintenance, compaction and snapshot expiry, also commits to the lake table, and it runs only between lake runs. Expiry keeps snapshots for at least 1 hour, which is ours and longer than any request.
 - **The API** reads both tables and writes neither.
 
@@ -50,6 +50,8 @@ Our stream job runs on Apache Flink and writes to a DynamoDB table, the serving 
 
 Our watermark trails the newest event time by 0 seconds, so the whole 2-minute allowance is allowed lateness. Allowed lateness defaults to 0, and elements behind the watermark are dropped. <Cite id="flink--late-elements-dropped-default" /> We set it to 2 minutes, and our trigger also fires again for a late element that is not dropped, as the event-time trigger does. <Cite id="flink--event-time-trigger-fires-late" /> So a count rises while its minute is open and for up to 2 minutes after it, and an event later than that never reaches the serving store. Spark guarantees to aggregate data within its watermark threshold, and later data starts getting dropped but is not guaranteed to be. <Cite id="spark--watermark-late-data-dropped spark--watermark-guarantee-one-direction" /> See [windows and joins](/concepts/windows-and-stream-joins/), [event time and watermarks](/concepts/event-time-watermarks/) and [Spark streaming](/concepts/spark-structured-streaming/).
 
+Ride starts can stop for minutes at night, and Flink takes the smallest watermark of its inputs, so one Kafka partition with no events would keep every minute open. <Cite id="flink--watermark-min-of-inputs flink--idle-input-holds-watermark" /> So our source keeps one watermark per partition and marks a partition idle after 1 minute with no events (`withIdleness`, our setting), so the others move on. <Cite id="flink--kafka-per-partition-watermarks flink--with-idleness" /> A stalled partition is marked idle too: its stations can then show too low, or zero, until the lake's counts replace them at the seam, so alert on consumer lag for each partition. If every partition is silent, the watermark waits for the next event, and the API says delayed.
+
 </Reveal>
 
 A repeated write is safe by design: the key is the station and the minute, and a put replaces the whole item, so writing the same result twice leaves one item. <Cite id="aws--dynamodb-putitem-replaces" /> End-to-end exactly-once in Flink needs replayable sources and transactional or idempotent sinks ([state and checkpoints](/concepts/flink-state-checkpoints/), [delivery guarantees](/concepts/kafka-delivery-guarantees/), [idempotency keys](/concepts/idempotency-keys/)). <Cite id="flink--exactly-once-end-to-end-conditions" /> Flink's DynamoDB sink describes no delivery guarantee and no order between requests, so we promise neither for one write: the next firing replaces a lost or stale count, and the lake replaces a minute's last count at the seam.
@@ -62,7 +64,7 @@ A repeated write is safe by design: the key is the station and the minute, and a
 - BatchWriteItem cannot carry conditions, so a rule of writing only if newer is not available through the sink. <Cite id="aws--dynamodb-batch-no-conditions" /> Each put is atomic but the batch is not, and operations that fail on throughput or an internal error are returned as unprocessed items for the caller to resend. <Cite id="aws--dynamodb-batch-not-atomic aws--dynamodb-batch-unprocessed-items" />
 - The sink allows 50 requests in flight by default before it applies backpressure, and a put cannot say only if newer, so an older count for a minute can land after a newer one. <Cite id="flink--dynamodb-max-in-flight-requests" /> The count is then low until the next firing, and a minute's last count until it crosses the seam. Ours: set `setMaxInFlightRequests` to 1 so two requests do not overlap. A resent request can still arrive late, and the seam covers it.
 - A record waits in the sink up to 5000 milliseconds by default before it is flushed. <Cite id="flink--dynamodb-max-time-in-buffer" />
-- `setFailOnError` defaults to false, meaning failed requests are not treated as fatal. What happens to them is not stated, so ours: set it to true, so that a failed write stops the job instead of leaving a missing minute. <Cite id="flink--dynamodb-fail-on-error-default-false" />
+- `setFailOnError` defaults to false, meaning failed requests are not treated as fatal. <Cite id="flink--dynamodb-fail-on-error-default-false" /> The sink then resends unprocessed items and failed requests a retry can fix, and counts them in `numRecordsSendErrors`. An error no retry fixes, such as a validation error, stops the job either way. <Cite id="flink--dynamodb-sink-retries-failed-writes flink--dynamodb-sink-validation-fatal" /> Ours: keep the default, and alert on that counter and on backpressure. Set to true, a throttled batch would restart the job.
 
 </Reveal>
 
@@ -85,7 +87,7 @@ The choice turns on how fresh the answer must be, how fast one query must be and
 A minute before S is read from the lake and a minute from S on is read from the serving store, and the lake's own snapshot sets S.
 
 1. **The lake writes the entry.** The lake job's MERGE is SQL, so it adds a custom entry to the snapshot summary with Iceberg's `CommitMetadata`. <Cite id="iceberg--spark-commit-metadata" /> Our entry holds the newest closed minute, and the table and the entry commit together.
-2. **Each request uses one snapshot.** Snowflake's `GET_TABLE_VERSIONS` lists the snapshot ids it has indexed. <Cite id="snowflake--iceberg-get-table-versions-indexed" /> The entry and `parent-snapshot-id` are in the table's metadata, which the API reads from the catalog. <Cite id="iceberg--snapshot-field-summary iceberg--snapshot-field-parent-id iceberg--snapshot-embedded-in-metadata" /> It takes the newest indexed snapshot whose summary carries the entry, walking back through `parent-snapshot-id` past compaction commits, which carry no entry and change no counts. S is the entry's minute plus 1.
+2. **Each request uses one snapshot.** Snowflake's `GET_TABLE_VERSIONS` lists the snapshots it has indexed. <Cite id="snowflake--iceberg-get-table-versions-indexed" /> Their entries and parents are in the table's metadata, which the API reads from the catalog. <Cite id="iceberg--snapshot-field-summary iceberg--snapshot-field-parent-id iceberg--snapshot-embedded-in-metadata" /> It starts at the newest one. A compaction commit has no entry and changes no counts, so the API steps back to the parent (`parent-snapshot-id`) until a snapshot has the entry. S is that entry's minute plus 1.
 3. **It reads each side once.** The lake answers minutes before S with `AT(VERSION => <snapshot id>)`, and the serving store answers minutes from S. A lake commit between the two reads does not matter, because the lake read is pinned. <Cite id="snowflake--iceberg-at-version-snapshot-id" />
 4. **An expired snapshot restarts the request.** A snapshot id does not keep the snapshot, so if expiry removes the pinned one the query fails and the API starts the request again. <Cite id="snowflake--iceberg-snapshot-id-not-kept" />
 
@@ -104,7 +106,7 @@ Nothing counts a minute twice, because the serving store's older minutes are nev
 
 - The raw-file writer rolls files per Kafka partition. For each partition the Spark job takes the newest event time in its landed raw files, then the smallest of those values, minus 2 minutes, our lateness allowance and the same one the stream job uses. Only minutes older than that are closed.
 - A partition whose files lag therefore holds the close back, and the lake never publishes a minute with missing files.
-- A partition with no events since its last rolled file counts as caught up to that roll's time, which is ours, so an idle partition does not hold the close back for ever.
+- The raw-file writer also records, for each partition and at every roll interval even with nothing to write, how far it has read and when, which is ours. A partition read to its end counts as caught up to that time, so an idle partition does not hold the close back. A partition with no fresh record, a stalled writer, holds it back.
 - A Spark crash before its commit leaves unreferenced files and no entry, so the seam cannot move past data that is not there.
 
 </Reveal>
@@ -141,7 +143,7 @@ Freshness is a sum of waits, and the lake side has more of them than the serving
 
 <Reveal label="Show the freshness budget">
 
-A minute is final once the watermark passes its end plus the 2 minutes of lateness, and the sink flushes within 5 seconds by default, so the serving store holds a minute's final count about 2 minutes and 5 seconds after the minute ends. The lake side adds its 10-minute commit interval, the raw-file roll interval, Snowflake's metadata refresh and the same 2 minutes of lateness. That budget is ours, and the sizing section adds up the lake side.
+A minute is final once the watermark passes its end plus the 2 minutes of lateness, and the sink flushes within 5 seconds by default, so the serving store holds a minute's final count about 2 minutes and 5 seconds after the minute ends, or up to 1 minute more when a partition has no events. The lake side adds its 10-minute commit interval, the raw-file roll interval, Snowflake's metadata refresh and the same 2 minutes of lateness. That budget is ours, and the sizing section adds up the lake side.
 
 </Reveal>
 
@@ -183,7 +185,7 @@ Most of these failures leave the stream job looking healthy, so each needs a che
 
 <h3 className="mt-8 text-name">Which store to choose</h3>
 
-The table is our rule for choosing, and whatever the store, history comes from the lake.
+The table is our rule for choosing, and whatever the store, history comes from the lake. [OLAP engines](/concepts/olap-engines-clickhouse-druid-pinot/) goes further on the last row and compares three of them.
 
 <Choices />
 
@@ -223,9 +225,9 @@ That is 1,500 write units a second on one key value, over the 1,000 a partition 
 
 </Reveal>
 
-<Reveal question="4. The Flink DynamoDB sink's failOnError is left at its default and a batch is throttled. What do you worry about, and what do you set?">
+<Reveal question="4. The Flink DynamoDB sink's failOnError is left at its default and a batch is throttled. What do you worry about, and what do you change?">
 
-The default is false, so failed requests are not fatal, and what happens to them is not stated. A minute may be missing while the job still runs. Set it to true, so the job stops and restarts from its checkpoint. If the throttle lasts, the job restarts in a loop, so fix the key or the capacity as in question 3.
+The default is false, so the sink resends the throttled items and nothing is lost. If the throttle lasts, the retries back up, backpressure slows the job and the minutes arrive late. Watch the send-error counter, keep the default, and fix the key or the capacity as in question 3. Set to true, a throttled batch would restart the job in a loop.
 
 </Reveal>
 

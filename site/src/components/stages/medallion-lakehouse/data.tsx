@@ -116,7 +116,7 @@ const BROKEN = [
   [
     "A raw file is gone",
     "A trace ends at a path that does not open.",
-    "Keep raw files at least as long as bronze rows are traceable. Bronze rows still hold the content. An erasure deletes the raw file's records too.",
+    "Keep raw files while bronze is traceable. Erase the rider from raw files too. If Delta marks rows with deletion vectors, purge the files before vacuuming.",
   ],
 ] as const;
 

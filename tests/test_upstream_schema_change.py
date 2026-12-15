@@ -57,13 +57,17 @@ def test_the_files_run_the_sql_the_sheet_prints() -> None:
         assert statements((SQL / f"{name}.sql").read_text("utf-8")) == statements(block), name
 
 
-def test_the_printed_upsert_inserts_once_and_ignores_a_repeat(con) -> None:
+def test_the_printed_upsert_inserts_once_and_ignores_a_repeat(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     assert printed(con, "upsert") == [(1,)]
     assert printed(con, "upsert") == [(0,)]
     assert rides(con) == [("r902", 1, 420, "completed")]
 
 
-def test_the_upsert_applies_a_higher_version_and_not_an_older_one(con) -> None:
+def test_the_upsert_applies_a_higher_version_and_not_an_older_one(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     assert s.load(con, record(1, event("r902", 1, fare_cents=420))) == "applied"
     assert s.load(con, record(2, event("r902", 2, fare_cents=500))) == "applied"
     assert s.load(con, record(3, event("r902", 1, fare_cents=420))) == "superseded"
@@ -72,12 +76,14 @@ def test_the_upsert_applies_a_higher_version_and_not_an_older_one(con) -> None:
     assert rides(con) == [("r902", 2, 500, "completed")]
 
 
-def test_the_seen_insert_does_nothing_on_conflict(con) -> None:
+def test_the_seen_insert_does_nothing_on_conflict(con: duckdb.DuckDBPyConnection) -> None:
     assert printed(con, "seen_insert") == [(1204337,)]
     assert printed(con, "seen_insert") == []  # no error, no row
 
 
-def test_a_crash_before_the_offset_commit_writes_nothing_the_second_time(con) -> None:
+def test_a_crash_before_the_offset_commit_writes_nothing_the_second_time(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     first = record(1204337, event("r902", 1, fare="4.20"))
     assert s.load(con, first) == "applied"
     before = rides(con)
@@ -86,7 +92,9 @@ def test_a_crash_before_the_offset_commit_writes_nothing_the_second_time(con) ->
     assert con.execute("SELECT count(*) FROM seen").fetchall() == [(1,)]
 
 
-def test_the_same_version_with_other_content_is_parked_as_a_conflict(con) -> None:
+def test_the_same_version_with_other_content_is_parked_as_a_conflict(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     s.load(con, record(1, event("r903", 1, fare="3.00")))
     assert s.load(con, record(2, event("r903", 1, fare="3.00"))) == "repeat"
     assert s.load(con, record(3, event("r903", 1, fare="9.00"))) == "conflict"
@@ -94,7 +102,7 @@ def test_the_same_version_with_other_content_is_parked_as_a_conflict(con) -> Non
     assert s.parked(con) == [(3, "conflict", "open")]
 
 
-def test_repair_mode_fills_an_empty_fare_only(con) -> None:
+def test_repair_mode_fills_an_empty_fare_only(con: duckdb.DuckDBPyConnection) -> None:
     first = record(1, event("r9", 1, fare="2.50"))
     assert s.load(con, first, read=s.read_lenient) == "applied"
     assert rides(con) == [("r9", 1, None, "completed")]
@@ -114,13 +122,19 @@ def test_repair_mode_fills_an_empty_fare_only(con) -> None:
     ("stored_fare", "stored_status", "wrote", "fare_after"),
     [(None, "completed", 1, 420), (400, "completed", 0, 400), (None, "cancelled", 0, None)],
 )
-def test_the_printed_repair_statement(con, stored_fare, stored_status, wrote, fare_after) -> None:
+def test_the_printed_repair_statement(
+    con: duckdb.DuckDBPyConnection,
+    stored_fare: int | None,
+    stored_status: str,
+    wrote: int,
+    fare_after: int | None,
+) -> None:
     con.execute("INSERT INTO rides VALUES ('r902', 1, ?, ?)", [stored_fare, stored_status])
     assert printed(con, "repair_fill") == [(wrote,)]
     assert rides(con) == [("r902", 1, fare_after, stored_status)]
 
 
-def test_a_parked_older_version_replays_as_superseded(con) -> None:
+def test_a_parked_older_version_replays_as_superseded(con: duckdb.DuckDBPyConnection) -> None:
     old = record(1, event("r7", 2, fare="1.00"))
     assert s.load(con, old, read=s.read_old, park=True) == "parked"
     assert s.load(con, record(2, event("r7", 3, fare="2.00"))) == "applied"
@@ -133,7 +147,9 @@ def test_a_parked_older_version_replays_as_superseded(con) -> None:
     ]
 
 
-def test_a_parked_record_replays_as_applied_once_the_reader_is_fixed(con) -> None:
+def test_a_parked_record_replays_as_applied_once_the_reader_is_fixed(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     old = record(1, event("r902", 1, fare="4.20"))
     assert s.load(con, old, read=s.read_old, park=True) == "parked"
     assert rides(con) == []
@@ -154,7 +170,9 @@ def test_a_parked_record_replays_as_applied_once_the_reader_is_fixed(con) -> Non
         b"{not json",
     ],
 )
-def test_what_cannot_be_read_is_parked_with_its_bytes(con, raw) -> None:
+def test_what_cannot_be_read_is_parked_with_its_bytes(
+    con: duckdb.DuckDBPyConnection, raw: bytes
+) -> None:
     assert s.load(con, record(1, raw), park=True) == "parked"
     assert con.execute("SELECT raw FROM parked").fetchall() == [(raw,)]
     assert rides(con) == []
@@ -162,7 +180,9 @@ def test_what_cannot_be_read_is_parked_with_its_bytes(con, raw) -> None:
     assert s.parked(con) == [(1, "unreadable", "open")]
 
 
-def test_the_old_reader_stops_at_the_new_shape_and_writes_nothing(con) -> None:
+def test_the_old_reader_stops_at_the_new_shape_and_writes_nothing(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     with pytest.raises(s.Unreadable):
         s.load(con, record(1204337, event("r902", 1, fare="4.20")), read=s.read_old)
     assert rides(con) == []

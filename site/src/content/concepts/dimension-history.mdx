@@ -112,7 +112,7 @@ Check the ride join per ride, never by a total count. Left join staged rides to 
 
 <Matches />
 
-The dimension load and the ride load must never overlap, across runs and retries. Both take the same lock for the length of their transaction, before the one reads ride times or the other looks up keys.
+The dimension load and the ride load must never overlap, across runs and retries. Each takes the same lock for its whole transaction: the dimension load before it reads ride times, the ride load before it looks up keys. The lock is not enough on its own. The dimension load runs first, and the ride load then takes only rides that started before the station extract was read. A ride loaded past that point gets the old station version, and the change is held until a person splits the version and re-keys those rides.
 
 <LockSql />
 
@@ -157,7 +157,7 @@ This Snowflake example loads the station dimension only. The example rides are l
 
 <StreamRefusals />
 
-If the procedure stops on an unhandled error, its transaction is rolled back and the stream keeps its place. <Cite id="snowflake--procedure-unhandled-error-rollback" /> The next run reads from there again, which can include newer changes.
+If the procedure stops on an unhandled error, its transaction is rolled back and the stream keeps its place. <Cite id="snowflake--procedure-unhandled-error-rollback" /> The next run reads from there again, which can include newer changes. It keeps its place only until it goes stale. Its offset must stay inside the table's retention, which an unread stream extends to at most 14 days by default; after that its unread changes are lost, and you recreate the stream and reconcile the dimension from the full table. <Cite id="snowflake--stream-stale snowflake--stream-retention-extension snowflake--stream-stale-unconsumed-lost" /> A procedure that fails on every run gets there, and by default the task is suspended after 10 failed runs in a row, so alert on the first failure. <Cite id="snowflake--task-suspend-default-10" />
 
 <StreamFailure />
 
@@ -169,7 +169,7 @@ Versions buy you history at the price of more rows and harder queries. Type 3 an
 
 The first two rows are a station example; the last two are other loads, for comparing sizes. Three ways to run it, all proposed and none run:
 
-- **Small team.** RDS PostgreSQL, a scheduled extract in Airflow (MWAA, AWS's managed Airflow), files in S3, a staging job that writes typed rows to PostgreSQL, and a PostgreSQL load that writes versions, state, outcomes and held inputs. A dbt snapshot is a different type 2 option: it compares no source version, so the older-change and late-change rules here do not apply to it. It suits 800 stations loaded daily (assumed).
+- **Small team.** Load 800 stations daily (assumed) into RDS PostgreSQL from S3 using managed Airflow (MWAA). A dbt snapshot is another type 2 option. The `timestamp` strategy skips rows whose `updated_at` is older than or equal to the stored version's time. The `check` strategy compares selected columns and can record an older value as current. Neither strategy holds late rows for review. <Cite id="dbt--snapshot-change-strategies" />
 - **Mid-size team.** The In production board above. It suits the member load in the table.
 - **Big company.** The producer publishes to Kafka, a Spark job on Kubernetes writes typed changes, and a second Spark job writes table files and then commits Iceberg metadata through a REST catalog, or writes the Delta transaction log. Reports read those tables. It suits the largest load in the table.
 
@@ -186,7 +186,7 @@ In every size, a ride ingest job writes staged rides, the ride load writes the r
 ### Questions an interviewer asks next
 
 - **The source has no version number. Then what?** You cannot tell an older input from a newer one by content alone. Ask for a version or a change log position, or accept that a replayed old file can overwrite newer values.
-- **How would you apply a backdated change?** Split the version it falls in, then reassign every fact that now belongs to the new piece. This load does not do that; it holds the change.
+- **How would you apply a backdated change?** Split the version it falls in, then reassign every fact that now belongs to the new piece. This load does not do that; it holds the change. A plan change that arrives days late is worked through, with the plays it moves, in [the music streaming analytics model](/questions/product-analytics-model/).
 - **Which version does a late ride get?** The one valid at its start time, not the one valid when it arrives.
 - **Why not compare only a hash of the columns?** A hash says that something changed, not whether it is newer.
 

@@ -9,7 +9,7 @@ for (let i = 0; i < split.length; i += 2) SQL[split[i]] = split[i + 1].trimEnd()
 
 /** Who runs each card, and what it gives. */
 const CAPTIONS: Record<string, string> = {
-  rollout: "Table owner or administrator: two policies and the switch commit together",
+  rollout: "Table owner or administrator: three policies and the switch commit together",
   request: "Run as ops_api: returns r1, r2, r3",
   count_per_zone: "Run as ops_api: expect only z1, 3 rides",
   column_grant: "Grants administrator: replace the table-wide SELECT with columns",
@@ -17,7 +17,6 @@ const CAPTIONS: Record<string, string> = {
   view_invoker: "Table owner or administrator: view_only, named in the zone policy, then gets 3",
   support_policy: "The mistake, with no TO: ops_api then sees 4 rides",
   support_repair: "The repair: ops_api sees 3 again, support sees r1 and r4",
-  loader_policy: "Table owner or administrator: loader holds SELECT and INSERT",
   load: "Run as loader: 2 rows the first time, 0 the second",
   report_guard: "Run as a role with no BYPASSRLS: refused instead of a short count",
   totals_policy: "Table owner or administrator: the same rule on the totals table",
@@ -25,6 +24,7 @@ const CAPTIONS: Record<string, string> = {
   rls_on: "Is row security on for each table?",
   policies: "Each policy's roles, kind and condition",
   bypassers: "Superusers, with or without the attribute, and roles with BYPASSRLS",
+  owner_members: "Roles that act as the owner of each table with row security on",
   end_sessions: "Administrator: end the person's sessions",
   sessions_left: "Administrator: confirm 0 are left",
 };

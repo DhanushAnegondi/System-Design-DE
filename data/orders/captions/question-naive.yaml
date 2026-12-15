@@ -67,7 +67,7 @@ steps:
     - iceberg--scan-skips-manifests-by-partition-range
   backfill:
     title: Backfill by appending
-    caption: Appending the 149 corrected rows leaves the old rows and cancellations in place, so the table has 329 rows for 160 orders.
+    caption: Appending the day's 155 orders again, six marked not counted, leaves the old rows in place, so the table has 335 rows for 160 orders, 329 of them counted.
     cards:
     - pyiceberg--append
     - iceberg--operation-append

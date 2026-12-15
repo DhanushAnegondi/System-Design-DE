@@ -122,8 +122,9 @@ cd ..
 uv run python scripts/check_site.py    # page rules over the built site/out/
 ```
 
-Python tests that rerun an engine in Docker need Docker running. The `Makefile` wraps the same commands
-(`make setup`, `make test`, `make site-data`).
+Python tests that rerun an engine in Docker are skipped when the Docker engine cannot be reached;
+`uv run pytest -rs` names them. The `Makefile` wraps the same commands (`make setup`, `make test`,
+`make site-data`).
 
 ## How it was built
 

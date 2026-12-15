@@ -78,7 +78,7 @@ Clustering is not meant for every table, because it costs compute. To keep the c
 
 Choose the columns your selective filters use most; for many fact tables that is the date. Snowflake recommends at most 3 or 4. <Cite id="snowflake--clustering-columns-used-in-filters snowflake--clustering-three-or-four-columns" />
 
-As a general rule, order them from lowest to highest **cardinality**, the number of different values. A column with very high cardinality is typically not a good key as it stands. An expression that keeps the order, such as the date of a timestamp, can stand in. <Cite id="snowflake--clustering-low-to-high-cardinality snowflake--clustering-very-high-cardinality snowflake--clustering-expression-keeps-order" />
+As a general rule, order them from lowest to highest **cardinality**, the number of different values. A column with very high cardinality is typically not a good key as it stands, at least under Clustering Classic, the older of the two billing schemes explained below; under Optima Clustering it can cost less. An expression that keeps the order, such as the date of a timestamp, can stand in. <Cite id="snowflake--clustering-low-to-high-cardinality snowflake--clustering-very-high-cardinality snowflake--clustering-expression-keeps-order" />
 
 For `rides` that gives the date first, then the rider:
 
@@ -193,7 +193,7 @@ Our production setup loads one closed day of rides at a time, and a check job wa
 
 <Breaks />
 
-<Cite id="snowflake--auto-clustering-clone-suspended snowflake--auto-clustering-on-column snowflake--clustering-not-on-ctas snowflake--optima-resume-catch-up snowflake--clustering-classic-five-bytes snowflake--no-pruning-on-subquery snowflake--clustering-history-latency" />
+<Cite id="snowflake--clone-shares-storage snowflake--auto-clustering-clone-suspended snowflake--auto-clustering-on-column snowflake--clustering-not-on-ctas snowflake--optima-resume-catch-up snowflake--clustering-classic-five-bytes snowflake--no-pruning-on-subquery snowflake--clustering-history-latency" />
 </section>
 
 <section data-section="practice">

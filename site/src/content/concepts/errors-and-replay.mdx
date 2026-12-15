@@ -40,17 +40,17 @@ Setting `errors.tolerance` to `all` changes that to skipping the problem record.
 
 `errors.deadletterqueue.context.headers.enable` adds headers with the error context to the records written to the queue, and their names start with `__connect.errors`. It is off by default. <Cite id="kafka--connect-dlq-context-headers" />
 
-These settings cover the converter and transform stages. A record that fails while the sink writes it reaches the queue only if the connector reports it through the errant record reporter. <Cite id="kafka--connect-errant-record-reporter" />
+These settings cover the converter and transform stages. If the write itself fails, the record reaches the queue only when the connector's own code hands it over, through Connect's errant record reporter. <Cite id="kafka--connect-errant-record-reporter" />
 
 You may hear this called quarantine. On this page the dead letter queue is where a bad record waits.
 
 <h3 className="mt-8 text-name">Retry what can pass</h3>
 
-`errors.retry.timeout` is the longest time a failed operation is attempted again.
+`errors.retry.timeout` is how long after a failure a new attempt may still start. It does not stop an attempt that is running, so give each remote call its own timeout too. <Cite id="kafka--connect-retry-timeout-checked-between-attempts" />
 
 Its default is 0, which means no retries, and -1 retries without end. <Cite id="kafka--connect-errors-retry-timeout" /> `errors.retry.delay.max.ms` caps the wait between two attempts. Once the wait reaches that cap, jitter is added so that many tasks do not retry at the same instant. <Cite id="kafka--connect-errors-retry-delay-jitter" />
 
-Not every failure is eligible. In Connect 4.4 the converter and transform stages retry only a `RetriableException`, the error type that means "try again"; any other exception is rethrown without a retry. So the error type raised decides whether there is a retry, not the value. This example's transform raises a non-retriable validation error for `abc`, which goes straight to the tolerance decision. A transform of yours that threw `RetriableException` for the same value would be retried within the retry window. <Cite id="kafka--connect-retry-retriable-only" /> A failed sink write is retried when the connector throws that exception, and other exceptions stop the task. <Cite id="kafka--connect-sink-put-retriable" />
+Not every failure is eligible. In Connect 4.4 the converter and transform stages retry only a `RetriableException`, the error type that means "try again"; any other exception is rethrown without a retry. So the error type raised decides whether there is a retry, not the value. This example's transform raises a non-retriable validation error for `abc`, which goes straight to the tolerance decision. A transform of yours that threw `RetriableException` for the same value would be retried within the retry window. <Cite id="kafka--connect-retry-retriable-only" /> A failed sink write is retried when the connector throws that exception, and other exceptions stop the task. <Cite id="kafka--connect-sink-put-retriable" /> That retry has no limit from these settings: Connect tries the same batch again on every loop while the connector keeps throwing. <Cite id="kafka--connect-sink-put-retried-next-loop" />
 
 Give retries a limit. When it runs out, `errors.tolerance` decides for a converter or transform failure it covers: fail the task, or skip the record. <Cite id="kafka--connect-errors-tolerance" />
 
@@ -60,7 +60,7 @@ An orchestrator, a tool such as Airflow that schedules jobs, has a similar choic
 
 Someone reads the error context and fixes the cause: the data, the transform or the schema.
 
-The Kafka Connect settings cited here put records into the queue and describe no replay action. Plan the replay as a job of your own that reads the queue, applies the fix and sends the records through again.
+The Kafka Connect settings cited here put records into the queue and describe no replay action. Plan the replay as a job of your own that reads the queue, applies the fix and sends the records to a replay topic. Only this connector reads it, beside the input, so the records pass the same steps and no other reader of the input sees them twice. <Cite id="kafka--connect-sink-topics-list" />
 
 The replayed record arrives after records that came later than it did. If the destination depends on order, for example the latest status of an order, compare a version or event time before overwriting. Otherwise an old value can replace a newer one.
 
@@ -120,7 +120,8 @@ HAVING COUNT(*) > 1;
 - Watch the share as well as the count. If most records are failing, tolerance is hiding an outage or a schema change, and stopping would be safer.
 - Keep the queue longer than the time a fix can take, including a weekend.
 - Protect the queue like the source topic, including any personal data in it.
-- Treat the retry window as added delay in your freshness promise, because work can wait for all of it. <Cite id="kafka--connect-errors-retry-timeout" />
+- Treat the retry window, plus one call's own timeout, as added delay in your freshness promise for converter and transform retries. <Cite id="kafka--connect-errors-retry-timeout" /> A sink write that keeps throwing `RetriableException` has no such limit, so cap it in the connector's own settings and alert when the sink stops moving forward.
+- Connect does not stop when a dead letter write fails for a converter or transform error. It logs and counts the failure, and the record is skipped. Alert on that count, `deadletterqueue-produce-failures`, too. <Cite id="kafka--connect-dlq-produce-failure-logged kafka--connect-dlq-produce-failures-metric" />
 - For a large Airflow backfill, `max_active_runs` on the backfill limits how many of its runs go at once, separately from the Dag's own limit. <Cite id="airflow--backfill-concurrency-control" />
 - A backfill can reprocess none, failed or completed runs, and it does not create another run for a date whose latest run is still running or queued. <Cite id="airflow--backfill-reprocess-behavior" />
 

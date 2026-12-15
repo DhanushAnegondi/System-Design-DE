@@ -52,7 +52,7 @@ The producer (the program that sends) chooses with `acks`, short for acknowledge
 
 `min.insync.replicas` says how many replicas must be in sync for an `acks` all write to be accepted; with fewer, the producer gets an error. For our taps we choose 3 copies, a minimum of 2 and `acks` all. Then one broker can be down and writes go on. With two of the three down, writes to that partition are refused. <Cite id="kafka--min-insync-replicas-acks-all kafka--not-enough-replicas-error" />
 
-An accepted write is then on at least two brokers. That does not protect against losing all of them at once. Whatever `acks` is set to, consumers do not see a message while the in-sync replicas are fewer than the minimum. <Cite id="kafka--no-visibility-below-min-isr" />
+An accepted write is then on at least two brokers. That does not protect against losing all of them at once. Whatever `acks` is set to, a new message does not become visible to consumers while the in-sync replicas are fewer than the minimum. Messages that were already visible stay readable. <Cite id="kafka--no-visibility-below-min-isr kafka--elr-high-watermark-min-isr" />
 
 **PostgreSQL.** The server you write to is the **primary**; its copy is the **standby**. Streaming replication is asynchronous by default: a commit appears on the standby after a small delay, and if the primary crashes, some committed transactions may not have reached it. <Cite id="postgres--pg16-standby-small-delay postgres--pg16-async-failover-data-loss" />
 
@@ -76,7 +76,7 @@ Set `synchronous_commit` to `remote_apply`: a commit then waits until the curren
 
 When the server that takes writes is lost, moving the role to another is called **failover**, and each system does it differently.
 
-**Kafka.** When a broker fails, the controller (the part of Kafka that manages the cluster) elects a remaining in-sync replica as leader. By default Kafka waits for such a replica rather than elect one that fell behind. Setting `unclean.leader.election.enable` to true trades possible data loss for staying available. <Cite id="kafka--controller-elects-from-isr kafka--waits-for-in-sync-leader-by-default kafka--unclean-leader-election-setting" />
+**Kafka.** When a broker fails, the controller (the part of Kafka that manages the cluster) elects a remaining in-sync replica as leader. If none is left, Kafka 4.1 and later can elect an **eligible leader replica**: a copy outside the in-sync set that still has every committed record (on by default for new clusters). Otherwise Kafka waits rather than elect a copy that fell behind. Setting `unclean.leader.election.enable` to true trades possible data loss for staying available. <Cite id="kafka--controller-elects-from-isr kafka--elr-high-watermark-min-isr kafka--elr-election-order kafka--waits-for-in-sync-leader-by-default kafka--unclean-leader-election-setting" />
 
 Kafka's controllers decide by majority: with 3, one can fail. That count is separate from a partition's copies. <Cite id="kafka--kraft-controller-majority" />
 
@@ -90,7 +90,7 @@ Our basket item holds the dishes, a version and the last 20 change ids:
 - An emptied basket is kept, not deleted, so its version never starts again.
 - A refused write reads the basket strongly again, stops if its change id is already listed, and otherwise redoes the change on the new version.
 
-This design is for a single Region table (one geographic area). DynamoDB global tables, which copy a table across Regions, settle concurrent updates by last writer wins. <Cite id="aws--dynamodb-global-tables-last-writer-wins" />
+This design is for a single Region table (one geographic area). DynamoDB global tables, which copy a table across Regions, settle concurrent updates by last writer wins in their default mode (multi-Region eventual consistency). <Cite id="aws--dynamodb-global-tables-last-writer-wins aws--dynamodb-global-tables-mrec-default" />
 
 <h3 className="mt-8 text-name">4. What does a timeout mean?</h3>
 
@@ -216,7 +216,7 @@ Strong: then one broker down stops writes; requiring 2 of 3 survives one. Weak: 
 
 <Reveal question="Follow-up: do you pick consistency or availability?">
 
-Strong: name the operation and the system. For example, Kafka waiting for an in-sync leader chooses to be unavailable over losing records. Weak: reciting a slogan.
+Strong: name the operation and the system. For example, Kafka refusing an unclean leader election chooses to be unavailable over losing records. Weak: reciting a slogan.
 
 </Reveal>
 

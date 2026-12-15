@@ -17,7 +17,7 @@ nodes:
   - id: target
     label: Target table
     logo: iceberg
-    role: "The Parquet data files of the Iceberg table after the same load."
+    role: "The Parquet data files of the Iceberg table's current snapshot after the same load."
     cards: [spark--parquet-read]
     concept: null
     tables: [db.orders, db.orders_naive]

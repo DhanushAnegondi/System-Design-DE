@@ -1,8 +1,8 @@
 {
   "location": "warehouse/idempotent/db/orders",
-  "table-uuid": "579d375c-e826-4dda-bd68-7d3da49e730a",
-  "last-updated-ms": 1795669917838,
-  "last-column-id": 12,
+  "table-uuid": "f4cd1d20-1d05-46ca-9cc7-a025445e155d",
+  "last-updated-ms": 1797287351415,
+  "last-column-id": 13,
   "schemas": [
     {
       "type": "struct",
@@ -78,6 +78,12 @@
           "name": "_extracted_at",
           "type": "timestamptz",
           "required": false
+        },
+        {
+          "id": 13,
+          "name": "counted",
+          "type": "boolean",
+          "required": false
         }
       ],
       "schema-id": 0,
@@ -101,23 +107,23 @@
   "default-spec-id": 0,
   "last-partition-id": 1000,
   "properties": {},
-  "current-snapshot-id": 1673427146111657993,
+  "current-snapshot-id": 723826201028350323,
   "snapshots": [
     {
-      "snapshot-id": 1673427146111657993,
+      "snapshot-id": 723826201028350323,
       "sequence-number": 1,
-      "timestamp-ms": 1795669917838,
-      "manifest-list": "warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro",
+      "timestamp-ms": 1797287351415,
+      "manifest-list": "warehouse/idempotent/db/orders/metadata/snap-723826201028350323-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.avro",
       "summary": {
         "operation": "append",
-        "added-files-size": "8408",
+        "added-files-size": "8684",
         "added-data-files": "1",
         "added-records": "155",
         "changed-partition-count": "1",
         "total-data-files": "1",
         "total-delete-files": "0",
         "total-records": "155",
-        "total-files-size": "8408",
+        "total-files-size": "8684",
         "total-position-deletes": "0",
         "total-equality-deletes": "0"
       },
@@ -126,14 +132,14 @@
   ],
   "snapshot-log": [
     {
-      "snapshot-id": 1673427146111657993,
-      "timestamp-ms": 1795669917838
+      "snapshot-id": 723826201028350323,
+      "timestamp-ms": 1797287351415
     }
   ],
   "metadata-log": [
     {
-      "metadata-file": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json",
-      "timestamp-ms": 1795669890785
+      "metadata-file": "warehouse/idempotent/db/orders/metadata/00000-6b6c4a2a-5d26-475c-bd9c-d72ffb35d0a2.metadata.json",
+      "timestamp-ms": 1797287351000
     }
   ],
   "sort-orders": [
@@ -145,7 +151,7 @@
   "default-sort-order-id": 0,
   "refs": {
     "main": {
-      "snapshot-id": 1673427146111657993,
+      "snapshot-id": 723826201028350323,
       "type": "branch"
     }
   },

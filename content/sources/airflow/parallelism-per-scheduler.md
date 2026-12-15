@@ -6,5 +6,5 @@ url: https://airflow.apache.org/docs/apache-airflow/stable/configurations-ref.ht
 version: "stable"
 fetched: 2026-11-27
 quote: "This defines the maximum number of task instances that can run concurrently per scheduler in Airflow, regardless of the worker count. [...] Default: 32"
-answers: [P20]
+answers: [P20, P19]
 ---

@@ -52,19 +52,25 @@ export type RestartInputs = {
   notice: number; start: number; load: number; interval: number; checkpoint: number; fresh: number; rate: number; catchUp: number;
   probeEvery: number; path: number; read: number; share: number; cap: number;
 };
-/** The worst restart: the job dies just before a checkpoint completes, and scoring is degraded from the oldest probe passing `fresh` until the job is fresh again. */
+/**
+ * The worst restart: the job dies just before a checkpoint completes, and scoring is degraded from the oldest probe passing `fresh`
+ * until every probe is within `fresh` again and the API has read it. The newest probe the job has applied can be up to one probe
+ * interval plus the path older than the job's place, so the job must get within `fresh - probeEvery - path` of now, and the API,
+ * which reads the probes' times every `read` seconds and works out the age at each decision, sees it up to `read` later.
+ */
 export function restart(i: RestartInputs) {
   const done = r1(i.notice + i.start + i.load);
   const replayBack = r1(i.interval + i.checkpoint);
   const behind = r1(replayBack + done);
-  const events = Math.round((behind - i.fresh) * i.rate);
+  const within = i.fresh - (i.probeEvery + i.path);
+  const events = Math.round((behind - within) * i.rate);
   const catchSeconds = events / (i.catchUp - i.rate);
-  const freshAt = done + catchSeconds;
-  const staleAt = i.fresh - (i.probeEvery + i.path + i.read);
+  const freshAt = done + catchSeconds + i.read;
+  const staleAt = within;
   const degraded = r1(freshAt - staleAt);
   const payments = Math.round(i.rate * degraded);
   const approved = Math.round(payments * i.share);
-  return { done, replayBack, behind, events, catchSeconds, freshAt, staleAt, degraded, payments, approved, held: payments - approved, money: approved * i.cap };
+  return { done, replayBack, behind, within, events, catchSeconds, freshAt, staleAt, degraded, payments, approved, held: payments - approved, money: approved * i.cap };
 }
 /** Payments decided by fallback in an outage of `seconds` at `rate`, the share at or under the cap, and the most money approved unscored. */
 export function exposure(rate: number, seconds: number, share: number, cap: number) {

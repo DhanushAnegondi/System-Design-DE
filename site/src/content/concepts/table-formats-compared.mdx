@@ -38,7 +38,7 @@ Ask each format the same five questions.
 
 <Compare />
 
-<Cite id="iceberg--catalog-tracks-current-metadata iceberg--commit-atomic-replace delta--delta-log-json-entries delta--self-describing-table hudi--timeline-records-actions hudi--metadata-in-hoodie-dir" />
+<Cite id="iceberg--catalog-tracks-current-metadata iceberg--commit-atomic-replace delta--delta-log-json-entries delta--self-describing-table delta--catalog-managed-commits hudi--timeline-records-actions hudi--metadata-in-hoodie-dir" />
 
 How each one commits has its own page: [Iceberg](/concepts/iceberg-one-commit/), [Delta Lake](/concepts/delta-log-same-commit/) and [Hudi](/concepts/hudi-timeline-and-file-groups/).
 
@@ -72,7 +72,7 @@ Iceberg does not guarantee that key columns stay unique, so the engine or writer
 
 This is where the three differ most, so read it slowly.
 
-- **Hudi**: a latest-state incremental query returns the latest value per inserted or updated key since a starting instant, within the history kept. <Cite id="hudi--incremental-query-changes hudi--incremental-latest-per-key hudi--retention-limits-incremental" /> A job that must apply every event or detect deletes needs a change source that delivers those operations.
+- **Hudi**: a latest-state incremental query returns the latest value per inserted or updated key since a starting instant, within the history kept. <Cite id="hudi--incremental-query-changes hudi--incremental-latest-per-key hudi--retention-limits-incremental" /> For every change, deletes included, Hudi has a CDC (change data capture) query, which returns each change with the record before and after it. It works on copy-on-write tables only. <Cite id="hudi--cdc-query-before-after hudi--cdc-cow-only" />
 - **Delta Lake**: the change data feed is off by default. You switch it on with the table property `delta.enableChangeDataFeed`, it records only changes made after that, and `VACUUM` removes its files under the table's retention. <Cite id="delta--change-data-feed-off-by-default delta--change-data-feed-enable-property delta--change-data-feed-only-after-enable delta--change-data-feed-vacuum" />
 - **Iceberg with Spark**: the incremental read returns appended data only. The `create_changelog_view` procedure builds a view of a table's changes. <Cite id="iceberg--spark-incremental-read iceberg--spark-incremental-append-only iceberg--spark-changelog-view" />
 
@@ -211,7 +211,7 @@ It depends on what an event is. If each is a complete state or a delete, keep th
 
 <Reveal question="5. A table only ever gets new events. Spark and Trino both read it. It is partitioned by month, and soon it must be partitioned by day. Which format would you start with, and what would change your answer?">
 
-We would start with Iceberg: its partition spec can change while old data stays as written, and Spark and Trino are both listed engines. Delta is reasonable if both engines support the table features you use and clustering on the date skips enough data. If a daily partition scheme is required, keep Iceberg, because Delta liquid clustering cannot be combined with partitioning. <Cite id="delta--clustering-not-with-partitioning" /> Frequent keyed updates and an hourly reader of changed rows would make us compare Hudi.
+We would start with Iceberg: its partition spec can change while old data stays as written, and Spark and Trino are both listed engines. Delta can partition by day too, but liquid clustering, its way to change the layout without rewriting old data, cannot be combined with partitioning. <Cite id="delta--partition-data-predicates delta--clustering-not-with-partitioning" /> So Delta is reasonable if both engines support the table features you use and clustering on the date, not daily partitions, skips enough data. Frequent keyed updates and an hourly reader of changed rows would make us compare Hudi.
 
 </Reveal>
 

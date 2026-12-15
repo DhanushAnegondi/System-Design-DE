@@ -50,7 +50,7 @@ export const Tables = () => (
       { table: "orders", "one row is": "one order at its newest version. Key: order_id, kept by the merge" },
       { table: "applied_events, conflicts", "one row is": "a handled id with its disposition, or two different contents for one id or version" },
       { table: "manifests", "one row is": "an hour's published event ids and the order days they affect. Key: hour, version" },
-      { table: "day_status", "one row is": "a day: state, input version, input boundary, checked at. Key: order_day" },
+      { table: "day_status", "one row is": "a day: state, input version, input position, checked at. Key: order_day" },
     ]}
   />
 );

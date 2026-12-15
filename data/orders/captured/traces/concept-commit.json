@@ -10,7 +10,7 @@
     },
     {
       "name": "python",
-      "version": "3.11.16"
+      "version": "3.11.15"
     },
     {
       "name": "pyiceberg",
@@ -30,7 +30,7 @@
     }
   ],
   "captured": {
-    "at": "2026-11-26T05:12:03Z",
+    "at": "2026-12-14T22:29:11Z",
     "script": "scripts/capture_iceberg.py",
     "command": "make capture",
     "inputs": [
@@ -103,9 +103,9 @@
         "files": [
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json",
+            "path": "warehouse/idempotent/db/orders/metadata/00000-6b6c4a2a-5d26-475c-bd9c-d72ffb35d0a2.metadata.json",
             "kind": "metadata",
-            "bytes": 1459,
+            "bytes": 1564,
             "view": "captured/iceberg/idempotent/step_01_create/metadata.json"
           },
           {
@@ -120,7 +120,7 @@
           {
             "name": "catalog:db.orders",
             "from": null,
-            "to": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json"
+            "to": "warehouse/idempotent/db/orders/metadata/00000-6b6c4a2a-5d26-475c-bd9c-d72ffb35d0a2.metadata.json"
           }
         ],
         "rows": []
@@ -162,11 +162,11 @@
         "files": [
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet",
+            "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.parquet",
             "kind": "data",
-            "bytes": 8408,
+            "bytes": 8684,
             "records": 155,
-            "snapshot": "1673427146111657993",
+            "snapshot": "723826201028350323",
             "view": "captured/iceberg/idempotent/step_02_load_0001/files.json"
           }
         ],
@@ -190,11 +190,11 @@
         "files": [
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/edd0a0d3-de31-48be-ba42-253ea014b274-m0.avro",
+            "path": "warehouse/idempotent/db/orders/metadata/60666c27-fc30-4a04-9cd7-a6872a5af77b-m0.avro",
             "kind": "manifest",
-            "bytes": 5387,
-            "snapshot": "1673427146111657993",
-            "view": "captured/iceberg/idempotent/step_02_load_0001/manifests/edd0a0d3-de31-48be-ba42-253ea014b274-m0.json"
+            "bytes": 5487,
+            "snapshot": "723826201028350323",
+            "view": "captured/iceberg/idempotent/step_02_load_0001/manifests/60666c27-fc30-4a04-9cd7-a6872a5af77b-m0.json"
           }
         ],
         "pointers": [],
@@ -216,10 +216,10 @@
         "files": [
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro",
+            "path": "warehouse/idempotent/db/orders/metadata/snap-723826201028350323-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.avro",
             "kind": "manifest-list",
-            "bytes": 1833,
-            "snapshot": "1673427146111657993",
+            "bytes": 1864,
+            "snapshot": "723826201028350323",
             "view": "captured/iceberg/idempotent/step_02_load_0001/manifest-list.json"
           }
         ],
@@ -243,9 +243,9 @@
         "files": [
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/00001-27653bf5-4a43-4273-9d55-e9e5ebe8a8d6.metadata.json",
+            "path": "warehouse/idempotent/db/orders/metadata/00001-e525ef14-9cc8-46c6-bc6c-e600cc541545.metadata.json",
             "kind": "metadata",
-            "bytes": 2401,
+            "bytes": 2589,
             "view": "captured/iceberg/idempotent/step_02_load_0001/metadata.json"
           }
         ],
@@ -278,13 +278,13 @@
         "pointers": [
           {
             "name": "catalog:db.orders",
-            "from": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json",
-            "to": "warehouse/idempotent/db/orders/metadata/00001-27653bf5-4a43-4273-9d55-e9e5ebe8a8d6.metadata.json"
+            "from": "warehouse/idempotent/db/orders/metadata/00000-6b6c4a2a-5d26-475c-bd9c-d72ffb35d0a2.metadata.json",
+            "to": "warehouse/idempotent/db/orders/metadata/00001-e525ef14-9cc8-46c6-bc6c-e600cc541545.metadata.json"
           },
           {
             "name": "main:db.orders",
             "from": null,
-            "to": "1673427146111657993"
+            "to": "723826201028350323"
           }
         ],
         "rows": [
@@ -304,7 +304,8 @@
               "placed_at": "2026-11-23T07:09:45Z",
               "updated_at": "2026-11-23T09:46:45Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -323,7 +324,8 @@
               "placed_at": "2026-11-23T22:43:13Z",
               "updated_at": "2026-11-23T22:53:42Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -342,7 +344,8 @@
               "placed_at": "2026-11-23T11:21:51Z",
               "updated_at": "2026-11-23T16:41:34Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -361,7 +364,8 @@
               "placed_at": "2026-11-23T01:08:50Z",
               "updated_at": "2026-11-23T08:54:15Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -380,7 +384,8 @@
               "placed_at": "2026-11-23T10:17:57Z",
               "updated_at": "2026-11-23T16:55:43Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -399,7 +404,8 @@
               "placed_at": "2026-11-23T13:29:00Z",
               "updated_at": "2026-11-23T19:29:25Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -418,7 +424,8 @@
               "placed_at": "2026-11-23T12:19:37Z",
               "updated_at": "2026-11-23T12:44:38Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -437,7 +444,8 @@
               "placed_at": "2026-11-23T16:23:27Z",
               "updated_at": "2026-11-23T16:37:12Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -456,7 +464,8 @@
               "placed_at": "2026-11-23T18:39:31Z",
               "updated_at": "2026-11-23T18:56:43Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -475,7 +484,8 @@
               "placed_at": "2026-11-23T13:06:21Z",
               "updated_at": "2026-11-23T16:51:29Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -494,7 +504,8 @@
               "placed_at": "2026-11-23T11:51:21Z",
               "updated_at": "2026-11-23T16:00:49Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -513,7 +524,8 @@
               "placed_at": "2026-11-23T08:16:38Z",
               "updated_at": "2026-11-23T15:39:49Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -532,7 +544,8 @@
               "placed_at": "2026-11-23T22:46:52Z",
               "updated_at": "2026-11-23T23:08:33Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -551,7 +564,8 @@
               "placed_at": "2026-11-23T20:00:00Z",
               "updated_at": "2026-11-23T20:10:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -570,7 +584,8 @@
               "placed_at": "2026-11-23T18:34:33Z",
               "updated_at": "2026-11-23T23:43:55Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -589,7 +604,8 @@
               "placed_at": "2026-11-23T15:58:46Z",
               "updated_at": "2026-11-23T19:02:08Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -608,7 +624,8 @@
               "placed_at": "2026-11-23T18:20:54Z",
               "updated_at": "2026-11-23T18:30:42Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -627,7 +644,8 @@
               "placed_at": "2026-11-23T09:00:00Z",
               "updated_at": "2026-11-23T09:30:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -646,7 +664,8 @@
               "placed_at": "2026-11-23T18:29:19Z",
               "updated_at": "2026-11-23T20:53:02Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -665,7 +684,8 @@
               "placed_at": "2026-11-23T14:52:21Z",
               "updated_at": "2026-11-23T19:11:02Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -684,7 +704,8 @@
               "placed_at": "2026-11-23T13:29:27Z",
               "updated_at": "2026-11-23T21:08:35Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -703,7 +724,8 @@
               "placed_at": "2026-11-23T15:51:15Z",
               "updated_at": "2026-11-23T20:59:06Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -722,7 +744,8 @@
               "placed_at": "2026-11-23T07:52:02Z",
               "updated_at": "2026-11-23T15:14:55Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -741,7 +764,8 @@
               "placed_at": "2026-11-23T15:04:51Z",
               "updated_at": "2026-11-23T17:14:36Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -760,7 +784,8 @@
               "placed_at": "2026-11-23T21:40:43Z",
               "updated_at": "2026-11-23T21:55:29Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -779,7 +804,8 @@
               "placed_at": "2026-11-23T16:12:55Z",
               "updated_at": "2026-11-23T20:27:20Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -798,7 +824,8 @@
               "placed_at": "2026-11-23T01:15:25Z",
               "updated_at": "2026-11-23T06:53:09Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -817,7 +844,8 @@
               "placed_at": "2026-11-23T13:45:16Z",
               "updated_at": "2026-11-23T19:19:33Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -836,7 +864,8 @@
               "placed_at": "2026-11-23T10:00:00Z",
               "updated_at": "2026-11-23T10:30:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -855,7 +884,8 @@
               "placed_at": "2026-11-23T16:24:39Z",
               "updated_at": "2026-11-23T16:28:39Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -874,7 +904,8 @@
               "placed_at": "2026-11-23T09:11:43Z",
               "updated_at": "2026-11-23T16:40:05Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -893,7 +924,8 @@
               "placed_at": "2026-11-23T17:11:33Z",
               "updated_at": "2026-11-23T20:01:23Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -912,7 +944,8 @@
               "placed_at": "2026-11-23T11:23:09Z",
               "updated_at": "2026-11-23T13:34:21Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -931,7 +964,8 @@
               "placed_at": "2026-11-23T08:05:26Z",
               "updated_at": "2026-11-23T15:52:25Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -950,7 +984,8 @@
               "placed_at": "2026-11-23T20:13:07Z",
               "updated_at": "2026-11-23T20:17:53Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -969,7 +1004,8 @@
               "placed_at": "2026-11-23T13:29:31Z",
               "updated_at": "2026-11-23T19:13:58Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -988,7 +1024,8 @@
               "placed_at": "2026-11-23T14:18:21Z",
               "updated_at": "2026-11-23T21:32:58Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1007,7 +1044,8 @@
               "placed_at": "2026-11-23T18:25:55Z",
               "updated_at": "2026-11-23T23:30:02Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1026,7 +1064,8 @@
               "placed_at": "2026-11-23T11:00:00Z",
               "updated_at": "2026-11-23T11:30:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1045,7 +1084,8 @@
               "placed_at": "2026-11-23T16:21:01Z",
               "updated_at": "2026-11-23T20:26:21Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1064,7 +1104,8 @@
               "placed_at": "2026-11-23T19:45:02Z",
               "updated_at": "2026-11-23T23:13:04Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1083,7 +1124,8 @@
               "placed_at": "2026-11-23T11:13:09Z",
               "updated_at": "2026-11-23T15:32:18Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1102,7 +1144,8 @@
               "placed_at": "2026-11-23T08:21:47Z",
               "updated_at": "2026-11-23T15:19:11Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1121,7 +1164,8 @@
               "placed_at": "2026-11-23T08:33:32Z",
               "updated_at": "2026-11-23T16:18:19Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1140,7 +1184,8 @@
               "placed_at": "2026-11-23T09:57:04Z",
               "updated_at": "2026-11-23T16:41:05Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1159,7 +1204,8 @@
               "placed_at": "2026-11-23T15:10:10Z",
               "updated_at": "2026-11-23T23:09:15Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1178,7 +1224,8 @@
               "placed_at": "2026-11-23T06:47:04Z",
               "updated_at": "2026-11-23T10:52:38Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1197,7 +1244,8 @@
               "placed_at": "2026-11-23T15:53:01Z",
               "updated_at": "2026-11-23T16:08:37Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1216,7 +1264,8 @@
               "placed_at": "2026-11-23T18:15:04Z",
               "updated_at": "2026-11-23T22:13:08Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1235,7 +1284,8 @@
               "placed_at": "2026-11-23T12:00:00Z",
               "updated_at": "2026-11-23T12:30:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1254,7 +1304,8 @@
               "placed_at": "2026-11-23T17:59:55Z",
               "updated_at": "2026-11-23T20:38:30Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1273,7 +1324,8 @@
               "placed_at": "2026-11-23T11:52:30Z",
               "updated_at": "2026-11-23T12:07:32Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1292,7 +1344,8 @@
               "placed_at": "2026-11-23T16:08:32Z",
               "updated_at": "2026-11-23T20:14:58Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1311,7 +1364,8 @@
               "placed_at": "2026-11-23T08:40:16Z",
               "updated_at": "2026-11-23T14:29:04Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1330,7 +1384,8 @@
               "placed_at": "2026-11-23T15:01:22Z",
               "updated_at": "2026-11-23T19:48:24Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1349,7 +1404,8 @@
               "placed_at": "2026-11-23T14:14:00Z",
               "updated_at": "2026-11-23T19:30:39Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1368,7 +1424,8 @@
               "placed_at": "2026-11-23T13:00:55Z",
               "updated_at": "2026-11-23T19:24:59Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1387,7 +1444,8 @@
               "placed_at": "2026-11-23T10:58:10Z",
               "updated_at": "2026-11-23T17:51:22Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1406,7 +1464,8 @@
               "placed_at": "2026-11-23T17:02:54Z",
               "updated_at": "2026-11-23T17:19:35Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1425,7 +1484,8 @@
               "placed_at": "2026-11-23T07:00:40Z",
               "updated_at": "2026-11-23T13:40:45Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1444,7 +1504,8 @@
               "placed_at": "2026-11-23T11:30:49Z",
               "updated_at": "2026-11-23T17:33:04Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1463,7 +1524,8 @@
               "placed_at": "2026-11-23T19:30:22Z",
               "updated_at": "2026-11-23T23:43:51Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1482,7 +1544,8 @@
               "placed_at": "2026-11-23T13:00:00Z",
               "updated_at": "2026-11-23T13:30:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1501,7 +1564,8 @@
               "placed_at": "2026-11-23T08:05:29Z",
               "updated_at": "2026-11-23T17:05:10Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1520,7 +1584,8 @@
               "placed_at": "2026-11-23T14:44:54Z",
               "updated_at": "2026-11-23T20:29:08Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1539,7 +1604,8 @@
               "placed_at": "2026-11-23T19:14:45Z",
               "updated_at": "2026-11-23T22:12:13Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1558,7 +1624,8 @@
               "placed_at": "2026-11-23T19:11:49Z",
               "updated_at": "2026-11-23T23:02:49Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1577,7 +1644,8 @@
               "placed_at": "2026-11-23T10:11:27Z",
               "updated_at": "2026-11-23T16:37:03Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1596,7 +1664,8 @@
               "placed_at": "2026-11-23T13:47:30Z",
               "updated_at": "2026-11-23T17:52:53Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1615,7 +1684,8 @@
               "placed_at": "2026-11-23T12:15:53Z",
               "updated_at": "2026-11-23T17:08:31Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1634,7 +1704,8 @@
               "placed_at": "2026-11-23T20:56:43Z",
               "updated_at": "2026-11-23T21:16:59Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1653,7 +1724,8 @@
               "placed_at": "2026-11-23T10:01:59Z",
               "updated_at": "2026-11-23T16:57:50Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1672,7 +1744,8 @@
               "placed_at": "2026-11-23T09:52:26Z",
               "updated_at": "2026-11-23T16:04:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1691,7 +1764,8 @@
               "placed_at": "2026-11-23T14:00:00Z",
               "updated_at": "2026-11-23T14:30:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1710,7 +1784,8 @@
               "placed_at": "2026-11-23T06:54:27Z",
               "updated_at": "2026-11-23T08:40:56Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1729,7 +1804,8 @@
               "placed_at": "2026-11-23T14:58:33Z",
               "updated_at": "2026-11-23T21:27:53Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1748,7 +1824,8 @@
               "placed_at": "2026-11-23T13:52:26Z",
               "updated_at": "2026-11-23T20:22:17Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1767,7 +1844,8 @@
               "placed_at": "2026-11-23T13:34:15Z",
               "updated_at": "2026-11-23T21:43:43Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1786,7 +1864,8 @@
               "placed_at": "2026-11-23T14:26:09Z",
               "updated_at": "2026-11-23T18:11:37Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1805,7 +1884,8 @@
               "placed_at": "2026-11-23T09:58:44Z",
               "updated_at": "2026-11-23T10:26:12Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1824,7 +1904,8 @@
               "placed_at": "2026-11-23T03:21:11Z",
               "updated_at": "2026-11-23T06:02:11Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1843,7 +1924,8 @@
               "placed_at": "2026-11-23T12:59:37Z",
               "updated_at": "2026-11-23T19:41:39Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1862,7 +1944,8 @@
               "placed_at": "2026-11-23T18:29:35Z",
               "updated_at": "2026-11-23T20:29:46Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1881,7 +1964,8 @@
               "placed_at": "2026-11-23T11:54:55Z",
               "updated_at": "2026-11-23T19:34:25Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1900,7 +1984,8 @@
               "placed_at": "2026-11-23T09:18:11Z",
               "updated_at": "2026-11-23T12:14:41Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1919,7 +2004,8 @@
               "placed_at": "2026-11-23T13:40:14Z",
               "updated_at": "2026-11-23T19:28:03Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1938,7 +2024,8 @@
               "placed_at": "2026-11-23T22:56:56Z",
               "updated_at": "2026-11-23T23:26:54Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1957,7 +2044,8 @@
               "placed_at": "2026-11-23T05:56:43Z",
               "updated_at": "2026-11-23T06:12:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1976,7 +2064,8 @@
               "placed_at": "2026-11-23T10:36:58Z",
               "updated_at": "2026-11-23T14:38:02Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -1995,7 +2084,8 @@
               "placed_at": "2026-11-23T09:30:15Z",
               "updated_at": "2026-11-23T21:34:53Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2014,7 +2104,8 @@
               "placed_at": "2026-11-23T09:16:49Z",
               "updated_at": "2026-11-23T17:01:43Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2033,7 +2124,8 @@
               "placed_at": "2026-11-23T21:08:44Z",
               "updated_at": "2026-11-23T22:44:12Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2052,7 +2144,8 @@
               "placed_at": "2026-11-23T16:12:11Z",
               "updated_at": "2026-11-23T21:07:26Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2071,7 +2164,8 @@
               "placed_at": "2026-11-23T09:04:41Z",
               "updated_at": "2026-11-23T12:19:59Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2090,7 +2184,8 @@
               "placed_at": "2026-11-23T12:06:50Z",
               "updated_at": "2026-11-23T18:00:34Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2109,7 +2204,8 @@
               "placed_at": "2026-11-23T14:14:25Z",
               "updated_at": "2026-11-23T15:23:25Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2128,7 +2224,8 @@
               "placed_at": "2026-11-23T14:45:02Z",
               "updated_at": "2026-11-23T21:25:22Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2147,7 +2244,8 @@
               "placed_at": "2026-11-23T11:19:02Z",
               "updated_at": "2026-11-23T17:53:46Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2166,7 +2264,8 @@
               "placed_at": "2026-11-23T12:51:20Z",
               "updated_at": "2026-11-23T17:09:18Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2185,7 +2284,8 @@
               "placed_at": "2026-11-23T11:55:40Z",
               "updated_at": "2026-11-23T16:45:47Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2204,7 +2304,8 @@
               "placed_at": "2026-11-23T13:11:18Z",
               "updated_at": "2026-11-23T19:47:49Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2223,7 +2324,8 @@
               "placed_at": "2026-11-23T11:49:00Z",
               "updated_at": "2026-11-23T14:26:12Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2242,7 +2344,8 @@
               "placed_at": "2026-11-23T10:29:05Z",
               "updated_at": "2026-11-23T14:07:18Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2261,7 +2364,8 @@
               "placed_at": "2026-11-23T01:01:34Z",
               "updated_at": "2026-11-23T06:51:08Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2280,7 +2384,8 @@
               "placed_at": "2026-11-23T15:23:37Z",
               "updated_at": "2026-11-23T21:47:01Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2299,7 +2404,8 @@
               "placed_at": "2026-11-23T17:32:43Z",
               "updated_at": "2026-11-23T18:00:32Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2318,7 +2424,8 @@
               "placed_at": "2026-11-23T23:39:11Z",
               "updated_at": "2026-11-23T23:39:11Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2337,7 +2444,8 @@
               "placed_at": "2026-11-23T06:56:21Z",
               "updated_at": "2026-11-23T11:30:10Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2356,7 +2464,8 @@
               "placed_at": "2026-11-23T14:54:13Z",
               "updated_at": "2026-11-23T20:49:04Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2375,7 +2484,8 @@
               "placed_at": "2026-11-23T21:17:58Z",
               "updated_at": "2026-11-23T21:23:13Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2394,7 +2504,8 @@
               "placed_at": "2026-11-23T13:28:14Z",
               "updated_at": "2026-11-23T16:39:43Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2413,7 +2524,8 @@
               "placed_at": "2026-11-23T15:43:00Z",
               "updated_at": "2026-11-23T16:12:12Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2432,7 +2544,8 @@
               "placed_at": "2026-11-23T16:18:23Z",
               "updated_at": "2026-11-23T16:47:42Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2451,7 +2564,8 @@
               "placed_at": "2026-11-23T14:13:06Z",
               "updated_at": "2026-11-23T18:52:44Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2470,7 +2584,8 @@
               "placed_at": "2026-11-23T08:14:54Z",
               "updated_at": "2026-11-23T12:09:59Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2489,7 +2604,8 @@
               "placed_at": "2026-11-23T10:07:06Z",
               "updated_at": "2026-11-23T10:36:06Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2508,7 +2624,8 @@
               "placed_at": "2026-11-23T09:49:25Z",
               "updated_at": "2026-11-23T21:20:25Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2527,7 +2644,8 @@
               "placed_at": "2026-11-23T10:06:12Z",
               "updated_at": "2026-11-23T12:10:12Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2546,7 +2664,8 @@
               "placed_at": "2026-11-23T07:42:35Z",
               "updated_at": "2026-11-23T13:28:33Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2565,7 +2684,8 @@
               "placed_at": "2026-11-23T14:49:24Z",
               "updated_at": "2026-11-23T17:49:22Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2584,7 +2704,8 @@
               "placed_at": "2026-11-23T07:52:11Z",
               "updated_at": "2026-11-23T08:05:29Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2603,7 +2724,8 @@
               "placed_at": "2026-11-23T10:15:05Z",
               "updated_at": "2026-11-23T17:42:30Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2622,7 +2744,8 @@
               "placed_at": "2026-11-23T04:20:32Z",
               "updated_at": "2026-11-23T11:30:43Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2641,7 +2764,8 @@
               "placed_at": "2026-11-23T17:29:03Z",
               "updated_at": "2026-11-23T17:54:33Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2660,7 +2784,8 @@
               "placed_at": "2026-11-23T17:35:15Z",
               "updated_at": "2026-11-23T22:15:52Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2679,7 +2804,8 @@
               "placed_at": "2026-11-23T05:41:40Z",
               "updated_at": "2026-11-23T09:40:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2698,7 +2824,8 @@
               "placed_at": "2026-11-23T09:01:35Z",
               "updated_at": "2026-11-23T12:00:31Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2717,7 +2844,8 @@
               "placed_at": "2026-11-23T19:03:53Z",
               "updated_at": "2026-11-23T19:26:41Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2736,7 +2864,8 @@
               "placed_at": "2026-11-23T22:29:52Z",
               "updated_at": "2026-11-23T23:45:56Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2755,7 +2884,8 @@
               "placed_at": "2026-11-23T15:36:41Z",
               "updated_at": "2026-11-23T23:28:34Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2774,7 +2904,8 @@
               "placed_at": "2026-11-23T16:42:38Z",
               "updated_at": "2026-11-23T21:14:04Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2793,7 +2924,8 @@
               "placed_at": "2026-11-23T18:19:11Z",
               "updated_at": "2026-11-23T23:21:00Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2812,7 +2944,8 @@
               "placed_at": "2026-11-23T11:06:50Z",
               "updated_at": "2026-11-23T13:17:43Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2831,7 +2964,8 @@
               "placed_at": "2026-11-23T12:48:25Z",
               "updated_at": "2026-11-23T20:04:17Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2850,7 +2984,8 @@
               "placed_at": "2026-11-23T20:25:12Z",
               "updated_at": "2026-11-23T20:43:37Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2869,7 +3004,8 @@
               "placed_at": "2026-11-23T15:50:57Z",
               "updated_at": "2026-11-23T16:10:25Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2888,7 +3024,8 @@
               "placed_at": "2026-11-23T18:16:02Z",
               "updated_at": "2026-11-23T20:11:10Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2907,7 +3044,8 @@
               "placed_at": "2026-11-23T18:32:08Z",
               "updated_at": "2026-11-23T21:51:11Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2926,7 +3064,8 @@
               "placed_at": "2026-11-23T17:57:33Z",
               "updated_at": "2026-11-23T18:22:39Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2945,7 +3084,8 @@
               "placed_at": "2026-11-23T22:02:09Z",
               "updated_at": "2026-11-23T22:15:45Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2964,7 +3104,8 @@
               "placed_at": "2026-11-23T22:43:53Z",
               "updated_at": "2026-11-23T22:53:42Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -2983,7 +3124,8 @@
               "placed_at": "2026-11-23T15:03:26Z",
               "updated_at": "2026-11-23T21:05:56Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3002,7 +3144,8 @@
               "placed_at": "2026-11-23T22:48:13Z",
               "updated_at": "2026-11-23T22:54:10Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3021,7 +3164,8 @@
               "placed_at": "2026-11-23T11:57:42Z",
               "updated_at": "2026-11-23T19:57:45Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3040,7 +3184,8 @@
               "placed_at": "2026-11-23T07:55:10Z",
               "updated_at": "2026-11-23T13:50:35Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3059,7 +3204,8 @@
               "placed_at": "2026-11-23T05:10:25Z",
               "updated_at": "2026-11-23T07:27:26Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3078,7 +3224,8 @@
               "placed_at": "2026-11-23T09:39:25Z",
               "updated_at": "2026-11-23T12:03:38Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3097,7 +3244,8 @@
               "placed_at": "2026-11-23T11:05:59Z",
               "updated_at": "2026-11-23T14:33:22Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3116,7 +3264,8 @@
               "placed_at": "2026-11-23T19:06:00Z",
               "updated_at": "2026-11-23T19:22:18Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3135,7 +3284,8 @@
               "placed_at": "2026-11-23T19:27:29Z",
               "updated_at": "2026-11-23T19:48:19Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3154,7 +3304,8 @@
               "placed_at": "2026-11-23T15:51:44Z",
               "updated_at": "2026-11-23T23:20:54Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3173,7 +3324,8 @@
               "placed_at": "2026-11-23T03:38:14Z",
               "updated_at": "2026-11-23T08:20:30Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3192,7 +3344,8 @@
               "placed_at": "2026-11-23T15:04:30Z",
               "updated_at": "2026-11-23T18:50:15Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3211,7 +3364,8 @@
               "placed_at": "2026-11-23T10:51:53Z",
               "updated_at": "2026-11-23T12:22:35Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3230,13 +3384,14 @@
               "placed_at": "2026-11-23T21:08:43Z",
               "updated_at": "2026-11-23T21:27:45Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             }
           }
         ]
       },
       "live": [
-        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet"
+        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.parquet"
       ],
       "checks": [
         {
@@ -3287,92 +3442,92 @@
         "files": [
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet",
+            "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.parquet",
             "kind": "data",
-            "bytes": 4872,
-            "records": 4,
-            "snapshot": "8042897600183973047",
-            "view": "captured/iceberg/idempotent/step_03_load_0002/files.json"
-          },
-          {
-            "op": "write",
-            "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
-            "kind": "data",
-            "bytes": 8286,
+            "bytes": 8562,
             "records": 151,
-            "snapshot": "7950645744031753034",
+            "snapshot": "9215578011727154123",
             "view": "captured/iceberg/idempotent/step_03_load_0002/files.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet",
+            "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.parquet",
             "kind": "data",
-            "bytes": 4826,
-            "records": 3,
-            "snapshot": "5414115120369836327",
+            "bytes": 5137,
+            "records": 4,
+            "snapshot": "2458306088772437124",
             "view": "captured/iceberg/idempotent/step_03_load_0002/files.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/01bd3c47-3e29-4380-a1d4-60c97cdb74fa-m0.avro",
-            "kind": "manifest",
-            "bytes": 5368,
-            "snapshot": "8042897600183973047",
-            "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/01bd3c47-3e29-4380-a1d4-60c97cdb74fa-m0.json"
+            "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.parquet",
+            "kind": "data",
+            "bytes": 5091,
+            "records": 3,
+            "snapshot": "6543295971949383311",
+            "view": "captured/iceberg/idempotent/step_03_load_0002/files.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/283d6f3d-3dc5-4bea-b1e9-73048bd7237a-m0.avro",
+            "path": "warehouse/idempotent/db/orders/metadata/3adbadcd-3db2-4e4f-99d4-d632d0ddfefb-m0.avro",
             "kind": "manifest",
-            "bytes": 5362,
-            "snapshot": "5414115120369836327",
-            "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/283d6f3d-3dc5-4bea-b1e9-73048bd7237a-m0.json"
+            "bytes": 5464,
+            "snapshot": "6543295971949383311",
+            "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/3adbadcd-3db2-4e4f-99d4-d632d0ddfefb-m0.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.avro",
+            "path": "warehouse/idempotent/db/orders/metadata/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m0.avro",
             "kind": "manifest",
-            "bytes": 5389,
-            "snapshot": "7950645744031753034",
-            "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.json"
+            "bytes": 5486,
+            "snapshot": "9215578011727154123",
+            "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m0.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m1.avro",
+            "path": "warehouse/idempotent/db/orders/metadata/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m1.avro",
             "kind": "manifest",
-            "bytes": 5386,
-            "snapshot": "7950645744031753034",
-            "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/fa595788-aac8-44ad-b72e-fb8c2ef46417-m1.json"
+            "bytes": 5487,
+            "snapshot": "9215578011727154123",
+            "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m1.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/snap-5414115120369836327-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.avro",
+            "path": "warehouse/idempotent/db/orders/metadata/f0a1711e-30b6-46c8-8b45-182e0c86bb0e-m0.avro",
+            "kind": "manifest",
+            "bytes": 5468,
+            "snapshot": "2458306088772437124",
+            "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/f0a1711e-30b6-46c8-8b45-182e0c86bb0e-m0.json"
+          },
+          {
+            "op": "write",
+            "path": "warehouse/idempotent/db/orders/metadata/snap-2458306088772437124-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.avro",
             "kind": "manifest-list",
-            "bytes": 1972,
-            "snapshot": "5414115120369836327",
+            "bytes": 1937,
+            "snapshot": "2458306088772437124",
             "view": "captured/iceberg/idempotent/step_03_load_0002/manifest-list.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/snap-7950645744031753034-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.avro",
+            "path": "warehouse/idempotent/db/orders/metadata/snap-6543295971949383311-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.avro",
             "kind": "manifest-list",
-            "bytes": 1871,
-            "snapshot": "7950645744031753034",
+            "bytes": 1993,
+            "snapshot": "6543295971949383311",
             "view": "captured/iceberg/idempotent/step_03_load_0002/manifest-list.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/snap-8042897600183973047-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.avro",
+            "path": "warehouse/idempotent/db/orders/metadata/snap-9215578011727154123-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.avro",
             "kind": "manifest-list",
-            "bytes": 1917,
-            "snapshot": "8042897600183973047",
+            "bytes": 1902,
+            "snapshot": "9215578011727154123",
             "view": "captured/iceberg/idempotent/step_03_load_0002/manifest-list.json"
           },
           {
             "op": "write",
-            "path": "warehouse/idempotent/db/orders/metadata/00002-53e237b0-5889-4229-8bc5-cccfceb7a13d.metadata.json",
+            "path": "warehouse/idempotent/db/orders/metadata/00002-6a59e0a8-289f-4e68-a048-718198f23be8.metadata.json",
             "kind": "metadata",
-            "bytes": 4725,
+            "bytes": 5090,
             "view": "captured/iceberg/idempotent/step_03_load_0002/metadata.json"
           },
           {
@@ -3386,13 +3541,13 @@
         "pointers": [
           {
             "name": "catalog:db.orders",
-            "from": "warehouse/idempotent/db/orders/metadata/00001-27653bf5-4a43-4273-9d55-e9e5ebe8a8d6.metadata.json",
-            "to": "warehouse/idempotent/db/orders/metadata/00002-53e237b0-5889-4229-8bc5-cccfceb7a13d.metadata.json"
+            "from": "warehouse/idempotent/db/orders/metadata/00001-e525ef14-9cc8-46c6-bc6c-e600cc541545.metadata.json",
+            "to": "warehouse/idempotent/db/orders/metadata/00002-6a59e0a8-289f-4e68-a048-718198f23be8.metadata.json"
           },
           {
             "name": "main:db.orders",
-            "from": "1673427146111657993",
-            "to": "5414115120369836327"
+            "from": "723826201028350323",
+            "to": "6543295971949383311"
           }
         ],
         "rows": [
@@ -3412,7 +3567,8 @@
               "placed_at": "2026-11-24T00:19:45Z",
               "updated_at": "2026-11-24T00:41:23Z",
               "_load_id": "load_0002",
-              "_extracted_at": "2026-11-24T01:00:00Z"
+              "_extracted_at": "2026-11-24T01:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3431,7 +3587,8 @@
               "placed_at": "2026-11-24T00:20:24Z",
               "updated_at": "2026-11-24T00:36:36Z",
               "_load_id": "load_0002",
-              "_extracted_at": "2026-11-24T01:00:00Z"
+              "_extracted_at": "2026-11-24T01:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3450,7 +3607,8 @@
               "placed_at": "2026-11-23T17:02:54Z",
               "updated_at": "2026-11-23T17:19:35Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             },
             "after": {
               "order_id": "ord_4910",
@@ -3464,7 +3622,8 @@
               "placed_at": "2026-11-23T17:02:54Z",
               "updated_at": "2026-11-24T00:08:48Z",
               "_load_id": "load_0002",
-              "_extracted_at": "2026-11-24T01:00:00Z"
+              "_extracted_at": "2026-11-24T01:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3483,7 +3642,8 @@
               "placed_at": "2026-11-24T00:40:00Z",
               "updated_at": "2026-11-24T00:56:00Z",
               "_load_id": "load_0002",
-              "_extracted_at": "2026-11-24T01:00:00Z"
+              "_extracted_at": "2026-11-24T01:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3502,7 +3662,8 @@
               "placed_at": "2026-11-23T23:39:11Z",
               "updated_at": "2026-11-23T23:39:11Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             },
             "after": {
               "order_id": "ord_5019",
@@ -3516,7 +3677,8 @@
               "placed_at": "2026-11-23T23:39:11Z",
               "updated_at": "2026-11-24T00:00:36Z",
               "_load_id": "load_0002",
-              "_extracted_at": "2026-11-24T01:00:00Z"
+              "_extracted_at": "2026-11-24T01:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3535,7 +3697,8 @@
               "placed_at": "2026-11-23T19:06:00Z",
               "updated_at": "2026-11-23T19:22:18Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             },
             "after": {
               "order_id": "ord_5090",
@@ -3549,7 +3712,8 @@
               "placed_at": "2026-11-23T19:06:00Z",
               "updated_at": "2026-11-24T00:29:41Z",
               "_load_id": "load_0002",
-              "_extracted_at": "2026-11-24T01:00:00Z"
+              "_extracted_at": "2026-11-24T01:00:00Z",
+              "counted": "true"
             }
           },
           {
@@ -3568,7 +3732,8 @@
               "placed_at": "2026-11-23T19:27:29Z",
               "updated_at": "2026-11-23T19:48:19Z",
               "_load_id": "load_0001",
-              "_extracted_at": "2026-11-24T00:00:00Z"
+              "_extracted_at": "2026-11-24T00:00:00Z",
+              "counted": "true"
             },
             "after": {
               "order_id": "ord_5092",
@@ -3582,15 +3747,16 @@
               "placed_at": "2026-11-23T19:27:29Z",
               "updated_at": "2026-11-24T00:32:17Z",
               "_load_id": "load_0002",
-              "_extracted_at": "2026-11-24T01:00:00Z"
+              "_extracted_at": "2026-11-24T01:00:00Z",
+              "counted": "true"
             }
           }
         ]
       },
       "live": [
-        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet",
-        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
-        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet"
+        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.parquet",
+        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.parquet",
+        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.parquet"
       ],
       "checks": [
         {
@@ -3642,9 +3808,9 @@
         "rows": []
       },
       "live": [
-        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet",
-        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
-        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet"
+        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.parquet",
+        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.parquet",
+        "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.parquet"
       ],
       "view": "data/orders/captured/iceberg/idempotent/step_07_time_travel/scan.json",
       "checks": [
@@ -3666,139 +3832,139 @@
         "bytes": 20480,
         "view": "captured/iceberg/idempotent/step_03_load_0002/catalog.json"
       },
-      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet": {
+      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.parquet": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet",
+        "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.parquet",
         "kind": "data",
-        "bytes": 4872,
-        "records": 4,
-        "snapshot": "8042897600183973047",
+        "bytes": 8562,
+        "records": 151,
+        "snapshot": "9215578011727154123",
         "view": "captured/iceberg/idempotent/step_03_load_0002/files.json"
       },
-      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet": {
+      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.parquet": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet",
+        "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.parquet",
         "kind": "data",
-        "bytes": 8408,
+        "bytes": 8684,
         "records": 155,
-        "snapshot": "1673427146111657993",
+        "snapshot": "723826201028350323",
         "view": "captured/iceberg/idempotent/step_02_load_0001/files.json"
       },
-      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet": {
+      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.parquet": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
+        "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.parquet",
         "kind": "data",
-        "bytes": 8286,
-        "records": 151,
-        "snapshot": "7950645744031753034",
+        "bytes": 5137,
+        "records": 4,
+        "snapshot": "2458306088772437124",
         "view": "captured/iceberg/idempotent/step_03_load_0002/files.json"
       },
-      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet": {
+      "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.parquet": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet",
+        "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-24/00000-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.parquet",
         "kind": "data",
-        "bytes": 4826,
+        "bytes": 5091,
         "records": 3,
-        "snapshot": "5414115120369836327",
+        "snapshot": "6543295971949383311",
         "view": "captured/iceberg/idempotent/step_03_load_0002/files.json"
       },
-      "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json": {
+      "warehouse/idempotent/db/orders/metadata/00000-6b6c4a2a-5d26-475c-bd9c-d72ffb35d0a2.metadata.json": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/00000-498fa678-b60e-4454-82a1-b486154c908d.metadata.json",
+        "path": "warehouse/idempotent/db/orders/metadata/00000-6b6c4a2a-5d26-475c-bd9c-d72ffb35d0a2.metadata.json",
         "kind": "metadata",
-        "bytes": 1459,
+        "bytes": 1564,
         "view": "captured/iceberg/idempotent/step_01_create/metadata.json"
       },
-      "warehouse/idempotent/db/orders/metadata/00001-27653bf5-4a43-4273-9d55-e9e5ebe8a8d6.metadata.json": {
+      "warehouse/idempotent/db/orders/metadata/00001-e525ef14-9cc8-46c6-bc6c-e600cc541545.metadata.json": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/00001-27653bf5-4a43-4273-9d55-e9e5ebe8a8d6.metadata.json",
+        "path": "warehouse/idempotent/db/orders/metadata/00001-e525ef14-9cc8-46c6-bc6c-e600cc541545.metadata.json",
         "kind": "metadata",
-        "bytes": 2401,
+        "bytes": 2589,
         "view": "captured/iceberg/idempotent/step_02_load_0001/metadata.json"
       },
-      "warehouse/idempotent/db/orders/metadata/00002-53e237b0-5889-4229-8bc5-cccfceb7a13d.metadata.json": {
+      "warehouse/idempotent/db/orders/metadata/00002-6a59e0a8-289f-4e68-a048-718198f23be8.metadata.json": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/00002-53e237b0-5889-4229-8bc5-cccfceb7a13d.metadata.json",
+        "path": "warehouse/idempotent/db/orders/metadata/00002-6a59e0a8-289f-4e68-a048-718198f23be8.metadata.json",
         "kind": "metadata",
-        "bytes": 4725,
+        "bytes": 5090,
         "view": "captured/iceberg/idempotent/step_03_load_0002/metadata.json"
       },
-      "warehouse/idempotent/db/orders/metadata/01bd3c47-3e29-4380-a1d4-60c97cdb74fa-m0.avro": {
+      "warehouse/idempotent/db/orders/metadata/3adbadcd-3db2-4e4f-99d4-d632d0ddfefb-m0.avro": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/01bd3c47-3e29-4380-a1d4-60c97cdb74fa-m0.avro",
+        "path": "warehouse/idempotent/db/orders/metadata/3adbadcd-3db2-4e4f-99d4-d632d0ddfefb-m0.avro",
         "kind": "manifest",
-        "bytes": 5368,
-        "snapshot": "8042897600183973047",
-        "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/01bd3c47-3e29-4380-a1d4-60c97cdb74fa-m0.json"
+        "bytes": 5464,
+        "snapshot": "6543295971949383311",
+        "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/3adbadcd-3db2-4e4f-99d4-d632d0ddfefb-m0.json"
       },
-      "warehouse/idempotent/db/orders/metadata/283d6f3d-3dc5-4bea-b1e9-73048bd7237a-m0.avro": {
+      "warehouse/idempotent/db/orders/metadata/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m0.avro": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/283d6f3d-3dc5-4bea-b1e9-73048bd7237a-m0.avro",
+        "path": "warehouse/idempotent/db/orders/metadata/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m0.avro",
         "kind": "manifest",
-        "bytes": 5362,
-        "snapshot": "5414115120369836327",
-        "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/283d6f3d-3dc5-4bea-b1e9-73048bd7237a-m0.json"
+        "bytes": 5486,
+        "snapshot": "9215578011727154123",
+        "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m0.json"
       },
-      "warehouse/idempotent/db/orders/metadata/edd0a0d3-de31-48be-ba42-253ea014b274-m0.avro": {
+      "warehouse/idempotent/db/orders/metadata/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m1.avro": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/edd0a0d3-de31-48be-ba42-253ea014b274-m0.avro",
+        "path": "warehouse/idempotent/db/orders/metadata/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m1.avro",
         "kind": "manifest",
-        "bytes": 5387,
-        "snapshot": "1673427146111657993",
-        "view": "captured/iceberg/idempotent/step_02_load_0001/manifests/edd0a0d3-de31-48be-ba42-253ea014b274-m0.json"
+        "bytes": 5487,
+        "snapshot": "9215578011727154123",
+        "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/5330ffa7-3e06-4386-b5c8-3d1da9e88963-m1.json"
       },
-      "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.avro": {
+      "warehouse/idempotent/db/orders/metadata/60666c27-fc30-4a04-9cd7-a6872a5af77b-m0.avro": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.avro",
+        "path": "warehouse/idempotent/db/orders/metadata/60666c27-fc30-4a04-9cd7-a6872a5af77b-m0.avro",
         "kind": "manifest",
-        "bytes": 5389,
-        "snapshot": "7950645744031753034",
-        "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/fa595788-aac8-44ad-b72e-fb8c2ef46417-m0.json"
+        "bytes": 5487,
+        "snapshot": "723826201028350323",
+        "view": "captured/iceberg/idempotent/step_02_load_0001/manifests/60666c27-fc30-4a04-9cd7-a6872a5af77b-m0.json"
       },
-      "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m1.avro": {
+      "warehouse/idempotent/db/orders/metadata/f0a1711e-30b6-46c8-8b45-182e0c86bb0e-m0.avro": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/fa595788-aac8-44ad-b72e-fb8c2ef46417-m1.avro",
+        "path": "warehouse/idempotent/db/orders/metadata/f0a1711e-30b6-46c8-8b45-182e0c86bb0e-m0.avro",
         "kind": "manifest",
-        "bytes": 5386,
-        "snapshot": "7950645744031753034",
-        "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/fa595788-aac8-44ad-b72e-fb8c2ef46417-m1.json"
+        "bytes": 5468,
+        "snapshot": "2458306088772437124",
+        "view": "captured/iceberg/idempotent/step_03_load_0002/manifests/f0a1711e-30b6-46c8-8b45-182e0c86bb0e-m0.json"
       },
-      "warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro": {
+      "warehouse/idempotent/db/orders/metadata/snap-2458306088772437124-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.avro": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro",
+        "path": "warehouse/idempotent/db/orders/metadata/snap-2458306088772437124-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.avro",
         "kind": "manifest-list",
-        "bytes": 1833,
-        "snapshot": "1673427146111657993",
+        "bytes": 1937,
+        "snapshot": "2458306088772437124",
+        "view": "captured/iceberg/idempotent/step_03_load_0002/manifest-list.json"
+      },
+      "warehouse/idempotent/db/orders/metadata/snap-6543295971949383311-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.avro": {
+        "op": "write",
+        "path": "warehouse/idempotent/db/orders/metadata/snap-6543295971949383311-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.avro",
+        "kind": "manifest-list",
+        "bytes": 1993,
+        "snapshot": "6543295971949383311",
+        "view": "captured/iceberg/idempotent/step_03_load_0002/manifest-list.json"
+      },
+      "warehouse/idempotent/db/orders/metadata/snap-723826201028350323-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.avro": {
+        "op": "write",
+        "path": "warehouse/idempotent/db/orders/metadata/snap-723826201028350323-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.avro",
+        "kind": "manifest-list",
+        "bytes": 1864,
+        "snapshot": "723826201028350323",
         "view": "captured/iceberg/idempotent/step_02_load_0001/manifest-list.json"
       },
-      "warehouse/idempotent/db/orders/metadata/snap-5414115120369836327-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.avro": {
+      "warehouse/idempotent/db/orders/metadata/snap-9215578011727154123-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.avro": {
         "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/snap-5414115120369836327-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.avro",
+        "path": "warehouse/idempotent/db/orders/metadata/snap-9215578011727154123-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.avro",
         "kind": "manifest-list",
-        "bytes": 1972,
-        "snapshot": "5414115120369836327",
-        "view": "captured/iceberg/idempotent/step_03_load_0002/manifest-list.json"
-      },
-      "warehouse/idempotent/db/orders/metadata/snap-7950645744031753034-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.avro": {
-        "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/snap-7950645744031753034-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.avro",
-        "kind": "manifest-list",
-        "bytes": 1871,
-        "snapshot": "7950645744031753034",
-        "view": "captured/iceberg/idempotent/step_03_load_0002/manifest-list.json"
-      },
-      "warehouse/idempotent/db/orders/metadata/snap-8042897600183973047-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.avro": {
-        "op": "write",
-        "path": "warehouse/idempotent/db/orders/metadata/snap-8042897600183973047-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.avro",
-        "kind": "manifest-list",
-        "bytes": 1917,
-        "snapshot": "8042897600183973047",
+        "bytes": 1902,
+        "snapshot": "9215578011727154123",
         "view": "captured/iceberg/idempotent/step_03_load_0002/manifest-list.json"
       }
     },
     "pointers": {
-      "catalog:db.orders": "warehouse/idempotent/db/orders/metadata/00002-53e237b0-5889-4229-8bc5-cccfceb7a13d.metadata.json",
-      "main:db.orders": "5414115120369836327"
+      "catalog:db.orders": "warehouse/idempotent/db/orders/metadata/00002-6a59e0a8-289f-4e68-a048-718198f23be8.metadata.json",
+      "main:db.orders": "6543295971949383311"
     },
     "rows": {
       "db.orders": [
@@ -3814,7 +3980,8 @@
           "placed_at": "2026-11-23T07:09:45Z",
           "updated_at": "2026-11-23T09:46:45Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4802",
@@ -3828,7 +3995,8 @@
           "placed_at": "2026-11-23T22:43:13Z",
           "updated_at": "2026-11-23T22:53:42Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4803",
@@ -3842,7 +4010,8 @@
           "placed_at": "2026-11-23T11:21:51Z",
           "updated_at": "2026-11-23T16:41:34Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4804",
@@ -3856,7 +4025,8 @@
           "placed_at": "2026-11-23T01:08:50Z",
           "updated_at": "2026-11-23T08:54:15Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4805",
@@ -3870,7 +4040,8 @@
           "placed_at": "2026-11-23T10:17:57Z",
           "updated_at": "2026-11-23T16:55:43Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4806",
@@ -3884,7 +4055,8 @@
           "placed_at": "2026-11-23T13:29:00Z",
           "updated_at": "2026-11-23T19:29:25Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4807",
@@ -3898,7 +4070,8 @@
           "placed_at": "2026-11-23T12:19:37Z",
           "updated_at": "2026-11-23T12:44:38Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4808",
@@ -3912,7 +4085,8 @@
           "placed_at": "2026-11-23T16:23:27Z",
           "updated_at": "2026-11-23T16:37:12Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4810",
@@ -3926,7 +4100,8 @@
           "placed_at": "2026-11-23T18:39:31Z",
           "updated_at": "2026-11-23T18:56:43Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4812",
@@ -3940,7 +4115,8 @@
           "placed_at": "2026-11-23T13:06:21Z",
           "updated_at": "2026-11-23T16:51:29Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4813",
@@ -3954,7 +4130,8 @@
           "placed_at": "2026-11-23T11:51:21Z",
           "updated_at": "2026-11-23T16:00:49Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4817",
@@ -3968,7 +4145,8 @@
           "placed_at": "2026-11-23T08:16:38Z",
           "updated_at": "2026-11-23T15:39:49Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4818",
@@ -3982,7 +4160,8 @@
           "placed_at": "2026-11-23T22:46:52Z",
           "updated_at": "2026-11-23T23:08:33Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4821",
@@ -3996,7 +4175,8 @@
           "placed_at": "2026-11-23T20:00:00Z",
           "updated_at": "2026-11-23T20:10:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4822",
@@ -4010,7 +4190,8 @@
           "placed_at": "2026-11-23T18:34:33Z",
           "updated_at": "2026-11-23T23:43:55Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4824",
@@ -4024,7 +4205,8 @@
           "placed_at": "2026-11-23T15:58:46Z",
           "updated_at": "2026-11-23T19:02:08Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4826",
@@ -4038,7 +4220,8 @@
           "placed_at": "2026-11-23T18:20:54Z",
           "updated_at": "2026-11-23T18:30:42Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4830",
@@ -4052,7 +4235,8 @@
           "placed_at": "2026-11-23T09:00:00Z",
           "updated_at": "2026-11-23T09:30:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4831",
@@ -4066,7 +4250,8 @@
           "placed_at": "2026-11-23T18:29:19Z",
           "updated_at": "2026-11-23T20:53:02Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4833",
@@ -4080,7 +4265,8 @@
           "placed_at": "2026-11-23T14:52:21Z",
           "updated_at": "2026-11-23T19:11:02Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4837",
@@ -4094,7 +4280,8 @@
           "placed_at": "2026-11-23T13:29:27Z",
           "updated_at": "2026-11-23T21:08:35Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4839",
@@ -4108,7 +4295,8 @@
           "placed_at": "2026-11-23T15:51:15Z",
           "updated_at": "2026-11-23T20:59:06Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4840",
@@ -4122,7 +4310,8 @@
           "placed_at": "2026-11-23T07:52:02Z",
           "updated_at": "2026-11-23T15:14:55Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4842",
@@ -4136,7 +4325,8 @@
           "placed_at": "2026-11-23T15:04:51Z",
           "updated_at": "2026-11-23T17:14:36Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4844",
@@ -4150,7 +4340,8 @@
           "placed_at": "2026-11-23T21:40:43Z",
           "updated_at": "2026-11-23T21:55:29Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4847",
@@ -4164,7 +4355,8 @@
           "placed_at": "2026-11-23T16:12:55Z",
           "updated_at": "2026-11-23T20:27:20Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4848",
@@ -4178,7 +4370,8 @@
           "placed_at": "2026-11-23T01:15:25Z",
           "updated_at": "2026-11-23T06:53:09Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4849",
@@ -4192,7 +4385,8 @@
           "placed_at": "2026-11-23T13:45:16Z",
           "updated_at": "2026-11-23T19:19:33Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4851",
@@ -4206,7 +4400,8 @@
           "placed_at": "2026-11-23T10:00:00Z",
           "updated_at": "2026-11-23T10:30:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4852",
@@ -4220,7 +4415,8 @@
           "placed_at": "2026-11-23T16:24:39Z",
           "updated_at": "2026-11-23T16:28:39Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4853",
@@ -4234,7 +4430,8 @@
           "placed_at": "2026-11-23T09:11:43Z",
           "updated_at": "2026-11-23T16:40:05Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4856",
@@ -4248,7 +4445,8 @@
           "placed_at": "2026-11-23T17:11:33Z",
           "updated_at": "2026-11-23T20:01:23Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4860",
@@ -4262,7 +4460,8 @@
           "placed_at": "2026-11-23T11:23:09Z",
           "updated_at": "2026-11-23T13:34:21Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4861",
@@ -4276,7 +4475,8 @@
           "placed_at": "2026-11-23T08:05:26Z",
           "updated_at": "2026-11-23T15:52:25Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4863",
@@ -4290,7 +4490,8 @@
           "placed_at": "2026-11-23T20:13:07Z",
           "updated_at": "2026-11-23T20:17:53Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4864",
@@ -4304,7 +4505,8 @@
           "placed_at": "2026-11-23T13:29:31Z",
           "updated_at": "2026-11-23T19:13:58Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4866",
@@ -4318,7 +4520,8 @@
           "placed_at": "2026-11-23T14:18:21Z",
           "updated_at": "2026-11-23T21:32:58Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4871",
@@ -4332,7 +4535,8 @@
           "placed_at": "2026-11-23T18:25:55Z",
           "updated_at": "2026-11-23T23:30:02Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4872",
@@ -4346,7 +4550,8 @@
           "placed_at": "2026-11-23T11:00:00Z",
           "updated_at": "2026-11-23T11:30:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4873",
@@ -4360,7 +4565,8 @@
           "placed_at": "2026-11-23T16:21:01Z",
           "updated_at": "2026-11-23T20:26:21Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4874",
@@ -4374,7 +4580,8 @@
           "placed_at": "2026-11-23T19:45:02Z",
           "updated_at": "2026-11-23T23:13:04Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4876",
@@ -4388,7 +4595,8 @@
           "placed_at": "2026-11-23T11:13:09Z",
           "updated_at": "2026-11-23T15:32:18Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4877",
@@ -4402,7 +4610,8 @@
           "placed_at": "2026-11-23T08:21:47Z",
           "updated_at": "2026-11-23T15:19:11Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4878",
@@ -4416,7 +4625,8 @@
           "placed_at": "2026-11-24T00:19:45Z",
           "updated_at": "2026-11-24T00:41:23Z",
           "_load_id": "load_0002",
-          "_extracted_at": "2026-11-24T01:00:00Z"
+          "_extracted_at": "2026-11-24T01:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4879",
@@ -4430,7 +4640,8 @@
           "placed_at": "2026-11-23T08:33:32Z",
           "updated_at": "2026-11-23T16:18:19Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4880",
@@ -4444,7 +4655,8 @@
           "placed_at": "2026-11-23T09:57:04Z",
           "updated_at": "2026-11-23T16:41:05Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4881",
@@ -4458,7 +4670,8 @@
           "placed_at": "2026-11-23T15:10:10Z",
           "updated_at": "2026-11-23T23:09:15Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4882",
@@ -4472,7 +4685,8 @@
           "placed_at": "2026-11-23T06:47:04Z",
           "updated_at": "2026-11-23T10:52:38Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4889",
@@ -4486,7 +4700,8 @@
           "placed_at": "2026-11-23T15:53:01Z",
           "updated_at": "2026-11-23T16:08:37Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4891",
@@ -4500,7 +4715,8 @@
           "placed_at": "2026-11-23T18:15:04Z",
           "updated_at": "2026-11-23T22:13:08Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4893",
@@ -4514,7 +4730,8 @@
           "placed_at": "2026-11-23T12:00:00Z",
           "updated_at": "2026-11-23T12:30:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4894",
@@ -4528,7 +4745,8 @@
           "placed_at": "2026-11-23T17:59:55Z",
           "updated_at": "2026-11-23T20:38:30Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4895",
@@ -4542,7 +4760,8 @@
           "placed_at": "2026-11-23T11:52:30Z",
           "updated_at": "2026-11-23T12:07:32Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4896",
@@ -4556,7 +4775,8 @@
           "placed_at": "2026-11-23T16:08:32Z",
           "updated_at": "2026-11-23T20:14:58Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4898",
@@ -4570,7 +4790,8 @@
           "placed_at": "2026-11-23T08:40:16Z",
           "updated_at": "2026-11-23T14:29:04Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4899",
@@ -4584,7 +4805,8 @@
           "placed_at": "2026-11-23T15:01:22Z",
           "updated_at": "2026-11-23T19:48:24Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4900",
@@ -4598,7 +4820,8 @@
           "placed_at": "2026-11-23T14:14:00Z",
           "updated_at": "2026-11-23T19:30:39Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4903",
@@ -4612,7 +4835,8 @@
           "placed_at": "2026-11-23T13:00:55Z",
           "updated_at": "2026-11-23T19:24:59Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4905",
@@ -4626,7 +4850,8 @@
           "placed_at": "2026-11-24T00:20:24Z",
           "updated_at": "2026-11-24T00:36:36Z",
           "_load_id": "load_0002",
-          "_extracted_at": "2026-11-24T01:00:00Z"
+          "_extracted_at": "2026-11-24T01:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4909",
@@ -4640,7 +4865,8 @@
           "placed_at": "2026-11-23T10:58:10Z",
           "updated_at": "2026-11-23T17:51:22Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4910",
@@ -4654,7 +4880,8 @@
           "placed_at": "2026-11-23T17:02:54Z",
           "updated_at": "2026-11-24T00:08:48Z",
           "_load_id": "load_0002",
-          "_extracted_at": "2026-11-24T01:00:00Z"
+          "_extracted_at": "2026-11-24T01:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4911",
@@ -4668,7 +4895,8 @@
           "placed_at": "2026-11-23T07:00:40Z",
           "updated_at": "2026-11-23T13:40:45Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4912",
@@ -4682,7 +4910,8 @@
           "placed_at": "2026-11-23T11:30:49Z",
           "updated_at": "2026-11-23T17:33:04Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4913",
@@ -4696,7 +4925,8 @@
           "placed_at": "2026-11-23T19:30:22Z",
           "updated_at": "2026-11-23T23:43:51Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4914",
@@ -4710,7 +4940,8 @@
           "placed_at": "2026-11-23T13:00:00Z",
           "updated_at": "2026-11-23T13:30:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4915",
@@ -4724,7 +4955,8 @@
           "placed_at": "2026-11-23T08:05:29Z",
           "updated_at": "2026-11-23T17:05:10Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4916",
@@ -4738,7 +4970,8 @@
           "placed_at": "2026-11-23T14:44:54Z",
           "updated_at": "2026-11-23T20:29:08Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4918",
@@ -4752,7 +4985,8 @@
           "placed_at": "2026-11-23T19:14:45Z",
           "updated_at": "2026-11-23T22:12:13Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4919",
@@ -4766,7 +5000,8 @@
           "placed_at": "2026-11-23T19:11:49Z",
           "updated_at": "2026-11-23T23:02:49Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4920",
@@ -4780,7 +5015,8 @@
           "placed_at": "2026-11-23T10:11:27Z",
           "updated_at": "2026-11-23T16:37:03Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4922",
@@ -4794,7 +5030,8 @@
           "placed_at": "2026-11-23T13:47:30Z",
           "updated_at": "2026-11-23T17:52:53Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4924",
@@ -4808,7 +5045,8 @@
           "placed_at": "2026-11-23T12:15:53Z",
           "updated_at": "2026-11-23T17:08:31Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4930",
@@ -4822,7 +5060,8 @@
           "placed_at": "2026-11-23T20:56:43Z",
           "updated_at": "2026-11-23T21:16:59Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4931",
@@ -4836,7 +5075,8 @@
           "placed_at": "2026-11-23T10:01:59Z",
           "updated_at": "2026-11-23T16:57:50Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4932",
@@ -4850,7 +5090,8 @@
           "placed_at": "2026-11-23T09:52:26Z",
           "updated_at": "2026-11-23T16:04:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4935",
@@ -4864,7 +5105,8 @@
           "placed_at": "2026-11-23T14:00:00Z",
           "updated_at": "2026-11-23T14:30:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4937",
@@ -4878,7 +5120,8 @@
           "placed_at": "2026-11-23T06:54:27Z",
           "updated_at": "2026-11-23T08:40:56Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4944",
@@ -4892,7 +5135,8 @@
           "placed_at": "2026-11-23T14:58:33Z",
           "updated_at": "2026-11-23T21:27:53Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4950",
@@ -4906,7 +5150,8 @@
           "placed_at": "2026-11-23T13:52:26Z",
           "updated_at": "2026-11-23T20:22:17Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4951",
@@ -4920,7 +5165,8 @@
           "placed_at": "2026-11-23T13:34:15Z",
           "updated_at": "2026-11-23T21:43:43Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4952",
@@ -4934,7 +5180,8 @@
           "placed_at": "2026-11-23T14:26:09Z",
           "updated_at": "2026-11-23T18:11:37Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4954",
@@ -4948,7 +5195,8 @@
           "placed_at": "2026-11-23T09:58:44Z",
           "updated_at": "2026-11-23T10:26:12Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4956",
@@ -4962,7 +5210,8 @@
           "placed_at": "2026-11-23T03:21:11Z",
           "updated_at": "2026-11-23T06:02:11Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4958",
@@ -4976,7 +5225,8 @@
           "placed_at": "2026-11-23T12:59:37Z",
           "updated_at": "2026-11-23T19:41:39Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4961",
@@ -4990,7 +5240,8 @@
           "placed_at": "2026-11-23T18:29:35Z",
           "updated_at": "2026-11-23T20:29:46Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4962",
@@ -5004,7 +5255,8 @@
           "placed_at": "2026-11-23T11:54:55Z",
           "updated_at": "2026-11-23T19:34:25Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4964",
@@ -5018,7 +5270,8 @@
           "placed_at": "2026-11-23T09:18:11Z",
           "updated_at": "2026-11-23T12:14:41Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4966",
@@ -5032,7 +5285,8 @@
           "placed_at": "2026-11-23T13:40:14Z",
           "updated_at": "2026-11-23T19:28:03Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4969",
@@ -5046,7 +5300,8 @@
           "placed_at": "2026-11-23T22:56:56Z",
           "updated_at": "2026-11-23T23:26:54Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4970",
@@ -5060,7 +5315,8 @@
           "placed_at": "2026-11-23T05:56:43Z",
           "updated_at": "2026-11-23T06:12:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4971",
@@ -5074,7 +5330,8 @@
           "placed_at": "2026-11-23T10:36:58Z",
           "updated_at": "2026-11-23T14:38:02Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4974",
@@ -5088,7 +5345,8 @@
           "placed_at": "2026-11-23T09:30:15Z",
           "updated_at": "2026-11-23T21:34:53Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4976",
@@ -5102,7 +5360,8 @@
           "placed_at": "2026-11-23T09:16:49Z",
           "updated_at": "2026-11-23T17:01:43Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4977",
@@ -5116,7 +5375,8 @@
           "placed_at": "2026-11-24T00:40:00Z",
           "updated_at": "2026-11-24T00:56:00Z",
           "_load_id": "load_0002",
-          "_extracted_at": "2026-11-24T01:00:00Z"
+          "_extracted_at": "2026-11-24T01:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4980",
@@ -5130,7 +5390,8 @@
           "placed_at": "2026-11-23T21:08:44Z",
           "updated_at": "2026-11-23T22:44:12Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4981",
@@ -5144,7 +5405,8 @@
           "placed_at": "2026-11-23T16:12:11Z",
           "updated_at": "2026-11-23T21:07:26Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4983",
@@ -5158,7 +5420,8 @@
           "placed_at": "2026-11-23T09:04:41Z",
           "updated_at": "2026-11-23T12:19:59Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4985",
@@ -5172,7 +5435,8 @@
           "placed_at": "2026-11-23T12:06:50Z",
           "updated_at": "2026-11-23T18:00:34Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4989",
@@ -5186,7 +5450,8 @@
           "placed_at": "2026-11-23T14:14:25Z",
           "updated_at": "2026-11-23T15:23:25Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4993",
@@ -5200,7 +5465,8 @@
           "placed_at": "2026-11-23T14:45:02Z",
           "updated_at": "2026-11-23T21:25:22Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4995",
@@ -5214,7 +5480,8 @@
           "placed_at": "2026-11-23T11:19:02Z",
           "updated_at": "2026-11-23T17:53:46Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_4996",
@@ -5228,7 +5495,8 @@
           "placed_at": "2026-11-23T12:51:20Z",
           "updated_at": "2026-11-23T17:09:18Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5002",
@@ -5242,7 +5510,8 @@
           "placed_at": "2026-11-23T11:55:40Z",
           "updated_at": "2026-11-23T16:45:47Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5006",
@@ -5256,7 +5525,8 @@
           "placed_at": "2026-11-23T13:11:18Z",
           "updated_at": "2026-11-23T19:47:49Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5011",
@@ -5270,7 +5540,8 @@
           "placed_at": "2026-11-23T11:49:00Z",
           "updated_at": "2026-11-23T14:26:12Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5013",
@@ -5284,7 +5555,8 @@
           "placed_at": "2026-11-23T10:29:05Z",
           "updated_at": "2026-11-23T14:07:18Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5015",
@@ -5298,7 +5570,8 @@
           "placed_at": "2026-11-23T01:01:34Z",
           "updated_at": "2026-11-23T06:51:08Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5016",
@@ -5312,7 +5585,8 @@
           "placed_at": "2026-11-23T15:23:37Z",
           "updated_at": "2026-11-23T21:47:01Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5018",
@@ -5326,7 +5600,8 @@
           "placed_at": "2026-11-23T17:32:43Z",
           "updated_at": "2026-11-23T18:00:32Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5019",
@@ -5340,7 +5615,8 @@
           "placed_at": "2026-11-23T23:39:11Z",
           "updated_at": "2026-11-24T00:00:36Z",
           "_load_id": "load_0002",
-          "_extracted_at": "2026-11-24T01:00:00Z"
+          "_extracted_at": "2026-11-24T01:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5024",
@@ -5354,7 +5630,8 @@
           "placed_at": "2026-11-23T06:56:21Z",
           "updated_at": "2026-11-23T11:30:10Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5025",
@@ -5368,7 +5645,8 @@
           "placed_at": "2026-11-23T14:54:13Z",
           "updated_at": "2026-11-23T20:49:04Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5027",
@@ -5382,7 +5660,8 @@
           "placed_at": "2026-11-23T21:17:58Z",
           "updated_at": "2026-11-23T21:23:13Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5029",
@@ -5396,7 +5675,8 @@
           "placed_at": "2026-11-23T13:28:14Z",
           "updated_at": "2026-11-23T16:39:43Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5031",
@@ -5410,7 +5690,8 @@
           "placed_at": "2026-11-23T15:43:00Z",
           "updated_at": "2026-11-23T16:12:12Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5032",
@@ -5424,7 +5705,8 @@
           "placed_at": "2026-11-23T16:18:23Z",
           "updated_at": "2026-11-23T16:47:42Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5033",
@@ -5438,7 +5720,8 @@
           "placed_at": "2026-11-23T14:13:06Z",
           "updated_at": "2026-11-23T18:52:44Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5034",
@@ -5452,7 +5735,8 @@
           "placed_at": "2026-11-23T08:14:54Z",
           "updated_at": "2026-11-23T12:09:59Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5035",
@@ -5466,7 +5750,8 @@
           "placed_at": "2026-11-23T10:07:06Z",
           "updated_at": "2026-11-23T10:36:06Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5036",
@@ -5480,7 +5765,8 @@
           "placed_at": "2026-11-23T09:49:25Z",
           "updated_at": "2026-11-23T21:20:25Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5038",
@@ -5494,7 +5780,8 @@
           "placed_at": "2026-11-23T10:06:12Z",
           "updated_at": "2026-11-23T12:10:12Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5039",
@@ -5508,7 +5795,8 @@
           "placed_at": "2026-11-23T07:42:35Z",
           "updated_at": "2026-11-23T13:28:33Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5040",
@@ -5522,7 +5810,8 @@
           "placed_at": "2026-11-23T14:49:24Z",
           "updated_at": "2026-11-23T17:49:22Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5041",
@@ -5536,7 +5825,8 @@
           "placed_at": "2026-11-23T07:52:11Z",
           "updated_at": "2026-11-23T08:05:29Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5043",
@@ -5550,7 +5840,8 @@
           "placed_at": "2026-11-23T10:15:05Z",
           "updated_at": "2026-11-23T17:42:30Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5045",
@@ -5564,7 +5855,8 @@
           "placed_at": "2026-11-23T04:20:32Z",
           "updated_at": "2026-11-23T11:30:43Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5047",
@@ -5578,7 +5870,8 @@
           "placed_at": "2026-11-23T17:29:03Z",
           "updated_at": "2026-11-23T17:54:33Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5048",
@@ -5592,7 +5885,8 @@
           "placed_at": "2026-11-23T17:35:15Z",
           "updated_at": "2026-11-23T22:15:52Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5049",
@@ -5606,7 +5900,8 @@
           "placed_at": "2026-11-23T05:41:40Z",
           "updated_at": "2026-11-23T09:40:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5050",
@@ -5620,7 +5915,8 @@
           "placed_at": "2026-11-23T09:01:35Z",
           "updated_at": "2026-11-23T12:00:31Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5052",
@@ -5634,7 +5930,8 @@
           "placed_at": "2026-11-23T19:03:53Z",
           "updated_at": "2026-11-23T19:26:41Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5053",
@@ -5648,7 +5945,8 @@
           "placed_at": "2026-11-23T22:29:52Z",
           "updated_at": "2026-11-23T23:45:56Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5054",
@@ -5662,7 +5960,8 @@
           "placed_at": "2026-11-23T15:36:41Z",
           "updated_at": "2026-11-23T23:28:34Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5056",
@@ -5676,7 +5975,8 @@
           "placed_at": "2026-11-23T16:42:38Z",
           "updated_at": "2026-11-23T21:14:04Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5059",
@@ -5690,7 +5990,8 @@
           "placed_at": "2026-11-23T18:19:11Z",
           "updated_at": "2026-11-23T23:21:00Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5060",
@@ -5704,7 +6005,8 @@
           "placed_at": "2026-11-23T11:06:50Z",
           "updated_at": "2026-11-23T13:17:43Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5062",
@@ -5718,7 +6020,8 @@
           "placed_at": "2026-11-23T12:48:25Z",
           "updated_at": "2026-11-23T20:04:17Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5063",
@@ -5732,7 +6035,8 @@
           "placed_at": "2026-11-23T20:25:12Z",
           "updated_at": "2026-11-23T20:43:37Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5065",
@@ -5746,7 +6050,8 @@
           "placed_at": "2026-11-23T15:50:57Z",
           "updated_at": "2026-11-23T16:10:25Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5066",
@@ -5760,7 +6065,8 @@
           "placed_at": "2026-11-23T18:16:02Z",
           "updated_at": "2026-11-23T20:11:10Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5069",
@@ -5774,7 +6080,8 @@
           "placed_at": "2026-11-23T18:32:08Z",
           "updated_at": "2026-11-23T21:51:11Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5070",
@@ -5788,7 +6095,8 @@
           "placed_at": "2026-11-23T17:57:33Z",
           "updated_at": "2026-11-23T18:22:39Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5071",
@@ -5802,7 +6110,8 @@
           "placed_at": "2026-11-23T22:02:09Z",
           "updated_at": "2026-11-23T22:15:45Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5074",
@@ -5816,7 +6125,8 @@
           "placed_at": "2026-11-23T22:43:53Z",
           "updated_at": "2026-11-23T22:53:42Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5075",
@@ -5830,7 +6140,8 @@
           "placed_at": "2026-11-23T15:03:26Z",
           "updated_at": "2026-11-23T21:05:56Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5078",
@@ -5844,7 +6155,8 @@
           "placed_at": "2026-11-23T22:48:13Z",
           "updated_at": "2026-11-23T22:54:10Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5080",
@@ -5858,7 +6170,8 @@
           "placed_at": "2026-11-23T11:57:42Z",
           "updated_at": "2026-11-23T19:57:45Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5082",
@@ -5872,7 +6185,8 @@
           "placed_at": "2026-11-23T07:55:10Z",
           "updated_at": "2026-11-23T13:50:35Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5083",
@@ -5886,7 +6200,8 @@
           "placed_at": "2026-11-23T05:10:25Z",
           "updated_at": "2026-11-23T07:27:26Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5086",
@@ -5900,7 +6215,8 @@
           "placed_at": "2026-11-23T09:39:25Z",
           "updated_at": "2026-11-23T12:03:38Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5087",
@@ -5914,7 +6230,8 @@
           "placed_at": "2026-11-23T11:05:59Z",
           "updated_at": "2026-11-23T14:33:22Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5090",
@@ -5928,7 +6245,8 @@
           "placed_at": "2026-11-23T19:06:00Z",
           "updated_at": "2026-11-24T00:29:41Z",
           "_load_id": "load_0002",
-          "_extracted_at": "2026-11-24T01:00:00Z"
+          "_extracted_at": "2026-11-24T01:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5092",
@@ -5942,7 +6260,8 @@
           "placed_at": "2026-11-23T19:27:29Z",
           "updated_at": "2026-11-24T00:32:17Z",
           "_load_id": "load_0002",
-          "_extracted_at": "2026-11-24T01:00:00Z"
+          "_extracted_at": "2026-11-24T01:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5094",
@@ -5956,7 +6275,8 @@
           "placed_at": "2026-11-23T15:51:44Z",
           "updated_at": "2026-11-23T23:20:54Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5095",
@@ -5970,7 +6290,8 @@
           "placed_at": "2026-11-23T03:38:14Z",
           "updated_at": "2026-11-23T08:20:30Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5097",
@@ -5984,7 +6305,8 @@
           "placed_at": "2026-11-23T15:04:30Z",
           "updated_at": "2026-11-23T18:50:15Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5099",
@@ -5998,7 +6320,8 @@
           "placed_at": "2026-11-23T10:51:53Z",
           "updated_at": "2026-11-23T12:22:35Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         },
         {
           "order_id": "ord_5100",
@@ -6012,7 +6335,8 @@
           "placed_at": "2026-11-23T21:08:43Z",
           "updated_at": "2026-11-23T21:27:45Z",
           "_load_id": "load_0001",
-          "_extracted_at": "2026-11-24T00:00:00Z"
+          "_extracted_at": "2026-11-24T00:00:00Z",
+          "counted": "true"
         }
       ]
     }

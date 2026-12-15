@@ -20,7 +20,7 @@ A view used this way is sometimes called a proxy: it stands between readers and 
 - Riders keep reading one name.
 - A bad list is not published.
 - There is a way back.
-- A late or repeated publish changes nothing.
+- A repeated publish changes nothing, and neither does a late one, unless a roll back has put back the version it expected.
 
 </section>
 
@@ -42,7 +42,7 @@ We replace the view and record the live version in the `release` row, in one tra
 
 <SwapSql />
 
-The second statement runs only if the first changed one row. In our run, `rates_v1` had the same rows after the swap, and a roll back cancelled before its commit left the view and the record as they were.
+An `UPDATE` that changes no row is not an error in PostgreSQL. <Cite id="postgres--pg16-update-zero-rows-not-error" /> So the caller checks how many rows changed. If none did, it rolls back and the view stays. If one did, it replaces the view with the same version number and commits. In our run, `rates_v1` had the same rows after the swap, and a roll back cancelled before its commit left the view and the record as they were.
 
 Pick a moment of the run and read what the view returned.
 
@@ -62,7 +62,7 @@ Two things need a rule: a publish that arrives late, and a swap that has to wait
 
 ### A late or repeated publish
 
-Our rule: the record changes only if the live version is the one the publisher expected and the new number is above every number published before.
+Our rule: the record changes only if the live version is the one the publisher expected and the new number is above every number published before. The highest number stops a second publish of any version already published, even after a roll back. It does not stop every stale request. Say a publish of v5 that expects v2 waits in a queue while v3 is published and then rolled back to v2. When it runs, both checks pass. To refuse any request made before the last switch, keep a counter that every publish and roll back raises, and compare that instead.
 
 Under Read Committed, PostgreSQL re-checks the `WHERE` after waiting for the other update. <Cite id="postgres--pg16-where-reevaluated" />
 
@@ -73,6 +73,8 @@ So a publisher whose reply was lost can send the same publish again, then read t
 ### A swap that has to wait
 
 A lock taken by a statement is normally held until the end of its transaction. <Cite id="postgres--pg16-lock-held-to-end" /> So a transaction that has read the view holds up our swap.
+
+A Repeatable Read transaction that has not read the view yet is the trap. If its snapshot is older than `rates_v2`'s rows, and it reads the view after the swap, it finds the new table and none of its rows. <Cite id="postgres--pg16-new-objects-visible-rows-not" /> It gets zero prices and no error. Read the view under Read Committed, or read it first in the transaction.
 
 `lock_timeout` aborts a statement that waits too long for a lock. <Cite id="postgres--pg16-lock-timeout" /> In our run, while a swap waited for an older reader, a new reader of the view waited too.
 
@@ -135,7 +137,7 @@ Snowflake offers another swap: `ALTER TABLE ... SWAP WITH` renames two tables in
 
 ### What fails, and how you notice
 
-- A publish gives up on the lock. Count the tries and tell a person after the last.
+- A publish gives up on the lock. Count the tries and tell a person after the last. A table numbered above every published version was never read through the view, so a rerun may drop it and build it again.
 - The live version is older than the newest table built. Compare the live number with the tables that exist.
 - Writes made to the old version while the next one is built go missing. Keep one writer, or rebuild from the source.
 

@@ -418,6 +418,7 @@ describe("the page text", () => {
       "`batch_info` is skipped and the swap never runs",
       "the publish ends at 01:24",
       "4 x 20/60 = 1.33 credits",
+      "4 x 21/60 = 1.40 credits",
       "the next start at 01:40 finds the batch published",
       "at 01:25 the finance total is wrong",
       "the rollback is gone",

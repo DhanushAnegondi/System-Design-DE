@@ -1,8 +1,8 @@
 """Architecture data file (P1-15, Q-01): docs/plan/04-data-and-engines.md section 6.1.
 
-Expected values are hand-copied from section 6.1, ticket Q-01 in docs/plan/08-template-and-topics.md and
-data/orders/captions/question-loads.yaml. Each broken fixture under tests/data/fixtures/ has one defect,
-described in its first comment line.
+Expected values are hand-copied from section 6.1, ticket Q-01 in
+docs/plan/08-template-and-topics.md and data/orders/captions/question-loads.yaml. Each broken
+fixture under tests/data/fixtures/ has one defect, described in its first comment line.
 """
 
 import subprocess

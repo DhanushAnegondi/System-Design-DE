@@ -57,7 +57,9 @@ def test_the_files_run_the_sql_the_sheet_prints() -> None:
         assert statements((SQL / f"{name}.sql").read_text("utf-8")) == statements(block), name
 
 
-def test_the_join_doubles_the_rides_of_the_duplicated_station(con) -> None:
+def test_the_join_doubles_the_rides_of_the_duplicated_station(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     assert count(con, "SELECT count(*) FROM silver_rides") == 108  # 3 x (20 + 8 + 8)
     assert count(con, "SELECT count(*) FROM gold_rides") == 168  # 108 + 60
     assert count(con, "SELECT count(*) FROM gold_rides WHERE ride_id = 'r103'") == 2
@@ -66,7 +68,7 @@ def test_the_join_doubles_the_rides_of_the_duplicated_station(con) -> None:
     assert per_day(con, "gold_rides") == [(f"2026-11-{d}", 20400) for d in (10, 11, 12)]
 
 
-def test_the_first_look_finds_the_boundary(con) -> None:
+def test_the_first_look_finds_the_boundary(con: duckdb.DuckDBPyConnection) -> None:
     found = g.run(con, "first_look")
     by_step: dict[str, list[tuple[str, int]]] = {}
     for step, key, copies in found:
@@ -78,7 +80,7 @@ def test_the_first_look_finds_the_boundary(con) -> None:
     assert {copies for _, copies in by_step["gold_rides"]} == {2}
 
 
-def test_repair_leaves_one_row_per_ride(con) -> None:
+def test_repair_leaves_one_row_per_ride(con: duckdb.DuckDBPyConnection) -> None:
     keys = "SELECT DISTINCT ride_id FROM gold_rides ORDER BY 1"
     before = con.execute(keys).fetchall()
     result = g.repair(con)
@@ -98,7 +100,7 @@ def test_repair_leaves_one_row_per_ride(con) -> None:
     assert [r for r in g.run(con, "first_look") if r[0] == "gold_rides"] == []
 
 
-def test_a_second_run_changes_nothing(con) -> None:
+def test_a_second_run_changes_nothing(con: duckdb.DuckDBPyConnection) -> None:
     g.repair(con)
     after = gold(con)
     assert g.repair(con) == {
@@ -110,7 +112,7 @@ def test_a_second_run_changes_nothing(con) -> None:
     assert gold(con) == after
 
 
-def test_a_bad_key_missing_from_silver_stops_the_repair(con) -> None:
+def test_a_bad_key_missing_from_silver_stops_the_repair(con: duckdb.DuckDBPyConnection) -> None:
     con.execute("DELETE FROM silver_rides WHERE ride_id = 'r103'")
     before = gold(con)
     result = g.repair(con)
@@ -119,7 +121,7 @@ def test_a_bad_key_missing_from_silver_stops_the_repair(con) -> None:
     assert gold(con) == before
 
 
-def test_a_row_added_before_the_delete_rolls_back(con) -> None:
+def test_a_row_added_before_the_delete_rolls_back(con: duckdb.DuckDBPyConnection) -> None:
     def another_writer() -> None:
         con.execute("INSERT INTO gold_rides SELECT * FROM gold_rides WHERE ride_id='r103' LIMIT 1")
 
@@ -129,7 +131,7 @@ def test_a_row_added_before_the_delete_rolls_back(con) -> None:
     assert count(con, "SELECT count(*) FROM gold_rides") == 169  # nothing was lost
 
 
-def test_the_tie_check_lists_a_tie(con) -> None:
+def test_the_tie_check_lists_a_tie(con: duckdb.DuckDBPyConnection) -> None:
     assert g.run(con, "tie_check") == []
     con.execute(
         "INSERT INTO stations SELECT station_id, 'Other name', updated_at FROM stations "

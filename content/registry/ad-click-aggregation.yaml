@@ -12,6 +12,7 @@ cards:
 - flink--checkpoint-interval-tradeoff
 - flink--deduplication-row-number
 - flink--default-state-backend-hashmap
+- flink--dynamodb-max-time-in-buffer
 - flink--event-time-trigger-fires-at-end
 - flink--event-time-trigger-fires-late
 - flink--idle-input-holds-watermark
@@ -33,6 +34,7 @@ cards:
 - flink--state-ttl-idle-minimum
 - flink--state-ttl-processing-time-only
 - flink--tumbling-windows-no-overlap
+- flink--watermark-generator-from-elements
 - flink--watermark-is-max-minus-bound
 - flink--window-state-kept-until-lateness
 - flink--window-state-size-by-function

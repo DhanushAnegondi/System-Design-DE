@@ -65,7 +65,7 @@ const architecture = (
       </>, "Load", "postgres"),
       panel(right, "PyIceberg load", <>
         <Lines lines={["Idempotent: db.orders"]} />
-        <CodeBox x={12} y={84} width={264} lines={["first load: append", "later: upsert newer rows by key", "backfill: overwrite one day"]} />
+        <CodeBox x={12} y={84} width={264} lines={["first load: upsert too", "later: upsert newer rows by key", "backfill: overwrite, mark excluded"]} />
         <Lines y={164} lines={["Naive: db.orders_naive"]} />
         <CodeBox x={12} y={174} width={264} payload lines={["every load: append"]} />
         <Lines y={226} lines={["A commit swaps the metadata", "pointer, so readers see all or none."]} />
@@ -100,6 +100,7 @@ const sizing = (
           { cells: ["money", "numeric"] },
           { cells: ["times", "timestamptz, UTC"] },
           { cells: ["lineage", "_load_id, _extracted_at"] },
+          { cells: ["flag", "counted"] },
         ]} />
       </>),
       panel(right, "Sizing arithmetic", <Lines lines={[
@@ -148,8 +149,8 @@ const recovery = (
         <Lines lines={[
           "Rerun: same file again,",
           "nothing newer, no snapshot written.",
-          "Backfill: overwrite the",
-          "day with the corrected rows.",
+          "Backfill: overwrite the day;",
+          "excluded orders stay, marked.",
         ]} />
         <CodeBox x={12} y={150} width={264} lines={["Crash after commit, before progress", "is saved (proposed):", "replay the kept batch with a merge."]} />
         <Lines y={236} lines={["Run one writer per day of data."]} />
@@ -176,9 +177,9 @@ function compare(x: number, label: string, pick: (v: Verify) => number, notes: r
 const outcomes = (
   <Board
     title="Naive vs idempotent" height={392}
-    description="Row counts, duplicate keys and the row diff after each load, rerun and backfill for both write paths, with money after rerun and backfill."
+    description="Counted rows, duplicate keys and the row diff after each load, rerun and backfill for both write paths, with money after rerun and backfill."
     panels={[
-      compare(left, "Rows in the table", (v) => total(v).row_count, [
+      compare(left, "Rows that count", (v) => total(v).row_count, [
         `Rerun money: ${money(total(naive[3]).amount)} naive,`,
         `${money(total(idempotent[3]).amount)} idempotent.`,
         `Backfill: ${money(total(naive[4]).amount)} / ${money(total(idempotent[4]).amount)}`,
@@ -191,7 +192,7 @@ const outcomes = (
       compare(right, "Row diff (030)", (v) => v.results["030_diff_source"].length, [
         "The 6 after backfill are expected:",
         "quick cancellations the new rule",
-        "drops and the source still has.",
+        "no longer counts, kept and marked.",
       ]),
     ]}
   />
@@ -202,7 +203,7 @@ const signed = (n: number | null) => (n === null ? "-" : n > 0 ? `+${n}` : Strin
 const snapshots = (
   <Board
     title="Snapshot log, false alert" height={392}
-    description="The snapshots left after expiry. A rule that alerts on any row drop fires on the delete half of the backfill overwrite."
+    description="The snapshots left after expiry. A rule that alerts on any row drop fires on the delete half of every overwrite: the backfill's here, and each updating upsert's."
     panels={[
       panel(left, "Snapshot log", <>
         <MiniTable x={12} y={64} widths={[104, 80, 80]} headers={["operation", "total", "change"]}
@@ -213,15 +214,15 @@ const snapshots = (
         <CodeBox x={12} y={64} width={264} lines={checks.row_drops.sql.trimEnd().split("\n")} />
       </g>, "Read"),
       panel(right, "What it means", <Lines lines={[
-        ...checks.row_drops.rows.map((r) => `Fires once: ${r.operation}, ${signed(r.change)} rows.`),
-        "That is the delete half of the",
-        "backfill overwrite: a false alarm.",
-        "Judge the snapshot a commit",
-        "leaves current.",
+        ...checks.row_drops.rows.map((r) => `Fires here: ${r.operation}, ${signed(r.change)} rows,`),
+        "the delete half of the backfill.",
+        "Each updating upsert drops rows",
+        "too. Both are false alarms: judge",
+        "the snapshot a commit leaves.",
         "A quiet rerun writes no snapshot,",
         "so this log cannot show a dead job.",
-        "Proposed: keep a run table and",
-        "alert on the last success's age.",
+        "Proposed: a run table; alert on the",
+        "last success's age and failed hours.",
       ]} />),
     ]}
     wires={wires(180)}

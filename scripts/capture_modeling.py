@@ -150,7 +150,7 @@ def build_rows(seed: int = 20261126) -> Rows:
         )
         for s in rng.sample(stations, 4)
     }
-    dim_station = [
+    dim_station: list[dict[str, Any]] = [
         {"station_key": k} | v
         for k, v in enumerate(_versions(stations, "station_id", "capacity", station_changes), 1)
     ]
@@ -173,12 +173,12 @@ def build_rows(seed: int = 20261126) -> Rows:
         )
         for m in rng.sample(members, 8)
     }
-    dim_member = [
+    dim_member: list[dict[str, Any]] = [
         {"member_key": k} | v
         for k, v in enumerate(_versions(members, "member_id", "plan", member_changes), 1)
     ]
 
-    dim_bike = [
+    dim_bike: list[dict[str, Any]] = [
         {"bike_key": i, "bike_id": f"BK-{i:03d}", "bike_type": rng.choice(["classic", "electric"])}
         for i in range(1, 26)
     ]

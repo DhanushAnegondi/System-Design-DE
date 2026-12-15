@@ -158,6 +158,7 @@
     --d-fast: var(--d-rm);
     --d-card-in: var(--d-rm);
     --d-card-out: var(--d-rm);
+    --d-rise: var(--d-rm);
     --d-paint: var(--d-rm);
     --d-fade: var(--d-rm);
     --d-vanish: var(--d-rm);

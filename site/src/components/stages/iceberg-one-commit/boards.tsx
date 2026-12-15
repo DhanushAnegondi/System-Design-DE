@@ -603,7 +603,7 @@ export function buildIcebergBoards(trace: Trace, views: Record<string, unknown>)
               "No file was edited in place. Backfill",
               `marked ${deletedEntries.length} files DELETED and wrote 1`,
               `replacement file of ${addedEntries[0].record_count} rows (6 quick`,
-              "cancels excluded). Both 2026-11-24",
+              "cancels marked). Both 2026-11-24",
               "manifests stayed untouched.",
               `Live total: ${backfillLiveTotal} rows.`,
               "DELETED files stay for older snapshots.",
@@ -620,7 +620,7 @@ export function buildIcebergBoards(trace: Trace, views: Record<string, unknown>)
           />
           <Lines x={14} y={292} lines={[
             `No file was edited in place. Backfill marked ${deletedEntries.length} files DELETED`,
-            `and wrote 1 replacement file of ${addedEntries[0].record_count} rows (6 quick cancels excluded).`,
+            `and wrote 1 replacement file of ${addedEntries[0].record_count} rows (6 quick cancels marked).`,
             `Both 2026-11-24 manifests stayed untouched. Live total: ${backfillLiveTotal} rows.`,
             "Files marked DELETED stay on disk while older snapshots reference them.",
           ]} />

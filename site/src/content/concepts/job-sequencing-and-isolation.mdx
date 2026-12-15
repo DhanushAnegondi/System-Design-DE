@@ -44,7 +44,7 @@ Pass the location of the data, not the data. Airflow's built-in message passing 
 
 Name the ride day in every read. Airflow advises against reading "the latest data", because someone may change the input between two tries. <Cite id="airflow--never-read-latest" />
 
-Here is what the cut buys you:
+Here is what the cut buys you. The five-task run also gives the mail service a key, described below: the cut saves the minutes, and the key stops the second email.
 
 <Failures />
 
@@ -59,6 +59,8 @@ One run of a step is an **attempt**. Our rule for each attempt, for one step and
 - **First**, take the next attempt number and save it on its own, before reading any input.
 - **Then** read the input, and note its version.
 - **Last**, in one transaction, lock the day's record, check it, and replace both the day's rows and the record. A transaction makes them change together or not at all. <Cite id="postgres--pg16-transaction-atomic" />
+
+On standard Snowflake tables there is no `SELECT ... FOR UPDATE`, so take the lock by updating the record first: an `UPDATE` blocks other updates until the transaction ends. <Cite id="snowflake--for-update-hybrid-only snowflake--update-delete-merge-locks snowflake--locks-released-on-commit" />
 
 The check is short. A lower attempt number or a lower input version is refused. The same version with the same rows changes nothing. The same version with different rows is held for a person, unless that person has raised the fix number, described below.
 
@@ -101,10 +103,10 @@ Changed fact rows get the next result version, so totals publish them and the re
 Each engine can pick up after a failure, with its own limits.
 
 - **Airflow:** clear the failed task, with Downstream when later results must be rebuilt.
-- **Snowflake task graphs:** `EXECUTE TASK nightly_root RETRY LAST` retries from the last failed task. `TASK_AUTO_RETRY_ATTEMPTS` on the first (root) task can retry the whole graph after a child fails. With advanced branching, both start at the failed tasks that have no failed ancestor and check later conditions again. By default a child is not scheduled when a task before it fails. <Cite id="snowflake--task-graph-retry-last snowflake--task-graph-auto-retry-whole snowflake--retry-advanced-branching snowflake--task-graph-failed-parent-stops" />
-- **AWS Step Functions:** a **redrive** restarts a failed Standard Workflow from the step that failed, aborted or timed out, within 14 days. <Cite id="aws--sfn-redrive-from-failed-step aws--sfn-redrive-14-days" />
+- **Snowflake task graphs:** `EXECUTE TASK nightly_root RETRY LAST` retries from the last failed task, but only within 14 days and only if no task in the graph has changed since that run; after you edit a task, start a new run. `TASK_AUTO_RETRY_ATTEMPTS` on the first (root) task retries a failed graph run on its own, also from the last failed task. With advanced branching, both start at the failed tasks that have no failed ancestor and check later conditions again. By default a child is not scheduled when a task before it fails. <Cite id="snowflake--task-graph-retry-last snowflake--task-auto-retry-from-last-failed snowflake--retry-advanced-branching snowflake--task-graph-failed-parent-stops snowflake--retry-last-graph-unchanged" />
+- **AWS Step Functions:** a **redrive** restarts a failed Standard Workflow from the step that failed, aborted or timed out, within 14 days. It keeps the original definition, so after you change the state machine, start a new execution. <Cite id="aws--sfn-redrive-from-failed-step aws--sfn-redrive-14-days aws--sfn-redrive-same-definition" />
 
-A whole-graph retry runs finished steps again, so use it only when every step passes the rule above.
+Starting a fresh run from the root runs finished steps again, so do that only when every step passes the rule above.
 
 </section>
 
@@ -154,7 +156,7 @@ Pick the smallest split that lets you retry, own and size each piece the way you
 
 A **TaskGroup** only tidies tasks inside one Dag, which keeps its settings and pools, so we do not count it as isolation. <Cite id="airflow--taskgroup-same-dag" />
 
-Across Dags, the second one can wait with an `ExternalTaskSensor`, or be triggered when an **asset** (a named piece of data) is updated. <Cite id="airflow--external-task-sensor-waits airflow--asset-and-condition" /> With an `ExternalTaskMarker` linking two tasks, clearing the first can also clear the second when Recursive is selected. <Cite id="airflow--external-task-marker-clear" />
+Across Dags, the second one can wait with an `ExternalTaskSensor`, or be triggered when an **asset** (a named piece of data) is updated. <Cite id="airflow--external-task-sensor-waits airflow--asset-and-condition" /> In Airflow 2, an `ExternalTaskMarker` linking two tasks let a clear with Recursive also clear the second one. <Cite id="airflow--external-task-marker-clear" /> Airflow 3.0 to 3.4 do not follow the marker, so clear the other Dag yourself.
 
 ### What breaks, and how you repair it
 
@@ -163,8 +165,8 @@ Every one of these has a calm, repeatable repair.
 - **A step read the wrong file.** Fix the read, raise that step's fix number for the day, then clear it and what follows. If the wrong file carried a higher version than the right one, it is still refused: publish the right file again as a newer version.
 - **A retried insert doubled the rows.** Change the step to replace the day, raise its fix number, clear it and what follows.
 - **Facts were rebuilt, totals were not.** Clear totals and report. Changed numbers get a new report version and go out as a correction. The web app can show old totals for about 15 minutes more, our assumed cache time.
-- **Another Dag was not cleared.** Clear it too, and add an `ExternalTaskMarker` so a later clear with Recursive includes it.
-- **One bad day holds the rest.** With `depends_on_past`, a task runs only if its previous run succeeded. <Cite id="airflow--depends-on-past" /> Fix and rerun the failed day first. A Snowflake task graph is, by default, suspended after 10 failures in a row. <Cite id="snowflake--task-graph-suspend-after-10" />
+- **Another Dag was not cleared.** Clear it there too. On Airflow 3.0 to 3.4 a marker does not do it for you.
+- **One bad day holds the rest.** With `depends_on_past`, a task runs only if its previous run succeeded or was skipped. <Cite id="airflow--depends-on-past airflow--depends-on-past-skipped" /> Fix and rerun the failed day first. A Snowflake task graph is, by default, suspended after 10 failures in a row. <Cite id="snowflake--task-graph-suspend-after-10" />
 
 ### When not to split
 

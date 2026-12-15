@@ -128,7 +128,7 @@ These assume the volume's throughput is sustained and nothing else is slower. Th
 
 <SizeRequests />
 
-6,000 single uploads a second is above the 3,500 that one partitioned prefix supports at least. Batches of 1,000 events bring it to 6. The price: an event waits in the batch before it is stored. At an even rate a batch fills in about 167 milliseconds; at night it fills more slowly, so add a time limit. <Cite id="aws--s3-request-rate-per-prefix" />
+6,000 single uploads a second is above the 3,500 that one partitioned prefix supports at least. Batches of 1,000 events bring it to 6. The price: an event waits in the batch before it is stored, and a batch held only in memory is lost if the server stops. So confirm an event to its sender only after its batch is stored. At an even rate a batch fills in about 167 milliseconds; at night it fills more slowly, so add a time limit. <Cite id="aws--s3-request-rate-per-prefix" />
 
 <Reveal label="Show why a shared volume is not a shared folder">
 

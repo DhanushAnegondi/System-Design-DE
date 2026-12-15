@@ -106,6 +106,8 @@ The rule does not use the last update time. A cancelled row with no `cancelled_a
 
 We assume the source can give the cancellation time for both years. If it cannot, the rule cannot be rebuilt from current state and needs a status history.
 
+The trigger sets `cancelled_at` only from now on. So before the replay start, fill it for past orders from that source, in small groups. Each fill is an update, so it also raises `row_version` and enters the hourly batches.
+
 </Reveal>
 
 </section>
@@ -210,9 +212,10 @@ The replay loader checks one placed day in its own turn, with no batch in betwee
 
 1. Note `pg_current_wal_lsn`, wait until the replica has replayed it, and save that position.
 2. Read the day in one `REPEATABLE READ` transaction and save it.
-3. The loader merges that read by row version. Compare the same read with the new table: ids, status, amount, `counted` and counted revenue. Resolve holds and rejects.
+3. Compare that read with the new table first: ids, `row_version`, status, amount, `cancelled_at` and every other source column the loaders use, then `counted` and counted revenue. Record and explain each difference, and resolve holds and rejects.
+4. Only then does the loader merge the read by row version. Compare again.
 
-A higher version does not excuse a difference: an update may have been missed. Equal totals alone do not prove equal rows.
+A version that differs either way is a difference. A higher source version means an update may have been missed; a higher stored version would make the merge ignore later updates. Equal totals alone do not prove equal rows.
 
 One 20-hour read could hold back vacuum, or the replica could cancel it. <Cite id="postgres--pg19-open-transaction-blocks-vacuum postgres--pg16-standby-conflict-cancel" /> If a short read is cancelled, read that day again.
 

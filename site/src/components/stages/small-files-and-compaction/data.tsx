@@ -68,7 +68,7 @@ export function Estimate() {
           row("Files in 30 days", n(files * 30), "5,760 x 30"),
           row("Average file", `about ${((DAY_MB * 1000) / files).toFixed(1)} kB`, "200 MB / 5,760"),
           row("Open cost counted for one day", `about ${(counted / 1e9).toFixed(1)} GB`, "5,760 x 4,194,304 bytes"),
-          row("Read partitions for that day", `at least about ${Math.ceil((counted + DAY_MB * 1e6) / PARTITION_MAX)}`, "(24.16 GB + 0.2 GB) / 134,217,728 bytes"),
+          row("Read partitions for that day", `about ${Math.ceil((counted + DAY_MB * 1e6) / PARTITION_MAX)}`, "(24.16 GB + 0.2 GB) / 134,217,728 bytes"),
         ]}
       />
       <p>

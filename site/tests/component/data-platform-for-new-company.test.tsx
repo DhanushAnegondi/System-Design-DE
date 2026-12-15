@@ -68,7 +68,7 @@ describe("a data platform for a new company", () => {
         <data.Cost />
       </>,
     );
-    const cost = cells(/Estimated, assuming a Gen1 standard warehouse/);
+    const cost = cells(/Estimated monthly credits, with every warehouse set to Gen1/);
     expect(cost.map((r) => r[0])).toEqual(["Change feed, X-Small", "Transform, Small", "Dashboards, X-Small", "Ad hoc and dev, X-Small", "Credits a month"]);
     expect(cost[0].slice(1)).toEqual(["288 wakes a day of 90 to 120 s", "216 to 288"]);
     expect(cost[4].at(-1)).toBe("786 to 858");
@@ -167,14 +167,16 @@ describe("a data platform for a new company", () => {
     expect(screen.getByRole("table", { name: /^Estimated, assuming .* dollars a month$/ })).toBeTruthy();
     const text = plain();
     for (const said of [
-      "costs 2,947.80 to 3,163.80 dollars a month, about 35,400 to 38,000 a year", "216 to 288 credits in a 30-day month", "so 2.0 + 0.252 = 2.252 TB are billed", "5 + 0.5 + 5 = 10.5 minutes",
+      "cost 2,947.80 to 3,163.80 dollars a month, about 35,400 to 38,000 a year", "216 to 288 credits in a 30-day month", "so 2.0 + 0.252 = 2.252 TB are billed", "5 + 0.5 + 5 = 10.5 minutes",
       "6 h 50 min of an 8-hour objective are gone before the repair starts", "9 h 50 min after the write", "the high end of ours", "never replication alone", "take one when the RTO the business needs is shorter than the rebuild time measured in a drill",
       "At 10 times the data the first limit is the night window", "1,200 hours in a 720-hour month", "22.52 TB billed", "517.96 dollars", "1,380 dollars", "Only the account administrator role can create a monitor",
       "a deleted key makes its data unrecoverable", "never the newest of a branch", "never a folder listing", "a new first copy and not a merge by position", "the old copy is kept read only for the list",
     ]) expect(text, said).toContain(said);
     // Every price is worded as an estimate, and the page never presents one as a fact from a card.
-    expect(text).toContain("Estimated, assuming the inputs below and three prices we assume");
-    expect(text).toContain("are placeholders, so replace them with your own quotes");
+    expect(text).toContain("With Gen1 warehouses and the prices below, the platform is estimated to cost");
+    expect(text).toContain("Replace the placeholder prices with your own quotes");
+    expect(text).toContain("GENERATION = '1'");
+    expect(text).toContain("default to Gen2 where it is available");
     expect(page()).not.toContain("```");
     expect(plain()).not.toMatch(/\bquiet|\breal\b|\u00e2\u20ac|\u2014|time left|remaining|countdown/i);
     // At most 7 h2 including Practice (HI-4), Practice last, and no command or query on the page.

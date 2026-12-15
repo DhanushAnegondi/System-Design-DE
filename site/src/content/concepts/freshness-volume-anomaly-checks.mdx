@@ -47,7 +47,7 @@ These rules are ours:
 
 Arrival is decided by the first successful finish and never improves. Volume and the newest ride come from the highest successful attempt, so a corrected run reopens the volume verdict, and an older attempt that finishes after a newer one changes nothing. A `missing` day becomes `late` when a success turns up. Whoever read the earlier verdict must be told.
 
-Usual is computed from the runs known at `$as_of`. A later correction of an old day can change a later day's usual. A stored verdict keeps the number and the `$as_of` it used, and we do not rejudge on our own.
+Usual is computed from the runs known at `$as_of`. A later correction of an old day can change a later day's usual. A stored verdict keeps the number and the `$as_of` it used, and we do not rejudge it when only the usual changes.
 
 </Reveal>
 
@@ -153,7 +153,7 @@ On a test copy, break one thing at a time and expect the matching verdict.
 
 The production board at the top shows our design: a job writes each expectation ahead, the load job writes the rides and a run row, a checker on its own timer writes the verdicts, and an alert job reads them.
 
-The checker takes its timer's time as `$as_of` and reads nothing else, so a rerun gives the same rows. That holds once every run that finished by `$as_of` has its row stored, so the timer fires a few minutes after the due time. We run one checker. Alerting once on a verdict is the alert job's work, covered in [observability and lineage](/concepts/pipeline-observability-lineage/). We schedule the checker on its own and not as a step after the load. In Airflow, callbacks run only when a state changes through execution by a worker, so by our reading a load that no worker ever ran raises none. <Cite id="airflow--callbacks-worker-only" />
+The checker takes its timer's time as `$as_of` and reads nothing else, so a rerun gives the same rows. That holds once every run that finished by `$as_of` has its row stored, so the timer fires a few minutes after the due time. Each later pass also judges again every day with a new run row since the last pass, so a late success or a correction changes the stored verdict. We run one checker. Alerting once on a verdict is the alert job's work, covered in [observability and lineage](/concepts/pipeline-observability-lineage/). We schedule the checker on its own and not as a step after the load. In Airflow, callbacks run only when a state changes through execution by a worker, so by our reading a load that no worker ever ran raises none. <Cite id="airflow--callbacks-worker-only" />
 
 <h3 className="mt-8 text-name">Which baseline fits?</h3>
 

@@ -139,9 +139,11 @@ describe("spark joins and adaptive execution", () => {
     // Checking the mark before the write lets an early start overwrite the day with nothing.
     expect(text).toContain("starts reading only after");
     // A crashed extract of another day must not leave members or stations half written.
-    expect(text).toContain("in one commit, and marks the day complete last");
+    expect(text).toContain("each table in one commit. Last, it writes the day's completion mark");
+    // The mark pins the inputs: the join reads exactly the snapshots it names.
+    expect(text).toContain("names the four new snapshots");
     // The key check and the join must see the same rows, even if an extract commits between them.
-    expect(text).toContain("VERSION AS OF for both the key check and the join");
+    expect(text).toContain("VERSION AS OF, for both the key check and the join");
   });
 
   it("asks five practice questions that carry their own numbers", () => {

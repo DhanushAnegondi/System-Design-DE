@@ -3,6 +3,7 @@
 // The page's selected design variant (03 section 5.1): `load` picks the trace the one player replays,
 // `run` is a phase of that trace. The player knows nothing about variants.
 import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
+import { type Packed, unpack } from "@/lib/pack";
 import { PlayerProvider, usePlayer, usePlayerState, useTrace } from "@/player/provider";
 import type { Trace } from "@/player/types";
 import { firstStepOfPhase } from "@/player/reduce";
@@ -28,7 +29,8 @@ const never = () => () => {};
 const ScopeContext = createContext<{ loads: Variant[]; runs: Variant[]; load: string; setLoad: (id: string, phase: string) => void } | null>(null);
 
 /** `traces` must hold the trace of every `load` variant. The first variant of each axis is the default. */
-export function VariantScope({ variants, traces, children }: { variants: Variant[]; traces: Trace[]; children: ReactNode }) {
+export function VariantScope({ variants, traces: sent, children }: { variants: Variant[]; traces: Trace[] | Packed<Trace[]>; children: ReactNode }) {
+  const [traces] = useState(() => unpack(sent));
   const loads = variants.filter((v) => v.axis === "load");
   const runs = variants.filter((v) => v.axis === "run");
   // The server cannot see the hash, so it is read once, after hydration. Until then the player leaves it alone:

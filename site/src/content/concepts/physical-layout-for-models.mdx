@@ -47,7 +47,7 @@ Other engines have their own tools for keeping related rows together. For exampl
 - PostgreSQL's `CLUSTER` puts a table in index order once; later changes are not kept in that order. <Cite id="postgres--pg16-cluster-one-time" />
 - A **BRIN** index, another PostgreSQL index type, is meant for very large tables whose column values follow the order on disk, such as times that are only appended. <Cite id="postgres--pg16-brin-correlated-columns" />
 - Snowflake says **clustering keys**, columns whose order the engine tries to keep near each other, are not for all tables because they cost compute. It suggests first the columns used in selective filters, for many fact tables the date. <Cite id="snowflake--clustering-not-for-all-tables" /> <Cite id="snowflake--clustering-columns-used-in-filters" />
-- Delta Lake advises against partitioning on a column with very many values, and suggests partitioning only when each partition holds at least 1 GB. <Cite id="delta--partitioning-cardinality-and-size" />
+- Databricks recommends **liquid clustering** for new Delta tables. It groups rows by the chosen columns without fixed partitions. Databricks advises leaving tables under 1 TB unpartitioned. When you do partition, check for at least 1 GB per partition on disk after compression. <Cite id="databricks--liquid-recommended-over-partitioning databricks--partitioning-table-size-minimum delta--liquid-clustering-replaces-partitioning delta--partitioning-cardinality-and-size" />
 - Iceberg can derive the partition value from a column, so a query that filters the column prunes without a separate partition column. <Cite id="iceberg--hidden-partitioning-transforms" /> <Cite id="iceberg--hidden-partitioning-automatic-pruning" />
 
 </section>
@@ -88,7 +88,11 @@ In one transaction the loader raises the key row only when the new version is hi
 
 When nothing was written, it compares: an older version is **stale** and ignored, an equal version with the same content is a **duplicate**, and an equal version with different content, or live against deleted, is a **conflict** to report. A deleted ride keeps its key row, so an old message cannot bring it back.
 
+<Reveal label="Show the loader SQL and its results">
+
 <Loader />
+
+</Reveal>
 
 ### How you notice a poor layout
 
@@ -119,7 +123,7 @@ An estimate from stated assumptions:
 
 <Size />
 
-At these sizes the 1 GB guidance points a Delta table to months, not days, and far from a day and station pair.
+At an estimated 73 GB a year before compression, start with liquid clustering on `started_at` on Databricks. Measure the rider history query before adding `member_key` as a second key.
 
 ### Questions an interviewer asks next
 
@@ -137,13 +141,13 @@ Take 25 minutes and lay out `fct_ride` for 1,000,000 rides a day at 200 bytes a 
 
 The workload: A, rides per station for one day, 400 runs a day. B, one rider's trip history by `member_key`, 20,000 a day. C, revenue by plan for one month, 5 a day. D, delete rides older than 24 months, one run a month.
 
-<Reveal question="1. On a Delta table, would you partition by day or by month, using only the 1 GB guidance?">
+<Reveal question="1. Would you partition this new Delta table on Databricks? If you had to partition it, would the raw estimate prove a month is large enough?">
 
-A day is 200 MB, below 1 GB. A 30-day month is 6 GB. Month. The one-day query A then reads a month's partition, unless the engine can also skip inside it.
+Leave it unpartitioned and try liquid clustering by `started_at`. A day is 200 MB and a 30-day month is 6 GB before compression. If you have to partition, measure the compressed files to see whether a month meets the 1 GB guideline.
 
 </Reveal>
 
-<Reveal question="2. Which query does that partitioning not help, and what would you add on PostgreSQL?">
+<Reveal question="2. On PostgreSQL, which query does monthly partitioning miss, and what would you add?">
 
 B filters no date, so every month is looked at. Add an index on `(member_key, started_at)`. B runs 20,000 times a day, so it decides the second structure even though it does not decide the partition key.
 

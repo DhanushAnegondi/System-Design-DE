@@ -62,7 +62,7 @@ def night() -> Row:
     version = con.execute("SELECT version()").fetchone()
     assert version is not None
     state = {
-        t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]  # type: ignore[index]
+        t: con.execute(f"SELECT count(*) FROM {t}").fetchall()[0][0]
         for t in ("pipelines", "dependencies", "expectations")
     }
     tiers = con.execute(
@@ -164,7 +164,8 @@ def unwatched() -> Row:
     stop = at(27, 12)
     for pid, *_ in pipes:  # hand-set: the last row is due 48 hours after the stop
         con.execute(
-            "INSERT INTO expectations VALUES (?, ?, ?, ?, NULL)",
+            "INSERT INTO expectations (pipeline_id, period_start, period_end, due_at) "
+            "VALUES (?, ?, ?, ?)",
             [pid, at(29, 10), at(29, 11), at(29, 12)],
         )
     return {

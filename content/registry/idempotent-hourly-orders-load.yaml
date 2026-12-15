@@ -20,6 +20,9 @@ cards:
 - pyiceberg--time-travel-snapshot-id
 - airflow--cron-data-interval-timetable
 - airflow--data-interval
+- airflow--catchup-off-by-default
+- airflow--catchup-true-creates-missed
+- airflow--max-active-runs-per-dag
 - airflow--schedule-hourly
 - airflow--bare-cron-trigger-timetable
 - postgres--copy-query-result

@@ -78,22 +78,22 @@
     },
     {
       "id": "snapshots_per_day",
-      "value": 24,
+      "value": 72,
       "unit": "snapshots/day",
       "formula": "loads_per_day * snapshots_per_load",
       "inputs": {
         "loads_per_day": 24,
-        "snapshots_per_load": 1
+        "snapshots_per_load": 3
       },
       "label": "snapshots written"
     },
     {
       "id": "snapshots_retained",
-      "value": 168,
+      "value": 504,
       "unit": "snapshots",
       "formula": "snapshots_per_day * snapshot_retention_days",
       "inputs": {
-        "snapshots_per_day": 24,
+        "snapshots_per_day": 72,
         "snapshot_retention_days": 7
       },
       "label": "snapshots kept",
@@ -104,11 +104,11 @@
     },
     {
       "id": "metadata_bytes_per_month",
-      "value": 14400000,
+      "value": 43200000,
       "unit": "bytes/month",
       "formula": "snapshots_per_day * metadata_bytes_per_snapshot * days_per_month",
       "inputs": {
-        "snapshots_per_day": 24,
+        "snapshots_per_day": 72,
         "metadata_bytes_per_snapshot": 20000,
         "days_per_month": 30
       },
@@ -125,7 +125,7 @@
     "bytes_per_row": "a row",
     "loads_per_day": "loads",
     "data_files_per_load": "files each",
-    "snapshots_per_load": "snapshot each",
+    "snapshots_per_load": "snapshots each",
     "snapshots_per_day": "snapshots",
     "snapshot_retention_days": "days kept",
     "metadata_bytes_per_snapshot": "each",

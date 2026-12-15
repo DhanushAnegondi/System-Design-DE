@@ -60,7 +60,7 @@ A **vertical split** moves columns to a second table, often the rarely read ones
 PostgreSQL can compress very large values or move them out of the row once a row passes about 2 kB, <Cite id="postgres--pg16-toast-threshold" /> and a query that never needs them can skip fetching them. <Cite id="postgres--pg16-toast-pulled-if-selected" /> In our judgement a split helps most for medium values that stay inside the row. A buffer is one page the query touches:
 
 - With a 1.5 kB `route`, `sum(fare)` touched 60 buffers on one table and 2 on the table without it.
-- With an 8,000-character `route`, stored out of line, it was 3 against 2; reading `route` then touched 1,205.
+- With an 8,000-character `route`, stored out of line, it was 3 against 2; reading `route` then touched 1,206.
 
 A column store such as Snowflake already scans only the columns a query names. <Cite id="snowflake--columnar-scans-referenced-columns" />
 
@@ -86,13 +86,13 @@ Our load runs at Read Committed:
 - Collapse identical rows, and hold an id that has two different rows.
 - Insert keys in `ride_id` order with `ON CONFLICT DO NOTHING RETURNING`, none for a day already replaced or behind the retention cutoff. Only inserted keys come back. <Cite id="postgres--pg16-on-conflict-do-nothing" /> <Cite id="postgres--pg16-returning-only-inserted-rows" />
 - Write both halves only for those ids.
-- In a new statement, report as held every batch id with no identical stored key. <Cite id="postgres--pg16-two-selects-differ" />
+- In a new statement, report as held each ride id of the batch that has no identical stored key. <Cite id="postgres--pg16-two-selects-differ" />
 
 A retry returns no key and adds nothing. A new ride for a retired day is held and not written. A second loader of the same id waits for the first, <Cite id="postgres--pg16-unique-insert-waits" /> then reads what won. A changed day or value is held and reported.
 
 <Card step="load" />
 
-A correction takes both days' exclusive locks, refuses a retired day, locks the key row, checks it still holds the old day (if not, start again), then moves both halves and the key. A delete removes both halves in one transaction and keeps the key.
+A correction takes both days' exclusive locks, refuses a retired day, locks the key row, checks it still holds the old day (if not, start again) and that the ride is still there (if not, hold the correction), then moves both halves and the key. A delete removes both halves in one transaction and keeps the key.
 
 <Card step="correct" />
 
@@ -225,7 +225,7 @@ Delta Lake advises against high-cardinality partition columns and suggests parti
 
 Snowflake splits every table into micro-partitions of 50 to 500 MB of uncompressed data. <Cite id="snowflake--micro-partitioning-automatic" /> <Cite id="snowflake--micro-partition-size" /> Databricks recommends liquid clustering over hand partitioning. <Cite id="databricks--liquid-recommended-over-partitioning" /> Iceberg's hidden partitioning lets a query filter on the column, not on a layout column, <Cite id="iceberg--hidden-partitioning-automatic-pruning" /> <Cite id="iceberg--queries-not-tied-to-layout" /> and changing the partition spec leaves old data as it was. <Cite id="iceberg--partition-evolution" />
 
-In Spark, a storage partition join uses both layouts to join without a shuffle, so the plan has no `Exchange` before the join. <Cite id="spark--storage-partition-join-no-shuffle" /> <Cite id="spark--storage-partition-join-no-exchange" /> It needs compatible V2 data sources. <Cite id="spark--storage-partition-join-v2-only" /> For Iceberg, `spark.sql.iceberg.planning.preserve-data-grouping` is off by default. <Cite id="iceberg--preserve-data-grouping-off" />
+In Spark, a storage partition join uses both layouts to join without a shuffle, so the plan has no `Exchange` before the join. <Cite id="spark--storage-partition-join-no-shuffle" /> <Cite id="spark--storage-partition-join-no-exchange" /> It needs compatible V2 data sources. <Cite id="spark--storage-partition-join-v2-only" /> For Iceberg, `spark.sql.iceberg.planning.preserve-data-grouping` is off by default. <Cite id="iceberg--preserve-data-grouping-off" /> Before Spark 4.1, `spark.sql.sources.v2.bucketing.enabled` is off by default too, and the join needs it. <Cite id="spark--v2-bucketing-off-before-4-1 spark--v2-bucketing-on-from-4-1" />
 
 Transforms that are compatible but not identical need `spark.sql.sources.v2.bucketing.allowCompatibleTransforms.enabled`, off by default, <Cite id="spark--compatible-transforms-off-by-default" /> together with `spark.sql.sources.v2.bucketing.enabled` and `spark.sql.sources.v2.bucketing.pushPartValues.enabled`. <Cite id="spark--compatible-transforms-needs-two-settings" /> An 8 and 16 bucket pair qualifies only if your source supports it.
 
@@ -317,7 +317,7 @@ All the old rides: no partition appears in an empty result, so none is replaced.
 
 <Reveal question="5. Spark joins two Iceberg V2 tables on rider_id, one partitioned by bucket(8, rider_id), the other by bucket(16, rider_id). preserve-data-grouping is at its default. The plan shows an Exchange. What do you check, and what are your options?">
 
-Note the Spark and Iceberg versions and settings first. Enable `preserve-data-grouping`, which is off by default. The counts differ: rewrite one side to the same count, or, if the source supports the pair, enable the compatible-transform option together with v2 bucketing and pushing partition values. Check the plan again for the `Exchange`. If it stays, this layout is still unusable for this join. Then compare run times.
+Note the Spark and Iceberg versions and settings first. Enable `preserve-data-grouping`, which is off by default, and before Spark 4.1 also `spark.sql.sources.v2.bucketing.enabled`. The counts differ: rewrite one side to the same count, or, if the source supports the pair, enable the compatible-transform option together with v2 bucketing and pushing partition values. Check the plan again for the `Exchange`. If it stays, this layout is still unusable for this join. Then compare run times.
 
 </Reveal>
 

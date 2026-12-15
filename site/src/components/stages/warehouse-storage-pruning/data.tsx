@@ -39,7 +39,7 @@ type Break = readonly [what: string, notice: string, repair: string];
 const BREAKS: readonly Break[] = [
   [
     "Copy not clustered",
-    "scanned of total climbs on a clone or a rebuilt copy; check the AUTO_CLUSTERING_ON column",
+    "a new clone shares its source's micro-partitions, so scanned of total climbs as writes change it; check a rebuilt copy from the start; check the AUTO_CLUSTERING_ON column",
     "a clone starts suspended, so resume reclustering (under Optima that adds a catch-up cost); after CREATE TABLE ... AS SELECT, define the key again",
   ],
   [

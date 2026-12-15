@@ -1,0 +1,288 @@
+{
+ "kind": "run",
+ "seed": 20261214,
+ "days": [
+  "2026-12-07",
+  "2026-12-08",
+  "2026-12-09"
+ ],
+ "cards": 4000,
+ "window_minutes": 10,
+ "ttl_minutes": 10,
+ "release": "2026-12-09T12:00:00",
+ "slo_seconds": 90,
+ "per_day": [
+  {
+   "day": "2026-12-07",
+   "payments": 12533,
+   "fraud": 397,
+   "cards": 3645
+  },
+  {
+   "day": "2026-12-08",
+   "payments": 12274,
+   "fraud": 388,
+   "cards": 3604
+  },
+  {
+   "day": "2026-12-09",
+   "payments": 12323,
+   "fraud": 386,
+   "cards": 3549
+  }
+ ],
+ "feature_rows": 37130,
+ "feature_rows_day1": 12533,
+ "out_of_order_rows": 61,
+ "out_of_order_rows_day1": 15,
+ "replay": {
+  "from": "2026-12-07T13:00:00",
+  "to": "2026-12-07T14:00:00",
+  "rows": 544
+ },
+ "last_written": {
+  "out_of_order": 12,
+  "replay": 2,
+  "out_of_order_example": {
+   "card_id": "card-2141",
+   "ts": "04:08:43",
+   "last_written": {
+    "event": "04:07:19",
+    "created": "04:08:05",
+    "value": 2,
+    "answer": 2
+   },
+   "store_held": {
+    "event": "04:07:49",
+    "created": "04:07:54",
+    "value": 3,
+    "answer": 3
+   }
+  },
+  "replay_example": {
+   "card_id": "card-2685",
+   "ts": "14:01:54",
+   "last_written": {
+    "event": "13:04:54",
+    "created": "14:00:49",
+    "value": 1,
+    "answer": 0
+   },
+   "store_held": {
+    "event": "13:54:04",
+    "created": "13:54:12",
+    "value": 1,
+    "answer": 1
+   }
+  }
+ },
+ "online_keys_at_midnight": 3645,
+ "example": {
+  "payment_id": 510,
+  "card_id": "card-2542",
+  "ts": "00:53:33",
+  "is_fraud": true,
+  "rows": [
+   {
+    "event": "00:52:30",
+    "created": "00:52:36",
+    "lag_s": 6.2,
+    "value": 1,
+    "fraud": true
+   },
+   {
+    "event": "00:52:57",
+    "created": "00:53:07",
+    "lag_s": 9.9,
+    "value": 2,
+    "fraud": true
+   },
+   {
+    "event": "00:53:21",
+    "created": "00:54:06",
+    "lag_s": 45.0,
+    "value": 3,
+    "fraud": true
+   },
+   {
+    "event": "00:53:33",
+    "created": "00:53:51",
+    "lag_s": 17.3,
+    "value": 4,
+    "fraud": true
+   },
+   {
+    "event": "00:54:05",
+    "created": "00:54:14",
+    "lag_s": 8.6,
+    "value": 5,
+    "fraud": true
+   },
+   {
+    "event": "00:54:32",
+    "created": "00:54:45",
+    "lag_s": 13.4,
+    "value": 6,
+    "fraud": true
+   },
+   {
+    "event": "00:54:49",
+    "created": "00:55:07",
+    "lag_s": 17.8,
+    "value": 7,
+    "fraud": true
+   }
+  ],
+  "latest": {
+   "event": "00:54:49",
+   "value": 7
+  },
+  "as_of_event": {
+   "event": "00:53:21",
+   "value": 3
+  },
+  "as_of_created": {
+   "event": "00:52:57",
+   "created": "00:53:07",
+   "value": 2
+  }
+ },
+ "training": [
+  {
+   "join": "latest",
+   "auc": 0.995,
+   "rule": {
+    "k": 4,
+    "precision": 0.722,
+    "recall": 0.894,
+    "f1": 0.799
+   },
+   "served_auc": 0.839,
+   "served": {
+    "k": 4,
+    "flagged": 85,
+    "precision": 0.988,
+    "recall": 0.216
+   },
+   "differs_from_served_day1": 11395,
+   "fraud_mean": 5.34,
+   "good_mean": 1.39
+  },
+  {
+   "join": "feast",
+   "auc": 0.855,
+   "rule": {
+    "k": 3,
+    "precision": 0.751,
+    "recall": 0.599,
+    "f1": 0.667
+   },
+   "served_auc": 0.839,
+   "served": {
+    "k": 3,
+    "flagged": 155,
+    "precision": 0.923,
+    "recall": 0.369
+   },
+   "differs_from_served_day1": 12497,
+   "fraud_mean": 3.17,
+   "good_mean": 1.23
+  },
+  {
+   "join": "event",
+   "auc": 0.854,
+   "rule": {
+    "k": 2,
+    "precision": 0.68,
+    "recall": 0.599,
+    "f1": 0.637
+   },
+   "served_auc": 0.839,
+   "served": {
+    "k": 2,
+    "flagged": 335,
+    "precision": 0.663,
+    "recall": 0.572
+   },
+   "differs_from_served_day1": 37,
+   "fraud_mean": 2.17,
+   "good_mean": 0.23
+  },
+  {
+   "join": "created",
+   "auc": 0.839,
+   "rule": {
+    "k": 2,
+    "precision": 0.673,
+    "recall": 0.579,
+    "f1": 0.622
+   },
+   "served_auc": 0.839,
+   "served": {
+    "k": 2,
+    "flagged": 335,
+    "precision": 0.663,
+    "recall": 0.572
+   },
+   "differs_from_served_day1": 0,
+   "fraud_mean": 2.1,
+   "good_mean": 0.23
+  }
+ ],
+ "skew": [
+  {
+   "app_version": "v1",
+   "reads": 18444,
+   "mismatches": 0
+  },
+  {
+   "app_version": "v2",
+   "reads": 6153,
+   "mismatches": 4730
+  }
+ ],
+ "freshness": {
+  "rows": 37130,
+  "p50_s": 11.939,
+  "p99_s": 59.705,
+  "max_s": 179.822,
+  "within_slo": 36858
+ },
+ "backfill": {
+  "replayed": 12533,
+  "refused": 12533,
+  "cards_moved_back_by_overwrite": 3543,
+  "cards": 3997,
+  "corrections_refused": 3997
+ },
+ "stall": {
+  "start": "2026-12-08T14:00:00",
+  "minutes": 20,
+  "stale_after_s": 120,
+  "max_age_s_otherwise": 79.1,
+  "reads": 195,
+  "fraud": 10,
+  "fraud_flagged_normally": 5,
+  "fraud_flagged_in_stop": 0,
+  "reads_served_0": 187,
+  "to_fallback": 181,
+  "fraud_to_fallback": 10,
+  "fallback_otherwise": 0,
+  "backlog": 195,
+  "max_lag_s": 1207.8,
+  "day_within_slo": 12008,
+  "day_rows": 12274
+ },
+ "duckdb": "2.0.1",
+ "sql": {
+  "schema": "create table payments (payment_id integer, card_id varchar, ts timestamp, is_fraud boolean);\ncreate table card_features (card_id varchar, event_ts timestamp, created_ts timestamp, txn_count_10m integer);\ncreate table serving_log (payment_id integer, card_id varchar, ts timestamp, app_version varchar, txn_count_10m integer);",
+  "materialize": "-- The online store as it stands at midnight: the newest version of each card that had been written by then.\ncreate table online_store as\nselect card_id,\n       max(event_ts) as event_ts,\n       arg_max(txn_count_10m, event_ts) as txn_count_10m\nfrom card_features\nwhere created_ts < timestamp '2026-12-08 00:00:00'\ngroup by card_id;",
+  "latest_value": "select p.payment_id, coalesce(o.txn_count_10m, 0) as txn_count_10m\nfrom payments p\nleft join online_store o using (card_id)\nwhere p.ts < timestamp '2026-12-08 00:00:00'\norder by p.payment_id;",
+  "feast_default": "-- Feast's default join: a row whose event time is at or before the label's time, so the payment's own row counts.\nselect p.payment_id,\n       case when p.ts - f.event_ts <= interval 10 minute then f.txn_count_10m else 0 end as txn_count_10m\nfrom payments p\nasof left join card_features f\n  on p.card_id = f.card_id and p.ts >= f.event_ts\nwhere p.ts < timestamp '2026-12-08 00:00:00'\norder by p.payment_id;",
+  "as_of_event": "select p.payment_id,\n       case when p.ts - f.event_ts <= interval 10 minute then f.txn_count_10m else 0 end as txn_count_10m\nfrom payments p\nasof left join card_features f\n  on p.card_id = f.card_id and p.ts > f.event_ts\nwhere p.ts < timestamp '2026-12-08 00:00:00'\norder by p.payment_id;",
+  "last_written": "-- Wrong once rows land out of order or are replayed: the last row written, not the one the store kept.\nselect p.payment_id,\n       case when p.ts - f.event_ts <= interval 10 minute then f.txn_count_10m else 0 end as txn_count_10m\nfrom payments p\nasof left join card_features f\n  on p.card_id = f.card_id and p.ts >= f.created_ts\nwhere p.ts < timestamp '2026-12-08 00:00:00'\norder by p.payment_id;",
+  "as_of_created": "-- What the store held: among the rows written by the payment's time, the newest by event time.\nselect p.payment_id,\n       case when p.ts - f.event_ts <= interval 10 minute then f.txn_count_10m else 0 end as txn_count_10m\nfrom payments p\nleft join card_features f\n  on p.card_id = f.card_id and f.created_ts <= p.ts\nwhere p.ts < timestamp '2026-12-08 00:00:00'\nqualify row_number() over (partition by p.payment_id order by f.event_ts desc, f.created_ts desc) = 1\norder by p.payment_id;",
+  "skew_check": "with recomputed as (\n  select l.app_version,\n         l.txn_count_10m as served,\n         case when l.ts - f.event_ts <= interval 10 minute then f.txn_count_10m else 0 end as offline\n  from serving_log l\n  left join card_features f\n    on l.card_id = f.card_id and f.created_ts <= l.ts\n  qualify row_number() over (partition by l.payment_id order by f.event_ts desc, f.created_ts desc) = 1\n)\nselect app_version,\n       count(*) as reads,\n       count(*) filter (where served <> offline) as mismatches\nfrom recomputed\ngroup by app_version\norder by app_version;",
+  "freshness": "-- Each row's first write: a replay writes a row again, but the value was readable from the first.\nwith first_write as (\n  select event_ts, min(created_ts) as created_ts from card_features group by card_id, event_ts\n)\nselect count(*) as rows_written,\n       quantile_disc(date_diff('millisecond', event_ts, created_ts), 0.5) / 1000 as p50_s,\n       quantile_disc(date_diff('millisecond', event_ts, created_ts), 0.99) / 1000 as p99_s,\n       max(date_diff('millisecond', event_ts, created_ts)) / 1000 as max_s,\n       count(*) filter (where created_ts - event_ts <= interval 90 second) as within_90_s\nfrom first_write;"
+ }
+}

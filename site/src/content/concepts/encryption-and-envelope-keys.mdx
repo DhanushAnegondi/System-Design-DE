@@ -169,7 +169,7 @@ The production board follows a ride from the rider's phone to the partner's job,
 These are four different operations, and only one of them changes the encrypted data.
 
 - **Rotate the KMS key:** the same key gets new key material (the secret inside it). Old wrapped keys still decrypt with the material that made them. <Cite id="aws--kms-rotated-key-decrypts-old" /> Rotation does not rotate data keys or re-encrypt data, and does not help against a leaked data key. <Cite id="aws--kms-rotation-no-reencrypt" /> <Cite id="aws--kms-rotation-compromised-data-key" /> With automatic rotation on, the default period is 365 days. <Cite id="aws--kms-rotation-default-365" />
-- **Re-wrap:** the `ReEncrypt` operation moves a data key to another wrapping key inside KMS. <Cite id="aws--kms-reencrypt-inside-kms" /> You must store the new wrapped key where readers look. Here that means writing the object again with a new front part, and updating the inventory. The old version still holds the old wrapped key.
+- **Re-wrap:** the `ReEncrypt` operation moves a data key to another wrapping key inside KMS. <Cite id="aws--kms-reencrypt-inside-kms" /> Pass the zone and ride day as the source context, which must match, and again as the destination context, so readers can still decrypt. <Cite id="aws--kms-reencrypt-source-context" /> You must store the new wrapped key where readers look. Here that means writing the object again with a new front part, and updating the inventory. The old version still holds the old wrapped key.
 - **Re-encrypt:** a new data key, and the data is encrypted again. This is the answer to a leaked data key.
 - **Delete the KMS key:** KMS waits 7 to 30 days first, 30 by default. <Cite id="aws--kms-deletion-waiting-period" /> <Cite id="aws--kms-deletion-default-30" /> A key pending deletion cannot be used to encrypt or decrypt. <Cite id="aws--kms-pending-deletion-no-crypto" /> After deletion, data under it can no longer be decrypted. <Cite id="aws--kms-deleted-key-data-unrecoverable" />
 
@@ -177,7 +177,7 @@ Retiring a wrapping key has a fixed order: readers get the new key first, and de
 
 <Reveal label="Show the order for retiring a wrapping key">
 
-1. Allow readers to decrypt with the new key, and keep their permission on the old one. For a partner in another account, that means both policies. Allow writers and the re-wrap job to use the new key, point every writer at it, and let running exports finish.
+1. Allow readers to decrypt with the new key, and keep their permission on the old one. For a partner in another account, that means both policies. Allow writers to use the new key, give the re-wrap job `kms:ReEncryptFrom` on the old key and `kms:ReEncryptTo` on the new one, <Cite id="aws--kms-reencrypt-permissions" /> point every writer at it, and let running exports finish.
 2. Write every object under the old key again, with its data key re-wrapped under the new one. A stopped job is run again over the objects still under the old key. These are rewrites, so first read the rewritten-objects repair below.
 3. The older versions and the backups still carry the old wrapped key. Rewrite or delete them, or accept that they will become unreadable.
 4. Check the inventory against the bucket and the backups: nothing you still need is under the old key.
@@ -193,12 +193,12 @@ Withdrawing a reader's permission stops new decrypt requests. It cannot take bac
 Each of these can look fine until a reader or a job suddenly cannot get in.
 
 - **The partner is refused after you switch the bucket to SSE-KMS with the AWS managed key.** Reads are denied. Make a customer managed key, allow it in the key policy and the partner's IAM policy, and make it the bucket default. A new default leaves existing objects as they were, so copy those under the AWS managed key (rewritten-objects repair below first). <Cite id="aws--s3-existing-objects-after-default-change" /> <Cite id="aws--s3-existing-objects-copy" /> The partner also needs permission to read the object.
-- **KMS throttles an SSE-KMS bucket.** Uploads or downloads show throttling errors. First change any policy that names an object in the encryption context to name the bucket. <Cite id="aws--s3-bucket-key-context-bucket-arn" /> Then turn on the Bucket Key for new objects. Existing ones need a copy: pace it, as it calls KMS too. <Cite id="aws--s3-bucket-key-existing-copy" /> Read the rewritten-objects repair below first. A restarted copy skips only objects that have both the target KMS key and the Bucket Key setting. With your own client-side keys, use a key per file, not per record.
+- **KMS throttles an SSE-KMS bucket.** Uploads or downloads show throttling errors. First add the bucket to any policy that names an object in the encryption context, and keep the object entries: objects without the Bucket Key still decrypt under their own name, and the copy reads them. <Cite id="aws--s3-bucket-key-context-bucket-arn aws--s3-sse-kms-context-object-arn" /> Remove those entries once no version you read lacks the Bucket Key. Requests served by a Bucket Key skip the KMS key policy check, so limit access to single objects with S3 permissions. <Cite id="aws--s3-bucket-key-skips-key-policy" /> Then turn on the Bucket Key for new objects. Existing ones need a copy: pace it, as it calls KMS too. <Cite id="aws--s3-bucket-key-existing-copy" /> Read the rewritten-objects repair below first. A restarted copy skips only objects that have both the target KMS key and the Bucket Key setting. With your own client-side keys, use a key per file, not per record.
 - **A key is pending deletion and every job is still green.** No job has needed it yet: a KMS call with it would fail at once, and data already under its data keys is affected only when the key is used again. <Cite id="aws--kms-unusable-key-effect-delayed" /> The alarm or a list of pending keys finds it. Cancel the deletion, which leaves the key disabled, then enable it. <Cite id="aws--kms-cancel-deletion-leaves-disabled" /> Once the key is deleted there is no repair.
 
 <Reveal label="Show the repair: the database still accepts connections without TLS">
 
-The query above shows them. In order: switch SSL on at the server, with a server certificate; give every client the root certificate and `verify-full`, connecting by the name in the certificate; when the query stays empty, replace every line that could still admit a network connection without TLS (a `host` or `hostnossl` line that does not reject) with a `hostssl` line, or remove it, and reload. <Cite id="postgres--pg16-hba-reload" /> Then end sessions still open without TLS and check again. Only adding a `hostssl` line is not enough.
+The query above shows them. In order: switch SSL on at the server, with a server certificate; give every client the root certificate and `verify-full`, connecting by the name in the certificate; when the query stays empty, replace every line that could still admit a network connection without TLS (a `host`, `hostnossl` or `hostnogssenc` line that does not reject) with a `hostssl` line, or remove it, and reload. <Cite id="postgres--pg16-hba-hostnogssenc postgres--pg16-hba-reload" /> Then end sessions still open without TLS and check again. Only adding a `hostssl` line is not enough.
 
 </Reveal>
 
@@ -314,7 +314,7 @@ Those committed up to the snapshot. Rides recorded after 02:00 exist only on the
 
 Estimated at one call per upload and per download: 4,000 + 8,000 = 12,000 calls a second. That is above a 10,000 quota and below 20,000, so it depends on the Region, and other cryptographic calls count against the same quota.
 
-First look for policies that name single objects in the encryption context, and change them to name the bucket. Existing objects keep their old setting until copied, so reads of them still call KMS.
+First look for policies that name single objects in the encryption context, and add the bucket to them. Keep the object entries until every object you read has been copied: existing objects keep their old setting, so reads of them still call KMS with the object's name.
 
 </Reveal>
 

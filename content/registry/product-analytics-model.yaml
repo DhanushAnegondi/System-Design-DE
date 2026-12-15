@@ -1,0 +1,39 @@
+title: 'A music app wants DAU, MAU, streams, skip rate, retention and a discovery funnel: define the metrics, model the plays and listeners, and answer the metric questions.'
+summary: 'Pin the metrics down first, model one row per play and one per listener and local day, and count each listener once across days.'
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- azure--conformed-dimension
+- azure--star-schema-scd-type-2
+- azure--star-schema-time-based-key-lookup
+- azure--scd2-expire-current
+- azure--bridge-table-multivalued
+- azure--fact-periodic-snapshot
+- azure--measure-non-additive-ratios
+- duckdb--qualify-filters-window
+- duckdb--timestamptz-stores-no-zone
+- duckdb--timezone-gives-local-time
+- postgres--timestamptz-stored-utc
+- azure--many-to-many-non-additive
+- duckdb--timestamptz-binning-session-zone
+- flink--session-late-firing-bridges
+- duckdb--approx-count-distinct-hyperloglog
+- duckdb--approx-count-distinct-precision-10
+components:
+- C1
+- C3
+versions: {duckdb: '2.0.1'}
+evidence: docs
+related: [modeling-method, grain-and-fact-types, keys-and-conformed-dimensions, dimension-history, metrics-on-a-model, sessionization, hyperloglog-distinct-counts]
+listing:
+  media:
+    src: /stills/product-analytics-model.png
+    alt: November's plays of a music app, from events to plays to listeners, with the wrong and the right count for each trap
+architecture:
+  id: product-analytics-model
+prompt_type: Design from scratch
+pattern: Product analytics model
+format: Deep dive
+minutes: 45

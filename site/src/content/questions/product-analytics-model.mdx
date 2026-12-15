@@ -1,0 +1,326 @@
+<section data-section="req">
+
+<h2 id="requirements">Requirements</h2>
+
+A music app's product team wants one model for its daily dashboard and its monthly royalty report.
+
+The interviewer asks two things: which numbers matter, and the tables that give them. Start with the numbers. A model built before the metrics are pinned down answers the wrong question.
+
+The example app has 1,000 listeners in Los Angeles, London and Kolkata, with two months of events, October and November 2026. The figures on this page are November's. The idea to repeat: **pick the grain from the metric's definition, keep every instant in UTC with the listener's time zone beside it, and count people with a distinct count over the whole period.**
+
+**Functional: the metrics, defined before any table**
+
+- Streams, DAU, MAU and streams per active day.
+- Skip rate by plan, D7 retention and a funnel from search to playlist add.
+
+<Reveal label="Show each metric's definition and November's value">
+
+<Metrics />
+
+</Reveal>
+
+**Non-functional**
+
+- The dashboard has each local day by 12:00 UTC the next day.
+- An offline play that arrives up to 7 days late still lands on the day it was heard.
+- Royalty counts are exact, and each stream is counted once.
+- Plan-based metrics use the plan the listener had when they pressed play.
+
+These needs are assumed for the exercise; in an interview, ask for them first, as in [clarifying questions](/concepts/clarifying-questions-and-pushback/).
+
+<Reveal label="Show the questions that change the model">
+
+<Clarify />
+
+</Reveal>
+
+<Reveal label="Show the words used on this page">
+
+- A **play** is one press of play on one track, whatever happens next. A **stream** is a play heard for at least 30 seconds: the business rule assumed here for royalties and for active listeners.
+- A **skip** is a play the listener ended with next before 30 seconds. The **skip rate** is skips over all plays, those with no end event included.
+- An **active listener** on a day has at least one stream on their own local day. **DAU** counts them for one day, and **MAU** counts different active listeners in a calendar month.
+- A **session** is a run of plays whose starts are at most 30 minutes apart, a rule assumed here. A **cohort** is the listeners who signed up on the same local day; **D7 retention** is the share of a cohort with a stream on day 7 after signup.
+- An **SCD2** (slowly changing dimension, type 2) dimension keeps one row per version of an attribute, each with its own **surrogate key**, a key the warehouse makes, and validity times. A **bridge table** holds a many-to-many pairing, here track to artists.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">Sizing</h2>
+
+At an assumed 20,000,000 daily listeners, the play fact gains 500,000,000 rows a day, and the listener-day snapshot 20,000,000.
+
+<Size />
+
+The listener count, plays per listener and the peak factor are assumed; in an interview, ask for them.
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The model, step by step</h2>
+
+Work the eight steps of the [modeling method](/concepts/modeling-method/) on the app, writing one line at each.
+
+<Reveal label="Show the line written at each of the eight steps">
+
+<Method />
+
+</Reveal>
+
+The grain decides everything else. The app sends **events**, but the metrics count **plays** and **listeners**. So the model has two facts, one row per play and one row per listener per local day, as in [grain and fact types](/concepts/grain-and-fact-types/).
+
+A play sends up to three events: `play_start`, then `play_progress` once 30 seconds have been heard, then `play_end` with the time heard. Here is one play from Los Angeles, heard offline on 6 November and synced on 12 November. Its end event arrived twice.
+
+<Reveal label="Show the four event rows of that play">
+
+<OnePlay />
+
+</Reveal>
+
+The four rows become one row of the play fact: local day 2026-11-06, 164,000 milliseconds heard, a stream. By UTC the same play started on 7 November. The day a play belongs to is a business rule, so the fact stores the UTC instant and the zone, and derives the local day once.
+
+<Reveal label="Show what the design takes as given">
+
+- Each event has an `event_id` that the app sets once; a resend repeats it. The app keeps unsent events and sends them when it is back online.
+- The app sends its time zone name with each event. The event's own time, set by the device clock, is taken as right; a server could correct a known offset.
+- `play_progress` is sent at 30 seconds heard, and `play_end` carries the total. A play closed by the app's crash has no end event; it still counts as a stream when its progress event arrived. One start event in 250 never arrives.
+- Plan changes come from billing with the instant they took effect. A partner's file can bring one 1 to 5 days later.
+- Track credits do not change in this example. When they can, key the bridge by track version. No listener moves home zone.
+
+</Reveal>
+
+</section>
+
+<h2 id="flow">Facts, dimensions and the build</h2>
+
+<section data-section="model">
+
+<h3 id="model" className="mt-8 text-name">Tables</h3>
+
+Both facts use the same listener and local date, so their numbers can be compared; a dimension shared like this is **conformed**. <Cite id="azure--conformed-dimension" /> Track and device belong to the play fact only.
+
+<Reveal label="Show the model's tables">
+
+<Tables />
+
+The example builds `dim_user` and `dim_track`; the device and the local date stay as columns of the fact.
+
+</Reveal>
+
+The listener dimension keeps a version per plan, each with its own surrogate key, given once and never renumbered. <Cite id="azure--star-schema-scd-type-2" /> A play takes the version valid at its start time, not the current one. <Cite id="azure--star-schema-time-based-key-lookup" /> A version starts when the plan changed, which is the source time, not the load time. <Cite id="azure--scd2-expire-current" />
+
+<Reveal label="Show the history rule for each column">
+
+<History />
+
+The dimension history types are in [dimension history](/concepts/dimension-history/), and surrogate keys and the bus matrix in [keys and conformed dimensions](/concepts/keys-and-conformed-dimensions/).
+
+</Reveal>
+
+A track can have several artists, so credits go in a bridge table: one row per track and artist, with a weight. <Cite id="azure--bridge-table-multivalued" /> In the example, 252 tracks have one artist, 37 have two and 11 have three. The weights of a track add to 1: one artist gets 1, two get a half each, three get a half for the primary and a quarter each for the others. The split is the label's rule, not the model's.
+
+The daily snapshot stores counts per listener and day, not rates. <Cite id="azure--fact-periodic-snapshot" /> A skip rate is computed from stored skips and plays after adding them up. <Cite id="azure--measure-non-additive-ratios" /> The snapshot's plan is the day's last, so skip rate by plan is read from the play fact.
+
+</section>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">Build</h3>
+
+A daily build takes the loads it has not built yet and replaces only the local days they change.
+
+<Reveal label="Show the eight build steps">
+
+1. Take the loads not yet built, by `load_id`, and record them only after the build succeeds. A source's own time, or a highest id seen, would skip rows that commit late.
+2. Keep each account, plan change, track version and credit once: the copy its source wrote last, by the `updated_at` the source sets, not the copy loaded last, so an old file sent again cannot undo a correction. Billing's `change_id` lets a corrected time replace the old one. Give each new version the next key in a key map; a key never changes. The dimensions are small and rebuilt whole.
+3. Mark the local days to rebuild: the days of the batch's plays, and the days its new or changed plan changes, track versions and accounts cover. That also re-keys plays left on the unknown key. Never rebuild a day older than the raw events, which would delete its plays: its rows stay as built.
+4. Read only the events of those days, by event date with a day either side, and keep one row per `event_id`, the first copy loaded. `QUALIFY` filters on a window function. <Cite id="duckdb--qualify-filters-window" />
+5. Group events by `play_id` into one play: the start, the most milliseconds heard, the end reason, and when the 30-second proof arrived. A play whose start was lost takes it from a later event, less the time heard.
+6. Replace those days of the play fact. A play with no version gets the unknown key -1 instead of dropping out.
+7. Redo the sessions of each listener with plays on those days, from their last session before them: a new one starts when plays start over 30 minutes apart. The gap rule is in [sessionization](/concepts/sessionization/).
+8. Replace those days of the listener-day snapshot, then record the batch's loads as built.
+
+</Reveal>
+
+A `timestamptz` holds an instant and not the zone it was written in, so the zone needs its own column. <Cite id="duckdb--timestamptz-stores-no-zone" /> `timezone(tz, start_at)` gives the local wall-clock time, and its date is the local day. <Cite id="duckdb--timezone-gives-local-time" />
+
+<Reveal label="Show the build SQL">
+
+The SQL below runs on DuckDB. PostgreSQL likewise stores a `timestamptz` as UTC and does not keep the zone it was given. <Cite id="postgres--timestamptz-stored-utc" />
+
+<BuildSql />
+
+</Reveal>
+
+</section>
+
+<h2 id="operate">Wrong numbers that look right</h2>
+
+<section data-section="quality">
+
+<h3 id="quality" className="mt-8 text-name">Four traps</h3>
+
+Each trap below runs without an error and returns a plausible number, shown beside the right one.
+
+<Traps />
+
+**Multi-artist tracks.** Joining streams to the bridge gives one row per credit, so a stream of a three-artist track counts three times. Totals by artist do not add up to the total streams. <Cite id="azure--many-to-many-non-additive" /> Count the total from the fact alone, or sum the weights for a split that adds up.
+
+**Local or UTC day.** Casting an instant to a date bins it in the session's time zone, which defaults to the system's. <Cite id="duckdb--timestamptz-binning-session-zone" /> In Los Angeles, 5,161 of 9,876 November streams fall on another UTC date. London matches UTC in November. In Kolkata the UTC date changes at 05:30 local time. No November stream there starts before 05:30, so none of its 6,346 streams moves; a night listener's would.
+
+<Reveal label="Show the 19 November count by zone">
+
+<Zones />
+
+</Reveal>
+
+**The 30-second rule.** A start event is not a stream. Of November's 33,084 plays, 24,780 reached 30 seconds. 1,191 streams have no end event, so a model that waits for `play_end` misses them.
+
+**A late plan change.** Versions keyed by arrival time put 115 November plays on the plan the listener no longer had. A model that keeps only the current plan moves every old play to today's plan. Listener u0032 in Los Angeles upgraded on 2 November at 10:37 local time; the change arrived on 5 November at 23:21, and the 6 plays in between were keyed as free.
+
+<Reveal label="Show streams and skip rate by plan, three ways">
+
+<ByPlan />
+
+The month-end count of premium listeners, as known on 1 December at 12:00 UTC, is 299. With every change in, it is 309.
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">Late and repeated events</h3>
+
+Offline plays and resent events change days that were already built.
+
+<Reveal label="Show the late, repeated and resent rows">
+
+<Late />
+
+<Hostile />
+
+</Reveal>
+
+A daily build that rebuilds only yesterday has 91.9% of November's streams at first. Rebuilding two more days still misses 1,232, because an offline phone can sync six days later. So each build replaces the local days it marked: the days of its plays, up to 9 for plays 7 days late, and the days a late plan change, track version or account covers, even with no events. [Late data into closed partitions](/concepts/late-data-into-closed-partitions/) shows the partition replace.
+
+Days not rebuilt keep their rows, so a key must never change. Numbered afresh on each build, 774 of 933 listener keys name another listener a day later; from a key map, none do.
+
+November's royalty report runs at the build of 8 December, 12:00 UTC, the first that holds every November play up to 7 days late; on 1 December it would miss 196 streams, so until then the numbers are provisional. A later play is paid as an adjustment in December's report, and a published report never changes.
+
+<Reveal label="Show what late plays do to sessions">
+
+Late plays also change sessions. A synced play can fill a gap and join two sessions into one, as Flink's session windows do with a late element. <Cite id="flink--session-late-firing-bridges" /> So each build redoes the sessions of every listener with plays on the rebuilt days, from that listener's last session before the earliest of those plays.
+
+Over October and November there are 18,275 sessions. Numbering sessions inside each local day instead gives 18,294: the 19 sessions that cross local midnight become two each.
+
+</Reveal>
+
+</section>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">Counting people correctly</h3>
+
+A distinct count of people over a period is not the sum of daily counts.
+
+<People />
+
+Adding November's 30 daily counts gives 6,007, while 870 different listeners streamed in November. A listener counts once in MAU however many days they streamed. The mean DAU of 200.2 over an MAU of 870 gives 23.0% for DAU over MAU.
+
+The retention cohort must be listeners new in the period. Taking the first day each listener appears in November's data counts returning listeners as new, and they come back more often.
+
+<Reveal label="Show the retention SQL">
+
+<RetentionSql />
+
+</Reveal>
+
+<Reveal label="Show what breaks, and how you notice">
+
+<Faults />
+
+</Reveal>
+
+The metric definitions themselves belong in one place, as in [metrics on a model](/concepts/metrics-on-a-model/).
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="curveball" className="mt-8 text-name">Monthly listeners per artist</h3>
+
+The label asks for monthly listeners per artist for 2,000,000 artists, every day, over a rolling 28 days.
+
+Counting from the plays re-reads 28 days each day. An exact option keeps one row per artist and listener with the last day streamed, and counts the rows inside the window. A HyperLogLog sketch per artist and day is smaller for the biggest artists: sketches merge into any window, are never added, and accept an error. <Cite id="duckdb--approx-count-distinct-hyperloglog" /> DuckDB's `approx_count_distinct` has precision 10, so 1,024 registers. <Cite id="duckdb--approx-count-distinct-precision-10" /> Its typical error on large counts is 1.04 ÷ √1,024, about 3%. Run once over November it gives 887 for 870 listeners, 2.0% high: one result, not the error. The method is in [distinct counts with HyperLogLog](/concepts/hyperloglog-distinct-counts/).
+
+A listener of a two-artist track is a listener of both artists. So per-artist listener counts use full credit, and they are never added across artists. Royalty streams use the weights, and those do add up to the total.
+
+<Scale />
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+Give yourself 20 minutes, answer first, then open.
+
+<Reveal question="1. A play of a track with three artists is heard for 3 minutes. How many rows does it add to streams joined with the credits, and what weight does each artist get?">
+
+Three rows, one per credit. The primary artist gets 0.5 and the two others 0.25 each, which add to 1 stream.
+
+</Reveal>
+
+<Reveal question="2. A Los Angeles listener presses play at 20:29 local time on 6 November. Which day is it in a model that casts the UTC instant to a date?">
+
+7 November, because 20:29 in Los Angeles is 04:29 UTC the next day. The local day is 6 November.
+
+</Reveal>
+
+<Reveal question="3. The app crashes 45 seconds into a play. The start and progress events arrive; no end event does. Is it a stream?">
+
+Yes. The progress event proves 30 seconds were heard, so the play counts with 30,000 milliseconds. That is a floor, not the time heard: the empty `end_reason` marks the row for listening-time reports.
+
+</Reveal>
+
+<Reveal question="4. A daily build rebuilds the last 3 days. An offline phone syncs plays from 5 days ago. What happens, and what fixes it?">
+
+Those plays never reach their day. Rebuild each local day the new batch touches, whatever its age: up to 9 local days for plays 7 days late.
+
+</Reveal>
+
+<Reveal question="5. Seven daily active counts of one week add up to 1,417. Is the weekly active count 1,417?">
+
+No. It is a distinct count over the week, 591 in the example, because most listeners stream on several days.
+
+</Reveal>
+
+<Reveal question="Follow-up: why not store skip rate in the daily table?">
+
+Strong: store skips and plays, and divide after adding. Weak: "Average the daily rates."
+
+</Reveal>
+
+<Reveal question="Follow-up: why not key the listener's plan by load time?">
+
+Strong: a late change then lands on the wrong plays; use the source's effective time and re-point the plays it covers. Weak: "Changes are rarely late."
+
+</Reveal>
+
+<Reveal question="Follow-up: which day does a play belong to?">
+
+Strong: the listener's local day by definition, from the stored zone. Weak: "The server's day."
+
+</Reveal>
+
+<Reveal question="Follow-up: how do you count MAU at 100 million listeners?">
+
+Strong: an exact distinct count over the month from the listener-day table for the reported figure; daily sketches merged, with the error stated, for fast or rolling views. Weak: "Add up the daily counts."
+
+</Reveal>
+
+</section>

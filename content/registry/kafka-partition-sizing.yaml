@@ -17,6 +17,7 @@ cards:
 - kafka--partition-fits-one-server
 - kafka--partitions-map-areas-limit
 - aws--msk-partitions-per-broker
+- aws--msk-partitions-over-maximum
 - kafka--consumer-groups-tool-shows-lag
 - kafka--metric-log-end-offset-per-partition
 - kafka--metric-log-size-per-partition
@@ -28,6 +29,7 @@ cards:
 - kafka--latest-reset-loses-new-partition-records
 - kafka--reset-by-duration-when-partitions-grow
 - kafka--by-duration-exceeds-metadata-age
+- kafka--reset-offsets-inactive
 - kafka--consumer-commit-before-process
 - kafka--producer-app-resends-not-deduplicated
 - kafka--share-group-exceeds-partitions

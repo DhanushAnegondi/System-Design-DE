@@ -85,7 +85,7 @@ Three times are easy to mix up. The ride's own time is a business fact and stays
 
 Check each tool on your path, because some hand you headers only when you ask.
 
-- **Spark**, an engine for processing data, gives its Kafka source a headers column only with `includeHeaders` set to true, and the default is false. <Cite id="spark--kafka-include-headers-default-false" /> Its Kafka output lists a headers column too: set the option and check that headers arrive. <Cite id="spark--kafka-sink-headers-column" />
+- **Spark**, an engine for processing data, gives its Kafka source a headers column only with `includeHeaders` set to true, and the default is false. <Cite id="spark--kafka-include-headers-default-false" /> Its Kafka output takes headers from an optional `headers` column in the data you write, not from an option. <Cite id="spark--kafka-sink-headers-column" /> So keep that column through every step, and read the output topic back to check that headers arrive.
 - **Kafka Connect**, Kafka's tool for moving data in and out, can add a header to each record with `InsertHeader`, or move or copy fields into headers with `HeaderFrom`. We copy, because a move changes the payload. <Cite id="kafka--connect-insertheader kafka--connect-headerfrom-moves-or-copies" />
 - Connect's `InsertField` goes the other way: it puts record details or a fixed value into the key or value, so the payload changes. <Cite id="kafka--connect-insertfield-metadata" />
 - **Snowflake**, a cloud data warehouse, has a classic Kafka connector that fills a column called `RECORD_METADATA`: by default topic, partition and offset among other things, plus headers where present. How much it records can be configured. <Cite id="snowflake--kafka-record-metadata-fields snowflake--kafka-metadata-configurable" />
@@ -128,7 +128,9 @@ A resent payment can look changed only because it arrived later.
 
 <SameRow />
 
-So we compare the business fields alone, leaving out `ingested_at` and headers, to tell a resend from a real change. We do not rely on offsets across a recreated or copied topic.
+So we compare the business fields alone, leaving out `ingested_at` and headers, to tell a resend from a real change.
+
+The coordinate check holds for one topic's life only. A recreated or copied topic starts its offsets again, so new payments at stored coordinates would be skipped as redeliveries, with no error. Clear that topic's stored coordinates first; the `event_id` check then catches any copies.
 
 </section>
 

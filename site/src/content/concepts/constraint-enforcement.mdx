@@ -34,7 +34,7 @@ You will meet five kinds. <Cite id="postgres--primary-key-unique-not-null" /> <C
 
 A check looks at its own row only. <Cite id="postgres--pg16-check-no-other-rows" /> PostgreSQL also assumes it gives the same answer for the same row every time. <Cite id="postgres--pg16-check-assumes-immutable" /> So "the day's total stays under a limit" or "not in the future" does not belong in a check. A check that calls a function to add up other rows refused one writer going over a limit of 100, yet two sessions at once both passed and the total reached 120.00.
 
-For rules across rows, use a unique or exclusion constraint where one fits. Otherwise check the whole batch before you publish it: in staging, then publish in one transaction. Iceberg's docs use an audit branch for this. <Cite id="iceberg--audit-branch-validate" />
+For rules across rows, use a unique or exclusion constraint where one fits. Otherwise check the batch together with the live rows it adds to, and publish in the same transaction. Two writers can still both pass, so every writer first takes the same lock, here one per day, and holds it until it commits. <Cite id="postgres--pg16-advisory-xact-lock-waits" /> Iceberg's docs check a batch on an audit branch before publishing it. <Cite id="iceberg--audit-branch-validate" />
 
 <Reveal label="Show the tables and their rules">
 
@@ -154,7 +154,11 @@ Adding a constraint normally scans every row, <Cite id="postgres--pg16-add-const
 
 `NOT VALID` skips the scan but checks new and changed rows from then on. <Cite id="postgres--pg16-not-valid-still-enforced" /> That includes an update of some other column of an old bad row, which fails. So fix the old rows, then run `VALIDATE CONSTRAINT`, which takes a weaker lock. <Cite id="postgres--pg16-validate-lock" /> A plain add over a bad row simply fails.
 
-In PostgreSQL 16 only checks and foreign keys can be `NOT VALID`; <Cite id="postgres--pg16-not-valid-fk-check-only" /> a unique constraint marked that way is refused with `0A000`. For not null, first validate `CHECK (col IS NOT NULL)`: then `SET NOT NULL` skips its scan, <Cite id="postgres--pg16-set-not-null-skips-scan" /> though it still takes a brief `ACCESS EXCLUSIVE` lock.
+In PostgreSQL 16 only checks and foreign keys can be `NOT VALID`; <Cite id="postgres--pg16-not-valid-fk-check-only" /> a unique constraint marked that way is refused with `0A000`. For a unique rule, build the index first with `CREATE UNIQUE INDEX CONCURRENTLY`, outside a transaction, then add it with `ADD CONSTRAINT ... UNIQUE USING INDEX`. <Cite id="postgres--pg16-add-constraint-using-index" /> A build that meets a duplicate fails and leaves an invalid index: drop it, fix the rows and build again. <Cite id="postgres--pg16-concurrent-index-invalid" />
+
+For a new not-null column, add the column on its own and deploy every writer so it fills it; a check added sooner refuses every row from a writer that leaves it out. Then fill the old rows, in batches on a large table, and validate `CHECK (col IS NOT NULL)`: after that, `SET NOT NULL` skips its scan, <Cite id="postgres--pg16-set-not-null-skips-scan" /> though it still takes a brief `ACCESS EXCLUSIVE` lock.
+
+Even a brief `ACCESS EXCLUSIVE` lock waits behind any open transaction on the table, and in our run a later reader queued behind that wait. So each step that takes it sets `lock_timeout`; when it gives up, retry later. <Cite id="postgres--pg16-lock-timeout" />
 
 <Reveal label="Show the lock each change takes, and the steps">
 
@@ -218,7 +222,7 @@ Say your answer out loud first, then compare.
 
 <Reveal question="Add a rule to a 100 million row table without an outage.">
 
-**Strong:** add it `NOT VALID`, clean the old rows, then `VALIDATE`. For a check, the add still takes `ACCESS EXCLUSIVE`, without the scan, and updates of bad rows fail in between.
+**Strong:** add it `NOT VALID`, clean the old rows, then `VALIDATE`. For a check, the add still takes `ACCESS EXCLUSIVE`, without the scan, so set `lock_timeout` and retry; updates of bad rows fail in between.
 
 **Weak:** "Run the ALTER TABLE at night."
 

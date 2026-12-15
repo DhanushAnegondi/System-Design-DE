@@ -1,4 +1,5 @@
 // Server component: reduces the curriculum and the page registry to what the menu draws.
+import { topicIconRef } from "@/components/icons/topic-icon";
 import type { Section } from "@/components/nav/branched-menu";
 import { SiteMenu } from "@/components/page/site-menu";
 import { pages } from "@/content/registry";
@@ -12,12 +13,14 @@ const sections: Section[] = curriculum.sections.map(({ id, title }) => ({
   title,
   topics: topics
     .filter((topic) => topic.track === id)
-    .map(({ slug, title, group }) => ({ slug, title: title.replaceAll("`", ""), group, href: built.get(slug) })),
+    .map(({ slug, title, group }) => {
+      // A line glyph is named by its topic, so only a product mark needs saying.
+      const icon = topicIconRef(slug);
+      // Absent keys, not undefined ones: the page's data writes "$undefined" for each of those.
+      return { slug, title: title.replaceAll("`", ""), ...(group && { group }), href: built.get(slug), ...(icon !== slug && { icon }) };
+    }),
 }));
 
-// Built pages in curriculum order: the header's progress and "next up".
-const readable = sections.flatMap((s) => s.topics.flatMap((t) => (t.href ? [{ href: t.href, title: t.title }] : [])));
-
 export function SiteBar() {
-  return <SiteMenu sections={sections} pages={readable} />;
+  return <SiteMenu sections={sections} />;
 }

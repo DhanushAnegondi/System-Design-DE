@@ -18,6 +18,10 @@ cards:
 - aws--msk-lag-metrics-absent
 - kafka--retention-is-a-read-deadline
 - kafka--committed-offsets-expire
+- kafka--consumer-auto-offset-reset
+- kafka--auto-offset-reset-default-latest
+- kafka--auto-offset-reset-none
+- aws--outbox-duplicates-idempotent
 - aws--sqs-age-of-oldest-message
 - dbt--source-freshness-loaded-at
 - snowflake--freshness-dmf-last-dml-or-column

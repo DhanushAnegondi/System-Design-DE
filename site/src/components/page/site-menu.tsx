@@ -3,15 +3,24 @@
 // The menu's data arrives as props: importing the curriculum and registry here shipped both as JavaScript.
 // Boundaryless: header, side menu and content share one ground and are separated by space, not lines.
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { BranchedMenu, type Section } from "@/components/nav/branched-menu";
 import { ReadingBar, type BuiltPage } from "@/components/nav/reading-bar";
 import { SectionNav } from "@/components/nav/section-nav";
 
 const BUTTON = "min-h-8 cursor-pointer rounded-xs bg-row-hover px-3 text-body";
 
-export function SiteMenu({ sections, pages }: { sections: Section[]; pages: BuiltPage[] }) {
+// Built pages in curriculum order: the header's progress and "next up".
+const readable = (sections: Section[]): BuiltPage[] => sections.flatMap((s) => s.topics.flatMap((t) => (t.href ? [{ href: t.href, title: t.title }] : [])));
+
+export function SiteMenu({ sections, pages = readable(sections) }: { sections: Section[]; pages?: BuiltPage[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // The drawer's copy of the menu is built when it is first opened, not on every page load.
+  const [opened, setOpened] = useState(false);
+  const open = () => {
+    dialog.current?.showModal();
+    setOpened(true);
+  };
   return (
     <>
       <header className="sticky top-0 z-30 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 glass-bar px-4 py-1 max-sm:contents sm:gap-y-1 sm:px-6 sm:py-2 lg:h-16 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:py-0">
@@ -21,7 +30,7 @@ export function SiteMenu({ sections, pages }: { sections: Section[]; pages: Buil
           <Link href="/" className="flex min-h-8 items-center text-name max-sm:text-body max-sm:font-semibold">
             System design for data engineers
           </Link>
-          <button type="button" className={`${BUTTON} lg:hidden`} onClick={() => dialog.current?.showModal()} aria-haspopup="dialog">
+          <button type="button" className={`${BUTTON} lg:hidden`} onClick={open} aria-haspopup="dialog">
             Menu
           </button>
           <SectionNav sections={sections} className="col-span-2 w-full max-w-sm justify-self-center lg:col-span-1 lg:w-80" />
@@ -39,7 +48,7 @@ export function SiteMenu({ sections, pages }: { sections: Section[]; pages: Buil
             Close
           </button>
         </div>
-        <BranchedMenu sections={sections} close={() => dialog.current?.close()} />
+        {opened && <BranchedMenu sections={sections} close={() => dialog.current?.close()} />}
       </dialog>
     </>
   );

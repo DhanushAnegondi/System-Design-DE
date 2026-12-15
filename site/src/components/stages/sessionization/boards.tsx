@@ -33,10 +33,10 @@ export const sessionBoards: [BoardDeckProps["boards"][number], ...BoardDeckProps
     ]),
   },
   {
-    id: "incremental", label: "Incremental batch", caption: "A scheduled run rebuilds only the visits that the new events touch.",
-    content: board("Incremental batch", "A scheduled run reads again the visits near the new events and replaces them.", [
+    id: "incremental", label: "Incremental batch", caption: "A scheduled run rebuilds, per rider, the visits from just before the first new event to just after the last.",
+    content: board("Incremental batch", "A scheduled run reads again each rider's visits from the first to the last new event, with the visits next to them, and replaces them.", [
       panel(left, "New events", ["since the last run", "late ones included"], "Find"),
-      panel(middle, "Recompute window", ["nearby visits", "plus the new events"], "Replace"),
+      panel(middle, "Recompute window", ["first to last new event", "plus the visits beside"], "Replace"),
       panel(right, "Visits table", ["delete, then insert", "in one transaction"]),
     ]),
   },

@@ -75,7 +75,7 @@ The setting `default_task_retries` is 0 and `default_task_retry_delay` is 300 se
 
 A retried task should give the same outcome every time. <Cite id="airflow--task-idempotent-rerun" /> Our design gets part of the way there with an **input version**, a name for one exact copy of the day's input:
 
-- `extract` writes the input as a new file that is never rewritten, and hands that file's name, the input version, to `load`, `totals` and `report`. The version is named after the run and the file appears only when whole, so a retried `extract` hands on a finished file instead of writing a second one from rows that have since changed.
+- `extract` writes the input as a new file that is never rewritten, and hands that file's name, the input version, to `load`, `totals` and `report`. The version is named after the run and the file appears only when whole, so a retried `extract` hands on a finished file instead of writing a second one from rows that have since changed. A cleared run, or a backfill that runs a finished day again, is the same run with the same name, so it reuses the old file too. To read late or corrected rides, the rerun must ask for a new version on purpose. <Cite id="airflow--clear-resets-task airflow--backfill-clears-existing-run" />
 - `load`, in one transaction, takes a lock for the ride day, replaces that day's rows from that file and stamps the version on them.
 - `totals`, in its own transaction under the same lock, checks that the day's rows carry its version. If they do, it replaces the totals and stamps the same version. If not, it fails and publishes nothing.
 

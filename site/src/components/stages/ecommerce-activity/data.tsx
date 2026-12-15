@@ -77,7 +77,7 @@ const faults = (caption: string, rows: [string, string, string][]) => (
 export const EventFaults = () =>
   faults("Faults in the events", [
     ["Broken release: events refused", "rejected events rise; capture rate or live ratio falls", "fix the check or the app; replay what now passes, within the 14 days Kafka keeps it"],
-    ["Dead pay button", "confirmations vanish while checkout starts continue", "roll the release back; orders show what was lost"],
+    ["Dead pay button", "confirmations vanish while checkout starts continue", "roll the release back; paid orders against a normal day estimate the lost sales"],
     ["Duplicate storm", "raw rows per kept row rises", "within 7 days of the kept copy, nothing: daily numbers count one"],
     ["Bots", "views jump with few visits behind them", "block their visit ids and rebuild the days"],
   ]);

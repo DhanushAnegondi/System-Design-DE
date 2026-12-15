@@ -103,11 +103,11 @@ Primary keys on standard tables are not enforced. <Cite id="snowflake--constrain
 3. Among the rest, take the highest version and apply it only if newer than the order row, inserting a new order.
 4. In the same transaction, record each handled id as applied, superseded or duplicate.
 
-**Which day is final.** After each hour's outbox is published, the relay writes a manifest: the hour, a version, the event ids (an empty list if none) and the order days they affect. A day is final, as of a recorded committed input boundary, only when every expected manifest is present, every listed id is applied or set aside with a reason, and no conflict is open. Missing is unknown, not zero. Zero also needs the reconciled eligible total to be zero.
+**Which day is final.** After each hour's outbox is published, the relay writes a manifest: the hour, a version, the event ids (an empty list if none) and the order days they affect. Each check records its **input position**: how far into the committed raw rows it read. A day is final up to that position only when every expected manifest is present, every listed id is handled (applied, superseded or duplicate) or set aside with a reason, and no conflict is open. Missing is unknown, not zero. To call a day zero, it must pass the same check and its paid orders must add up to zero.
 
 Later manifests, new or rejected events, conflicts and corrections reopen every affected day, old and new, as provisional before a reader sees the input. If a day's input version changes during a check, the check is retried. The same task does the reopening and the check, and backfills and manual repairs queue their input for it.
 
-Readers query totals and status together and never read raw. Between a load and the next run, a day can still read final as of its recorded boundary, so the query shows that boundary.
+Readers query totals and status together and never read raw. Between a load and the next run, a day can still read final up to its input position, so the query shows that position.
 
 </section>
 
@@ -121,7 +121,7 @@ A promise is only worth what your checks can show and your repair can redo.
 
 Compare what the service published with what you applied.
 
-- Ids in the latest manifests, less applied and set-aside ids, is empty.
+- Ids in the latest manifests, less handled and set-aside ids, is empty.
 - One row per order id in the order table.
 - Conflict count and rejected row count.
 
@@ -154,6 +154,8 @@ Alert on signs that a number will be wrong or late.
 
 Repair always goes back through raw, the version rules and the day check.
 
+For stream-side retry suppression and a durable keyed write, see [Deduplicate 1M events/s](/questions/dedup-a-million-events-per-second/).
+
 <Faults />
 
 If a stream goes stale because it was not consumed in time, recreate it and merge from raw, leaving out ids already applied. <Cite id="snowflake--stream-stale" />
@@ -162,7 +164,7 @@ If a stream goes stale because it was not consumed in time, recreate it and merg
 
 <Reveal label="Show how to rebuild a table safely">
 
-Build a replacement from a recorded raw boundary, then catch up every later input through a second one and reconcile ids, conflicts and totals. Pause the one writer for the last catch-up and the swap, move the stream and task state, and resume after checking. Affected days stay provisional until then. `ALTER TABLE ... SWAP WITH` swaps two tables in one transaction. <Cite id="snowflake--alter-table-swap-with" />
+Build a replacement up to a recorded raw position, then catch up every later input through a second one and reconcile ids, conflicts and totals. Pause the one writer for the last catch-up and the swap, move the stream and task state, and resume after checking. Affected days stay provisional until then. `ALTER TABLE ... SWAP WITH` swaps two tables in one transaction. <Cite id="snowflake--alter-table-swap-with" />
 
 </Reveal>
 
@@ -236,7 +238,7 @@ Strong: no, rejected rows are skipped and the checkpoint can pass them. Weak: "Y
 
 <Reveal question="Follow-up: how do you replay a bad day?">
 
-Strong: the same pipeline and rules, or rebuild aside to a recorded boundary, catch up with the writer paused, reconcile, swap. Weak: "Truncate and reload live."
+Strong: the same pipeline and rules, or rebuild aside up to a recorded position, catch up with the writer paused, reconcile, swap. Weak: "Truncate and reload live."
 
 </Reveal>
 

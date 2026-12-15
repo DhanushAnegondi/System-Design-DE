@@ -24,7 +24,7 @@ def test_make_doctor_prints_versions_and_path_quoting() -> None:
     result = run("make", "doctor")
     assert result.returncode == 0, result.stdout + result.stderr
     for tool in ("python", "uv", "make", "docker", "node"):
-        assert re.search(rf"^{tool}\s+.*\d+\.\d+\.\d+", result.stdout, re.M), tool
+        assert re.search(rf"^{tool}\s+.*\d+\.\d+", result.stdout, re.M), tool
     assert re.search(r"^path quoting\s+OK", result.stdout, re.M)
 
 

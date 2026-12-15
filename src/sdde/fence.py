@@ -63,8 +63,13 @@ class Table:
         raised = 0 if self.drop == "fix" else new.fix - old.fix
         if raised < 0:
             return "stale"
-        if self.drop != "content" and raised == 0 and any(
-            new.versions[n] == old.versions[n] and new.content[n] != old.content[n] for n in shared
+        if (
+            self.drop != "content"
+            and raised == 0
+            and any(
+                new.versions[n] == old.versions[n] and new.content[n] != old.content[n]
+                for n in shared
+            )
         ):
             return "conflict"
         return "duplicate" if new == old else "applied"

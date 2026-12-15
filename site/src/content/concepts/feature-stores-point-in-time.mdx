@@ -1,0 +1,234 @@
+<section data-section="need">
+
+## The problem
+
+A card payment arrives, and a model must say whether it is fraud before the checkout gives up.
+
+One of its inputs is `card_txn_count_10m`: the card's payments in the 10 minutes up to and including its latest one.
+
+A **feature** is a value like this about an **entity**, here a card. A **label** is what the model learns, here fraud or not. A **training row** is a label plus the feature values the model would have read at that moment; getting "that moment" wrong makes a model look good offline and fail live.
+
+A **feature store** keeps every version in an **offline store**, for training, and the newest value per card in an **online store**, for the scoring service. It builds on the temporal join of [enrichment joins](/concepts/enrichment-joins/), and the scoring API of [payment fraud signals](/questions/payment-fraud-signals/) reads such a feature.
+
+Our example has 4,000 cards over three days. On the first day they make 12,533 payments, and 397 are fraud: a stolen card pays 3 to 7 times within a few minutes and is then blocked.
+
+**Requirements**
+
+- Each training row gets the value the scoring service could have read then.
+- Serving reads the same feature, computed the same way, in milliseconds.
+- A value too old to mean anything is not served, and a served value that differs from training is caught within a day.
+
+</section>
+
+<section data-section="flow">
+
+## Which value did the model see?
+
+Each payment makes a stream job write one **feature row**: the card, the payment's time and the new count, stamped with two times.
+
+- The **event time** is when the payment happened.
+- The **created time** is when the row reached the online store: 12 seconds or less for half the rows, 180 for the slowest.
+
+A **point-in-time join** gives each training row the values from its own moment. Feast 0.69, an open-source feature store, checks only the event time by default; the created time only breaks ties. <Cite id="feast--pit-constrains-event-timestamp-only" />
+
+### Three ways to join one payment
+
+Card `card-2542` paid at 00:53:33, labelled fraud; the walkthrough above steps through its rows.
+
+<ThreeJoins />
+
+- **Latest value.** Join the store as it stands at midnight. The newest row is from 00:54:49, 76 seconds after the payment, when the fraud had pushed the count to 7: the label has leaked into the feature. This is **label leakage**.
+- **As of event time.** An **as-of join** gives each row the newest value from before its own time. <Cite id="duckdb--asof-join-nearest-earlier-row" /> On event time the payment gets 3, from the payment of 00:53:21, but that row reached the store at 00:54:06, 33 seconds after the payment was scored.
+- **As of created time.** Of the rows already in the store at 00:53:33, the newest by event time is from 00:52:57, with a count of 2: what the scoring service read.
+
+DuckDB 2.0's ASOF join needs one inequality on the ordering column and equalities otherwise. <Cite id="duckdb--asof-join-any-inequality" /> The event-time join uses `>`, since the payment's own row counts the payment, and a LEFT join keeps a payment with no earlier row, with NULLs, <Cite id="duckdb--asof-left-join-keeps-unmatched" /> which become 0.
+
+An ASOF join on created time would take the last row written, but rows land out of order: 61 landed after the card's next row, card-2542's 00:53:21 among them, and a repair job replayed day 1's 13:00 to 14:00, 544 old rows. On 14 day-1 payments the last row written was not what the store served. So the join takes the newest event time among the rows written by the label's time.
+
+<Reveal label="Show two payments where they differ, and the SQL that ran on DuckDB">
+
+- **Out of order.** `card-2141` at 04:08:43: the last row written, at 04:08:05, was from 04:07:19, count 2. The store held 3, from 04:07:49, written at 04:07:54.
+- **Replayed.** `card-2685` at 14:01:54: the last row written, at 14:00:49, replayed 13:04:54, past the TTL: 0. The store held 1, from 13:54:04.
+
+<Card step="schema" />
+
+<Card step="materialize" />
+
+<Card step="latest_value" />
+
+<Card step="feast_default" />
+
+<Card step="as_of_event" />
+
+<Card step="last_written" />
+
+<Card step="as_of_created" />
+
+</Reveal>
+
+### The TTL
+
+A **TTL** (time to live) is the age after which a value no longer counts. Both as-of joins, and the store's read, turn a row older than 10 minutes into 0; until then, the count can include payments more than 10 minutes old.
+
+Feast's training join measures the TTL back from each row's own timestamp, <Cite id="feast--ttl-relative-to-each-row" /> and gives no value past it, so training must fill in the same 0 as serving. Online, a value past the TTL is still returned, with the status OUTSIDE_MAX_AGE, <Cite id="feast--online-ttl-outside-max-age" /> so the scoring code must apply the rule itself.
+
+### What the leak does to the model
+
+The model is one rule: flag a payment when its count reaches k, with k chosen for the best F1 on day 1. **Precision** is the share of flagged payments that were fraud, **recall** the share of fraud flagged, and F1 balances the two. The **AUC** is the chance that a random fraud has a higher count than a random good payment: 0.5 is a coin toss, 1 is perfect.
+
+<Leak />
+
+With the latest value, fraud averaged a count of 5.34 against 1.39 for good payments, the AUC was 0.995, and the rule "count ≥ 4" promised 89.4% of the fraud. On day 2, scored on what the store served, it caught 21.6%. The created-time join promised 57.9% and caught 57.2%, and its AUC of 0.839 equals the served one.
+
+The event-time join differs from what was served on 37 payments, each where a newer row had not landed yet, so its AUC of 0.854 is slightly too good.
+
+Feast's join takes event times at or before the label's (`<=`), <Cite id="feast--pit-event-at-or-before" /> so here it counts the payment itself: AUC 0.855, "count ≥ 3", and 36.9% of day 2's fraud caught, not 57.2%. `filter_by_created_timestamp=True` drops that row, <Cite id="feast--filter-by-created-timestamp" /> if the created column says when a value became readable online; <Cite id="feast--created-timestamp-means-online" /> or stamp each label just before its payment.
+
+## Two stores, one feature
+
+Feast's offline store builds training sets and loads the online store, <Cite id="feast--offline-store-two-uses" /> which keeps only the latest values per key. <Cite id="feast--online-store-latest-only" />
+
+**Materialization** copies the newest row per key from the offline store into the online store, as Feast's `materialize_incremental` does, <Cite id="feast--materialize-incremental-latest" /> and scheduling it is left to you. <Cite id="feast--schedule-materialization-yourself" /> Day 1 wrote 12,533 rows offline, and at midnight the online store held 3,645 keys. Here the stream job writes the online store first, then the offline row with the time that write returned; materialization is for backfills.
+
+### Never move a card back in time
+
+The online store is a DynamoDB table with one item per card. A plain write, a **put**, replaces the item, <Cite id="aws--dynamodb-putitem-replaces" /> so replaying day 1's 12,533 rows after day 3 would have moved 3,543 of 3,997 cards back. Each put is conditional instead: no item yet, or a stored event time less than the new one; <Cite id="aws--dynamodb-comparator-less-than" /> a failed condition means "already newer", and the replay changed nothing. A batch write takes no conditions, <Cite id="aws--dynamodb-batch-no-conditions" /> so a backfill sends one put per card. Feast 0.69's DynamoDB store writes in batches, unconditionally, <Cite id="feast--dynamodb-online-write-batch-writer" /> so an old window moves cards back; its Redis store skips older rows. <Cite id="feast--redis-skips-older-write" />
+
+<Reveal label="Show the Python that ran">
+
+<FeatureCode />
+
+</Reveal>
+
+### Skew, and the serving log
+
+**Online/offline skew**, or training/serving skew, is a difference between the value a model was trained on and the value it is served, usually from two code paths. To detect it, the scoring service logs each payment, card, time, app version and value used, and a daily job compares the log with the created-time join. Feast can compute metrics from such serving logs. <Cite id="feast--serving-log-metrics" />
+
+On day 3 at 12:00, version 2 of the scoring service shipped without its TTL check, so it served old counts.
+
+<Skew />
+
+Version 1 matched the join on all 18,444 reads. Version 2 differed on 4,730 of 6,153 reads, 76.9%: grouping by app version points at the release. A real log also differs a little with no bug, as a read can miss a recent write, <Cite id="aws--dynamodb-eventual-may-miss-recent-write" /> so alert on a jump in the share.
+
+<Reveal label="Show the check">
+
+<Card step="skew_check" />
+
+</Reveal>
+
+### Freshness
+
+**Freshness** is how far rows lag behind the payments. The SLO, a target the team commits to, is 99% of rows online within 90 seconds: 36,858 of 37,130 rows made it, 99.3%. The median took 11.9 seconds, the 99th percentile 59.7 and the slowest 179.8.
+
+A lag measure is silent while the job is stopped, so also watch the newest row's age, as Feast's monitoring does, <Cite id="feast--freshness-age-from-max-event" /> for each partition. A stopped job must not read as a quiet card: in a 20-minute stop on day 2 the store served 0 on 187 of 195 reads, and the rule flagged none of 10 fraud payments. So once the newest row is over 2 minutes old, the scorer takes the [fallback](/questions/payment-fraud-signals/#quality), as all 10 did.
+
+<Reveal label="Show the freshness query">
+
+<Card step="freshness" />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## How big, and what a backfill costs
+
+Estimated, assuming 30 million cards in the online store, 20 million payments a day, 180 days kept offline, 36 bytes a row offline before compression, about 100 bytes an item online and an online store taking 5,000 writes a second:
+
+<Sizing />
+
+A **backfill** computes a new or corrected feature over past data: 3.6 billion rows offline for 180 days, on a cluster engine, as Feast's default materialization loads everything into memory. <Cite id="feast--in-process-materialization-memory" /> Online, a 10-minute count needs no load: 10 minutes after the stream job starts, every card is right. A long-lived feature, such as a 90-day total, loads the newest row per card.
+
+Set a backfilled row's created time to its event time plus 60 seconds, the live 99th-percentile lag: today's time would hide it from every past training row, and without the filter Feast can return a later value. <Cite id="feast--backfilled-value-can-leak" /> Training then sees what the new code would have served. A corrected value keeps its event time, so the store refused all 3,997 rewrites of each card's newest row: a fix is a new feature version, `card_txn_count_10m_v2`.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+- **One label by hand.** List a fraud payment's rows with both times; the join must give the newest event time among the rows already written.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+One stream job writes each row online, then offline; training reads the offline store as of created time, and a daily check compares the serving log with the same join.
+
+- **One definition**, computed by the stream job; a backfill reruns the same code, and a fix is a new version.
+- **Two timestamps** on every row, **conditional newer-only puts** online, and **the TTL in the scoring service** as in training.
+- **A tagged snapshot** of the offline table with each training set, as expiry keeps tagged ones; <Cite id="iceberg--expire-keeps-referenced-snapshots" /> [Iceberg's time travel](/concepts/iceberg-one-commit/) reads a tag. <Cite id="iceberg--time-travel-by-id-branch-tag" />
+
+The count itself is a windowed aggregation, as in [windows and stream joins](/concepts/windows-and-stream-joins/); an as-of join on a [dimension's history](/concepts/dimension-history/) is the same idea for slowly changing attributes.
+
+### What breaks, and how you repair it
+
+- **Leakage.** Offline AUC far above live: rebuild training rows as of created time.
+- **Skew.** The differing share jumps for one version: roll it back.
+- **Cards moved back.** Online older than offline: conditional puts, then reload.
+- **A stalled job.** Past 2 minutes of age, take the fallback, not 0; restart.
+
+The other way, training on the serving log, cannot leak, but a new feature has no history there. Skip the feature store for daily batch scoring, where one offline table and the same as-of join serve both, or for features computed from the request alone.
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+<Reveal question="Offline AUC 0.99, live AUC 0.84. Where do you look?">
+
+**Strong:** first the training join, for leakage. Then skew: compare the serving log with the created-time join, by app version.
+
+**Weak:** "Retrain with more data."
+
+</Reveal>
+
+<Reveal question="How do you backfill a new feature for 180 days?">
+
+**Strong:** recompute offline with the same code, set each created time to event time plus the live lag, and load only the newest row per card online, with conditional puts; a 10-minute count needs no load.
+
+**Weak:** "Materialize all 180 days into the online store."
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Write each answer before you open it; the TTL is 10 minutes throughout.
+
+<Reveal question="1. Rows: 10:00:00 count 1, stored 10:00:08; 10:05:00 count 2, stored 10:05:40; 10:09:00 count 3. A label at 10:05:20: what does each join give?">
+
+Latest value: 3, from 10:09, after the label. As of event time: 2, from 10:05:00. As of created time: 1, because the 10:05 row reached the store 20 seconds after the label.
+
+</Reveal>
+
+<Reveal question="2. The card pays at 10:20:00; its newest row is from 10:09:00. What does the model get, and what does a Feast online read return?">
+
+0, because the 10:09 row is 11 minutes old, past the TTL. Feast returns 3 with the status OUTSIDE_MAX_AGE, and the scoring code must turn that into 0.
+
+</Reveal>
+
+<Reveal question="3. A backfill covers 90 days of 10 million payments a day for 5 million cards, at 2,000 online writes a second. How long for every row, and for the newest per card?">
+
+Every row: 900,000,000 ÷ 2,000 = 450,000 seconds, about 5.2 days. Newest only: 5,000,000 ÷ 2,000 = 2,500 seconds, about 42 minutes.
+
+</Reveal>
+
+<Reveal question="4. Of 20,000 logged reads, 600 differ from the join, all from version 7, which served 5,000 since noon. What share differ, and what do you do?">
+
+600 ÷ 5,000 = 12%. Version 6 served the other 15,000 with no difference, so the release changed the feature: roll it back and compare its feature code with the training job's.
+
+</Reveal>
+
+<Reveal question="5. The SLO is 99% of rows within 90 seconds, and the stream job stops for 20 minutes. What does the lag percentile show, and what catches the stop?">
+
+Nothing while the job is down, as no rows land. After the restart the backlog lands up to 20 minutes late: in the run's stop only 97.8% of day 2's rows met the SLO. The newest row's age catches the stop within 2 minutes (at most 79 seconds on day 2 without the stop), and the scorer then takes the fallback instead of reading 0.
+
+</Reveal>
+
+</section>

@@ -10,6 +10,7 @@ cards:
 - kafka--connect-dead-letter-queue-topic
 - kafka--connect-dlq-context-headers
 - kafka--connect-errors-retry-timeout
+- kafka--connect-retry-timeout-checked-between-attempts
 - kafka--connect-errors-retry-delay-jitter
 - airflow--task-up-for-retry-state
 - airflow--task-retry-policies
@@ -22,6 +23,10 @@ cards:
 - kafka--connect-retry-retriable-only
 - kafka--connect-sink-put-retriable
 - kafka--connect-errant-record-reporter
+- kafka--connect-sink-put-retried-next-loop
+- kafka--connect-sink-topics-list
+- kafka--connect-dlq-produce-failure-logged
+- kafka--connect-dlq-produce-failures-metric
 components: [C3, C15, C16, C20]
 versions: {kafka: '4.4', airflow: '3.4.0'}
 evidence: docs

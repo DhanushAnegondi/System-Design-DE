@@ -11,6 +11,7 @@ cards:
 - iceberg--commit-atomic-replace
 - iceberg--readers-consistent-snapshot
 - pyiceberg--dynamic-partition-overwrite
+- pyiceberg--dynamic-overwrite-identity-only
 - iceberg--spark-overwrite-default-static
 - iceberg--spark-static-overwrite-all
 - iceberg--spark-insert-overwrite-atomic
@@ -21,6 +22,7 @@ cards:
 - delta--dynamic-partition-overwrite
 - iceberg--orphan-files-causes
 - airflow--data-interval
+- airflow--trigger-timetable-zero-width
 - airflow--task-idempotent-rerun
 - aws--msk-managed-kafka
 components: [C2, C3, C16]

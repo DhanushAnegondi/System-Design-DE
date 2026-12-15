@@ -9,9 +9,9 @@
     ],
     "rows": [
       {
-        "scanned": 154,
-        "in_files": 154,
-        "in_snapshot": 154
+        "scanned": 160,
+        "in_files": 160,
+        "in_snapshot": 160
       }
     ]
   },
@@ -46,8 +46,8 @@
       },
       {
         "operation": "append",
-        "total": 154,
-        "change": 149
+        "total": 160,
+        "change": 155
       }
     ]
   },

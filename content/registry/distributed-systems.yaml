@@ -33,6 +33,8 @@ cards:
 - aws--dynamodb-consistentread-latest
 - aws--dynamodb-gsi-eventual
 - kafka--controller-elects-from-isr
+- kafka--elr-high-watermark-min-isr
+- kafka--elr-election-order
 - kafka--waits-for-in-sync-leader-by-default
 - kafka--unclean-leader-election-setting
 - kafka--kraft-controller-majority
@@ -41,6 +43,7 @@ cards:
 - aws--dynamodb-optimistic-locking
 - aws--dynamodb-attribute-not-exists
 - aws--dynamodb-global-tables-last-writer-wins
+- aws--dynamodb-global-tables-mrec-default
 - kafka--publish-network-error-unknown
 - aws--dynamodb-500-outcome-unknown
 - kafka--producer-idempotent-delivery

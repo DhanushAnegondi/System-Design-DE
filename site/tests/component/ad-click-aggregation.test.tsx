@@ -76,6 +76,9 @@ describe("ad click aggregation", () => {
     expect(lagGrowth(18_180, 5_000)).toBe(13_180);
     expect(lagGrowth(18_180, 5_000) * 3_600).toBe(47_448_000);
     expect(split(18_180, 8)).toBe(2_272.5);
+    // 32 parts: 568.1 a second each; six on one subtask with its 1,326 of other ads: 4,734.4, under 5,000.
+    expect(split(18_180, 32)).toBeCloseTo(568.1, 1);
+    expect((60_600 - 18_180) / 32 + 6 * split(18_180, 32)).toBeLessThan(5_000);
   });
 
   // Window state 100,000 x 7 x 116 = 81,200,000 B; clicks 200 x 93,600 x 50 = 936,000,000; impressions 60,000 x 300 x 50 = 900,000,000;
@@ -98,13 +101,15 @@ describe("ad click aggregation", () => {
     ]);
   });
 
-  // 50,000 x 6 / 60 = 5,000; 100,000 x 6 / 60 = 10,000; 100,000 / 60 = 1,667; 10,000 / 1,667 = 6; 50,000 x 120 x 100 = 600 MB; x 1.5 = 900 MB;
+  // 50,000 x 12 / 60 = 10,000; 100,000 x 12 / 60 = 20,000; at 10 s 5,000 and 10,000; 100,000 / 60 = 1,667; 20,000 / 1,667 = 12; 50,000 x 120 x 100 = 600 MB; x 1.5 = 900 MB;
   // 100,000 x 120 x 100 = 1.2 GB; 72,000,000 x 40 = 2.88 GB; / 5 = 0.576; x 365 = 210; 349.056 / 5 = 69.8; x 365 = 25.5 TB; x 400 = 28 TB.
   it("works out the writes and the storage", () => {
+    expect(storeWrites(50_000, 5)).toBe(10_000);
+    expect(storeWrites(100_000, 5)).toBe(20_000);
     expect(storeWrites(50_000, 10)).toBe(5_000);
     expect(storeWrites(100_000, 10)).toBe(10_000);
     expect(Math.round(storeWrites(100_000, 60))).toBe(1_667);
-    expect(Math.round(10_000 / 1_667)).toBe(6);
+    expect(Math.round(20_000 / 1_667)).toBe(12);
     render(<data.Storage />);
     expect(cells(/50,000 active ads in an average minute/)).toEqual([
       ["Dashboard store, 120 minutes kept", "600 MB; 1.2 GB at the peak"],
@@ -178,8 +183,8 @@ describe("ad click aggregation", () => {
     expect(value("day")).toBe("final: version 1, with the snapshot id of the raw table");
     expect(lit()).toEqual(["bill", "day"]);
     next();
-    // Replay: nothing changes until the nightly run, which restates the day itself, so the day is still final.
-    expect(value("day")).toBe("still final: the nightly run finds the 150 receipts, then restates the day");
+    // Replay: the collector's manifest had missed the 150 receipts, so the day closed final; it stays final until the nightly run restates it.
+    expect(value("day")).toBe("still final: the nightly run finds the corrected manifest and 150 receipts, then restates");
     expect(value("bill")).toBe("version 1 is still 8,000.00 until the nightly run");
     next();
     expect(value("bill")).toBe("version 2: 14,150 clicks, 8,060.00. Invoiced 8,000.00: +60.00 on the next invoice");
@@ -209,7 +214,7 @@ describe("ad click aggregation", () => {
   it("words each caption in one short line that says the event and not our outcome", () => {
     expect(CAPTIONS[2]).toBe("10:26:30. A click of 10:20:40 arrives: too late for the live count, kept in raw.");
     expect(CAPTIONS[3]).toBe("16 March 02:00. Our cutoff for events of 14 March passes; a stream count has none.");
-    expect(CAPTIONS[5]).toBe("A collector replays its buffer: 150 clicks received before 16 March 02:00 land in raw.");
+    expect(CAPTIONS[5]).toBe("A collector corrects its manifest and replays 150 clicks received before 16 March 02:00.");
     expect(CAPTIONS[6]).toBe("Last, the replayed clicks reach the bill only when it is counted from the raw rows.");
     // Both variants share the captions, so none may claim a final day, a restatement or a +60.00 the Stream count boxes deny.
     for (const said of CAPTIONS) expect(said).not.toMatch(/\bfinal\b|restated|\+60\.00|^Peak\.|^Settled\./);
@@ -234,7 +239,7 @@ describe("ad click aggregation", () => {
     expect(minute[4][1]).toBe("a click of 10:20:40 arrives: dropped from the live count and sent to the side output");
     expect(cells(/How the dashboard and the bill are made/).map((r) => r[0])).toEqual(["One streaming path for both", "Stream for the dashboard, batch for the bill (ours)", "Batch only"]);
     expect(cells(/What the pipeline writes/)).toHaveLength(3);
-    expect(cells(/What billing writes/).map((r) => r[0])).toEqual(["billing_minutes", "billing_day", "late_unbilled", "invoice_lines"]);
+    expect(cells(/What billing writes/).map((r) => r[0])).toEqual(["billing_minutes", "billing_day", "billing_counts", "late_unbilled", "invoice_lines"]);
     // At most four columns and short cells, so a row stacks at 390 px.
     for (const row of [...minute, ...cells(/How the dashboard and the bill are made/), ...cells(/What billing writes/)]) {
       expect(row.length).toBeLessThanOrEqual(4);
@@ -260,19 +265,19 @@ describe("ad click aggregation", () => {
     for (const said of [
       "the stream counts for the dashboard and is never the bill", "Hold first", "Handle 60,600 events a second at the peak", "In an interview, ask for the rates",
       "12.12, so 13", "218,160,000 events (60,600 x 3,600)", "24.24 consumers. We take 32 (ours)", "7,330 GB, about 7.3 TB", "116 bytes", "at most 7 windows", "3.1 times today's state", "191.7 seconds",
-      "a sixth of the writes", "an expired item may be deleted at any time, typically within a few days", "7.2 GB for each day deletion lags", "still counting", "We keep raw events 400 days",
-      "our reading: ids hash evenly; measure it", "18,180 in all", "47,448,000 events in an hour", "18,180 / 8 = 2,272.5", "adding every firing would count the same clicks again",
-      "Seven tables hold the day, and each has one writer", "a re-sent manifest replaces its row (ours)", "the 24 hour limit is a business rule and not a technical fact",
+      "a twelfth of the writes", "firing every 10 seconds halves the writes, to 5,000 a second on average and 10,000 at the peak", "the 10 seconds leave about 4", "an expired item may be deleted at any time, typically within a few days", "7.2 GB for each day deletion lags", "still counting", "We keep raw events 400 days",
+      "our reading: ids hash evenly; measure it", "18,180 in all", "47,448,000 events in an hour", "18,180 / 32 = 568", "every ad goes through it", "the earlier of the event time and the receive time", "billing_counts", "adding every firing would count the same clicks again",
+      "Eight tables hold the day, and each has one writer", "a re-sent manifest replaces its row (ours)", "the 24 hour limit is a business rule and not a technical fact",
       "takes the record's own timestamp as event time by default", "Allowed lateness is 5 minutes (ours; the default is 0)", "the drop metric is one total for the operator",
       "does not go idle by itself when its parallelism is higher than the number of partitions", "two state descriptors", "table.exec.state.ttl", "not for deduplication",
       "it is a minimum and not an exact window", "6 minutes 10 seconds of event time", "counted twice live", "The bill's own deduplication depends on no window", "we pay 936 MB to keep the late count clean",
       "filtered with QUALIFY", "a provisional day is shown as not final, never as zero", "D plus 2 days at 02:00 UTC", "3,005 minutes", "60,100 comparisons", "a missing manifest is never zero",
-      "a row received just before the cutoff has 31 minutes to land", "which is the safe direction", "51 hours after the day began", "externally managed Iceberg table that refreshes automatically",
+      "a row received just before the cutoff has 30 minutes to land", "which is the safe direction", "51 hours after the day began", "externally managed Iceberg table that refreshes automatically",
       "A snapshot id does not keep the snapshot", "at least 7 days (ours; the default is 5)", "so we do not rely on it here", "in one transaction", "a failed statement leaves the transaction open until the whole is committed or rolled back",
       "a start inside a run is skipped", "never edited", "adjustment line", "-0.30 percent", "1,200,000 - 4,100 + 500 = 1,196,400", "more than 1 percent apart alerts (ours)",
       "never billed", "keeps a closed day closed", "the last 35 days", "the raw writer counts the rows it lands for a billing day older than 35 days", "who also resets the raw writer's consumer offsets",
       "The billing task never resets offsets", "The job owner rebuilds the dashboard store", "can miss records written to a new partition", "every 5 minutes by default", "The documentation does not say where a new partition starts reading",
-      "state is the first thing to give", "100,000 a second at the peak on a 10 second firing", "183.6 GB", "because the bill does it again",
+      "the topic is the first thing to give", "only up to 1.32 times today's peak", "200,000 a second at the peak on a 5 second firing", "183.6 GB", "because the bill does it again",
       // An open day's older minutes have a source: the raw table, labelled provisional, then the billing tables once final.
       "counts the raw table ad_events_raw and labels the number provisional", "reads the minute from billing_minutes",
       "a DynamoDB partition is designed for at most 1,000 write units a second", "= 1,326 a second of other ads", "check the rates again",

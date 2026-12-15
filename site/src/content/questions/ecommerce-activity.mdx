@@ -236,7 +236,7 @@ A design is judged by how it fails and what it does when it grows.
 
 Watch the age of the one-row task's last successful run, the stream's staleness, the late count from the side output, and the live checker.
 
-At 06:00 a check names any order day still not loaded.
+At 06:00 a check names any order day still not loaded. It also marks yesterday's event numbers incomplete unless raw holds rows received after midnight from every partition, and, after those rows landed, the one-row task succeeded and then an hourly rebuild started and succeeded. Yesterday's capture rate can still rise until today ends, because it reads today's confirmations.
 
 </section>
 
@@ -299,7 +299,7 @@ The 30 days cover a record already old when it landed (up to 7 days waiting in t
 
 **Next: partitions.** At the assumed 2,000 events a second for each Flink slot, the busiest second needs 3 slots, and 24 at 10 times. Start with 30 partitions, because adding partitions later moves visits to other partitions. <Cite id="kafka--consumer-group-one-consumer-per-partition kafka--adding-partitions-remaps-keys" />
 
-Each 5 minute MERGE brings about 139,000 events on average today (about 1.39 million at the assumed peak) and matches against up to 7 days, about 280 million kept ids. Watch its duration against the schedule: a run still going makes the next scheduled time skip. <Cite id="snowflake--task-one-instance-skips" />
+Each 5 minute MERGE brings about 139,000 events on average today (about 1.39 million at the assumed peak) and, for events received in the last few minutes, matches against about 7 days, about 280 million kept ids. A replayed event with an older received time matches from 7 days before it up to now, so a replay batch reads more. Watch its duration against the schedule: a run still going makes the next scheduled time skip. <Cite id="snowflake--task-one-instance-skips" />
 
 The order copy is small: 35 days of 50,000 orders is 1,750,000 rows, about 1.75 GB at an assumed 1 KB each. The live store takes at most 5,760 items a day (4 steps times 1,440 minutes).
 

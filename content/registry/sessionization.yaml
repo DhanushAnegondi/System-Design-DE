@@ -28,8 +28,11 @@ cards:
 - snowflake--conditional-true-event-sessionize
 - postgres--pg16-transaction-atomic
 - snowflake--stream-append-only-type
+- snowflake--stream-select-does-not-advance
+- snowflake--stream-dml-consumes-all
 - snowflake--stream-explicit-transaction-same-records
 - snowflake--stream-advance-on-commit
+- snowflake--constraints-not-enforced
 - flink--window-state-size-by-function
 - spark--rocksdb-state-for-many-keys
 - aws--lambda-web-api

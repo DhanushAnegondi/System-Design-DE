@@ -21,7 +21,7 @@ cards:
 - postgres--pg16-hot-standby-eventually-consistent
 - dbt--incremental-is-incremental-conditions
 - dbt--incremental-no-unique-key-appends
-- dbt--incremental-full-refresh-rebuilds
+- dbt--run-full-refresh-as-table-swap
 - dbt--full-refresh-config-overrides-flag
 - aws--lambda-web-api
 - aws--elasticache-lazy-loading

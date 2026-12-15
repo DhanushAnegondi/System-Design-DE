@@ -81,7 +81,8 @@ def test_planted_batch_counts(planted: dict[str, Any]) -> None:
 def test_planted_defects_are_in_the_rows(planted: dict[str, Any]) -> None:
     rows = planted["planted_rows"]
     ids = [r["ride_id"] for r in rows]
-    # the three listed rides are absent from the batch that is loaded (planted_rows cannot show an absence)
+    # the three listed rides are absent from the batch that is loaded
+    # (planted_rows cannot show an absence)
     assert not {"R101", "R102", "R103"} & {r["ride_id"] for r in quality.planted()}
     assert [ids.count(i) for i in ("R001", "R002", "R003")] == [2, 2, 2]
     assert [r["ride_id"] for r in rows if r["fare_cents"] is None] == [

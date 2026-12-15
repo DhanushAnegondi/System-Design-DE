@@ -25,7 +25,7 @@ cards:
 - snowflake--warehouse-xsmall-one-credit
 - snowflake--warehouse-credits-per-size
 - snowflake--warehouse-credits-gen1
-- snowflake--warehouse-gen2-not-default
+- snowflake--warehouse-gen2-default
 - snowflake--warehouse-gen2-consumption-table
 - snowflake--warehouse-per-second-60-minimum
 - snowflake--warehouse-auto-suspend-default
@@ -59,6 +59,7 @@ cards:
 - dbt--full-refresh-config-not-overridable
 - dbt--snowflake-transient-default
 - snowflake--transient-no-fail-safe
+- snowflake--resource-monitor-no-quota
 components:
 - C3
 - C6

@@ -85,7 +85,7 @@ function steps(variant: Variant): readonly Frame[] {
     {
       source: "60 a second kept arriving: 240,000 changes, 240 MB of log held by the slot",
       capture: connector ? "snapshot load done: 400 GB in 4,000 s, every row stored at P0" : "our task run copied 400 GB in 4,000 s, rows at P0; its time limit is above 4,000 s",
-      warehouse: "applying 3,000 a second against 60 arriving: the backlog is gone in 81.6 s",
+      warehouse: "one run applies the 240,000 changes: 45 s of fixed work plus 80 s at 3,000 a second, 125 s",
       reader: "still sees not loaded",
       fresh: "not live yet; the budget counts once the table is live",
     },
@@ -101,29 +101,29 @@ function steps(variant: Variant): readonly Frame[] {
       source: "60 a second at the peak; the slot keeps the log, 60 KB a second more on disk",
       capture: "down since 12:00:00",
       warehouse: idle,
-      reader: "newest change shown is from 12:00:00",
-      fresh: "the gap grows 1 s every second; alert at 240 s, page at 300 s",
+      reader: "newest heartbeat shown is from 12:00:00",
+      fresh: "the heartbeat ages 1 s every second; alert at 240 s, page at 300 s",
     },
     {
       source: "18,000 changes held after 5 minutes",
       capture: "down since 12:00:00",
       warehouse: idle,
-      reader: "newest change shown is from 12:00:00",
+      reader: "the view shows stale: the newest heartbeat is 300 s old",
       fresh: "300 s: over budget, the page fires; the alert at 240 s fired at 12:04:00",
     },
     {
       source: "6 hours at 60 a second: 1,296,000 changes, 1.296 GB of log held",
       capture: `${cap} restarts and reads on from the slot`,
       warehouse: "backlog 1,296,000 changes; 3,000 a second applied against 60 arriving",
-      reader: "still shows the change of 12:00:00",
+      reader: "still stale, with the heartbeat of 12:00:00",
       fresh: "the gap is 6 hours; it closes at 2,940 a second",
     },
     {
       source: "6 hours at 60 a second: 1,296,000 changes, 1.296 GB of log held",
       capture: `${cap} restarts and reads on from the slot`,
-      warehouse: "backlog gone after 440.8 s; with up to 45 s of fixed work a run, at most about 9 minutes",
-      reader: "newest change is current again",
-      fresh: "inside 300 s about 7.3 minutes after the restart",
+      warehouse: "440.8 s at the marginal rate; run by run, two runs end about 595 s after the restart",
+      reader: "the heartbeat is current again, and the view shows live",
+      fresh: "inside 300 s about 10.4 minutes after the restart, with the 30 s reader refresh",
     },
   ];
 }
@@ -145,12 +145,12 @@ const STEPS = [
   ["Worst case", "10:03:00. A reader sees r9 ended: 180 s used, 120 s of margin.", "budget"],
   ["Slot", "08:00:00. A new slot exports a snapshot at P0, and the table is loading.", "copy"],
   ["Copied", "09:06:40. The copy of 400 GB ends after 4,000 s, every row stored at P0.", "copy"],
-  ["Catch-up", "The stream drains: 3,000 a second against 60 arriving takes 81.6 s.", "copy"],
-  ["Live", "The first run after the copy turns the table live, about 82 s after the copy.", "copy"],
+  ["Catch-up", "The first run after the copy applies 240,000 changes: 45 s fixed plus 80 s.", "copy"],
+  ["Live", "That run commits and turns the table live, about 2 minutes after the copy.", "copy"],
   ["Capture stops", "12:00:00. Capture stops. The source keeps committing and the slot keeps the log.", "outage"],
-  ["Over budget", "12:05:00. The gap reaches 300 s and the page fires. The 240 s alert fired at 12:04.", "outage"],
+  ["Over budget", "12:05:00. The heartbeat is 300 s old: readers see stale, and the page fires.", "outage"],
   ["Restart", "18:00:00. Capture restarts after 6 hours: 1,296,000 changes wait.", "outage"],
-  ["Drained", "The backlog drains in 440.8 s, 7.3 minutes. Freshness is back inside 300 s.", "outage"],
+  ["Drained", "7.3 minutes at the marginal rate; run by run, back inside 300 s after 10.4 minutes.", "outage"],
 ] as const;
 
 export const CAPTIONS = STEPS.map(([, text]) => text);

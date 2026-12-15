@@ -30,7 +30,10 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-markers"
-markers = ["pg: needs Postgres in Docker, runs only with PG=1"]
+markers = [
+    "pg: needs Postgres in Docker, runs only with PG=1",
+    "docker: needs the Docker engine (Spark in a container); skipped when it cannot be reached",
+]
 
 [tool.ruff]
 line-length = 100
@@ -41,4 +44,6 @@ select = ["E", "F", "I", "UP", "B", "SIM", "PTH"]
 
 [tool.pyright]
 include = ["src", "scripts", "tests"]
+# "src" is pyright's default. Tests put scripts/ on sys.path at run time and import from it.
+extraPaths = ["src", "scripts"]
 typeCheckingMode = "strict"

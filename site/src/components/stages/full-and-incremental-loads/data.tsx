@@ -79,7 +79,7 @@ export const Paging = () => (
       ]}
     />
     <p>
-      Paging by time alone did not return r10. While we paged by time and ride ID, {list(ids(s9.new_read))} was committed between the two pages and stayed out of them; the next read returned it.
+      Paging by time alone did not return r10. We read both pages by time and ride ID in one Repeatable Read transaction. So {list(ids(s9.new_read))}, committed between the two pages, stayed out of them; the next read returned it.
     </p>
   </>
 );

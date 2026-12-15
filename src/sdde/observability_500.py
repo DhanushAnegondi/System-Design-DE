@@ -77,7 +77,8 @@ def expect(
 ) -> None:
     """One hand-set expectation row: end and due time come from the pipeline's registry row."""
     con.execute(
-        "INSERT INTO expectations SELECT pipeline_id, ?, ? + period, ? + period + due_after, ? "
+        "INSERT INTO expectations (pipeline_id, period_start, period_end, due_at, delivered_at) "
+        "SELECT pipeline_id, ?, ? + period, ? + period + due_after, ? "
         "FROM pipelines WHERE pipeline_id = ?",
         [start, start, start, delivered, pid],
     )
@@ -92,9 +93,22 @@ def generate(con: duckdb.DuckDBPyConnection, from_day: datetime, as_of: datetime
     return after[0] - before[0]
 
 
-def deliver(con: duckdb.DuckDBPyConnection, pid: str, start: datetime, at: datetime) -> int:
-    """The mark; returns how many rows it changed (0 when a first delivery is already there)."""
-    rows = run(con, "deliver", finished_at=at, pipeline_id=pid, period_start=start)
+def deliver(
+    con: duckdb.DuckDBPyConnection,
+    pid: str,
+    start: datetime,
+    at: datetime,
+    end: datetime | None = None,
+) -> int:
+    """The mark; returns how many rows it changed (0 when a first delivery is already there).
+    A run knows its own period; `end` defaults to the registry's period for the pipeline."""
+    if end is None:
+        row = con.execute(
+            "SELECT ? + period FROM pipelines WHERE pipeline_id = ?", [start, pid]
+        ).fetchone()
+        assert row is not None
+        end = row[0]
+    rows = run(con, "deliver", finished_at=at, pipeline_id=pid, period_start=start, period_end=end)
     return rows[0][0]
 
 

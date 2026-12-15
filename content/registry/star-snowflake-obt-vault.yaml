@@ -23,6 +23,8 @@ cards:
 - snowflake--dynamic-table-refresh-atomic
 - snowflake--constraints-not-enforced
 - databricks--data-vault-or-3nf-in-silver
+- databricks--vault-hubs-links-satellites
+- automatedv--parallel-vault-loads
 components: [C1, C3]
 versions: {postgres: '16'}
 evidence: docs

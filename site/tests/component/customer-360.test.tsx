@@ -146,7 +146,7 @@ describe("customer 360", () => {
       // Cleaning, versions, deletes.
       "highest version", "conflicts table", "marked deleted", "Trim", "verified", "does not enforce primary keys",
       // Linking and ids.
-      "more than 5 records", "until a person removes it", "smallest label", "anchor", "never reused", "lowest id first", "source record", "recheck",
+      "more than 5 records", "until a person removes it", "the smallest of its own label and the labels of the records it links to", "anchor", "never reused", "lowest id first", "source record", "recheck",
       // Golden record and publish.
       "billing, CRM, shop, app, then support", "Enterprise Edition", "outbox", "PutItem", "absent or its stored batch number is lower", "never deleted", "part of a batch",
       // Repairs.
@@ -166,7 +166,7 @@ describe("customer 360", () => {
     for (const said of [
       "First list conflicts", "carries the whole record", "once per record, version and content",
       "even when the stream is empty", "separate groups", "start again at step 2",
-      "reads by customer id only", "treat it as unavailable", "ConsistentRead",
+      "through the lookup items below or in identity_map", "A shared value returns every match", "5 + 5 + 2 + 1 = 13 minutes", "treat it as unavailable", "ConsistentRead",
       "last successful run started", "run again from the same start", "repair, not a rerun",
       "Loaders keep running", "outbox (sent or not)", "rows per source and source key", "single ones too", "manual-change rule", "run history", "No other write touches those 500 keys",
     ]) expect(text, said).toContain(said);

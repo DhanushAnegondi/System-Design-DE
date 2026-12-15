@@ -20,7 +20,7 @@
         "rides_per_year": 10000000,
         "start_stations": 800
       },
-      "label": "flat sheet rows changed by renaming one start station, start-station copies only"
+      "label": "flat sheet rows changed by renaming one start station, per year of rides kept, start-station copies only"
     }
   ],
   "terms": {

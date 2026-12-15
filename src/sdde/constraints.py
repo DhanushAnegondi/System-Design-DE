@@ -3,11 +3,11 @@ content/claims/p28.md. The printable SQL is sql/patterns/p28/cards.sql. `drop` r
 
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 from pyiceberg.schema import Schema
 from pyiceberg.types import NestedField, StringType
@@ -16,6 +16,7 @@ from sdde import cardrun
 from sdde import pgcapture as pg
 from sdde.capture.iceberg import open_catalog
 
+pa: Any = import_module("pyarrow")  # pyarrow ships no type stubs
 SQL = pg.ROOT / "sql" / "patterns" / "p28"
 LOAD = "load_function"
 
@@ -432,6 +433,30 @@ class P28(cardrun.Cards):
         locks["set_not_null"] = self.mode("BEGIN; ALTER TABLE rides ALTER COLUMN zone SET NOT NULL")
         return out | {"locks": locks}
 
+    def lock_queue(self) -> dict[str, Any]:
+        """A reader's open transaction holds the table: the printed add waits, a later reader
+        queues behind that wait, and the card's lock_timeout ends both waits."""
+        self.reset(batch=False)
+        read = "SELECT count(*) FROM rides"
+        with (
+            pg.session() as holder,
+            pg.session() as alter,
+            pg.session() as later,
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            self.ok(f"BEGIN; {read}", holder)
+            adding = pool.submit(self.send, self.cards["add_rule_not_valid"], alter)
+            out: dict[str, Any] = {"add_waits_for": self.blocked(alter, adding)}
+            reading = pool.submit(self.send, read, later)
+            out["later_reader_waits_for"] = self.blocked(later, reading)
+            out["add"] = adding.result(timeout=30).get("sqlstate")
+            out["later_reader"] = reading.result(timeout=30)["results"][0][0][0]
+            out["holder_still_open"] = self.one(
+                f"SELECT state FROM pg_stat_activity WHERE pid = {holder.info.backend_pid}"
+            )
+            holder.execute("ROLLBACK")
+        return out
+
     def practice(self) -> dict[str, Any]:
         """The table and rows of the practice questions."""
         self.reset(batch=False)
@@ -482,6 +507,7 @@ class P28(cardrun.Cards):
             "passes": self.passes(),
             "race": self.race(),
             "rollout": self.rollout(),
+            "lock_queue": self.lock_queue(),
             "practice": self.practice(),
             "delta": delta(self.drop == "delta_without_constraint"),
             "iceberg": iceberg(self.drop == "iceberg_optional_field"),
@@ -492,7 +518,7 @@ class P28(cardrun.Cards):
 # --- other stores ---------------------------------------------------------------------------------
 
 
-def arrow(ids: list[str], fares: list[float | None]) -> pa.Table:
+def arrow(ids: list[str], fares: list[float | None]) -> Any:
     return pa.table({"ride_id": pa.array(ids, pa.string()), "fare": pa.array(fares, pa.float64())})
 
 
@@ -521,7 +547,7 @@ def delta(without_constraint: bool) -> dict[str, Any]:
             table = DeltaTable(good)
             moved = {
                 "version_moved": table.version() - before,
-                "rows": table.to_pyarrow_table().num_rows,
+                "rows": cast(Any, table).to_pyarrow_table().num_rows,
             }
             return {"error": result["error"]} | moved
 
@@ -538,14 +564,14 @@ def iceberg(optional: bool) -> dict[str, Any]:
         identifier_field_ids=[] if optional else [1],
     )
 
-    def one(value: str | None, nullable: bool) -> pa.Table:
+    def one(value: str | None, nullable: bool) -> Any:
         field = pa.field("ride_id", pa.string(), nullable=nullable)
         return pa.table({"ride_id": [value]}, schema=pa.schema([field]))
 
     out: dict[str, Any] = {"engine": version("pyiceberg")}
     with tempfile.TemporaryDirectory() as directory, open_catalog(Path(directory)) as catalog:
         catalog.create_namespace_if_not_exists("p28")
-        table = catalog.create_table("p28.rides", schema)
+        table: Any = cast(Any, catalog).create_table("p28.rides", schema)
         table.append(one("x1", optional))
         table.append(one("x1", optional))
         out["same_id_twice"] = table.scan().to_arrow().num_rows

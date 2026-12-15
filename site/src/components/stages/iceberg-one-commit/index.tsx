@@ -4,6 +4,7 @@ import type { TopicParts } from "@/components/page/topic-page";
 import { ProductionBoard } from "@/components/preview/production-board";
 import { IcebergBlock } from "@/components/proto/iceberg/iceberg-block";
 import { arch } from "@/content/arch";
+import { blockViews } from "@/lib/trace/client";
 import { loadTraces } from "@/lib/trace/load";
 import { buildIcebergBoards } from "./boards";
 
@@ -32,6 +33,6 @@ export default function parts(): TopicParts {
         ]}
       />
     ),
-    stage: <IcebergBlock views={views} />,
+    stage: <IcebergBlock views={blockViews(views)} />,
   };
 }

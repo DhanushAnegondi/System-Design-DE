@@ -25,6 +25,8 @@ const page = (slug: string) => pages.find((p) => p.slug === slug)!;
 const link = (slug: string) => screen.getByRole("link", { name: new RegExp(`^${plain(page(slug).title).slice(0, 20)}`) });
 const preview = () => screen.queryAllByTestId("preview").map((card) => card.getAttribute("data-topic"));
 const touch = (coarse: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: coarse && query.includes("hover: none"), addEventListener() {}, removeEventListener() {} }));
+// The preview's code is fetched after the list renders, so the first card of a run arrives a moment late.
+const fetched = () => act(async () => void (await import("@/components/preview/preview-card")));
 /** False when the click's navigation was stopped. */
 const click = (el: Element) => fireEvent.click(el);
 
@@ -37,10 +39,10 @@ describe("the entry point", () => {
   const named = (slug: string) => curriculum.topics.find((t) => t.slug === slug)!.title;
   const mark = (hrefs: string[]) => localStorage.setItem("sdde.visited", JSON.stringify(hrefs));
 
-  it("has one primary button, Start with the first built topic, linking to it", () => {
+  it("has one primary button, Start from zero, linking to the first built topic", () => {
     localStorage.clear();
     render(<Home />);
-    const start = screen.getByRole("link", { name: `Start with ${plain(first().title)}` });
+    const start = screen.getByRole("link", { name: "Start from zero" });
     expect(start.getAttribute("href")).toBe(pagePath(first()));
     expect(start.className).toContain("bg-primary");
   });
@@ -51,7 +53,7 @@ describe("the entry point", () => {
     render(<Home />);
     const go = screen.getByRole("link", { name: `Continue with ${plain(other.title)}` });
     expect(go.getAttribute("href")).toBe(pagePath(other));
-    expect(screen.queryByRole("link", { name: /^Start with/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Start from zero" })).toBeNull();
     localStorage.clear();
   });
 
@@ -64,23 +66,76 @@ describe("the entry point", () => {
     localStorage.clear();
   });
 
-  it("states the topic count from the built list", () => {
+  it("has the second path, Prepare for an interview, linking to the interview method", () => {
     render(<Home />);
-    expect(screen.getByText(new RegExp(`: ${pages.length} topics, each with a stepper\.$`))).toBeTruthy();
+    const go = screen.getByRole("link", { name: "Prepare for an interview" });
+    expect(go.getAttribute("href")).toBe(pagePath(page("interview-method")));
+    expect(go.className).not.toContain("bg-primary");
+  });
+
+  it("counts topics, walkthroughs and practice questions from the built pages", () => {
+    render(<Home />);
+    const stat = (label: string) => {
+      const term = [...document.querySelectorAll("dt")].find((dt) => dt.textContent === label)!;
+      return Number(term.nextElementSibling!.querySelector("data")!.getAttribute("value"));
+    };
+    expect(stat("topics")).toBe(pages.length);
+    expect(stat("walkthroughs")).toBe(pages.filter((p) => p.components.includes("C3")).length);
+    // Every page ends in a practice section of a few questions.
+    expect(stat("practice questions")).toBeGreaterThan(pages.length * 3);
+  });
+});
+
+describe("the course map", () => {
+  // Both compositions are in the DOM; CSS shows one per width.
+  const maps = () => [...document.querySelectorAll<HTMLElement>("figure.course-map")];
+  const tracks = ["ingestion", "streaming", "storage", "modeling", "quality", "platform"];
+
+  it("draws the tracks in the order data flows, each linking to its section with its topic count", () => {
+    render(<Home />);
+    const both = maps();
+    expect(both.map((m) => m.dataset.map)).toEqual(["strip", "wide"]);
+    expect(both).toHaveLength(2);
+    for (const map of both) {
+      expect([...map.querySelectorAll("[data-node]")].map((n) => n.getAttribute("data-node"))).toEqual(["sources", "ingestion", "streaming", "storage", "modeling", "serving", "quality", "platform"]);
+      // The ends of the flow are not tracks: drawn, not linked.
+      expect([...map.querySelectorAll("a[data-node]")].map((a) => a.getAttribute("data-node"))).toEqual(tracks);
+      for (const track of tracks) {
+        const node = map.querySelector<HTMLAnchorElement>(`a[data-node="${track}"]`)!;
+        const count = curriculum.topics.filter((t) => t.track === track && built.has(t.slug)).length;
+        expect(node.getAttribute("href")).toBe(`#section-${track}`);
+        expect(document.getElementById(`section-${track}`), track).not.toBeNull();
+        expect(node.textContent).toMatch(new RegExp(`${count}( topics)?$`));
+      }
+    }
+  });
+
+  it("has no arrowheads and one travelling packet per composition (P6, DS 6.1)", () => {
+    render(<Home />);
+    const both = maps();
+    expect(both).toHaveLength(2);
+    for (const map of both) {
+      expect(map.querySelector("[marker-end], marker")).toBeNull();
+      expect(map.querySelectorAll("[data-map-packet]")).toHaveLength(1);
+    }
   });
 });
 
 describe("the index", () => {
   it("lists each built page once, under its track, as a link with no prefetch", () => {
     render(<Home />);
-    expect(screen.getAllByRole("link").filter((a) => !a.textContent!.startsWith("Start with")).map((a) => a.getAttribute("href")).sort()).toEqual(pages.map(pagePath).sort());
+    // The topic list's links: not the hero's two paths, not the course map's anchors.
+    const listed = () => screen.getAllByRole("link").filter((a) => a.closest("main > div") && !a.getAttribute("href")!.startsWith("#"));
+    expect(listed().map((a) => a.getAttribute("href")).sort()).toEqual(pages.map(pagePath).sort());
     for (const section of curriculum.sections) {
       const mine = curriculum.topics.filter((t) => t.track === section.id && built.has(t.slug));
       const list = screen.queryByRole("list", { name: `Built: ${section.title}` });
       expect(list ? within(list).getAllByRole("link").map((a) => a.getAttribute("href")) : []).toEqual(mine.map((t) => pagePath(page(t.slug))));
     }
     // The static export has no segment file a prefetch asks for.
-    for (const a of screen.getAllByRole("link")) expect(a.getAttribute("data-prefetch")).toBe("false");
+    const routes = screen.getAllByRole("link").filter((a) => !a.getAttribute("href")!.startsWith("#"));
+    expect(routes.length).toBeGreaterThan(pages.length);
+    for (const a of routes) expect(a.getAttribute("data-prefetch")).toBe("false");
   });
 
   it("has the anchor each page's breadcrumb track links to (/#section-<track>)", () => {
@@ -128,17 +183,19 @@ describe("the index", () => {
     expect(lists).toBe(expected);
   });
 
-  it("previews the topic under the pointer or the focus", () => {
+  it("previews the topic under the pointer or the focus", async () => {
     touch(false);
     render(<Home />);
+    fireEvent.pointerOver(link("cdc-wal-debezium"), { pointerType: "mouse" });
     fireEvent.pointerEnter(link("cdc-wal-debezium"), { pointerType: "mouse" });
+    await fetched();
     expect(preview()).toEqual(["cdc-wal-debezium"]);
     act(() => link("errors-and-replay").focus());
     expect(preview()).toEqual(["errors-and-replay"]);
     expect(click(link("errors-and-replay")), "a mouse click follows the link").toBe(true);
   });
 
-  it("on touch, previews at the first tap and follows the link at the second", () => {
+  it("on touch, previews at the first tap and follows the link at the second", async () => {
     touch(true);
     render(<Home />);
     expect(preview()).toEqual([]);
@@ -146,6 +203,7 @@ describe("the index", () => {
     // A tap focuses the link before it clicks; that must not count as the first tap.
     act(() => row.focus());
     expect(click(row), "first tap stays").toBe(false);
+    await fetched();
     expect(preview()).toEqual(["cdc-wal-debezium"]);
     expect(click(row), "second tap opens").toBe(true);
     expect(click(link("errors-and-replay")), "another topic previews first").toBe(false);

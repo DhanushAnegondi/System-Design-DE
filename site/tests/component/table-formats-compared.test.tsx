@@ -91,7 +91,7 @@ describe("table formats compared", () => {
   it("compares the three formats on five questions", () => {
     render(<Compare />);
     expect(rows().map((r) => r[0])).toEqual(["Current table named by", "Row changes by key", "Changed rows for jobs", "Cleanup rule", "Change layout later"]);
-    expect(rows()[0].slice(1)).toEqual(["catalog pointer", "numbered log beside the data", "timeline"]);
+    expect(rows()[0].slice(1)).toEqual(["catalog pointer", "numbered log beside the data (a catalog-managed table: its catalog)", "timeline"]);
     // Iceberg does not enforce identifier uniqueness, so the cell must not hand that to the engine by default.
     expect(rows()[1][1]).toBe("MERGE; the writer must keep keys unique");
     expect(rows()[3][1]).toMatch(/5.day/);
@@ -152,7 +152,8 @@ describe("table formats compared", () => {
       "one Spark driver",
       EXPERIMENTAL,
       "latest value per inserted or updated key",
-      "needs a change source that delivers those operations",
+      "returns each change with the record before and after it",
+      "copy-on-write tables only",
       "the amount owed and its revision",
       "One transaction",
       "both commit or neither does",

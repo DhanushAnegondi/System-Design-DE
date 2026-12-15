@@ -18,8 +18,10 @@ import yaml
 
 MAX_BYTES = 20_000_000
 # host/path prefixes of the allowed sources: .claude/skills/official-docs-only/SKILL.md.
-# On GitHub only these files: the skill's Delta protocol and hairline README, and the two
-# project-owned paths the Kafka cards cite. Any ref, never issues, pulls or wikis.
+# On GitHub only these files: the skill's Delta protocol and hairline README, and the
+# project-owned paths the Kafka, Flink, Airflow, Spark percentile, DynamoDB sink, AWS secrets
+# cache, Feast store and DuckDB approx_count_distinct cards cite. Any ref, never issues, pulls or
+# wikis.
 _FILES = re.compile(
     r"(?:github\.com/(?P<web>[^/]+/[^/]+)/blob|raw\.githubusercontent\.com/(?P<raw>[^/]+/[^/]+))"
     r"/[^/]+/(?P<path>.+)"
@@ -28,7 +30,19 @@ _ALLOWED = {
     "delta-io/delta": "PROTOCOL.md",
     "lucasmarkes/hairline": "README.md",
     "apache/kafka": "connect/runtime/src/",
+    "apache/airflow": "airflow-core/src/airflow/models/",
+    "aws/aws-secretsmanager-caching-python": "src/aws_secretsmanager_caching/secret_cache.py",
+    "apache/flink-connector-aws": "flink-connector-aws/flink-connector-dynamodb/src/main/",
     "confluentinc/librdkafka": "CONFIGURATION.md",
+    "duckdb/duckdb": "extension/core_functions/aggregate/distributive/approx_count.cpp",
+    "feast-dev/feast": "sdk/python/feast/infra/",
+    "apache/spark": (
+        "sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/aggregate/"
+        "ApproximatePercentile.scala"
+    ),
+    "apache/flink-connector-kafka": (
+        "flink-connector-kafka/src/main/java/org/apache/flink/connector/kafka/sink/KafkaSinkBuilder.java"
+    ),
 }
 OFFICIAL = (
     "kafka.apache.org",
@@ -51,11 +65,21 @@ OFFICIAL = (
     "debezium.io/documentation",
     "docs.aws.amazon.com",
     "cloud.google.com/docs",
+    "docs.cloud.google.com/bigquery/docs",
     "learn.microsoft.com",
     "docs.snowflake.com",
     "docs.databricks.com",
+    "www.databricks.com/blog/what-is-data-vault",
+    "automate-dv.readthedocs.io/en/v0.10.1/best_practises/loading",
+    "docs.opensearch.org/latest/api-reference/index-apis/force-merge",
+    "docs.opensearch.org/latest/tuning-your-cluster/availability-and-recovery/snapshots/snapshot-restore",
     "py.iceberg.apache.org",
     "duckdb.org/docs",
+    "docs.feast.dev",
+    "clickhouse.com/docs",
+    "druid.apache.org/docs",
+    "docs.pinot.apache.org",
+    "prometheus.io/docs/prometheus",
     "docs.astral.sh/uv",
     "docs.docker.com",
     "nextjs.org/docs",
@@ -235,9 +259,11 @@ def check(
         except (OSError, ValueError, yaml.YAMLError) as exc:
             results.append(Result(path, "failed", f"bad card: {exc}"))
             continue
-        # The site's cards.json schema needs both keys; a missing one renders every cited page as a 500.
+        # The site's cards.json schema needs both keys;
+        # a missing one renders every cited page as a 500.
         if "url" not in card or "quote" not in card:
-            results.append(Result(path, "failed", "needs url and quote keys (quote: null when the docs do not say)"))
+            reason = "needs url and quote keys (quote: null when the docs do not say)"
+            results.append(Result(path, "failed", reason))
             continue
         quote = card.get("quote")
         # A "the docs do not say" card has no quote and names the page that was checked.

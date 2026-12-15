@@ -20,6 +20,7 @@ from sdde.capture.iceberg import open_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "orders" / "derived" / "table_checks.json"
+WAREHOUSE = ROOT / "data" / "orders" / "captured" / "warehouse" / "idempotent"
 QUERIES = {
     "counts": "001_counts_agree",
     "snapshots": "010_snapshot_log",
@@ -27,13 +28,15 @@ QUERIES = {
 }
 
 
-def collect() -> dict[str, dict[str, Any]]:
+def collect(warehouse: Path = WAREHOUSE) -> dict[str, dict[str, Any]]:
     """Per check: the SQL file's text, shown on the page, and the rows it returned."""
+    # Opening a missing catalog would create an empty one inside the committed capture.
+    if not (warehouse / "catalog.db").is_file():
+        raise FileNotFoundError(f"no captured catalog at {warehouse}; run make capture-iceberg")
     sqls = {
         name: (ROOT / "sql" / "observe" / f"{name}.sql").read_text("utf-8")
         for name in QUERIES.values()
     }
-    warehouse = ROOT / "data" / "orders" / "captured" / "warehouse" / "idempotent"
     with open_catalog(warehouse) as catalog, tempfile.TemporaryDirectory() as folder:
         table = catalog.load_table("db.orders")
         snapshots = table.inspect.snapshots().select(["committed_at", "operation", "summary"])

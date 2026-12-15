@@ -126,7 +126,7 @@ Every change to an hour's views, conflicts, lists, collector coverage or set-asi
 Before it starts, the close job makes sure the hour's status row exists, so an hour with no views has a row to close. Then it works in one `REPEATABLE READ` transaction, where all reads see one snapshot (one picture of the data). <Cite id="postgres--pg16-repeatable-read-one-snapshot" />
 
 1. Read the status, the hour's raw views, the lists, the conflicts and the set-aside ids.
-2. Compare the raw ids with the lists. It needs every collector's list for each slot from the start of the hour to its cutoff (the latest arrival slot it checks).
+2. Compare the raw ids with the lists. It needs every collector's list for each slot from 5 minutes before the hour starts, since a fast phone's view can arrive that early, to its cutoff (the latest arrival slot it checks).
 3. Leave out only ids a person set aside, with a reason.
 4. Delete the hour's counts and insert the new ones.
 5. Save the state, the cutoff, and the version it read as `published_version`. Commit.

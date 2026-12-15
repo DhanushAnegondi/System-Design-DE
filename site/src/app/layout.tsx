@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, DM_Mono } from "next/font/google";
 import type { CSSProperties } from "react";
+import { RouteFade, RouteProgress } from "@/components/page/route-motion";
 import { SiteBar } from "@/components/page/site-bar";
 import { ThemeScript } from "@/components/page/theme-script";
 import { registerByRoute } from "@/lib/register";
@@ -48,9 +49,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
+        <RouteProgress />
         <SiteBar />
         <div id="main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col lg:ml-64">
-          {children}
+          <RouteFade>{children}</RouteFade>
         </div>
       </body>
     </html>

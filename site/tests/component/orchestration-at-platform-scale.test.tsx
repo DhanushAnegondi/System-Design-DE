@@ -154,7 +154,7 @@ describe("Platform orchestration", () => {
       "refused",
       "7 days",
       "every input ready row newer than that record",
-      "every input version is at least the recorded one and at least one is higher",
+      "no input version is below the recorded one and at least one is above it",
       "or if nothing is recorded yet",
       "an older version that finishes later is refused",
       "2 retries",

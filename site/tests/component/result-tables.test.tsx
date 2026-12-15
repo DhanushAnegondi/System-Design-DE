@@ -35,7 +35,7 @@ describe("ResultTables", () => {
       ["050_extract_duplicates", "fail | 1 row, ord_5012 with 2 copies", "fail | same as naive"],
     ]);
     expect(cells(/checks after the backfill/i)).toEqual([
-      ["020_duplicate_keys", "fail | 152 rows", "pass"],
+      ["020_duplicate_keys", "fail | 158 rows", "pass"],
       ["030_diff_source", "fail | 169 rows", "fail | 6 rows, all expected exclusions"],
       ["050_extract_duplicates", "N/A | no hourly extract", "N/A | same as naive"],
     ]);

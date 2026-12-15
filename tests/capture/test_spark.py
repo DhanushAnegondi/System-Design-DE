@@ -1,10 +1,13 @@
 """The Spark runner: committed SQL in real Apache Spark, in Docker, on files from this machine."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from sdde.capture import spark
+
+pytestmark = pytest.mark.docker
 
 COLUMNS = {"id": "string", "amount": "decimal(10,2)", "at": "timestamp"}
 CSV = """id,amount,at
@@ -17,7 +20,10 @@ b,5.50,2026-11-24 00:00:00+00
 def test_copies_are_kept_values_are_json_ready_and_jobs_are_isolated(tmp_path: Path) -> None:
     path = tmp_path / "rows ( x ).csv"
     path.write_text(CSV, encoding="utf-8")
-    tables = {"t": {"csv": path, "columns": COLUMNS}, "none": {"parquet": [], "columns": COLUMNS}}
+    tables: dict[str, dict[str, Any]] = {
+        "t": {"csv": path, "columns": COLUMNS},
+        "none": {"parquet": [], "columns": COLUMNS},
+    }
     queries = {
         "extra": "select * from t except all select * from t where id = 'b'",
         "days": "select cast(at as date) as day, sum(amount) as amount from t group by day"

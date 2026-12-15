@@ -41,7 +41,7 @@ Completeness compares keys, not totals: it counts the listed rides that are not 
 
 <Sql of="completeness" />
 
-It returns 3: `R101`, `R102` and `R103`. The manifest lists 300 rides and 300 rows are stored, so the totals match only because 3 rides are stored twice, as the next check shows. The reverse count, rides stored but not listed, is 0 here.
+It returns 3: `R101`, `R102` and `R103`. The manifest lists 300 rides and 300 rows are stored, so the totals match only because 3 rides are stored twice, as the next check shows. The reverse count, rides stored but not listed, is 0 here. Completeness fails if either count is above 0.
 
 <h3 className="mt-8 text-name">2. Uniqueness: is any ride stored twice?</h3>
 

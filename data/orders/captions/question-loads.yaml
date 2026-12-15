@@ -22,9 +22,9 @@ steps:
     - postgres--copy-formats
   load-0001:
     title: Load load_0001
-    caption: The first load appends 155 rows to the empty table in one snapshot, and moving the catalog pointer makes them visible.
+    caption: The first load upserts too. All 155 orders are new to the empty table, so it adds them in one append snapshot, and moving the catalog pointer makes them visible.
     cards:
-    - pyiceberg--append
+    - pyiceberg--upsert
     - iceberg--operation-append
     - iceberg--commit-swaps-metadata-pointer
     - iceberg--reader-uses-loaded-snapshot
@@ -86,7 +86,7 @@ steps:
     - iceberg--files-immutable
   backfill-write:
     title: Write the backfill files
-    caption: The overwrite writes the 149 corrected rows and marks the old 2026-11-23 files as deleted without rewriting them, before the pointer moves.
+    caption: The overwrite writes all 155 orders of 2026-11-23 again, the six quick cancellations with counted false, and marks the old files as deleted without rewriting them, before the pointer moves.
     cards:
     - pyiceberg--overwrite-filter
     - pyiceberg--delete-drops-whole-file
@@ -94,7 +94,7 @@ steps:
     - iceberg--commit-swaps-metadata-pointer
   backfill-commit:
     title: Commit the backfill
-    caption: One pointer move replaces the 2026-11-23 rows, so the table goes from 160 rows to 154 with the six planted cancellations gone.
+    caption: One pointer move replaces the 2026-11-23 rows. The table still holds 160 orders, and 154 count; the six planted cancellations stay, marked.
     cards:
     - iceberg--commit-atomic-replace
     - iceberg--readers-consistent-snapshot

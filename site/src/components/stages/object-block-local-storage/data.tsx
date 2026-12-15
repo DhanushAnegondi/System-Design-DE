@@ -20,7 +20,7 @@ export const Survives = () => (
     rows={[
       three("Stop", "stays", "stays", "gone"),
       three("Terminate", "stays", "depends on DeleteOnTermination", "gone"),
-      three("Plan for losing the AZ", "S3 Standard is designed to sustain it", "restore a snapshot elsewhere; later changes are not in it", "treat as gone (our rule)"),
+      three("Plan for losing the AZ", "S3 Standard is designed to sustain it", "single-AZ (default): restore a snapshot elsewhere, later changes not in it; multi-AZ: a synchronous copy in a second AZ", "treat as gone (our rule)"),
       three("Bad overwrite or delete", "earlier version, if versioning is on and it was not deleted by its ID", "a snapshot taken before", "your own other copy"),
     ]}
   />

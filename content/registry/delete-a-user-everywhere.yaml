@@ -16,7 +16,8 @@ cards:
 - aws--kms-deletion-waiting-period
 - aws--kms-disable-instead-of-delete
 - aws--kms-pending-deletion-no-crypto
-- aws--opensearch-all-domains-automated-snapshots
+- opensearch--deleted-documents-stay-in-segments
+- opensearch--snapshots-copy-lucene-files
 - aws--opensearch-hourly-snapshots-14-days
 - aws--rds-automated-backup-retention-period
 - aws--rds-backup-storage-volume-snapshot
@@ -70,6 +71,7 @@ cards:
 - snowflake--time-travel-enterprise-90-days
 - snowflake--time-travel-retention-per-object
 - snowflake--transient-no-fail-safe
+- aws--rds-stopped-backups-kept-longer
 components:
 - C3
 - C6

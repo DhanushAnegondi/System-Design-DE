@@ -60,7 +60,7 @@ const STEPS: readonly { title: string; caption: string; phase: string; frame: Fr
   },
   {
     title: "Restated",
-    caption: "A chargeback 20 days later makes a restated version with its reason. Version 1 is kept.",
+    caption: "Support cancels a delivered order 20 days later: a restated version. Version 1 is kept.",
     phase: "final",
     frame: { live: "replaced: the dashboard shows the daily figure for this day", daily: "version 2, restated, with its reason; version 1 is kept for reports that used it", state: "final: restated as a new version" },
   },

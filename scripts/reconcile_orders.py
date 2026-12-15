@@ -80,9 +80,11 @@ def _job(folder: str, load: str, snapshot: str) -> spark.Job:
     queries |= {side: f"select order_id, amount from {side}" for side in ("source", "target")}
     tables: dict[str, Any] = {
         "source": {"csv": csv, "columns": CSV_TYPES},
-        "target": {"parquet": files, "columns": TARGET_TYPES},
+        "target_files": {"parquet": files, "columns": TARGET_TYPES},
     }
-    return {"tables": tables, "queries": queries}
+    # The target is the rows that count: the backfill keeps excluded orders as rows, marked.
+    setup = ["create or replace temporary view target as select * from target_files where counted"]
+    return {"tables": tables, "setup": setup, "queries": queries}
 
 
 def _moment(

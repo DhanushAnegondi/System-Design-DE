@@ -127,9 +127,7 @@ def walk(node: dict[str, Any]) -> list[dict[str, Any]]:
 
 def looped(tree: dict[str, Any]) -> bool:
     """The join reads payments once per ride, so loops above 1 can be shown."""
-    return any(
-        n["Actual Loops"] > 1 and n.get("Relation Name") == "payments" for n in walk(tree)
-    )
+    return any(n["Actual Loops"] > 1 and n.get("Relation Name") == "payments" for n in walk(tree))
 
 
 def main(mutate: bool = False) -> int:

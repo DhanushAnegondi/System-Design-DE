@@ -24,7 +24,7 @@ Two words first. The **key** is the bike ID. The **sequence number** is 1, 2, 3 
 
 Order starts with how you key the topic.
 
-A Kafka topic is split into partitions, and a consumer of one partition reads its events in the order they were written. Events with the same key go to the same partition. <Cite id="kafka--partition-read-order" /> <Cite id="kafka--same-key-same-partition" /> So we key by bike ID, and our design relies on no order between partitions.
+A Kafka topic is split into partitions, and a consumer of one partition reads its events in the order they were written. <Cite id="kafka--partition-read-order" /> With the default partitioner, events with the same key go to the same partition. <Cite id="kafka--same-key-same-partition kafka--producer-default-partitioner" /> So we key by bike ID, and one sender writes each bike's events in sequence. Kafka keeps the order of writing, not the bike's own order: two senders for one bike could interleave. Our design relies on no order between partitions.
 
 <Partitions />
 
@@ -58,7 +58,7 @@ A batch that fails for good can leave a gap. Here the second event was too large
 
 <Hole />
 
-In this run the third event was stored behind the gap. librdkafka has an experimental setting, `enable.gapless.guarantee`, that stops the producer instead. <Cite id="kafka--librdkafka-gapless-guarantee" />
+In this run the third event was stored behind the gap. librdkafka has an experimental setting, `enable.gapless.guarantee`, that stops the producer on such an error instead. <Cite id="kafka--librdkafka-gapless-guarantee" /> It does not cover a message that runs out of `message.timeout.ms`, so the receiver still checks the sequence. <Cite id="kafka--librdkafka-gapless-excludes-timeout" />
 
 ## The receiver's check
 
@@ -74,7 +74,7 @@ When no row changed, our receiver reads the stored row in the same transaction. 
 
 Retiring a bike is a status with its own sequence number. The row stays, so an older event cannot bring the bike back.
 
-"Highest number wins" is only right when each event replaces the state. If every event must be applied, for example to count trips, apply only the next number and hold the rest until the gap fills.
+"Highest number wins" is only right when each event replaces the state. If every event must be applied, for example to count trips, apply only the next number and hold the rest until the gap fills. Either way, commit the Kafka offset only after the database commit. <Cite id="kafka--consumer-commit-order-semantics" /> Keep held events in a table, written in that same transaction, or a restart loses them.
 
 ## Packing your own requests
 
@@ -120,7 +120,7 @@ More keys raise throughput; more senders for one key do not.
 - SQS FIFO processes the messages of one message group one at a time, in strict order. We would use the bike ID as the group. <Cite id="aws--sqs-fifo-message-group-order" />
 - By default, when a Lambda function fails on an SQS batch, all the messages become visible again, including the ones it had processed. <Cite id="aws--lambda-sqs-whole-batch-visible-again" />
 - With partial batch responses on a FIFO queue, the function should stop at the first failure and return the failed and the unprocessed messages. <Cite id="aws--lambda-fifo-stop-at-first-failure" />
-- Kinesis `PutRecords` does not guarantee record order and can partly fail. Where order matters, AWS says to use `PutRecord` and write to the same shard, so do not rely on one-event-per-key packing there. One `PutRecords` request holds up to 500 records. <Cite id="aws--kinesis-putrecords-no-ordering" /> <Cite id="aws--kinesis-putrecords-partial-failure" /> <Cite id="aws--kinesis-putrecords-500-records" />
+- Kinesis `PutRecords` does not guarantee record order and can partly fail. For strict order, AWS says to write to one shard serially with `PutRecord`, passing the previous record's sequence number as `SequenceNumberForOrdering`. <Cite id="aws--kinesis-putrecord-strict-ordering" /> So do not rely on one-event-per-key packing there. One `PutRecords` request holds up to 500 records. <Cite id="aws--kinesis-putrecords-no-ordering" /> <Cite id="aws--kinesis-putrecords-partial-failure" /> <Cite id="aws--kinesis-putrecords-500-records" />
 
 ### What fails, and how you notice
 

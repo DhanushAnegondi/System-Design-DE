@@ -35,11 +35,11 @@ it("wires five static boards onto iceberg-one-commit in reading order", () => {
 // A panel's words run in drawing order, tables column by column, so each string below pins a value to its label.
 it("maps real logical rows to immutable Parquet files for load_0002", () => {
   has(words("rows"), [
-    "db.orders | snapshot 5414115120369836327 (158 rows)",
+    "db.orders | snapshot 6543295971949383311 (158 rows)",
     "order_id | ord_4956 | ord_4970 | ord_5019 | ord_4910 | ord_4905 | ord_4878",
     "amount | 54.34 | 84.27 | 35.66 | 112.80 | 80.82 | 116.40",
-    "Parquet file | fa595788..parquet | 01bd3c47..parquet | 283d6f3d..parquet | Rows | 151 | 4 | 3",
-    "edd0a0d3..parquet | 155 rows from load_0001",
+    "Parquet file | 5330ffa7..parquet | f0a1711e..parquet | 3adbadcd..parquet | Rows | 151 | 4 | 3",
+    "60666c27..parquet | 155 rows from load_0001",
   ]);
 });
 
@@ -51,35 +51,35 @@ it("draws the three-layer internal architecture and atomic pointer swap", () => 
     "Data Layer",
     "Iceberg Catalog",
     "catalog.db",
-    "00001-27653bf5..metadata.json | previous (load_0001)",
-    "00002-53e237b0..metadata.json | current (load_0002)",
-    "snap-1673427146..avro | Manifest List (snap 1, 155 rows)",
-    "snap-5414115120..avro | Manifest List (current, 158 rows, 3 manifests)",
-    "edd0a0d3..-m0.avro | Manifest (155 rows) | fa595788..-m0.avro | Manifest (151 rows) | 01bd3c47..-m0.avro | Manifest (4 rows) | 283d6f3d..-m0.avro | Manifest (3 rows)",
-    "edd0a0d3..parquet | 2026-11-23 | 155 rows (snap 1)",
-    "fa595788..parquet | 2026-11-23 | 151 rows (live)",
-    "01bd3c47..parquet | 2026-11-23 | 4 rows (live)",
-    "283d6f3d..parquet | 2026-11-24 | 3 rows (live)",
+    "00001-e525ef14..metadata.json | previous (load_0001)",
+    "00002-6a59e0a8..metadata.json | current (load_0002)",
+    "snap-7238262010..avro | Manifest List (snap 1, 155 rows)",
+    "snap-6543295971..avro | Manifest List (current, 158 rows, 3 manifests)",
+    "60666c27..-m0.avro | Manifest (155 rows) | 5330ffa7..-m0.avro | Manifest (151 rows) | f0a1711e..-m0.avro | Manifest (4 rows) | 3adbadcd..-m0.avro | Manifest (3 rows)",
+    "60666c27..parquet | 2026-11-23 | 155 rows (snap 1)",
+    "5330ffa7..parquet | 2026-11-23 | 151 rows (live)",
+    "f0a1711e..parquet | 2026-11-23 | 4 rows (live)",
+    "3adbadcd..parquet | 2026-11-24 | 3 rows (live)",
   ]);
   expect(text).toMatch(/atomic/i);
 });
 
 it("shows two-stage scan pruning and snapshot time travel from captured scans", () => {
   has(words("scan"), [
-    "7108181474001004279 | filter: placed_at on 2026-11-24",
-    "Manifest | 2d629867..-m0.avro | 283d6f3d..-m0.avro | 17c5e618..-m0.avro | aa084e2d..-m0.avro | Day | 2026-11-24 | 2026-11-24 | 2026-11-23 | 2026-11-23 | Files (r) | 1 (2) | 1 (3) | 1 (5) | 2 (150) | Plan | KEEP | KEEP | skip | skip",
+    "8956651577357779245 | filter: placed_at on 2026-11-24",
+    "Manifest | 1eccd048..-m0.avro | 3adbadcd..-m0.avro | 06dee1ae..-m0.avro | 53298701..-m0.avro | Day | 2026-11-24 | 2026-11-24 | 2026-11-23 | 2026-11-23 | Files (r) | 1 (2) | 1 (3) | 1 (5) | 2 (150) | Plan | KEEP | KEEP | skip | skip",
     "5 data files -> 2 planned | 5 matching rows returned",
-    "1673427146111657993",
-    "edd0a0d3..parquet | Rows returned: 155",
+    "723826201028350323",
+    "60666c27..parquet | Rows returned: 155",
   ]);
 });
 
 it("shows backfill DELETED/ADDED manifest entries and expiry leaving 11 unreferenced files", () => {
   const text = words("overwrite");
   has(text, [
-    "Status | DELETED | DELETED | DELETED | ADDED | REUSED | REUSED | Parquet file | 0-17c5e618..parquet | 0-aa084e2d..parquet | 1-aa084e2d..parquet | 6a95ac16..parquet | 283d6f3d..parquet | 2d629867..parquet",
-    "Rows | 5 | 3 | 147 | 149 | 3 | 2 | Snapshot op",
-    "Live total: 154 rows.",
+    "Status | DELETED | DELETED | DELETED | ADDED | REUSED | REUSED | Parquet file | 0-06dee1ae..parquet | 0-53298701..parquet | 1-53298701..parquet | 955ce5c6..parquet | 1eccd048..parquet | 3adbadcd..parquet",
+    "Rows | 5 | 3 | 147 | 155 | 2 | 3 | Snapshot op",
+    "Live total: 160 rows.",
     "Expiry check | Snapshots expired | Unreferenced data files | Unreferenced manifests | Unreferenced manifest lists | Total unreferenced files | Files deleted from disk | Result | 4 (5 kept) | 3 (155, 151, 4) | 4 | 4 | 11 | 0",
     "PyIceberg 0.12.0",
   ]);
@@ -93,7 +93,7 @@ it("shows writers, catalog, readers, three-way count check SQL, and sizing math"
     "catalog.db",
     "AWS Glue",
     "Spark Iceberg reader",
-    "154",
+    "160",
     "1,440",
     "4,320",
     "10,080",

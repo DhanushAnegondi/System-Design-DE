@@ -56,7 +56,7 @@ export const QUESTIONS: readonly Question[] = [
     assumed: `20,000,000 tickets of 500 bytes in each store, with no index or precomputed total built for the report.`,
     answers: [
       ["Reads the rows of the table that is selling seats.", `About ${SIZES.wholeGB} GB of whole rows.`],
-      ["A Scan of every item.", `About ${count(SIZES.scanUnits)} read units, eventually consistent, every run.`],
+      ["A Scan of every item, each read at a different moment.", `About ${count(SIZES.scanUnits)} read units, eventually consistent, every run.`],
       ["Reads the collection.", "Every ticket document."],
       ["Reads the columns the report names, from a nightly copy.", `Can be near ${SIZES.neededMB} MB before compression.`],
     ],

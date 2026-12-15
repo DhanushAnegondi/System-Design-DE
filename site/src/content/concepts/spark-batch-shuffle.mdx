@@ -72,7 +72,7 @@ Our advice: read the shuffle sizes of a run before touching the number. Then cho
 
 By default a transformed dataset may be computed again for each action, so a count followed by a write can read the input twice. <Cite id="spark--recompute-without-persist" />
 
-`persist` asks Spark to keep it. A kept piece can still be lost or evicted (pushed out to make room), and is then computed again. <Cite id="spark--lost-cached-partition-recomputed spark--cache-drops-lru" /> The guide says this of RDDs; we apply it to the report. Persist when the data is used again and building it again costs more than keeping it. Otherwise let it be computed again.
+`persist` asks Spark to keep it. On a DataFrame, such as our report's, it keeps pieces in memory by default and puts those that do not fit on local disk, to be read from there. <Cite id="spark--dataframe-persist-default-memory-and-disk spark--memory-and-disk-spills-to-disk" /> A lost piece, such as one on a failed executor, is computed again. <Cite id="spark--lost-cached-partition-recomputed" /> Persist when the data is used again and building it again costs more than keeping it. Otherwise let it be computed again.
 
 </section>
 
@@ -185,7 +185,7 @@ Two stages in that simple picture, and the cut is the exchange for the grouping.
 
 <Reveal question="3. A program calls count on a filtered dataset and then writes the same dataset, without persist. What may happen?">
 
-The read and the filter may run twice. Persist the dataset if building it again costs more than keeping it, knowing that lost or evicted pieces are still computed again.
+The read and the filter may run twice. Persist the dataset if building it again costs more than keeping it, knowing that a lost piece is still computed again.
 
 </Reveal>
 

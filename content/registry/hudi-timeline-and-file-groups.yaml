@@ -16,6 +16,7 @@ cards:
 - hudi--atomicity-from-storage
 - hudi--file-groups-slices
 - hudi--slice-base-and-logs
+- hudi--mor-inserts-to-logs
 - hudi--cow-new-base-files
 - hudi--mor-log-files-merged
 - hudi--mor-merge-at-query

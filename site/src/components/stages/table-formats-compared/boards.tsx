@@ -43,7 +43,7 @@ export const namesBoard: BoardDeckProps["boards"][number] = {
     <Board
       title="What names the current table"
       height={366}
-      description="Iceberg: a catalog points to the table's current metadata, and a commit swaps that pointer. Delta Lake: a numbered log beside the data, readable without a separate metastore. Hudi: a timeline of actions kept with the table. Under each, the data files, usually Parquet."
+      description="Iceberg: a catalog points to the table's current metadata, and a commit swaps that pointer. Delta Lake: by default, a numbered log beside the data, readable without a separate metastore. Hudi: a timeline of actions kept with the table. Under each, the data files, usually Parquet."
       panels={panels}
       wires={wires}
     />

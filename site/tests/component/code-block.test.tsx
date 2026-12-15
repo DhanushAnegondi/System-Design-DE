@@ -107,7 +107,7 @@ describe("/kit/c12/", () => {
     await act(async () => {});
     expect(document.querySelectorAll("pre")).toHaveLength(1);
     expect(document.querySelector('[data-parity-state="json"]')).not.toBeNull();
-    expect(pre().textContent).toContain('"snapshot_id": 1673427146111657993,');
+    expect(pre().textContent).toContain('"snapshot_id": 723826201028350323,');
     expect(texts("[data-emphasis]")).toEqual(["155"]);
     expect(texts("[data-key]")).toHaveLength(16);
   });

@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import parts from "@/components/stages/delete-a-user-everywhere";
 import * as data from "@/components/stages/delete-a-user-everywhere/data";
-import { at, DEADLINE, failSafeEnds, kafkaRemoved, logDeletedBy, openAtOnce, perRequestChecks, plusDays, reachesRetention, REQUEST, requestsADay, requestsAMonth, restoreEnds, stamp } from "@/components/stages/delete-a-user-everywhere/rules";
+import { at, DEADLINE, failSafeEnds, kafkaRemoved, logDeletedBy, openAtOnce, perRequestChecks, plusDays, reachesRetention, REQUEST, requestsADay, requestsAMonth, lastBackupGoes, restoreEnds, stamp } from "@/components/stages/delete-a-user-everywhere/rules";
 import { CAPTIONS, FRAMES, trace } from "@/components/stages/delete-a-user-everywhere/scenes";
 import { DEEP_DIVE } from "@/components/page/sources-deep-dive";
 import { placeTiers } from "@/components/preview/layout";
@@ -85,6 +85,8 @@ describe("delete a user everywhere", () => {
     expect(stamp(failSafeEnds(at(3, 1, 10, 10), 90))).toBe("6 June 10:10");
     expect(failSafeEnds(at(3, 1, 10, 10), 90)).toBeGreaterThan(DEADLINE);
     expect(stamp(restoreEnds(at(3, 1, 10, 2), 14))).toBe("15 March 10:02");
+    // The 1 March 03:00 backup holds u42 until the window passes the next backup: 2 March 03:00 + 14 days.
+    expect(stamp(lastBackupGoes(at(3, 1, 10, 2), 14, 3))).toBe("16 March 03:00");
     expect(stamp(plusDays(at(3, 1, 11, 0), 14))).toBe("15 March 11:00");
     expect(stamp(reachesRetention(REQUEST, 14))).toBe("15 March 10:00");
     expect(stamp(logDeletedBy(REQUEST, 14))).toBe("18 March 10:00");
@@ -112,8 +114,8 @@ describe("delete a user everywhere", () => {
       ["open: waiting for loads that started before 10:00", "hidden: app database, cache, search 10:02; lake 10:05; Snowflake tables and copies 10:10", "cache key deleted again 10:12 and checked 10:22; vacuum by 10:30", ["request", "gone", "next"]],
       ["closed: no earlier load is still running (assumed); the rider is told it is hidden", "removed: the app database's old versions, after the transactions open at 10:02 have ended", "2 March: raw files rewritten, persisted query results gone", ["request", "gone", "next"]],
       ["closed: daily checks run for every copy", "removed: raw files rewritten, old versions deleted by id; persisted query results gone", "7 March lake files, 9 March Fail-safe; Kafka events not before 8 March", ["request", "gone", "next"]],
-      ["closed: daily checks run for every copy", "removed: lake table files 7 March 02:00, Fail-safe ended 9 March 10:10", "15 March: Kafka, database backups, search snapshots", ["gone", "next"]],
-      ["closed: daily checks run for every copy", "removed: Kafka events for a last event at 09:59 by 10:05, backups 10:02, search snapshots 11:00", "18 March 10:00: application logs", ["gone", "next"]],
+      ["closed: daily checks run for every copy", "removed: lake table files 7 March 02:00, Fail-safe ended 9 March 10:10", "15 and 16 March: Kafka, search snapshots, database backups", ["gone", "next"]],
+      ["closed: daily checks run for every copy", "removed: Kafka events (last at 09:59) by 10:05, search snapshots 11:00, backups 16 March 03:00", "18 March 10:00: application logs", ["gone", "next"]],
       ["closed: daily checks run for every copy", "removed: application logs, the last clock of a deletable copy", "the checks, until the daily margin has passed", ["gone", "next"]],
       ["complete: the rider is told again; the record keeps the id, dates and outcomes", "every deletable copy is removed and verified; query history is the exception", "none: query history stays shown for one year, an exception with an owner", ["request", "gone", "next"]],
     ] as const;
@@ -134,7 +136,7 @@ describe("delete a user everywhere", () => {
 
   it("words each caption in one short line, with a named peak and the settled step", () => {
     expect(CAPTIONS[0]).toBe("1 March 10:00. The account is closed to new writes and u42 goes on the deletion list.");
-    expect(CAPTIONS[5]).toBe("15 March. Three clocks end on one day: Kafka, database backups and the search snapshots.");
+    expect(CAPTIONS[5]).toBe("15 and 16 March. Kafka, old search snapshots and database backups reach their clocks.");
     expect(CAPTIONS[7]).toBe("Complete: about 18 March plus the check margin, 13 days before the 31 March deadline.");
     expect(trace.phases.map((p) => p.label)).toEqual(["Hidden", "Clocks run", "Complete"]);
     // MI-3: a caption is at most 90 characters, a box value at most 100, so each fits 3 lines on a phone.
@@ -164,10 +166,11 @@ describe("delete a user everywhere", () => {
     expect(noStep.map((r) => r[0])).toEqual(["Query history, results"]);
     expect(groups.flat().length - noStep.length).toBe(14);
     expect(groups[0][2]).toEqual(["Cache", "Delete the profile key at once and again one TTL later", "The TTL, 10 minutes", "The key is not found"]);
+    expect(groups[0][3]).toEqual(["Search index, snapshots", "Delete by id, rebuild from the app database, then drop the old index", "14 days from the last snapshot of the old files", "No hit by id, old index gone and its snapshots expired"]);
     expect(groups[1][0][2]).toBe("Two 168 hour periods, plus a 5 minute check and a 1 minute delay");
   });
 
-  it("gives u42's clock table five rows that end on 18 March, and the table of what is recorded", () => {
+  it("gives u42's clock table six rows that end on 18 March, and the table of what is recorded", () => {
     render(
       <>
         <data.Clocks />
@@ -176,10 +179,11 @@ describe("delete a user everywhere", () => {
       </>,
     );
     const clocks = cells(/when each clock for u42 ends/);
-    expect(clocks.map((r) => r[0])).toEqual(["1 March, 10:02 to 10:30", "2 March", "7 to 9 March", "15 March", "18 March"]);
+    expect(clocks.map((r) => r[0])).toEqual(["1 March, 10:02 to 10:30", "2 March", "7 to 9 March", "15 March", "16 March", "18 March"]);
     expect(clocks[0][1]).toBe("Hidden: app database, cache and search index 10:02, lake 10:05, warehouse 10:10. Cache key again 10:12. Vacuum by 10:30");
-    expect(clocks[3][1]).toBe("Kafka by about 10:05. Backup restore window 10:02. Search snapshots 11:00");
-    expect(clocks[4][1]).toBe("Application logs by 10:00, the last clock of a deletable copy");
+    expect(clocks[3][1]).toBe("Kafka by about 10:05. Restores to before the delete end 10:02. Last snapshot of old search files expires by 11:00");
+    expect(clocks[4][1]).toBe("The 1 March 03:00 database backup, the last with u42 as a live row, goes from 03:00");
+    expect(clocks[5][1]).toBe("Application logs by 10:00, the last clock of a deletable copy");
     expect(cells(/What the design records/).map((r) => r[0])).toEqual(["registry (a file)", "deletion_list", "erasure_requests", "erasure_copies", "export_registry"]);
     expect(cells(/What to do with the data/).map((r) => r[0])).toHaveLength(3);
   });
@@ -208,11 +212,11 @@ describe("delete a user everywhere", () => {
       "deleting is hiding in the first copy and waiting for a clock in every other one", "The registry holds 15 copies", "14 have a step and a check", "about 283 are open at once",
       "the release check fails a change", "the only writer of erasure_copies", "A store that appears later is checked in","Rider ids are never reused",
       "The list lives in the control tier's own store", "A second email about the same id is attached to the open request", "never as removed", "Query history is not in the table",
-      "after every transaction open at the delete has ended", "not that the bytes are overwritten", "A stalled slot is therefore a copy with no clock", "log.retention.hours", "log.roll.hours",
+      "after every transaction open at the delete has ended", "not that the bytes are overwritten", "not proof of erasure", "a later backup can still hold its bytes", "A stalled slot is therefore a copy with no clock", "log.retention.hours", "log.roll.hours",
       "removed by about 15 March 10:05 (our reading) and no earlier than 8 March 09:59", "a consumer lag alert is set under 24 hours", "delete.retention.ms", "an old version goes only by a delete by version id",
       "Fail-safe ends 8 days later, on 9 March at 10:10", "6 June", "MIN_DATA_RETENTION_TIME_IN_DAYS", "no Snowflake Backup covers rider tables", "defaults to ignore", "invalidate",
       "because a clone is writable and independent of its source","gone by 2 March at 10:10", "never by email",
-      "the app's request timeout is under 10 minutes", "at 10:12", "Deleting from the search index is our own step", "(assumed). All domains take automated snapshots", "336", "15 March at 11:00", "never verified, until they confirm", "15 March at 10:02",
+      "the app's request timeout is under 10 minutes", "at 10:12", "A search can confirm it is hidden", "switches readers to it and drops the old index", "last snapshot that holds its files", "15 March at 11:00", "never verified, until they confirm", "15 March at 10:02", "16 March at 03:00", "reads it from there",
       "none is kept past the deadline with rider data", "delete the key", "deleted by 18 March at 10:00", "deleted by 3 April at 10:00", "a random token", "assumed for 7 years", "unverified, never no rows",
       "which is why the check on application logs leaves out the job's own log group", "deleted by 4 April", "repeats that delete, which changes nothing", "closed entries at least as long as the longest restore window",
       "is not volume but a setting", "2,833",
@@ -227,10 +231,10 @@ describe("delete a user everywhere", () => {
     expect(page()).not.toMatch(/<CodeCard|<[A-Za-z]*Sql /);
   });
 
-  // Batch 34 fix: "closed" is not "removed". Kafka, the log, backups, snapshots and logs answer a read by id until their clocks end.
+  // Retained copies still have clocks after the request closes.
   it("says closed is not removed, links the neighbours and names the KMS wait", () => {
     const text = plain();
-    expect(text).toContain("Closed is not removed: raw files go on the next daily run, and Kafka, the database log, backups, snapshots and logs hold the data until their clocks end");
+    expect(text).toContain("The old search index, Kafka, the database log, backups, snapshots and logs can still hold the data after closure");
     expect(text).toContain("hidden in every copy we delete from at once and when the last clock ends");
     expect(text).not.toMatch(/hidden everywhere/);
     expect(text).toContain("A long running Time Travel query delays moving data into Fail-safe until it completes");

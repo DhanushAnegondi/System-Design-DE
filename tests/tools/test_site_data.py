@@ -28,7 +28,7 @@ TRACES = ["concept-commit", "concept-commit-overwrite", "question-loads", "quest
 STEP_02 = "views/captured/iceberg/idempotent/step_02_load_0001"
 EDD = (
     "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/"
-    "00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet"
+    "00000-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.parquet"
 )
 
 
@@ -95,8 +95,8 @@ def test_every_reference_of_every_trace_has_a_view(out: Path) -> None:
 
 def test_snapshot_ids_in_json_views_are_strings_with_exact_digits(out: Path) -> None:
     metadata = load(out / STEP_02 / "metadata.json")
-    assert metadata["current-snapshot-id"] == "1673427146111657993"
-    assert metadata["snapshots"][0]["snapshot-id"] == "1673427146111657993"
+    assert metadata["current-snapshot-id"] == "723826201028350323"
+    assert metadata["snapshots"][0]["snapshot-id"] == "723826201028350323"
     assert isinstance(metadata["last-updated-ms"], int)  # below 2^53: stays a number
 
     def numbers(value: Any) -> list[int]:
@@ -122,8 +122,8 @@ def test_rows_view_holds_the_first_eight_rows_as_trace_rows(out: Path) -> None:
     assert re.fullmatch(r"\d+\.\d\d", view["rows"][0]["amount"])
     assert view["rows"][0]["updated_at"].endswith("Z")
     short = EDD.replace(
-        "2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274",
-        "2026-11-24/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a",
+        "2026-11-23/00000-0-60666c27-fc30-4a04-9cd7-a6872a5af77b",
+        "2026-11-24/00000-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb",
     )
     small = load(out / f"views/rows/{short}.json")
     assert (small["total"], len(small["rows"])) == (3, 3)
