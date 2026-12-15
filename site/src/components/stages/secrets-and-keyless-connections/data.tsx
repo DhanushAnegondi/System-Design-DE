@@ -24,7 +24,7 @@ export const RotationChoice = () => (
     caption="Which rotation"
     rows={[
       rotates("single user", "logins are one-off or typed by a person, and the program retries a failed sign-in", "a short window of refused new connections, longer if rotation stops"),
-      rotates("alternating users", "a service must keep connecting", "a second user whose permissions must match; one rotation does not retire the old password"),
+      rotates("alternating users", "a service must keep connecting", "a second user whose permissions must match, and a stored superuser login to clone it; one rotation does not retire the old password"),
     ]}
   />
 );

@@ -19,7 +19,7 @@ Six words carry the whole page:
 - **Base file**: a file holding full records, for example in Parquet format.
 - **Log file**: a side note holding changes to a base file.
 - **File group**: the files that hold one set of records over time, under one file ID.
-- **File slice**: one version of a file group, made of a base file and its log files.
+- **File slice**: one version of a file group, usually a base file and its log files.
 - **Timeline**: the table's diary of everything done to it.
 
 </section>
@@ -38,7 +38,7 @@ Readers do not see a write that failed half way. <Cite id="hudi--failed-writes-i
 
 <h3 className="mt-8 text-name">Where a ride lives</h3>
 
-Inside a partition, a section of the table such as one day, records are split into file groups, each with a file ID. A file group holds file slices. <Cite id="hudi--file-groups-slices" /> A slice has one base file, plus the log files from commits that completed before the next base file was requested. <Cite id="hudi--slice-base-and-logs" />
+Inside a partition, a section of the table such as one day, records are split into file groups, each with a file ID. A file group holds file slices. <Cite id="hudi--file-groups-slices" /> A slice has one base file, plus the log files from commits that completed before the next base file was requested. <Cite id="hudi--slice-base-and-logs" /> On merge-on-read, an index that can index log files lets new records go straight to logs, so a slice can start with logs alone. <Cite id="hudi--mor-inserts-to-logs" />
 
 So a refund never has to touch the whole table, only the file group that holds that ride.
 
@@ -53,7 +53,7 @@ With copy-on-write, an update or delete creates a new base file in the file grou
 <h3 className="mt-8 text-name">Two ways to read</h3>
 
 - A **snapshot query** sees the table as of the latest completed action. <Cite id="hudi--snapshot-latest-completed" />
-- A **read-optimized query**, on merge-on-read, reads base files only, so it can be behind. In Hudi's example it does not see data written after the last compaction. <Cite id="hudi--read-optimized-older" />
+- A **read-optimized query**, on merge-on-read, reads base files only, so it can be behind and can miss new records that are still only in logs. In Hudi's example it does not see data written after the last compaction. <Cite id="hudi--read-optimized-older" />
 
 **Compaction** merges logs into a new base file. It applies to merge-on-read only, is first scheduled as a plan on the timeline, and completes as a COMMIT. <Cite id="hudi--compaction-mor-only hudi--compaction-schedule-then-execute hudi--compaction-completes-as-commit" />
 

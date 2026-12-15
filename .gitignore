@@ -19,3 +19,4 @@ results/review-debt/shots*/
 
 # per-worker dev build folders
 site/.next-*/
+.claude/

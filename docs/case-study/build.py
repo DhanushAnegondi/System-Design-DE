@@ -3,6 +3,7 @@
 Run: uv run python docs/case-study/build.py [--out PATH] [--dir FOLDER]
 Exit 1, naming the module, when a figure file or an in-page link target is missing.
 """
+
 import argparse
 import html
 import re
@@ -17,13 +18,17 @@ MOD = re.compile(r"^\d\d-.*\.md$")
 CSS = """
 :root{--ground:#fff;--ink:#232327;--muted:#6b6b73;--edge:#a4a4ac;--lo:#e0e0e4;--divider:#e0e0e4;
 --accent:#6D28D9;--accent-tint:#F1EEFC;--code:#f4f4f6;--s:4px}
-@media (prefers-color-scheme:dark){:root{--ground:#0b0b0d;--ink:#f3f3f5;--muted:#8e8e97;--edge:#6f6f78;
+@media (prefers-color-scheme:dark){:root{--ground:#0b0b0d;--ink:#f3f3f5;--muted:#8e8e97;\
+--edge:#6f6f78;
 --lo:#2b2b30;--divider:#1d1e24;--accent:#b3a6ff;--accent-tint:#1d1b2e;--code:#16161a}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.6 'Bricolage Grotesque',system-ui,sans-serif}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.6 'Bricolage Grotesque',\
+system-ui,sans-serif}
 code,pre{font-family:'DM Mono',ui-monospace,monospace;font-size:.875em}
-.layout{display:grid;grid-template-columns:288px minmax(0,1fr);gap:48px;max-width:1280px;margin:0 auto;padding:0 24px}
-nav.toc{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:24px 0;font-size:14px}
+.layout{display:grid;grid-template-columns:288px minmax(0,1fr);gap:48px;max-width:1280px;\
+margin:0 auto;padding:0 24px}
+nav.toc{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:24px 0;\
+font-size:14px}
 nav.toc summary{display:none}
 nav.toc ul{list-style:none;margin:0;padding:0}
 nav.toc li.mod{margin-top:16px;font-weight:600}
@@ -40,7 +45,8 @@ img{max-width:100%;height:auto;border:1px solid var(--lo)}
 code{background:var(--code);padding:0 4px;overflow-wrap:anywhere}
 pre{background:var(--code);padding:16px;overflow:auto;border:1px solid var(--lo)}
 pre code{padding:0;background:none;overflow-wrap:normal}
-blockquote{margin:16px 0;padding:4px 16px;border-left:3px solid var(--accent);background:var(--accent-tint)}
+blockquote{margin:16px 0;padding:4px 16px;border-left:3px solid var(--accent);\
+background:var(--accent-tint)}
 .tablewrap{overflow-x:auto;margin:16px 0;border:1px solid var(--lo)}
 table{border-collapse:collapse;font-size:.9rem;min-width:100%}
 th,td{padding:8px 12px;border-bottom:1px solid var(--lo);text-align:left;vertical-align:top}
@@ -54,8 +60,10 @@ nav.toc summary{display:block;cursor:pointer;font-weight:600}
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 """
 
-FONTS = ("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600"
-         "&family=DM+Mono&display=swap")
+FONTS = (
+    "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600"
+    "&family=DM+Mono&display=swap"
+)
 
 
 def slug(text: str) -> str:
@@ -106,7 +114,7 @@ def build(folder: Path, out: Path) -> int:
         parsed.append((p.stem, title, tokens, ids))
     all_ids = {stem: ids for stem, _, _, ids in parsed}
 
-    for stem, _, tokens, ids in parsed:
+    for stem, _, tokens, _ in parsed:
         for t in tokens:
             for c in t.children or []:
                 if c.type == "image":
@@ -131,15 +139,18 @@ def build(folder: Path, out: Path) -> int:
         return 1
 
     toc, body = [], []
-    for stem, title, tokens, ids in parsed:
+    for stem, title, tokens, _ in parsed:
         toc.append(f'<li class="mod"><a href="#{stem}">{html.escape(title)}</a></li>')
         for t in tokens:
             if t.type == "heading_open" and t.tag == "h2":
-                toc.append(f'<li class="sub"><a href="#{t.attrGet("id")}">{html.escape(t.meta["text"])}</a></li>')
-        body.append(f'<section class="module" id="{stem}">\n{md.renderer.render(tokens, md.options, {})}</section>')
+                anchor, text = t.attrGet("id"), html.escape(t.meta["text"])
+                toc.append(f'<li class="sub"><a href="#{anchor}">{text}</a></li>')
+        rendered = md.renderer.render(tokens, md.options, {})
+        body.append(f'<section class="module" id="{stem}">\n{rendered}</section>')
 
     page = f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">\
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Case study</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="{FONTS}">
 <style>{CSS}</style></head><body><div class="layout">
@@ -149,7 +160,8 @@ def build(folder: Path, out: Path) -> int:
 <main>
 {chr(10).join(body)}
 </main></div>
-<script>if(matchMedia('(max-width:900px)').matches){{document.querySelector('nav.toc details').open=false}}</script>
+<script>if(matchMedia('(max-width:900px)').matches){{\
+document.querySelector('nav.toc details').open=false}}</script>
 </body></html>
 """
     out.write_text(page, encoding="utf-8")
@@ -186,6 +198,3 @@ if __name__ == "__main__":
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     sys.exit(build(a.dir, a.out or a.dir / "case-study.html"))
-
-
-

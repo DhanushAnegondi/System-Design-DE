@@ -1,8 +1,8 @@
 {
   "location": "warehouse/idempotent/db/orders",
-  "table-uuid": "579d375c-e826-4dda-bd68-7d3da49e730a",
-  "last-updated-ms": 1795669890785,
-  "last-column-id": 12,
+  "table-uuid": "f4cd1d20-1d05-46ca-9cc7-a025445e155d",
+  "last-updated-ms": 1797287351000,
+  "last-column-id": 13,
   "schemas": [
     {
       "type": "struct",
@@ -77,6 +77,12 @@
           "id": 12,
           "name": "_extracted_at",
           "type": "timestamptz",
+          "required": false
+        },
+        {
+          "id": 13,
+          "name": "counted",
+          "type": "boolean",
           "required": false
         }
       ],

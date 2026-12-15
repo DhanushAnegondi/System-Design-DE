@@ -107,7 +107,7 @@ Order by event time and then event ID. Rows that tie on the ordering columns are
 
 Reread the visits close enough to a new event to touch it, however long ago they started.
 
-For each rider, that means visits that end later than the earliest new time minus 10 minutes, and start earlier than the latest new time plus 10 minutes. We then rebuild every event from the earliest of those visits to the latest, together with the new ones.
+For each rider, that means visits that end later than the earliest new time minus 10 minutes, and start earlier than the latest new time plus 10 minutes. We then rebuild every event from the earliest of those visits to the latest, together with the new ones. With two new events far apart, that also rebuilds the visits between them, which neither touched.
 
 That stretch is the **recompute window**. A fixed rule such as "reread the last hour" would cut a longer visit in half. Here is our rule as a query, where `changed` holds the rider and time of each new event:
 
@@ -166,14 +166,16 @@ All three ways are reasonable, each for a different need.
 
 The trade is simple to say. A stream answers sooner and has to decide when to stop waiting. A batch can reread, and pays for the rereading on each run.
 
-In our design a Snowflake task reads new rows from an append-only stream on the events table. <Cite id="snowflake--stream-append-only-type" /> It reads them in one explicit transaction, so its statements see the same rows, and the stream moves forward on commit. <Cite id="snowflake--stream-explicit-transaction-same-records snowflake--stream-advance-on-commit" /> That stream only tracks inserts, so erasures need their own path to the task.
+In our design a scheduled Snowflake task reads new events through a **stream**: a saved position in the events table's changes, like a bookmark. Ours is append-only, so it shows inserted rows only. <Cite id="snowflake--stream-append-only-type" /> A plain `SELECT` from the stream does not move the bookmark, even inside a transaction. <Cite id="snowflake--stream-select-does-not-advance" /> So the task opens one transaction, copies the stream's rows into a staging table with `INSERT … SELECT`, and rebuilds the affected visits from that table. Its statements see the same rows, and the commit moves the bookmark. <Cite id="snowflake--stream-dml-consumes-all snowflake--stream-explicit-transaction-same-records snowflake--stream-advance-on-commit" /> Because the stream sees inserts only, erasures reach the task another way.
+
+The events table keeps every delivery, and a standard Snowflake table does not enforce a primary key. <Cite id="snowflake--constraints-not-enforced" /> So when the task rereads a rider's window, it takes the first delivery of each event ID by load time and leaves out events sent to review.
 
 ### What breaks, and how you notice
 
 Each of these can look like a normal day until somebody compares numbers.
 
 - **A stale visit after a late event joins two.** Notice it when events counted in visits no longer equal events stored. Repair by deleting and rewriting the affected visits in one transaction.
-- **A client that never goes quiet.** The oldest open visit gets older and state grows. <Heartbeat /> We cap a visit at an assumed 4 hours, with our own state logic.
+- **A client that never goes quiet.** The oldest open visit gets older and state grows. <Heartbeat /> We cap a visit at an assumed 4 hours, with our own state logic. The batch query needs the same cap; the SQL above leaves it out to stay short. Without it, reports disagree with the live view, and every run rereads that rider's whole history.
 - **A quiet input holds results back.** A stream waits for newer events to move its watermark, so the last visits can stay unwritten. Alert when the newest written visit falls far behind the newest event.
 - **A duplicate inflates counts.** Notice it by counting events per event ID. Repair by keying events on that ID and rebuilding those visits.
 

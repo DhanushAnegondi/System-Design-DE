@@ -40,7 +40,7 @@ A trigger is code the database runs by itself. Here a `BEFORE` trigger sets `upd
 
 Money is `numeric`, the Postgres type for exact amounts. <Cite id="postgres--numeric-for-money" /> Times are `timestamp with time zone`, stored as UTC. <Cite id="postgres--timestamptz-stored-utc" />
 
-**Target, `db.orders`:** one row per `order_id`, the latest state as of the last load: the source columns plus `_load_id` and `_extracted_at`. It is partitioned by `day(placed_at)`: rows are grouped by the day the order was placed. Placement time never changes here, so an order's updates stay in one day. <Cite id="iceberg--transform-day" /> The naive load writes a second table with the same shape, `db.orders_naive`.
+**Target, `db.orders`:** one row per `order_id`, the latest state as of the last load: the source columns plus `_load_id`, `_extracted_at` and `counted`, which says whether the order counts under the rule for its day. It is partitioned by `day(placed_at)`: rows are grouped by the day the order was placed. Placement time never changes here, so an order's updates stay in one day. <Cite id="iceberg--transform-day" /> The naive load writes a second table with the same shape, `db.orders_naive`.
 
 <SampleRows />
 
@@ -68,7 +68,9 @@ The diagram at the top also shows the naive load, which appends every extract.
 
 An Airflow cron data-interval timetable runs hourly and passes the completed hour's start and end to the extract. The extract moves the start back by the overlap and keeps the end exclusive. <Cite id="airflow--cron-data-interval-timetable" /> <Cite id="airflow--data-interval" />
 
-Do not use a bare `@hourly`. <Cite id="airflow--schedule-hourly" /> In Airflow 3 a bare cron string defaults to a trigger timetable with a zero-width interval, so the window selects no rows. <Cite id="airflow--bare-cron-trigger-timetable" />
+Catchup is off by default, so after a pause or a scheduler outage the missed hours would get no run. Set `catchup=True` and `max_active_runs` to 1: every missed hour then gets its own run, one at a time. A failed hour stays unread until its run is cleared and succeeds. <Cite id="airflow--catchup-off-by-default" /> <Cite id="airflow--catchup-true-creates-missed" /> <Cite id="airflow--max-active-runs-per-dag" />
+
+Do not use a bare `@hourly`. <Cite id="airflow--schedule-hourly" /> In Airflow 3 a bare cron string defaults to a trigger timetable with a zero-width interval. With our overlap, each run would then read only the 10 minutes before its tick and skip the other 50. <Cite id="airflow--bare-cron-trigger-timetable" />
 
 <h3 className="mt-8 text-name">2. Extract</h3>
 
@@ -96,7 +98,7 @@ If that bound is broken, every run can succeed while a change stays missing. So 
 
 <h3 className="mt-8 text-name">4. Load</h3>
 
-The first load appends (adds rows) to the empty table. Later loads upsert with PyIceberg, the Python library for Iceberg: a row whose `order_id` is already there is updated, and a new one is inserted. <Cite id="pyiceberg--upsert" /> <Cite id="pyiceberg--upsert-join-columns" />
+Every load, the first one too, upserts with PyIceberg, the Python library for Iceberg: a row whose `order_id` is already there is updated, and a new one is inserted. An append is not safe even for the first load: a retry of it would store every order twice. <Cite id="pyiceberg--upsert" /> <Cite id="pyiceberg--upsert-join-columns" />
 
 The pipeline applies "only if newer" itself: keep the latest row per `order_id` in the batch, drop rows no newer than the table's copy, and skip the write if none are left. <Cite id="pyiceberg--upsert-condition" />
 
@@ -110,7 +112,7 @@ The naive load only appends. <Cite id="pyiceberg--append" /> An append only adds
 
 <h3 id="quality" className="mt-8 text-name">Quality checks</h3>
 
-Each check is a SQL query run on the loaded tables.
+Each check is a SQL query run on the loaded tables. Totals, the row diff and the per-day split read only the rows that count.
 
 The number matches its name in the results.
 
@@ -136,11 +138,11 @@ A snapshot is a record of the table at one moment. Old snapshots can be removed 
 
 <Snapshots />
 
-**A trap: alerting on every snapshot that lost rows.** Here that rule fires once, on the delete half of the backfill's overwrite. It is a false alarm. Judge the snapshot a commit leaves current. <Cite id="pyiceberg--overwrite-snapshot-count" />
+**A trap: alerting on every snapshot that lost rows.** The delete half of any overwrite trips this rule: the backfill's, and the first snapshot of each upsert that updates rows. In this log it fires once only because older snapshots have expired. Each is a false alarm. Judge the snapshot a commit leaves current. <Cite id="pyiceberg--overwrite-snapshot-count" />
 
 A rerun that changes nothing writes no snapshot, so this log cannot tell a quiet hour from a dead job.
 
-Keep a run table with one row per load, and alert on the age of the last success.
+Keep a run table with one row per load. Alert on the age of the last success, and on every hour whose run failed, since a later success does not read it.
 
 </section>
 
@@ -152,13 +154,13 @@ Keep a run table with one row per load, and alert on the age of the last success
 
 The naive load appends all of it. The idempotent load finds nothing newer and writes nothing.
 
-**Backfill** (loading a past period again): the corrected day drops some orders. The naive load appends the corrected rows beside the old ones. The idempotent load overwrites that day: matching data is deleted, then the new rows are appended. <Cite id="pyiceberg--overwrite-filter" />
+**Backfill** (loading a past period again): under the corrected rule some orders of that day no longer count. The naive load appends the day's rows again beside the old ones. The idempotent load overwrites that day: matching data is deleted, then every order of the day is appended, the excluded ones with `counted` false. They stay as rows, so replaying an older batch cannot insert them again. <Cite id="pyiceberg--overwrite-filter" />
 
 <Results />
 
 Two "fail" results are expected:
 
-- **Row diff (030), idempotent load, after the backfill: 6 rows**, all `missing_in_target`. They are the orders the corrected day leaves out (cancelled within an hour of placement), and the source still has them. Proposed: compare against a source filtered by the same rule.
+- **Row diff (030), idempotent load, after the backfill: 6 rows**, all `missing_in_target`. They are the orders the corrected rule no longer counts (cancelled within an hour of placement). The table keeps them with `counted` false, and the source still has them. Proposed: compare against a source filtered by the same rule.
 - **Duplicate input keys (050), at the rerun, both loads:** `ord_5012` appears twice. The replay added the second copy to the extract file both loads read. It checks the input, not the load, and after the backfill there is no hourly extract to check.
 
 </section>
@@ -176,7 +178,7 @@ The next window starts early. A refund dated shortly before the last cutoff is e
 - Keep each batch, by window.
 - Keep a bookmark of the last window published (a watermark). Move it only after the target commit succeeds.
 - Run one writer at a time per day of data.
-- Give hourly loads and backfills the same eligibility rule. Otherwise a wide extract reinserts an excluded order, because the merge accepts a key the target lacks.
+- Keep the newest version of every order, excluded ones too, with a flag that says whether it counts, and filter on the flag in the report, as the backfill here does. A load that drops excluded orders instead lets a replay of an older batch reinsert one, because the merge accepts a key the target lacks.
 
 A wider window recovers a late update only if the source still shows it and its version wins. The trigger's rising stamp makes the latest version of a row win.
 
@@ -187,7 +189,7 @@ The same assumptions with 100 times the orders. The shape changes from hourly po
 <ScaleEstimates />
 
 - **Capture changes, do not poll.** Polling means asking the table again and again what changed. Change data capture reads the changes from the database's log instead: Postgres can decode that log into a stream of changes. In this design a log capture service sends inserts, updates and deletes to Kafka, which stores streams of events. A query on `updated_at` cannot return a deleted row. <Cite id="postgres--logical-decoding-wal" />
-- **Keep each order in order.** Kafka splits a stream into partitions, each an ordered log. Use `order_id` as the event's key and have every producer pick the partition by the same hash of it. <Cite id="kafka--producer-default-partitioner" /> <Cite id="kafka--client-murmur2-random" /> In our design no producer names a partition, sets `partitioner.ignore.keys` or plugs in its own partitioner; each can send one order to different partitions. <Cite id="kafka--partitioner-ignore-keys" /> <Cite id="kafka--custom-partitioner" /> Adding partitions can move a key too. <Cite id="kafka--adding-partitions-remaps-keys" /> To change the count, we would stop the producers, let the consumers finish the old topic, then restart on a new one.
+- **Keep each order in order.** Kafka splits a stream into partitions, each an ordered log. Use `order_id` as the event's key and have every producer pick the partition by the same hash of it. <Cite id="kafka--producer-default-partitioner" /> <Cite id="kafka--client-murmur2-random" /> Our producers never name a partition, set `partitioner.ignore.keys` or add their own partitioner: any of these can split one order across partitions. <Cite id="kafka--partitioner-ignore-keys" /> <Cite id="kafka--custom-partitioner" /> Adding partitions can move a key too. <Cite id="kafka--adding-partitions-remaps-keys" /> To change the count, we would stop the producers, let the consumers finish the old topic, then restart on a new one.
 - **Use a streaming engine.** Flink, a stream processing engine, has an Iceberg writer that can upsert by key into a table in format version 2. <Cite id="iceberg--flink-upsert-primary-key" />
 - **Mind the key.** On a partitioned table the partition's source column must be part of it, so here the key is (`order_id`, `placed_at`). That relies on `placed_at` never changing. <Cite id="iceberg--flink-upsert-partition-equality" />
 - **Commit rate.** Flink commits to Iceberg after a successful checkpoint (a saved recovery point). The checkpoint interval sets the expected pace. Watch for successful checkpoints that do not produce an Iceberg commit. <Cite id="iceberg--flink-commit-after-checkpoint" /> <Cite id="iceberg--flink-commit-can-fail" />
@@ -217,7 +219,7 @@ Answer first, then open the answer.
 
 <Reveal question="1. The Iceberg commit succeeds but the worker crashes before recording progress. What do you replay, and how do you tell whether the retry changed the table?">
 
-Replay the kept batch for that window. The merge drops rows that are not newer and skips the write if none are left. Compare the current snapshot id before and after: unchanged means nothing was written. A rerun of `load_0003` wrote nothing. The first load is an append, so retrying that one safely needs the merge instead.
+Replay the kept batch for that window. The merge drops rows that are not newer and skips the write if none are left. Compare the current snapshot id before and after: unchanged means nothing was written. A rerun of `load_0003` wrote nothing. The first load merges too, so retrying it is safe. Had it appended, a retry would store every order twice.
 
 </Reveal>
 

@@ -59,16 +59,16 @@ const STEPS: readonly { title: string; caption: string; phase: string; frame: Fr
     frame: {
       request: "closed: daily checks run for every copy",
       gone: "removed: lake table files 7 March 02:00, Fail-safe ended 9 March 10:10",
-      next: "15 March: Kafka, database backups, search snapshots",
+      next: "15 and 16 March: Kafka, search snapshots, database backups",
     },
   },
   {
     title: "Three clocks",
-    caption: "15 March. Three clocks end on one day: Kafka, database backups and the search snapshots.",
+    caption: "15 and 16 March. Kafka, old search snapshots and database backups reach their clocks.",
     phase: "clocks",
     frame: {
       request: "closed: daily checks run for every copy",
-      gone: "removed: Kafka events for a last event at 09:59 by 10:05, backups 10:02, search snapshots 11:00",
+      gone: "removed: Kafka events (last at 09:59) by 10:05, search snapshots 11:00, backups 16 March 03:00",
       next: "18 March 10:00: application logs",
     },
   },

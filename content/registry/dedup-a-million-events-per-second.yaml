@@ -1,0 +1,59 @@
+title: 'A collector fleet sends 1M events/s and 2% are repeats. Design a pipeline that counts each logical event once through retries, replays and restarts.'
+summary: 'Size exact keyed state, measure what an hourly Bloom filter drops, and make the downstream write idempotent.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- kafka--producer-app-resends-not-deduplicated
+- flink--default-state-backend-hashmap
+- flink--dedup-rocksdb-local-state
+- flink--dedup-rocksdb-managed-memory
+- flink--dedup-ttl-timestamp-bytes
+- flink--dedup-ttl-last-write-timestamp
+- flink--key-groups-max-parallelism
+- flink--dedup-default-max-parallelism
+- flink--max-parallelism-cannot-change
+- kafka--same-key-same-partition
+- kafka--adding-partitions-remaps-keys
+- flink--dedup-ttl-processing-time
+- flink--dedup-ttl-on-write
+- flink--dedup-ttl-hidden-expired
+- flink--dedup-ttl-background-cleanup
+- flink--dedup-ttl-periodic-compaction
+- flink--dedup-rocksdb-incremental
+- flink--dedup-rocksdb-bloom-filter-off
+- postgres--on-conflict-do-nothing
+- postgres--unique-on-partitioned-table
+- postgres--pg19-drop-partition-faster
+- flink--dedup-rocksdb-native-metrics-off
+- flink--dedup-ttl-longer-on-restore
+- flink--dedup-ttl-config-not-in-checkpoint
+- flink--dedup-allow-non-restored-state
+- flink--dedup-checkpoint-restore
+- flink--kafka-sink-exactly-once-transaction
+- flink--dedup-kafka-sink-read-committed-no-duplicates
+- flink--kafka-sink-visibility-delay
+- flink--dedup-local-recovery-off
+- iceberg--operation-append
+- iceberg--readers-consistent-snapshot
+components: [C2, C5]
+versions: {flink: '2.3', kafka: '4.4', postgres: '19', iceberg: '1.12.0'}
+evidence: docs
+related:
+- windowed-deduplication
+- idempotency-keys
+- kafka-delivery-guarantees
+- flink-state-checkpoints
+- exactly-once-kafka-to-warehouse
+- hyperloglog-distinct-counts
+listing:
+  media:
+    src: /stills/dedup-a-million-events-per-second.png
+    alt: An event keeps its ID through routing, expiry and the durable keyed write
+architecture:
+  id: dedup-a-million-events-per-second
+prompt_type: Design from scratch
+pattern: Streaming deduplication
+format: Deep dive
+minutes: 25

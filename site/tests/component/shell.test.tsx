@@ -144,3 +144,27 @@ describe("the header on a phone", () => {
     expect(within(header).getByText("0 of 1 read")).toBeTruthy();
   });
 });
+
+describe("what the menu leaves out of a page until it is wanted", () => {
+  it("draws a folded section's rows when it is first unfolded and keeps them after folding", async () => {
+    render(<BranchedMenu sections={sections} />);
+    expect(screen.queryByText("Kafka offsets")).toBeNull();
+    const head = screen.getByRole("button", { name: "Streaming" });
+    await userEvent.click(head);
+    expect(screen.getByRole("link", { name: "Kafka offsets" })).toBeTruthy();
+    await userEvent.click(head);
+    expect(screen.getByText("Kafka offsets")).toBeTruthy();
+  });
+
+  it("builds the drawer's menu when the drawer is first opened", async () => {
+    // jsdom has no modal dialogs.
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    render(<SiteMenu sections={sections} pages={[]} />);
+    const drawer = () => document.querySelector<HTMLElement>('dialog[aria-label="Curriculum menu"]')!;
+    expect(within(drawer()).queryByRole("navigation", { hidden: true })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(within(drawer()).getByRole("navigation", { name: "Curriculum" })).toBeTruthy();
+  });
+});

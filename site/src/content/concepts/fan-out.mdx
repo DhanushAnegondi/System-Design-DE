@@ -104,7 +104,7 @@ As wide as the slowest thing your workers share can take, and no wider.
 
 <AtOnce />
 
-At 128 the arithmetic looks lovely and the night fails, because most files cannot reach the database. The 128 slots of Airflow's default pool would not protect you here, so set the cap on the mapped task. <Cite id="airflow--default-pool-128 airflow--max-active-tis-per-dag" />
+At 128 the arithmetic looks lovely and the night fails, because most files cannot reach the database. The 128 slots of Airflow's default pool would not protect you here, so set the cap on the mapped task. <Cite id="airflow--default-pool-128 airflow--max-active-tis-per-dag" /> By default one Dag run also runs at most 16 tasks at once, and a scheduler 32, so to go wider you raise those too. <Cite id="airflow--max-active-tasks-per-dag airflow--parallelism-per-scheduler" />
 
 There is also a floor. The join cannot start before the longest item ends, nor before the total work divided by the number of workers. When files differ a lot in size, start the big ones first.
 

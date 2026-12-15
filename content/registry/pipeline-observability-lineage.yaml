@@ -18,6 +18,7 @@ cards:
 - snowflake--lineage-hides-deleted-tables
 - snowflake--object-dependencies-exclude-data-movement
 - snowflake--constraints-not-enforced
+- snowflake--merge-inserts-updates-deletes
 - aws--alarm-missing-data-default
 - aws--alarm-missing-all-insufficient-data
 - aws--alarm-missing-data-breaching

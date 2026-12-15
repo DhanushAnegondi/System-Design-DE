@@ -1,0 +1,861 @@
+{
+ "kind": "run",
+ "seed": 20261214,
+ "hash": "first 8 bytes of SHA-256, big-endian",
+ "small": {
+  "p": 4,
+  "m": 16,
+  "city": "Lisbon",
+  "days": [
+   "Monday",
+   "Tuesday"
+  ],
+  "monday": {
+   "opens": 34,
+   "exact": 14,
+   "adds": [
+    {
+     "value": "r-1869",
+     "hash": "0001100101000000100000010001101000111111101111001010011110110010",
+     "register": 1,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-0412",
+     "hash": "1011100110110100100001101101111011011110001000000010000101010000",
+     "register": 11,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-1508",
+     "hash": "0110010111010100000001010010100010110000100000001010010011110000",
+     "register": 6,
+     "rank": 2,
+     "before": 0,
+     "after": 2
+    },
+    {
+     "value": "r-4905",
+     "hash": "1110010101100110100010001100111101111101000100010010110100100100",
+     "register": 14,
+     "rank": 2,
+     "before": 0,
+     "after": 2
+    },
+    {
+     "value": "r-0412",
+     "hash": "1011100110110100100001101101111011011110001000000010000101010000",
+     "register": 11,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-9087",
+     "hash": "0000110010000000101100101010110010110010110101011101011111101000",
+     "register": 0,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-1869",
+     "hash": "0001100101000000100000010001101000111111101111001010011110110010",
+     "register": 1,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-5606",
+     "hash": "0100111001101000100111110111010001100010100101000100000001001100",
+     "register": 4,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-1000",
+     "hash": "0000100001110100100110001000001001111101010110010111010000100001",
+     "register": 0,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-1000",
+     "hash": "0000100001110100100110001000001001111101010110010111010000100001",
+     "register": 0,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-4993",
+     "hash": "1011001111111010011000000010010001000100101111110110010010000100",
+     "register": 11,
+     "rank": 3,
+     "before": 1,
+     "after": 3
+    },
+    {
+     "value": "r-4993",
+     "hash": "1011001111111010011000000010010001000100101111110110010010000100",
+     "register": 11,
+     "rank": 3,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-1185",
+     "hash": "0010001101010010110111101010111011000100000010011100110111111110",
+     "register": 2,
+     "rank": 3,
+     "before": 0,
+     "after": 3
+    },
+    {
+     "value": "r-8480",
+     "hash": "1111011110101011000010011010101111011000010011111001011010101101",
+     "register": 15,
+     "rank": 2,
+     "before": 0,
+     "after": 2
+    },
+    {
+     "value": "r-1508",
+     "hash": "0110010111010100000001010010100010110000100000001010010011110000",
+     "register": 6,
+     "rank": 2,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-1508",
+     "hash": "0110010111010100000001010010100010110000100000001010010011110000",
+     "register": 6,
+     "rank": 2,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-9087",
+     "hash": "0000110010000000101100101010110010110010110101011101011111101000",
+     "register": 0,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-8480",
+     "hash": "1111011110101011000010011010101111011000010011111001011010101101",
+     "register": 15,
+     "rank": 2,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-0412",
+     "hash": "1011100110110100100001101101111011011110001000000010000101010000",
+     "register": 11,
+     "rank": 1,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-5606",
+     "hash": "0100111001101000100111110111010001100010100101000100000001001100",
+     "register": 4,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-8480",
+     "hash": "1111011110101011000010011010101111011000010011111001011010101101",
+     "register": 15,
+     "rank": 2,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-5606",
+     "hash": "0100111001101000100111110111010001100010100101000100000001001100",
+     "register": 4,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-4993",
+     "hash": "1011001111111010011000000010010001000100101111110110010010000100",
+     "register": 11,
+     "rank": 3,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-1000",
+     "hash": "0000100001110100100110001000001001111101010110010111010000100001",
+     "register": 0,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-6667",
+     "hash": "1101100111100000011111110010110101101101101011001110100101000100",
+     "register": 13,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-1000",
+     "hash": "0000100001110100100110001000001001111101010110010111010000100001",
+     "register": 0,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-4905",
+     "hash": "1110010101100110100010001100111101111101000100010010110100100100",
+     "register": 14,
+     "rank": 2,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-4993",
+     "hash": "1011001111111010011000000010010001000100101111110110010010000100",
+     "register": 11,
+     "rank": 3,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-3019",
+     "hash": "1001100011101101001111010000011110010000011010001111101010001001",
+     "register": 9,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-1508",
+     "hash": "0110010111010100000001010010100010110000100000001010010011110000",
+     "register": 6,
+     "rank": 2,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-1869",
+     "hash": "0001100101000000100000010001101000111111101111001010011110110010",
+     "register": 1,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-3909",
+     "hash": "0100101010001000010010110101010101000101111101000100010100101000",
+     "register": 4,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-1869",
+     "hash": "0001100101000000100000010001101000111111101111001010011110110010",
+     "register": 1,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-9371",
+     "hash": "0011111111000111001001000110001110110000100100111011001010000100",
+     "register": 3,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    }
+   ],
+   "registers": [
+    1,
+    1,
+    3,
+    1,
+    1,
+    0,
+    2,
+    0,
+    0,
+    1,
+    0,
+    3,
+    0,
+    1,
+    2,
+    2
+   ],
+   "estimate": {
+    "raw": 19.14311111111111,
+    "empty": 5,
+    "used": "linear counting",
+    "estimate": 18.610412956890894
+   }
+  },
+  "tuesday": {
+   "opens": 25,
+   "exact": 12,
+   "adds": [
+    {
+     "value": "r-9087",
+     "hash": "0000110010000000101100101010110010110010110101011101011111101000",
+     "register": 0,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-9371",
+     "hash": "0011111111000111001001000110001110110000100100111011001010000100",
+     "register": 3,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-4905",
+     "hash": "1110010101100110100010001100111101111101000100010010110100100100",
+     "register": 14,
+     "rank": 2,
+     "before": 0,
+     "after": 2
+    },
+    {
+     "value": "r-1185",
+     "hash": "0010001101010010110111101010111011000100000010011100110111111110",
+     "register": 2,
+     "rank": 3,
+     "before": 0,
+     "after": 3
+    },
+    {
+     "value": "r-6667",
+     "hash": "1101100111100000011111110010110101101101101011001110100101000100",
+     "register": 13,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-9087",
+     "hash": "0000110010000000101100101010110010110010110101011101011111101000",
+     "register": 0,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-4905",
+     "hash": "1110010101100110100010001100111101111101000100010010110100100100",
+     "register": 14,
+     "rank": 2,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-1508",
+     "hash": "0110010111010100000001010010100010110000100000001010010011110000",
+     "register": 6,
+     "rank": 2,
+     "before": 0,
+     "after": 2
+    },
+    {
+     "value": "r-9371",
+     "hash": "0011111111000111001001000110001110110000100100111011001010000100",
+     "register": 3,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-1185",
+     "hash": "0010001101010010110111101010111011000100000010011100110111111110",
+     "register": 2,
+     "rank": 3,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-8988",
+     "hash": "0000001010010010101101010110111110101100100110101100110011010110",
+     "register": 0,
+     "rank": 3,
+     "before": 1,
+     "after": 3
+    },
+    {
+     "value": "r-5606",
+     "hash": "0100111001101000100111110111010001100010100101000100000001001100",
+     "register": 4,
+     "rank": 1,
+     "before": 0,
+     "after": 1
+    },
+    {
+     "value": "r-9087",
+     "hash": "0000110010000000101100101010110010110010110101011101011111101000",
+     "register": 0,
+     "rank": 1,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-0545",
+     "hash": "0001010010101001001000101011111001001011110110110011010101101111",
+     "register": 1,
+     "rank": 2,
+     "before": 0,
+     "after": 2
+    },
+    {
+     "value": "r-5606",
+     "hash": "0100111001101000100111110111010001100010100101000100000001001100",
+     "register": 4,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-8988",
+     "hash": "0000001010010010101101010110111110101100100110101100110011010110",
+     "register": 0,
+     "rank": 3,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-1334",
+     "hash": "0101011110000000101100111101000110101101110110100011000111010110",
+     "register": 5,
+     "rank": 2,
+     "before": 0,
+     "after": 2
+    },
+    {
+     "value": "r-2704",
+     "hash": "0110100100011011110111100001101100010011101010111110010111110011",
+     "register": 6,
+     "rank": 1,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-1185",
+     "hash": "0010001101010010110111101010111011000100000010011100110111111110",
+     "register": 2,
+     "rank": 3,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-9371",
+     "hash": "0011111111000111001001000110001110110000100100111011001010000100",
+     "register": 3,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-2704",
+     "hash": "0110100100011011110111100001101100010011101010111110010111110011",
+     "register": 6,
+     "rank": 1,
+     "before": 2,
+     "after": 2
+    },
+    {
+     "value": "r-9087",
+     "hash": "0000110010000000101100101010110010110010110101011101011111101000",
+     "register": 0,
+     "rank": 1,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-1185",
+     "hash": "0010001101010010110111101010111011000100000010011100110111111110",
+     "register": 2,
+     "rank": 3,
+     "before": 3,
+     "after": 3
+    },
+    {
+     "value": "r-1928",
+     "hash": "0100111110111100010100110000010010010000111100011111010100010110",
+     "register": 4,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    },
+    {
+     "value": "r-6667",
+     "hash": "1101100111100000011111110010110101101101101011001110100101000100",
+     "register": 13,
+     "rank": 1,
+     "before": 1,
+     "after": 1
+    }
+   ],
+   "registers": [
+    3,
+    2,
+    3,
+    1,
+    1,
+    2,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    0
+   ],
+   "estimate": {
+    "raw": 17.670564102564104,
+    "empty": 7,
+    "used": "linear counting",
+    "estimate": 13.226857170951487
+   }
+  },
+  "union": {
+   "exact": 19,
+   "registers": [
+    3,
+    2,
+    3,
+    1,
+    1,
+    2,
+    2,
+    0,
+    0,
+    1,
+    0,
+    3,
+    0,
+    1,
+    2,
+    2
+   ],
+   "estimate": {
+    "raw": 22.595147540983607,
+    "empty": 4,
+    "used": "linear counting",
+    "estimate": 22.18070977791825
+   }
+  },
+  "summed_days": 26,
+  "intersection": {
+   "exact": 7,
+   "estimate": 10
+  }
+ },
+ "week": {
+  "p": 14,
+  "m": 16384,
+  "bytes_6_bit": 12288,
+  "standard_error": 0.008125,
+  "days": [
+   "2026-12-07",
+   "2026-12-08",
+   "2026-12-09",
+   "2026-12-10",
+   "2026-12-11",
+   "2026-12-12",
+   "2026-12-13"
+  ],
+  "pools": {
+   "PT": 40000,
+   "ES": 100000,
+   "FR": 160000
+  },
+  "events": 1596036,
+  "sketch_rows": 278185,
+  "daily": [
+   {
+    "country": "ES",
+    "day": "2026-12-07",
+    "exact": 34910,
+    "engine": 33644,
+    "ours": 34722,
+    "used": "linear counting",
+    "registers_used": 14416
+   },
+   {
+    "country": "ES",
+    "day": "2026-12-08",
+    "exact": 35269,
+    "engine": 35394,
+    "ours": 35551,
+    "used": "linear counting",
+    "registers_used": 14513
+   },
+   {
+    "country": "ES",
+    "day": "2026-12-09",
+    "exact": 35059,
+    "engine": 35422,
+    "ours": 35153,
+    "used": "linear counting",
+    "registers_used": 14467
+   },
+   {
+    "country": "ES",
+    "day": "2026-12-10",
+    "exact": 34986,
+    "engine": 34794,
+    "ours": 34999,
+    "used": "linear counting",
+    "registers_used": 14449
+   },
+   {
+    "country": "ES",
+    "day": "2026-12-11",
+    "exact": 35296,
+    "engine": 35619,
+    "ours": 35221,
+    "used": "linear counting",
+    "registers_used": 14475
+   },
+   {
+    "country": "ES",
+    "day": "2026-12-12",
+    "exact": 35329,
+    "engine": 35479,
+    "ours": 35896,
+    "used": "linear counting",
+    "registers_used": 14552
+   },
+   {
+    "country": "ES",
+    "day": "2026-12-13",
+    "exact": 35299,
+    "engine": 35912,
+    "ours": 35025,
+    "used": "linear counting",
+    "registers_used": 14452
+   },
+   {
+    "country": "FR",
+    "day": "2026-12-07",
+    "exact": 55643,
+    "engine": 56089,
+    "ours": 55629,
+    "used": "harmonic mean",
+    "registers_used": 15805
+   },
+   {
+    "country": "FR",
+    "day": "2026-12-08",
+    "exact": 55915,
+    "engine": 54974,
+    "ours": 56506,
+    "used": "harmonic mean",
+    "registers_used": 15869
+   },
+   {
+    "country": "FR",
+    "day": "2026-12-09",
+    "exact": 56108,
+    "engine": 53786,
+    "ours": 56286,
+    "used": "harmonic mean",
+    "registers_used": 15863
+   },
+   {
+    "country": "FR",
+    "day": "2026-12-10",
+    "exact": 55989,
+    "engine": 57842,
+    "ours": 55839,
+    "used": "harmonic mean",
+    "registers_used": 15844
+   },
+   {
+    "country": "FR",
+    "day": "2026-12-11",
+    "exact": 55911,
+    "engine": 53635,
+    "ours": 56381,
+    "used": "harmonic mean",
+    "registers_used": 15866
+   },
+   {
+    "country": "FR",
+    "day": "2026-12-12",
+    "exact": 55944,
+    "engine": 53670,
+    "ours": 55899,
+    "used": "harmonic mean",
+    "registers_used": 15820
+   },
+   {
+    "country": "FR",
+    "day": "2026-12-13",
+    "exact": 56231,
+    "engine": 55776,
+    "ours": 56371,
+    "used": "harmonic mean",
+    "registers_used": 15872
+   },
+   {
+    "country": "PT",
+    "day": "2026-12-07",
+    "exact": 14146,
+    "engine": 14057,
+    "ours": 14046,
+    "used": "linear counting",
+    "registers_used": 9432
+   },
+   {
+    "country": "PT",
+    "day": "2026-12-08",
+    "exact": 13958,
+    "engine": 14490,
+    "ours": 13947,
+    "used": "linear counting",
+    "registers_used": 9390
+   },
+   {
+    "country": "PT",
+    "day": "2026-12-09",
+    "exact": 13942,
+    "engine": 14480,
+    "ours": 13805,
+    "used": "linear counting",
+    "registers_used": 9329
+   },
+   {
+    "country": "PT",
+    "day": "2026-12-10",
+    "exact": 14151,
+    "engine": 14211,
+    "ours": 14302,
+    "used": "linear counting",
+    "registers_used": 9540
+   },
+   {
+    "country": "PT",
+    "day": "2026-12-11",
+    "exact": 13945,
+    "engine": 13212,
+    "ours": 13898,
+    "used": "linear counting",
+    "registers_used": 9369
+   },
+   {
+    "country": "PT",
+    "day": "2026-12-12",
+    "exact": 13955,
+    "engine": 13257,
+    "ours": 14029,
+    "used": "linear counting",
+    "registers_used": 9425
+   },
+   {
+    "country": "PT",
+    "day": "2026-12-13",
+    "exact": 14111,
+    "engine": 14981,
+    "ours": 14057,
+    "used": "linear counting",
+    "registers_used": 9437
+   }
+  ],
+  "weekly": [
+   {
+    "country": "PT",
+    "summed_days": 98208,
+    "exact": 38046,
+    "engine": 39258,
+    "ours": 37911,
+    "used": "linear counting",
+    "python_estimate": 37910.59516805619,
+    "sql_estimate": 37910.59516805619
+   },
+   {
+    "country": "ES",
+    "summed_days": 246148,
+    "exact": 95897,
+    "engine": 95396,
+    "ours": 96328,
+    "used": "harmonic mean",
+    "python_estimate": 96327.5087346622,
+    "sql_estimate": 96327.5087346622
+   },
+   {
+    "country": "FR",
+    "summed_days": 391741,
+    "exact": 151999,
+    "engine": 143705,
+    "ours": 151357,
+    "used": "harmonic mean",
+    "python_estimate": 151357.328083388,
+    "sql_estimate": 151357.328083388
+   }
+  ],
+  "all": {
+   "exact": 285239,
+   "summed_countries": 285942,
+   "ours": 287306,
+   "used": "harmonic mean"
+  },
+  "overlaps": [
+   {
+    "name": "PT riders on Monday and on Sunday",
+    "a": 14146,
+    "b": 14111,
+    "union": 23219,
+    "exact": 5038,
+    "estimate_a": 14046,
+    "estimate_b": 14057,
+    "estimate_union": 23163,
+    "estimate": 4940
+   },
+   {
+    "name": "riders in both PT and ES this week",
+    "a": 38046,
+    "b": 95897,
+    "union": 133240,
+    "exact": 703,
+    "estimate_a": 37911,
+    "estimate_b": 96328,
+    "estimate_union": 133743,
+    "estimate": 496
+   }
+  ],
+  "duckdb": "2.0.1"
+ },
+ "sql": {
+  "schema": "create table events (country varchar, day date, rider_id varchar);\ncreate table daily_sketch (country varchar, day date, register usmallint, rank utinyint);",
+  "engine_daily": "select country, day,\n       count(distinct rider_id) as exact,\n       approx_count_distinct(rider_id) as engine\nfrom events\ngroup by country, day\norder by country, day;",
+  "summed_days": "select country, sum(exact) as summed_days\nfrom (\n  select country, day, count(distinct rider_id) as exact\n  from events\n  group by country, day\n)\ngroup by country\norder by country;",
+  "engine_week": "select country,\n       count(distinct rider_id) as exact,\n       approx_count_distinct(rider_id) as engine\nfrom events\ngroup by country\norder by country;",
+  "merge_week": "with merged as (\n  select country, register, max(rank) as rank\n  from daily_sketch\n  group by country, register\n),\nsummed as (\n  select country,\n         16384 - count(*) as empty,\n         16384 - count(*) + sum(pow(0.5, rank)) as harmonic\n  from merged\n  group by country\n),\nraw as (\n  select country, empty,\n         0.7213 / (1 + 1.079 / 16384) * 16384 * 16384 / harmonic as raw\n  from summed\n)\nselect country, empty, raw,\n       case when raw <= 2.5 * 16384 and empty > 0\n            then 16384 * ln(16384 / empty)\n            else raw end as estimate\nfrom raw\norder by country;"
+ }
+}

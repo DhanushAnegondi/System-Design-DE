@@ -45,7 +45,7 @@ The check reads both ends of it, not the job's own log.
 
 Before publish is the safer place, because bad data never reaches a reader. It needs a way to hold the new data apart until it passes. For a Postgres target a transaction does that: from the point of view of other transactions it happens completely or not at all, so you can load, compare, and roll back on a failure. <Cite id="postgres--transaction-all-or-nothing" /> Under the default isolation level a plain `select` does not see another transaction's uncommitted rows. <Cite id="postgres--select-never-sees-uncommitted" />
 
-For an Iceberg target, holding data aside on a branch (a separate line of table versions) until it passes, known as write-audit-publish, is a planned page of its own.
+For an Iceberg target, hold the data aside on a branch (a separate line of table versions) until it passes, then move the main table to it in one step. This is write-audit-publish, shown in [tests and publish gates](/concepts/pipeline-tests-write-audit-publish/).
 
 After publish still matters. It also covers a target where you cannot hold new data apart first. Readers may have used the bad data by then, so note which loads they read.
 
@@ -57,7 +57,7 @@ After publish still matters. It also covers a target where you cannot hold new d
 
 The source is a Postgres snapshot taken after each load.
 
-The target is the files of the Iceberg table from [the hourly load question](/questions/idempotent-hourly-orders-load/), read as Parquet by Apache Spark. <Cite id="spark--parquet-read" />
+The target is the rows that count in the Iceberg table from [the hourly load question](/questions/idempotent-hourly-orders-load/): its backfill keeps excluded orders as rows, with `counted` false. Apache Spark reads, as Parquet, only the data files of its current snapshot, which is enough here because the table has no delete files. In general read through Iceberg: the folder also keeps older snapshots' files, and delete files apply at read time. <Cite id="spark--parquet-read iceberg--compaction-keeps-old-files iceberg--deletes-applied-at-read" />
 
 <Numbers />
 
@@ -127,7 +127,7 @@ Stop what reads the table from spreading it: hold downstream jobs and say which 
 
 </Reveal>
 
-<Reveal question="Problem. The backfill drops six cancelled orders on purpose. Write the comparison so that it passes for them and still fails for any other missing order.">
+<Reveal question="Problem. The backfill stops counting six cancelled orders on purpose. Write the comparison so that it passes for them and still fails for any other missing order.">
 
 Apply the eligibility rule to the source before comparing, not to the diff output. Load the snapshot as `source_snapshot`, build the source side from the rows the corrected definition keeps, then run both SQL files unchanged.
 

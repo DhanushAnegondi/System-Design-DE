@@ -1,7 +1,9 @@
 """The reconciliation SQL files on hand-made rows, and the script's own guards."""
 
 import sys
+from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,6 +15,8 @@ import reconcile_orders  # noqa: E402
 
 from sdde.capture import spark  # noqa: E402
 from sdde.capture.readable import CSV_TYPES  # noqa: E402
+
+pytestmark = pytest.mark.docker
 
 DQ4 = ["ord_4830", "ord_4851", "ord_4872", "ord_4893", "ord_4914", "ord_4935"]
 SOURCE = "('a','paid',10), ('b','paid',20), ('c','paid',30)"
@@ -71,7 +75,9 @@ def rows(result: spark.Result) -> list[tuple[object, ...]]:
     return [tuple(row) for row in result["rows"]]
 
 
-def test_the_sql_files_on_a_missing_an_extra_and_a_duplicate_key(ran) -> None:
+def test_the_sql_files_on_a_missing_an_extra_and_a_duplicate_key(
+    ran: list[dict[str, spark.Result]],
+) -> None:
     assert rows(ran[0]["010_counts_and_sums.sql"]) == [
         ("source", 3, 3, "60.00"),
         ("target", 4, 3, "55.00"),
@@ -82,7 +88,9 @@ def test_the_sql_files_on_a_missing_an_extra_and_a_duplicate_key(ran) -> None:
     ]
 
 
-def test_two_empty_sides_match_so_the_sql_alone_cannot_fail_them(ran) -> None:
+def test_two_empty_sides_match_so_the_sql_alone_cannot_fail_them(
+    ran: list[dict[str, spark.Result]],
+) -> None:
     assert rows(ran[1]["010_counts_and_sums.sql"]) == [
         ("source", 0, 0, "0.00"),
         ("target", 0, 0, "0.00"),
@@ -90,11 +98,15 @@ def test_two_empty_sides_match_so_the_sql_alone_cannot_fail_them(ran) -> None:
     assert rows(ran[1]["020_key_diff.sql"]) == []
 
 
-def test_the_eligible_source_drops_only_day_one_cancellations_within_an_hour(ran) -> None:
+def test_the_eligible_source_drops_only_day_one_cancellations_within_an_hour(
+    ran: list[dict[str, spark.Result]],
+) -> None:
     assert rows(ran[2]["q"]) == [("day2",), ("late",), ("paid",)]
 
 
-def test_the_eligible_source_of_the_capture_leaves_out_the_six_planted_orders(ran) -> None:
+def test_the_eligible_source_of_the_capture_leaves_out_the_six_planted_orders(
+    ran: list[dict[str, spark.Result]],
+) -> None:
     assert [r[0] for r in rows(ran[3]["q"])] == DQ4
 
 
@@ -107,10 +119,14 @@ def test_the_failing_rows_of_the_row_diff_are_kept() -> None:
     assert [r["side"] for r in naive] == ["extra_in_target"] * 20
 
 
-def test_a_disagreement_stops_the_script_even_without_assertions(monkeypatch) -> None:
+def test_a_disagreement_stops_the_script_even_without_assertions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     right = reconcile_orders.reconcile
 
-    def wrong(source: list, target: list) -> dict:
+    def wrong(
+        source: list[tuple[str, Decimal]], target: list[tuple[str, Decimal]]
+    ) -> dict[str, Any]:
         found = right(source, target)
         return {**found, "source": {**found["source"], "rows": 0}}
 

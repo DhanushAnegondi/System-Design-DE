@@ -23,6 +23,7 @@ cards:
 - iceberg--rewrite-strategy-binpack-default
 - iceberg--target-file-size-512mb
 - iceberg--rewrite-min-file-size
+- iceberg--rewrite-max-file-size
 - iceberg--rewrite-min-input-files-5
 - iceberg--rewrite-where-selects-files
 - delta--binpack-idempotent
@@ -52,6 +53,7 @@ cards:
 - delta--optimized-write-latency
 - iceberg--write-distribution-hash
 - iceberg--write-distribution-hash-since-120
+- iceberg--write-distribution-hash-by-partition
 - iceberg--write-distribution-range-sorted
 - delta--snapshot-serial-history
 - delta--writer-two-phases

@@ -18,9 +18,10 @@
   "q03_rides_per_dock": {
     "approach": [
       "Start from the station versions so a version with no rides still shows.",
-      "Divide each version's rides by its own capacity."
+      "Count the days each version was in force inside the month.",
+      "Divide each version's rides by its capacity times those days."
     ],
-    "why": "Each ride is measured against the docks that existed when it started.",
+    "why": "Each ride is measured against the docks that existed when it started, and versions held for different lengths of time only compare as rates.",
     "trap": "A resized station should have two rows. One row per station means history was dropped."
   },
   "q04_daily_rides": {

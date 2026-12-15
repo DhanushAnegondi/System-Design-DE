@@ -28,6 +28,7 @@ cards:
 - postgres--pg16-terminate-backend
 - postgres--pg16-column-revoke-no-effect
 - postgres--pg16-rls-owner-bypass
+- postgres--pg16-owner-right-inherited
 - postgres--pg16-rls-superuser-bypass
 - postgres--pg16-role-attributes-not-inherited
 - postgres--pg16-view-owner-permissions
@@ -62,6 +63,7 @@ cards:
 - snowflake--secure-view-slower
 - snowflake--row-access-mapping-table-cost
 - postgres--pg16-pg-class-rowsecurity
+- postgres--pg16-parent-policies-apply-to-children
 - postgres--pg16-pg-policies-qual
 - postgres--pg16-pg-roles-bypassrls
 - postgres--pg16-advisory-xact-lock-waits

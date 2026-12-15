@@ -74,7 +74,7 @@ A delete makes a new snapshot, and the old snapshot keeps the old files until it
 
 Whether a delete removes the file depends on the delete mode. Iceberg's Java table default for `write.delete.mode` is copy-on-write. With merge-on-read, delete files are applied when the data is read, so the data file with the email can stay part of the current table, and expiring old snapshots does not remove a file a kept snapshot still needs. <Cite id="iceberg--write-delete-mode-default iceberg--deletes-applied-at-read" /> So our delete job runs on Spark with `write.delete.mode` set to copy-on-write. Athena's DELETE writes position delete files, a merge-on-read delete, so rider deletes never run in Athena. <Cite id="aws--athena-iceberg-delete-merge-on-read" />
 
-A file that already carries delete files is rewritten before expiry, with the `rewrite_data_files` procedure and `delete-file-threshold` set to 1 (the default is 2147483647). <Cite id="iceberg--rewrite-delete-file-threshold" /> The `delete-ratio-threshold`, 0.3 by default, is a second setting, and a file inside the size bounds where one rider's rows are a small share may not be rewritten, so the check decides, not the setting. <Cite id="iceberg--rewrite-delete-ratio-threshold" />
+A file that already carries delete files is rewritten before expiry, with the `rewrite_data_files` procedure and `delete-file-threshold` set to 1 (the default is 2147483647). <Cite id="iceberg--rewrite-delete-file-threshold" /> With it, every file that has a delete file is selected, however few of its rows are deleted. The `delete-ratio-threshold`, 0.3 by default, matters only for files below that count. <Cite id="iceberg--rewrite-delete-ratio-threshold" /> The check still confirms that no kept file holds the rider.
 
 <Reveal label="Show the manifest bounds and the orphan files">
 
@@ -90,7 +90,7 @@ Each layer has its own clock, and the table lists the ones we meet side by side.
 
 <Clocks />
 
-<Cite id="delta--delete-rewrites-file-by-default delta--deletion-vectors-no-rewrite delta--vacuum-default-retention snowflake--time-travel-default-one-day snowflake--time-travel-enterprise-90-days snowflake--fail-safe-7-days snowflake--fail-safe-only-snowflake-recovers snowflake--transient-no-fail-safe snowflake--long-query-delays-fail-safe" />
+<Cite id="delta--delete-rewrites-file-by-default delta--deletion-vectors-no-rewrite delta--vacuum-default-retention databricks--purge-before-vacuum-with-deletion-vectors snowflake--time-travel-default-one-day snowflake--time-travel-enterprise-90-days snowflake--fail-safe-7-days snowflake--fail-safe-only-snowflake-recovers snowflake--transient-no-fail-safe snowflake--long-query-delays-fail-safe" />
 
 </Reveal>
 

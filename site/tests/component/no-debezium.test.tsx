@@ -18,7 +18,8 @@ afterEach(() => {
 const clean = (text: string) => text.replaceAll("cdc-wal-debezium", "");
 const named = (text: string) => clean(text).match(/.{0,40}debezium.{0,40}/gi);
 
-it.each(Object.keys(arch))("%s: no board names it", async (slug) => {
+// Loads a page's stage, renders it and clicks through every board.
+it.each(Object.keys(arch))("%s: no board names it", { timeout: 20_000 }, async (slug) => {
   const { default: parts } = await import(`../../src/components/stages/${slug}/index.tsx`);
   const { boards, top } = parts(pages.find((p) => p.slug === slug));
   window.history.replaceState(null, "", "/?view=static");

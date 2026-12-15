@@ -70,14 +70,14 @@ describe("food delivery metrics", () => {
     expect(cells(/Estimated, assuming 120,000 orders a day/)).toEqual([
       ["Delivered orders a day", "115,200 of 120,000"],
       ["Events a day", "500,400, about 6 a second"],
-      ["Events a second in the peak hours", "26.1"],
+      ["Order events a second in the peak hours", "26.1"],
       ["Dedup state for 2 hours at the peak", "about 188,000 keys, 38 MB"],
       ["Windows a day", "288 (276 or 300 when the clocks change)"],
     ]);
     // 10 times: 26.1 x 10 x 7,200 = 1,879,200 keys, 375.84 MB; 100 times: 18,792,000 keys, 3,758.4 MB.
     expect(cells(/10 and 100 times the orders/)).toEqual([
       ["Events a day", "500,400", "5,004,000", "50,040,000"],
-      ["Events a second at the peak", "26.1", "261", "2,610"],
+      ["Order events a second at the peak", "26.1", "261", "2,610"],
       ["Dedup keys held for 2 hours", "187,920", "1,879,200", "18,792,000"],
       ["State for those keys", "38 MB", "376 MB", "3.76 GB"],
       ["Windows a day", "288", "288", "288"],

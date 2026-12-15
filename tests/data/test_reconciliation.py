@@ -8,6 +8,9 @@ import json
 import sys
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -36,10 +39,11 @@ def test_equal_sides_report_nothing() -> None:
     assert found["missing"] == found["unexpected"] == []
 
 
-def moments() -> dict[tuple[str, str], dict]:
+def moments() -> dict[tuple[str, str], dict[str, Any]]:
     return {(m["load"], m["step"]): m for m in build()["moments"]}
 
 
+@pytest.mark.docker
 def test_the_backfill_loses_the_six_planted_orders() -> None:
     m = moments()["idempotent", "backfill-commit"]
     assert (m["source"]["rows"], m["target"]["rows"]) == (160, 154)
@@ -50,6 +54,7 @@ def test_the_backfill_loses_the_six_planted_orders() -> None:
     assert m["row_diff"] == 6
 
 
+@pytest.mark.docker
 def test_the_naive_rerun_keeps_every_key_and_still_does_not_reconcile() -> None:
     m = moments()["naive", "load-0003-run2"]
     assert (m["source"]["rows"], m["target"]["rows"]) == (160, 180)
@@ -58,6 +63,7 @@ def test_the_naive_rerun_keeps_every_key_and_still_does_not_reconcile() -> None:
     assert Decimal(m["target"]["amount"]) > Decimal(m["source"]["amount"])
 
 
+@pytest.mark.docker
 def test_the_idempotent_rerun_matches_on_every_check() -> None:
     m = moments()["idempotent", "load-0003-run2"]
     assert m["source"] == m["target"]
@@ -65,6 +71,7 @@ def test_the_idempotent_rerun_matches_on_every_check() -> None:
     assert m["row_diff"] == 0
 
 
+@pytest.mark.docker
 def test_the_committed_results_are_what_the_script_builds() -> None:
     committed = ROOT / "data" / "source-target-reconciliation" / "derived" / "reconciliation.json"
     assert json.loads(committed.read_text("utf-8")) == build()

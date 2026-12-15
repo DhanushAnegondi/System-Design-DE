@@ -78,7 +78,7 @@ The setting is `table.exec.state.ttl`. Its default, 0, means state is never clea
 
 Spark Structured Streaming can join two streams too, and the same question applies: what lets it forget?
 
-- An inner join of two streams can pile up past rows from both. Add a time condition on event time, so indefinitely old records are ruled out. <Cite id="spark--ss-stream-join-state-unbounded spark--ss-stream-join-needs-constraint" />
+- An inner join of two streams can pile up past rows from both. Set a watermark on each input and add a time condition on event time, so Spark can rule out indefinitely old records and drop them. <Cite id="spark--ss-stream-join-state-unbounded spark--ss-stream-join-watermark-both spark--ss-stream-join-needs-constraint" />
 - Data delayed more than the watermark delay may or may not be processed. <Cite id="spark--ss-join-watermark-guarantee" />
 - An outer join requires the watermark and time conditions. Its row with an empty side appears only after a wait, and can be delayed further while an input receives nothing. <Cite id="spark--ss-outer-join-must-bound spark--ss-outer-delayed-without-data spark--ss-watermark-advances-after-micro-batch" />
 - Joins work in append output mode. <Cite id="spark--ss-joins-append-mode-only" />

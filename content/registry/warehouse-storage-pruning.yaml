@@ -62,6 +62,7 @@ cards:
 - snowflake--query-history-partitions-scanned
 - snowflake--query-history-partitions-total
 - snowflake--query-history-latency
+- snowflake--clone-shares-storage
 - snowflake--auto-clustering-clone-suspended
 - snowflake--auto-clustering-on-column
 - snowflake--clustering-not-on-ctas

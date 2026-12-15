@@ -377,7 +377,22 @@ class P25:
             "WHERE t.ride_day = r.ride_day) FROM rides AS r"
         )
         rerun = self.send(self.cards["correct"])
-        return {"after": after, "rerun": rerun, "old_file_held": self.load("b1")}
+        old_file_held = self.load("b1")
+        # A deleted ride keeps its key; a late correction must not bring it back.
+        self.reset(seeded=False)
+        self.stage("b1", ("x1", DAY1, 10))
+        self.stage("fix1", ("x1", DAY2, 10))
+        self.load("b1")
+        self.run("DELETE FROM ride_route WHERE ride_id = 'x1'")
+        self.run("DELETE FROM rides WHERE ride_id = 'x1'")
+        deleted = self.send(self.cards["correct"])
+        after_delete = {"message": deleted.get("message", ""), "rides": self.sizes()[0]}
+        return {
+            "after": after,
+            "rerun": rerun,
+            "old_file_held": old_file_held,
+            "after_delete": after_delete,
+        }
 
     # --- replace ---------------------------------------------------------------------------------
 
@@ -787,7 +802,7 @@ FILTERS: dict[str, Any] = {
 }
 
 
-def rides(prefix: str) -> pa.Table:
+def rides(prefix: str) -> Any:
     """The same 300 rides as the PostgreSQL fixture; `prefix` keeps the second append's ids new."""
     return pa.Table.from_pylist(
         [

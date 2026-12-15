@@ -131,7 +131,7 @@ export function PracticeAnswer({ only }: { only: 1 | 2 | 3 | 4 | 5 }) {
       </p>
     );
   }
-  if (only === 4) return <p>It is refused as {retry}: it uses an older attempt number and holds fewer zones than the stored result.</p>;
+  if (only === 4) return <p>It is refused as {retry}: its attempt number is older and it holds fewer zones than the stored result. A retried task is different: it takes a new number, reads the four ready zones and answers duplicate.</p>;
   return (
     <p>
       The day is rebuilt: {third.zones.length} of 5, complete. If central had closed instead, this ride day, already published, keeps its list of five: it stays at {second.zones.length} of 5, partial, central missing, and nothing rebuilds it. Change the expected list from a stated date, for future days not yet published. Do not lower the count for old days.

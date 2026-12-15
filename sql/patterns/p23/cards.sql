@@ -5,6 +5,7 @@ CREATE POLICY zone_request ON rides TO ops_api, view_only
     USING (zone = nullif(current_setting('app.zone', true), ''));
 CREATE POLICY analyst ON rides FOR SELECT TO ana
     USING (zone IN (SELECT s.zone FROM staff_zone AS s WHERE s.staff = current_user));
+CREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);
 ALTER TABLE rides ENABLE ROW LEVEL SECURITY;
 COMMIT;
 
@@ -43,9 +44,6 @@ BEGIN ISOLATION LEVEL READ COMMITTED;
 DROP POLICY ticket ON rides;
 CREATE POLICY ticket ON rides FOR SELECT TO support USING (has_ticket);
 COMMIT;
-
--- step: loader_policy
-CREATE POLICY loader_all ON rides FOR ALL TO loader USING (true) WITH CHECK (true);
 
 -- step: load
 INSERT INTO rides (zone, ride_id, ride_day, rider_email, fare, has_ticket)
@@ -92,7 +90,7 @@ COMMIT;
 -- step: rls_on
 SELECT relname, relrowsecurity
 FROM pg_class
-WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
+WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
 ORDER BY relname;
 
 -- step: policies
@@ -105,6 +103,13 @@ SELECT rolname, rolsuper, rolbypassrls
 FROM pg_roles
 WHERE rolsuper OR rolbypassrls
 ORDER BY rolname;
+
+-- step: owner_members
+SELECT c.relname, r.rolname
+FROM pg_class AS c
+JOIN pg_roles AS r ON pg_has_role(r.oid, c.relowner, 'MEMBER') AND NOT r.rolsuper
+WHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity
+ORDER BY c.relname, r.rolname;
 
 -- step: end_sessions
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'ana';

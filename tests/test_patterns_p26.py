@@ -11,7 +11,7 @@ import inspect
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -224,7 +224,8 @@ def test_printed_cards_run_with_only_their_own_imports(cap: Any, tmp_path: Path)
         namespace: dict[str, Any] = {}
         exec(text, namespace)  # nothing but what the card itself imports
         cards[name] = namespace[name]
-    with open_catalog(tmp_path) as catalog:
+    with open_catalog(tmp_path) as opened:
+        catalog = cast(Any, opened)  # create_table is partly untyped (pyarrow)
         catalog.create_namespace_if_not_exists("p26")
         catalog.create_table("p26.printed", SCHEMA)
         cards["write_sorted"](catalog.load_table("p26.printed"), rides("x"), ["rider_id"])

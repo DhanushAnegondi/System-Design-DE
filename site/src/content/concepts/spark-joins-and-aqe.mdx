@@ -139,10 +139,10 @@ Static is Spark's default overwrite mode. Iceberg recommends the other mode, dyn
 - Dynamic mode replaces only partitions that receive rows, so an empty result would leave the old rows. <Cite id="iceberg--spark-dynamic-overwrite" /> Check that the job really runs in static mode.
 - One writer per day: a new attempt starts only after the earlier one is confirmed stopped.
 - If you cannot tell whether a commit happened, look at the table's published version first. A retry runs the whole replacement again.
-- The four inputs are Iceberg tables too. The extract replaces the day's rides and payments, and all members and stations, each table in one commit, and marks the day complete last.
+- The four inputs are Iceberg tables too. The extract replaces the day's rides and payments, and all members and stations, each table in one commit. Last, it writes the day's completion mark, which names the four new snapshots (one committed version of each table).
 - The join job starts reading only after it sees that mark. Then an empty result means a day with no rides, not input that has not arrived. See [readiness markers](/concepts/readiness-markers-and-triggers/).
-- As it starts, the job notes each input's snapshot (one committed version). It reads that snapshot with `VERSION AS OF` for both the key check and the join, so a later commit cannot change what it checked. <Cite id="iceberg--time-travel-spark-sql iceberg--time-travel-by-id-branch-tag" />
-- A crashed extract leaves each table whole, old or new. The four may come from different extract runs.
+- The job reads exactly the snapshots the mark names, with `VERSION AS OF`, for both the key check and the join. So a later commit cannot change what it checked. Snapshot expiry must keep them until the job and its retries finish. <Cite id="iceberg--time-travel-spark-sql iceberg--time-travel-by-id-branch-tag" />
+- A crashed extract leaves each table whole, old or new, and writes no mark. Reading the latest snapshot of each table instead could mix two extract runs.
 
 </Reveal>
 
@@ -150,9 +150,9 @@ Static is Spark's default overwrite mode. Iceberg recommends the other mode, dyn
 
 Each one leaves a sign you can check.
 
-**1. A broadcast hint outlives its table.** Someone hinted `BROADCAST` when the table was small, and it grew. The size limit does not stop a hinted broadcast. <Cite id="spark--broadcast-hint-ignores-threshold" />
+**1. A broadcast hint outlives its table.** Someone hinted `BROADCAST` when the table was small, and it grew. The automatic size threshold does not stop a hinted broadcast. <Cite id="spark--broadcast-hint-ignores-threshold" /> A hard cap still applies when it runs: `spark.sql.maxBroadcastTableSize`, 8 GiB by default. <Cite id="spark--max-broadcast-table-size" />
 
-- **Expect:** memory errors, or a wait past `spark.sql.broadcastTimeout`, which is 300 seconds by default. <Cite id="spark--broadcast-timeout-default" />
+- **Expect:** memory errors, a wait past `spark.sql.broadcastTimeout`, which is 300 seconds by default, or an error once the table passes the cap. <Cite id="spark--broadcast-timeout-default" />
 - **Notice:** the broadcast step's data size climbing from run to run.
 - **Repair:** remove the hint, or ask for `MERGE`, and run again. Raising the timeout does not shrink the table.
 

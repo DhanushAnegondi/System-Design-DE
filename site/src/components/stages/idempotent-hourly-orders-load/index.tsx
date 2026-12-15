@@ -12,6 +12,8 @@ import { VariantScope, type Variant } from "@/components/page/variant-scope";
 import { TableCard } from "@/components/proto/tables/table-card";
 import { productionEntry } from "@/components/preview/production-entry";
 import type { PageEntry } from "@/content/registry";
+import { pack } from "@/lib/pack";
+import { forClient } from "@/lib/trace/client";
 import { GENERATED, loadTraces } from "@/lib/trace/load";
 import { loadListed } from "@/lib/trace/manifest";
 import { hourlyBoards } from "./boards";
@@ -92,7 +94,7 @@ export default function parts(entry: PageEntry): TopicParts {
             <>
               <p className="mt-2 text-muted-foreground">Pick a load, press play, and hover or tap a part of the diagram.</p>
               {/* Only the replay is inside the scope: switching the load remounts everything in it. */}
-              <VariantScope variants={variants} traces={traces}>
+              <VariantScope variants={variants} traces={pack(traces.map(forClient))}>
                 <Walkthrough diagram={<ArchitectureDiagram id={entry.architecture.id} />} />
               </VariantScope>
             </>

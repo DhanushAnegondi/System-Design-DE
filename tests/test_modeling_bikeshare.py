@@ -248,19 +248,30 @@ def test_trap_mistakes_are_the_ones_named(capture: Any, rows: Any) -> None:
     total = sum(r["bikes_available"] for r in rows["fct_station_day"])
     assert sum(col("broken_q08_bikes_overnight", "bikes")) == total
     assert float(sum(map(Decimal, col("q08_bikes_overnight", "bikes")))) == pytest.approx(
-        total / nights, abs=0.4  # eight rounded averages
+        total / nights,
+        abs=0.4,  # eight rounded averages
     )
 
 
 def test_nightly_snapshot_follows_the_rides_and_repairs(rows: Any) -> None:
     station = {r["station_key"]: r["station_id"] for r in rows["dim_station"]}
     trips = [
-        (r["bike_key"], r["started_at"], r["ended_at"],
-         station[r["start_station_key"]], station[r["end_station_key"]])
+        (
+            r["bike_key"],
+            r["started_at"],
+            r["ended_at"],
+            station[r["start_station_key"]],
+            station[r["end_station_key"]],
+        )
         for r in rows["fct_ride"]
     ] + [
-        (r["bike_key"], r["reported_at"], r["returned_at"] or datetime.max,
-         station[r["station_key"]], station[r["station_key"]])
+        (
+            r["bike_key"],
+            r["reported_at"],
+            r["returned_at"] or datetime.max,
+            station[r["station_key"]],
+            station[r["station_key"]],
+        )
         for r in rows["fct_bike_repair"]
     ]
     for snap in rows["fct_station_day"]:
@@ -338,12 +349,18 @@ def by_plan(rows: Any) -> list[list[Any]]:
 
 
 def per_dock(rows: Any) -> list[list[Any]]:
+    """Each station version is divided by its docks times the days it was in force in the window."""
     starts = Counter(r["start_station_key"] for r in rows["fct_ride"])
+    first = min(d["full_date"] for d in rows["dim_date"])
+    end = max(d["full_date"] for d in rows["dim_date"]) + timedelta(days=1)
     out: list[list[Any]] = []
     for s in sorted(rows["dim_station"], key=lambda s: (s["station_id"], s["valid_from"])):
+        days = (min(s["valid_to"].date(), end) - max(s["valid_from"].date(), first)).days
         rides = starts[s["station_key"]]
-        rate = places(Decimal(rides) / s["capacity"], 2)
-        out.append([s["station_id"], s["capacity"], f"{s['valid_from']:%Y-%m-%d}", rides, rate])
+        rate = places(Decimal(rides) / (s["capacity"] * days), 3)
+        out.append(
+            [s["station_id"], s["capacity"], f"{s['valid_from']:%Y-%m-%d}", days, rides, rate]
+        )
     return out
 
 

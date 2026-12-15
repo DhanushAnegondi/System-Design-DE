@@ -75,10 +75,14 @@ describe("replicate an OLTP database to the lake", () => {
     expect(one(drainSeconds(1_296_000, 3_000, 60)!)).toBe(440.8);
     expect(minutes(drainSeconds(1_296_000, 3_000, 60)!)).toBe(7.3);
     expect(hms(clock(18) + 440.8)).toBe("18:07:21");
-    // Counting each run's 45 s of fixed work: a 477 s run of the whole backlog, 477 x 60 = 28,620 arrive, then a run of 54.54 s.
-    expect(runSeconds(1_296_000)).toBe(477);
-    expect(runSeconds(28_620)).toBeCloseTo(54.54, 2);
-    expect(minutes(477 + runSeconds(28_620))).toBe(8.9);
+    // Run by run, worst case: the first tick 60 s after the restart takes 1,299,600 changes in 478.2 s (ends 538.2);
+    // the next tick, 540, takes the 480 x 60 = 28,800 that arrived meanwhile in 54.6 s (ends 594.6); a 30 s refresh: 624.6 s.
+    expect(runSeconds(1_296_000 + 3_600)).toBeCloseTo(478.2, 5);
+    expect(runSeconds(28_800)).toBeCloseTo(54.6, 5);
+    expect(Math.ceil((60 + runSeconds(1_299_600)) / 60) * 60).toBe(540);
+    expect(minutes(540 + runSeconds(28_800) + 30)).toBe(10.4);
+    // The first copy: one run applies the 240,000 changes in 45 + 80 = 125 s.
+    expect(runSeconds(240_000)).toBe(125);
     // 72 h: 60 x 259,200 = 15,552,000 changes, 15.552 GB, 15,552,000 / 2,940 = 5,289.8 s = 88 minutes; a resnapshot is 4,000 + 81.6 = 4,082 s = 68 minutes.
     expect(backlog(60, 72 * 3_600)).toBe(15_552_000);
     expect(logGB(15_552_000)).toBe(15.552);
@@ -210,17 +214,17 @@ describe("replicate an OLTP database to the lake", () => {
     next();
     expect(value("source")).toBe("60 a second kept arriving: 240,000 changes, 240 MB of log held by the slot");
     next();
-    expect(value("warehouse")).toBe("applying 3,000 a second against 60 arriving: the backlog is gone in 81.6 s");
+    expect(value("warehouse")).toBe("one run applies the 240,000 changes: 45 s of fixed work plus 80 s at 3,000 a second, 125 s");
     next();
     expect([value("warehouse"), value("reader")]).toEqual(["control row: live, set by the first run after the copy committed", "sees the table; the control row says live"]);
     next();
-    expect([value("capture"), value("fresh")]).toEqual(["down since 12:00:00", "the gap grows 1 s every second; alert at 240 s, page at 300 s"]);
+    expect([value("capture"), value("fresh")]).toEqual(["down since 12:00:00", "the heartbeat ages 1 s every second; alert at 240 s, page at 300 s"]);
     next();
-    expect(value("fresh")).toBe("300 s: over budget, the page fires; the alert at 240 s fired at 12:04:00");
+    expect([value("reader"), value("fresh")]).toEqual(["the view shows stale: the newest heartbeat is 300 s old", "300 s: over budget, the page fires; the alert at 240 s fired at 12:04:00"]);
     next();
     expect(value("source")).toBe("6 hours at 60 a second: 1,296,000 changes, 1.296 GB of log held");
     next();
-    expect([value("warehouse"), value("fresh")]).toEqual(["backlog gone after 440.8 s; with up to 45 s of fixed work a run, at most about 9 minutes", "inside 300 s about 7.3 minutes after the restart"]);
+    expect([value("warehouse"), value("fresh")]).toEqual(["440.8 s at the marginal rate; run by run, two runs end about 595 s after the restart", "inside 300 s about 10.4 minutes after the restart, with the 30 s reader refresh"]);
     expect(trace.steps).toHaveLength(13);
     expect(FRAMES.task).toHaveLength(14);
     expect(FRAMES.connector).toHaveLength(14);
@@ -235,8 +239,8 @@ describe("replicate an OLTP database to the lake", () => {
 
   it("words each caption in one short line, with a named peak and the settled step", () => {
     expect(CAPTIONS[4]).toBe("10:03:00. A reader sees r9 ended: 180 s used, 120 s of margin.");
-    expect(CAPTIONS[10]).toBe("12:05:00. The gap reaches 300 s and the page fires. The 240 s alert fired at 12:04.");
-    expect(CAPTIONS[12]).toBe("The backlog drains in 440.8 s, 7.3 minutes. Freshness is back inside 300 s.");
+    expect(CAPTIONS[10]).toBe("12:05:00. The heartbeat is 300 s old: readers see stale, and the page fires.");
+    expect(CAPTIONS[12]).toBe("7.3 minutes at the marginal rate; run by run, back inside 300 s after 10.4 minutes.");
     expect(trace.phases.map((p) => p.label)).toEqual(["Budget", "First copy", "Capture down"]);
     // MI-3: a caption is at most 90 characters, a box value at most 100, so each fits 3 lines on a phone.
     for (const said of CAPTIONS) expect(said.length, said).toBeLessThanOrEqual(90);
@@ -246,18 +250,18 @@ describe("replicate an OLTP database to the lake", () => {
   it("states each promise with its condition and names the settings", () => {
     const text = plain();
     for (const said of [
-      "every hop gets its own line of the budget", "the worst case is visible at 10:03:00", "all four hops are inside the measure", "On a night with no changes both stop together",
+      "every hop gets its own line of the budget", "the worst case is visible at 10:03:00", "all four hops are inside the measure", "after 8 hours with no changes, the first one makes that gap read 8 hours", "a view that shows stale whenever the heartbeat is over 300 s old",
       "two use all 120 s and sit on 300 s", "we alert at 240 s, 80 percent of the budget, and page at 300 s", "the apply hop alone is the interval plus the run, 345 s",
       "the warehouse never suspends and uses 24 x 30 = 720 credits a month", "504 x 3.00 = 1,512 dollars a month", "which is in neither figure",
       "the slot is created first, and the copied rows are stored below every streamed change", "The days before P0 arrive as one row for each key at position P0",
       "There is no gap", "There is no double", "81.6 s", "never zero rows", "the statement timeout with it, since the lower non-zero value applies", "Skipping the snapshot is a trap",
       "marked stale, until the first run after the copy commits", "readers see not loaded during the copy", "so readers are pointed at the archive clone it keeps, or shown not loaded",
       "A TRUNCATE on the source is ignored", "only inserts", "the app's database role has no TRUNCATE privilege (our rule)", "An empty stream is not proof of health",
-      "only runs with a user error or a timeout count", "Skipped, canceled and system-error runs do not", "15.55 GB", "about 9 minutes: a 477 s run of the whole backlog, then a run of about 55 s for the 28,620 changes",
+      "only runs with a user error or a timeout count", "Skipped, canceled and system-error runs do not", "15.55 GB", "a run of 45 + 433 = 478 s takes the backlog", "the 28,800 changes that arrived meanwhile and commits about 595 s after the restart", "after about 10.4 minutes",
       "5,290 s, 88 minutes, which is longer than the 68 minutes of a resnapshot", "which never reaches the lake", "the change log table still holds every row", "a new copy at a new P1",
       "the standby server must be ahead of the subscriber", "a resnapshot (our reading)", "Wait first until the new primary's log point is above the last position the control row applied (ours)",
       "The connector does not check these settings", "has no protection until it is recreated", "synchronized_standby_slots", "At 100 times the 6,000-a-second peak exceeds the assumed 3,000 a second applied",
-      "The 700-a-second average does not exceed it", "The first limit is the apply throughput", "SYSTEM$GET_ICEBERG_TABLE_INFORMATION", "Table Storage Format is set to Iceberg",
+      "The 700-a-second average does not exceed it", "The first limit is the apply throughput of this one table", "SYSTEM$GET_ICEBERG_TABLE_INFORMATION", "Table Storage Format is set to Iceberg",
     ]) expect(text, said).toContain(said);
     expect(text).toContain("Delivery across a failover is at-least-once");
     expect(page()).not.toContain("```");

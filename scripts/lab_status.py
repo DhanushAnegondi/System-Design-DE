@@ -69,7 +69,8 @@ def main() -> int:
     args = parser.parse_args()  # exits 2 on a bad argument
     default = ROOT / "results" / "sprint-1" / "review" / "lab"
     try:
-        # The public copy ships no results/: no default folder means no reviews. A named folder must exist.
+        # The public copy ships no results/: no default folder means no reviews.
+        # A named folder must exist.
         if args.reviews is None and not default.is_dir():
             status = {}
         else:

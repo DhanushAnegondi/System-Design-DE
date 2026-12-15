@@ -6,5 +6,5 @@ url: https://airflow.apache.org/docs/apache-airflow/stable/configurations-ref.ht
 version: "stable"
 fetched: 2026-11-27
 quote: "The maximum number of task instances allowed to run concurrently in each dag run. [...] Default: 16"
-answers: [P20]
+answers: [P20, P19]
 ---

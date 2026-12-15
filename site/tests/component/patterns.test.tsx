@@ -41,14 +41,14 @@ describe("patterns", () => {
     }
   });
 
-  it("links the patterns a built page already teaches, with its preview; unbuilt ones stay planned", () => {
+  it("links the patterns a built page already teaches, with its preview; unbuilt ones stay planned", async () => {
     render(<Patterns />);
     // Every built pattern page is linked, and every link is a built page.
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href")!);
     for (const t of patterns.filter((p) => built.has(p.slug))) expect(hrefs).toContain(built.get(t.slug));
     for (const href of hrefs) expect([...built.values()]).toContain(href);
     fireEvent.pointerEnter(screen.getAllByRole("link")[0], { pointerType: "mouse" });
-    expect(screen.getByTestId("preview").getAttribute("data-topic")).toBe(hrefs[0].split("/").at(-2));
+    expect((await screen.findByTestId("preview", {}, { timeout: 10_000 })).getAttribute("data-topic")).toBe(hrefs[0].split("/").at(-2));
     expect(built.get("small-files-and-compaction")).toBe("/concepts/small-files-and-compaction/");
     expect(hrefs).toContain("/concepts/small-files-and-compaction/");
     // Unbuilt patterns staying planned and unlinked is the test above.

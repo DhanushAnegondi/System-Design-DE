@@ -39,9 +39,9 @@ A snapshot is the table at one moment, including all its data files. <Cite id="i
 
 The manifest list is an index of manifests, with file counts and partition value ranges for each one. <Cite id="iceberg--manifest-list-counts-and-partition-summaries" />
 
-A data manifest has one row per data file, with that file's partition values and statistics. The data files hold the rows. <Cite id="iceberg--manifest-lists-data-files" />
+A data manifest has one row per data file, with that file's partition values and statistics. The data files hold the rows. <Cite id="iceberg--manifest-lists-data-files" /> <Cite id="iceberg--manifest-entry-partition-metrics" />
 
-This table is format version 2 and has data files only. Version 2 also allows delete files, listed in separate delete manifests, and a reader must apply the matching ones to data files as it reads, or it counts deleted rows. <Cite id="iceberg--row-level-deletes-v2" /> <Cite id="iceberg--deletes-applied-at-read" /> This tree is the shape of versions 1 to 3; version 4, still in development, replaces the manifest list with one root manifest per snapshot. <Cite id="iceberg--v4-root-manifest" />
+This table is format version 2 and has data files only. Version 2 also allows delete files, listed in separate delete manifests, and a reader must apply the matching ones to data files as it reads, or it counts deleted rows. <Cite id="iceberg--row-level-deletes-v2" /> <Cite id="iceberg--deletes-applied-at-read" /> Versions 2 and 3 require this tree; a version 1 snapshot may instead list its manifests in the metadata file. Version 4, still in development, replaces the manifest list with one root manifest per snapshot. <Cite id="iceberg--v2-manifest-list-required" /> <Cite id="iceberg--v4-root-manifest" />
 
 A data file is part of the table only if the current snapshot's manifests list it and do not mark it `DELETED`. Folder names do not decide that. <Cite id="iceberg--manifest-entry-status" />
 
@@ -70,7 +70,7 @@ Time travel is the same walk from an older snapshot: give the scan its `snapshot
 
 Files are never edited. "Overwrite" means new metadata that stops counting some files, plus new files with the replacements. <Cite id="iceberg--files-immutable" />
 
-A backfill rewrites a past period. The one for `2026-11-23` matched every row in three files. One snapshot marks all three `DELETED`; the next adds one file of 149 rows. Six orders cancelled within an hour are left out on purpose, so the table now differs from the source by exactly those 6 rows. The two `2026-11-24` manifests are reused unchanged. <Cite id="pyiceberg--overwrite-filter" />
+A backfill rewrites a past period. The one for `2026-11-23` matched every row in three files. One snapshot marks all three `DELETED`; the next adds one file of 155 rows. The six orders cancelled within an hour stay, marked as not counted, so a replayed older batch cannot bring them back. The two `2026-11-24` manifests are reused unchanged. <Cite id="pyiceberg--overwrite-filter" />
 
 When only some rows in a file must go, PyIceberg 0.12.0 rewrites the file. The `load_0002` merge wrote a 151-row file of survivors to change 4 rows. Estimate write cost from the files you touch. <Cite id="pyiceberg--overwrite-rewrites-files" />
 
@@ -117,6 +117,8 @@ Three settings matter once writes run all day.
 <h3 className="mt-8 text-name">Failure modes</h3>
 
 **Two writers, one starting point.** Only one commit wins the swap; the other can usually retry. <Cite id="iceberg--concurrent-commits-one-wins" /> It re-applies its change only if its assumptions still hold on the new table. <Cite id="iceberg--retry-validation" />
+
+**The reply to a commit is lost.** The commit may have happened. Before you write again or delete its files, look for your batch in the snapshots, as [catalogs](/concepts/catalogs/) shows. <Cite id="iceberg--commit-status-check-retries" />
 
 **A writer dies midway.** It can leave files that no metadata references, and snapshot expiry may not delete them. <Cite id="iceberg--orphan-files-causes" /> These are orphan files; Spark's `remove_orphan_files` removes them. <Cite id="iceberg--orphan-files-definition" />
 

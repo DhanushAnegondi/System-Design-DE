@@ -9,9 +9,14 @@ export type Frame = { when: string; request: string; tables: string; snapshot: s
 const ASKED = utc(3, 1, 10);
 const COMMITTED = utc(3, 1, 10, 5);
 const SNAPSHOT = utc(3, 1, 8);
+// The nightly sync, the only writer of riders, runs at 03:00. The request closed at 10:05 (no load was running), so the
+// sync of 2 March drops u42; the riders snapshot that still holds u42 is the one of 1 March 03:00.
+const SYNC = utc(3, 2, 3);
+const RIDERS_SNAPSHOT = utc(3, 1, 3);
 const AGE = 5;
 const RUN_HOUR = 2;
 const first = firstExpiryRun(SNAPSHOT, AGE, RUN_HOUR);
+if (firstExpiryRun(RIDERS_SNAPSHOT, AGE, RUN_HOUR) !== first) throw new Error("both old snapshots must expire in the same run");
 const early = first - 86_400_000;
 const hhmm = (at: number) => show(at).slice(-5);
 
@@ -33,11 +38,16 @@ export const FRAMES: readonly Frame[] = (() => {
     tables: "no u42 row in rides: hidden",
     snapshot: `${day(SNAPSHOT)} ${hhmm(SNAPSHOT)} snapshot holds u42 rows, kept`,
   };
-  const young: Frame = { ...hidden, when: show(early), snapshot: `cutoff ${show(cutoff(early, AGE))}: ${hhmm(SNAPSHOT)} is younger, kept` };
+  const young: Frame = {
+    ...hidden,
+    when: show(early),
+    tables: "no u42 row in rides or riders: hidden",
+    snapshot: `cutoff ${show(cutoff(early, AGE))}: ${hhmm(SNAPSHOT)} and riders' ${hhmm(RIDERS_SNAPSHOT)} are younger, kept`,
+  };
   const expired: Frame = {
     ...young,
     when: show(first),
-    snapshot: `cutoff ${show(cutoff(first, AGE))}: expired, files deleted`,
+    snapshot: `cutoff ${show(cutoff(first, AGE))}: both expired, files deleted`,
     versions: "delete markers, old versions kept as noncurrent",
   };
   const rule: Frame = { ...expired, when: `${show(first)} to ${show(eligibleAt(first, 7))}`, versions: `7-day rule frees them ${show(eligibleAt(first, 7))}, no completion time` };
@@ -51,12 +61,12 @@ export const FRAMES: readonly Frame[] = (() => {
 const STEPS = [
   ["The request", `${show(ASKED)}: u42 joins the deletion list. The request is open, deadline ${show(deadline(ASKED, 30))}.`],
   ["Hidden at once", `The delete commits at ${hhmm(COMMITTED)}: no u42 row in rides, yet the ${hhmm(SNAPSHOT)} snapshot still holds it.`],
-  ["Too young", `${day(early)}: expiry runs. Its cutoff is ${show(cutoff(early, AGE))}, so the ${hhmm(SNAPSHOT)} snapshot is too young.`],
-  ["Expired", `${day(first)}: the cutoff is ${show(cutoff(first, AGE))}. The snapshot expires; its files get delete markers.`],
+  ["Riders, then too young", `${show(SYNC)}: the sync drops u42 from riders. ${day(early)}: cutoff ${show(cutoff(early, AGE))} keeps both.`],
+  ["Expired", `${day(first)}: the cutoff is ${show(cutoff(first, AGE))}. Both snapshots expire; their files get delete markers.`],
   ["A marker is not removal", `The old versions stay. A 7-day lifecycle rule frees them ${show(eligibleAt(first, 7))}, no completion time.`],
   ["Delete by version id", "Our job lists the old versions of the removed files and deletes each by version id."],
   ["Raw files", "Raw files have their own clock: the job rewrites the u42 file and deletes its old version."],
-  ["Check, then removed", "The sync job drops u42 from riders. The check finds none left. Request removed."],
+  ["Check, then removed", "The check finds no u42 in tables, snapshots, old versions or raw files. Request removed."],
 ] as const;
 
 const scene: Scene = {

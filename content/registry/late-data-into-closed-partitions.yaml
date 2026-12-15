@@ -15,6 +15,7 @@ cards:
 - flink--late-firing-updates-result
 - pyiceberg--append
 - pyiceberg--dynamic-partition-overwrite
+- pyiceberg--dynamic-overwrite-identity-only
 - pyiceberg--overwrite-filter
 - dbt--microbatch-lookback
 - dbt--microbatch-batch-replaceable
@@ -29,11 +30,13 @@ cards:
 - airflow--clear-task-to-rerun
 - airflow--data-interval
 - iceberg--commit-atomic-replace
+- iceberg--snapshot-summary-map
 - iceberg--readers-consistent-snapshot
 - iceberg--orphan-files-causes
 - aws--lambda-web-api
 - aws--lambda-sqs-at-least-once
 - aws--elasticache-lazy-loading
+- aws--elasticache-ttl-expires-key
 components: [C2, C3, C16]
 versions: {pyiceberg: '0.12.0'}
 evidence: docs

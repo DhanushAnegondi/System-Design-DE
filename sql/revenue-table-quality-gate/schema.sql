@@ -21,5 +21,5 @@ CREATE TABLE revenue_daily (
   day DATE, currency VARCHAR, line_count BIGINT, total_minor BIGINT,
   PRIMARY KEY (day, currency)
 );
-CREATE TABLE outbox (publish_id VARCHAR, day DATE, revision INTEGER, sent_at TIMESTAMP);
+CREATE TABLE outbox (publish_id VARCHAR, day DATE, revision INTEGER, attempt_id VARCHAR, sent_at TIMESTAMP);
 CREATE TABLE reviews (day DATE, revision INTEGER, reason VARCHAR, opened_at TIMESTAMP);

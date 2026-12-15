@@ -15,7 +15,7 @@ describe("StartButton fallbacks", () => {
   it("shows Start for a stored slug that is not a built page", () => {
     localStorage.setItem("sdde.visited", JSON.stringify(["/gone"]));
     render(<StartButton pages={pages} />);
-    expect(screen.getByRole("link").textContent).toBe("Start with Alpha");
+    expect(screen.getByRole("link").textContent).toBe("Start from zero");
   });
 
   it("shows Start when localStorage throws", () => {
@@ -23,7 +23,7 @@ describe("StartButton fallbacks", () => {
       throw new Error("blocked");
     });
     render(<StartButton pages={pages} />);
-    expect(screen.getByRole("link").textContent).toBe("Start with Alpha");
+    expect(screen.getByRole("link").textContent).toBe("Start from zero");
   });
 
   it("continues with the last built page stored", () => {

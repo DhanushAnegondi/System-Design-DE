@@ -25,7 +25,7 @@ cards:
 components: [C3, C15, C16, C20]
 versions: {postgres: '19', kafka: '4.4', iceberg: '1.12', airflow: '3.4.0'}
 evidence: docs
-related: [errors-and-replay, cdc-wal-debezium]
+related: [errors-and-replay, cdc-wal-debezium, dedup-a-million-events-per-second]
 listing:
   media:
     src: /stills/idempotency-keys.png

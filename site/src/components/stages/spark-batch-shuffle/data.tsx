@@ -64,7 +64,7 @@ const BROKEN = [
   [
     "The same input is read twice",
     "A program that counts and then writes the same data shows the read in both jobs on the stage list.",
-    "Persist the data if building it again costs more than keeping it. A lost or evicted piece is still computed again.",
+    "Persist the data if building it again costs more than keeping it. A lost piece is still computed again.",
   ],
   [
     "An email goes out twice",

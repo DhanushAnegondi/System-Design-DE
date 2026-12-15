@@ -1,0 +1,71 @@
+title: 'Log-based CDC: WAL, replication slots and logical decoding'
+summary: Read every committed change from the PostgreSQL WAL through a slot with pgoutput, keep the slot from filling the disk, and merge the at-least-once stream by commit LSN.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- postgres--logical-decoding-wal
+- postgres--logical-decoding-output-plugins
+- postgres--pgoutput-standard-plugin
+- postgres--publication-change-set
+- postgres--lsn-increases-monotonically
+- postgres--slot-confirmed-flush-lsn
+- postgres--slot-restart-lsn-oldest-wal
+- postgres--replication-slot-retains-wal
+- postgres--create-slot-export-snapshot
+- postgres--logical-exported-snapshot-handoff
+- postgres--set-transaction-snapshot
+- postgres--logical-peek-not-consumed
+- postgres--pgoutput-version-and-publications
+- postgres--pgoutput-messages-option
+- postgres--logicalrep-begin-commit-lsn
+- postgres--logicalrep-transactions-one-by-one
+- postgres--logicalrep-relation-key-flag
+- postgres--logical-decoded-commit-order
+- postgres--replica-identity-wal
+- postgres--replica-identity-default-full
+- postgres--logicalrep-update-old-key-or-tuple
+- postgres--logicalrep-delete-key-or-old
+- postgres--toast-threshold-2kb
+- postgres--logical-unchanged-toast-not-sent
+- postgres--logical-ddl-not-replicated
+- postgres--logicalrep-relation-before-dml
+- postgres--logical-slot-once-and-resend
+- postgres--logical-client-handles-repeats
+- postgres--replication-slot-advance
+- postgres--logical-emit-message
+- postgres--max-slot-wal-keep-size-removal
+- postgres--slot-invalidation-wal-removed
+- postgres--wal-disk-full-panic
+- postgres--slot-wal-status-values
+- postgres--slot-safe-wal-size
+- postgres--max-slot-wal-keep-size
+- kafka--compaction-tombstone-delete
+- postgres--publication-no-identity-update-error
+- aws--lambda-web-api
+- postgres--logical-peek-upto-nchanges
+- postgres--logicalrep-truncate-message
+- postgres--publication-publish-truncate-default
+- postgres--logical-message-transactional
+- postgres--log-standby-snapshot
+- postgres--slot-wal-status-extended
+- postgres--max-slot-wal-keep-size-checkpoint
+- postgres--logical-decoding-wal-level
+- postgres--start-replication-logical
+- postgres--idle-in-transaction-timeout
+- postgres--create-slot-failover-17
+- postgres--failover-slot-sync
+- postgres--pg16-async-failover-data-loss
+- postgres--trigger-events
+- postgres--slot-sync-prerequisites
+- postgres--synchronized-standby-slots
+- postgres--trigger-for-each-row
+components: [C2]
+versions: {postgres: '19', duckdb: '2.0.1'}
+evidence: docs
+related: [cdc-wal-debezium, cdc-to-lakehouse, full-and-incremental-loads]
+listing:
+  media:
+    src: /stills/log-based-cdc.png
+    alt: Order changes moving from the PostgreSQL WAL through a replication slot and a decoder into a merged table

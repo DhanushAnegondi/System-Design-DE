@@ -28,11 +28,12 @@ export const Stores = () => (
 
 export const Choices = () => (
   <Rows
-    caption="Three ways to serve the recent minutes"
+    caption="Four ways to serve the recent minutes"
     rows={[
       { Choice: "Key-value store", "Right when": "The questions are lookups by key in a fixed shape and many people ask at once", "What to check or pay": "A key that spreads writes, a precomputed item for anything across stations, and a seam" },
       { Choice: "Interactive warehouse", "Right when": "The same Snowflake tables must be sliced in ways you cannot precompute, and a lag of a minute or more is fine", "What to check or pay": "The 5-second limit with a fallback warehouse, a 1-hour minimum auto-suspend and a cold cache after a resume" },
       { Choice: "Lake table", "Right when": "Few people ask", "What to check or pay": "The default of 8 statements at once, so more readers queue" },
+      { Choice: "OLAP engine", "Right when": "Hundreds of readers a second slice fresh raw events by filters you cannot list in advance", "What to check or pay": "Batched inserts, a sort key that fits the filters, and a cluster to run" },
     ]}
   />
 );
@@ -67,7 +68,7 @@ export const Sizes = () => (
     />
     <Reveal label="Show where the seam's lag comes from and how long a stall can last">
     <p className="mt-4">
-      The seam trails now by up to 1 minute (the minute itself), 2 minutes of lateness, 10 minutes between lake commits and 5 minutes between file rolls. A stalled lake job leaves about {KEPT} - {lag + 1} = {KEPT - lag - 1} minutes before part of the range is in neither side. Raising the serving window to 180 minutes, the item expiry, gives 180 - {lag + 1} = {180 - lag - 1}.
+      The seam trails now by up to 1 minute (the minute itself), 2 minutes of lateness, 10 minutes between lake commits and 5 minutes between file rolls. A stalled lake job leaves about {KEPT} - {lag + 1} = {KEPT - lag - 1} minutes before part of the range is in neither side. Raising the serving window to 170 minutes, still inside the 180-minute item expiry, gives 170 - {lag + 1} = {170 - lag - 1}.
     </p>
     </Reveal>
   </>
@@ -87,12 +88,12 @@ const BROKEN = [
   [
     "The lake job stalls past the serving window",
     "The seam is older than the 120-minute window, and the API says history delayed.",
-    "Restart the lake job. Raise the serving window while it catches up, up to 180 minutes, the item expiry. Items already written keep their own expiry.",
+    "Restart the lake job. Raise the serving window while it catches up, up to 170 minutes: it must stay inside the 180-minute item expiry, which items already written keep.",
   ],
   [
-    "A write fails and the job goes on",
-    "A minute is missing in the serving store and no job failed. The minute jumps when it crosses the seam, so compare serving to lake per minute once each has crossed.",
-    "Set failOnError to true. Set setOverwriteByPartitionKeys to station and minute, so a batch has no repeated key.",
+    "Writes keep failing and the job goes on",
+    "The sink's send-error counter rises, backpressure builds and the counts lag while the sink retries.",
+    "Keep failOnError false so the retries go on, and fix the key or the capacity of the throttled table. Setting it to true would turn each throttle into a restart.",
   ],
   [
     "One partition key takes all writes",
@@ -135,7 +136,7 @@ const ASKED = [
   ],
   [
     "What if the stream job fails?",
-    "It restarts from a checkpoint and the puts are idempotent, so a minute can show a lower count for a moment. Set failOnError so a failed write is loud.",
+    "It restarts from a checkpoint and the puts are idempotent, so a minute can show a lower count for a moment. The sink retries failed writes itself, so alert on its send errors.",
     "It retries.",
   ],
 ] as const;

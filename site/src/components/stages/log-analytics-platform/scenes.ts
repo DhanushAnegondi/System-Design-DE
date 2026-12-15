@@ -33,8 +33,8 @@ const final = "final: all 1,119,000 host-minute counts match their heartbeats, w
 const steps = (layout: Layout, tier: Tier): readonly Frame[] => {
   const service = layout === "service";
   const small = service ? "about 400 files of 0.69 MB land in each 60 second commit, about 576,000 files by midnight" : "about 24 files of 11.6 MB land in each 60 second commit, about 34,560 files by midnight";
-  const swapped = service ? "compaction: 576,000 small files become 746 to 1,145 of 512 MiB; the old ones wait for expiry" : "compaction: 34,560 small files become 746 to 769 of 512 MiB; the old ones wait for expiry";
-  const settled = service ? "the day is now 746 to 1,145 files of 512 MiB; the old small files expired with their snapshots" : "the day is now 746 to 769 files of 512 MiB; the old small files expired with their snapshots";
+  const swapped = service ? "compaction: 576,000 small files become about 746 to 1,145 of 512 MiB; the old ones wait for expiry" : "compaction: 34,560 small files become about 746 to 769 of 512 MiB; the old ones wait for expiry";
+  const settled = service ? "the day is now about 746 to 1,145 files of 512 MiB; the old small files expired with their snapshots" : "the day is now about 746 to 769 files of 512 MiB; the old small files expired with their snapshots";
   return [
     {
       files: small,
@@ -74,7 +74,7 @@ export const FRAMES: Record<`${Layout}-${Tier}`, ReturnType<typeof framesOf>> = 
 const SHEET = [
   ["Landed", "10:20. A search of the last 15 minutes of checkout: the layout sets how much it reads.", "landing"],
   ["Late buffer", "11:00. A host offline for 3 hours sends its buffer; its lines join 14 March.", "landing"],
-  ["Closed", "15 March 07:30. Every host matches its heartbeats, so 14 March is final.", "closing"],
+  ["Closed", "15 March, about 07:40. Every host matches its heartbeats, so 14 March is final.", "closing"],
   ["Compacted", "That night compaction swaps the small files; a query sees one set, never both.", "closing"],
   ["Warm", "About 14 April. The day is 30 days old, and the tier choice sets its storage price.", "keeping"],
   ["Deleted", "13 June 07:30. The nightly run deletes 14 March: gone from queries, still in storage.", "keeping"],

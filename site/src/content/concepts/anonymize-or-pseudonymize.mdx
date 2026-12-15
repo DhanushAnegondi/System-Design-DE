@@ -23,7 +23,7 @@ Taking the name away does not take the person away, so first decide whether any 
 A person is **identifiable** when they can be identified, directly or indirectly. <Cite id="azure--gdpr-identifiable-person" /> We use two words this way:
 
 - **Pseudonymize:** replace the identifier, but keep a way back (a table or a key), apart and under control. One person's rows still join.
-- **Anonymize:** give up per-person rows so that no way back is kept, then check what the result still reveals.
+- **Anonymize:** keep no way back, and remove or coarsen detail until no person can be singled out, here by releasing only checked counts. Then test what the result still reveals.
 
 Pseudonymized data can still be personal data if the pseudonym can be linked to a particular person. <Cite id="azure--gdpr-pseudonymized-can-be-personal" />
 
@@ -49,9 +49,9 @@ A **hash** is a fingerprint computed from a value, and anyone can compute SHA-25
 
 An **HMAC** is a keyed hash: it can only be recalculated by someone who knows the secret key. <Cite id="postgres--pg16-hmac-needs-key" /> We use it as the token. Whoever has the key can still compute the token of any email, so the token hides riders only from people without the key.
 
-Lower-case and trim the email before hashing. `'Asha@Example.com '` and `'asha@example.com'` give two tokens as typed, and one after that cleaning.
+Clean the email by the account system's own rule, the same in every loader and in erasure. Ours treats addresses that differ only in case as one rider, so we lower-case and trim. `'Asha@Example.com '` and `'asha@example.com'` give two tokens as typed, and one after that cleaning.
 
-The SQL here runs in PostgreSQL 16 through `psql`: set `:name` values first; `:'name'` goes in as a quoted value. <Cite id="postgres--pg16-psql-literal-variable" />
+The SQL here runs in PostgreSQL 16 through `psql`: set `:name` values first; `:'name'` goes in as a quoted value. <Cite id="postgres--pg16-psql-literal-variable" /> That puts `:'key1'` in the SQL text, and `hmac` runs in the server, so the key can show up in server logs. <Cite id="postgres--pg16-pgcrypto-runs-in-server postgres--pg16-logged-statements-sensitive" /> Run these cards with test keys; in production the loader computes the HMAC itself and sends only the token.
 
 <Reveal label="Show the tables the SQL uses">
 
@@ -152,7 +152,7 @@ With a **mapping table**, delete the rider's rows by token and then the mapping 
 
 The block list is pseudonymous data too, so guard it like the mapping table. A rider who signs up again with that email stays blocked until you decide how to lift it without letting old rows back.
 
-A `DELETE` does not immediately remove the old row version, <Cite id="postgres--pg16-delete-keeps-old-version" /> and raw files, exports and backups are further copies: remove the rider from each on its retention schedule. Hiding the values instead of deleting is the other way to remove a record; <Cite id="databricks--deletion-preferable-to-obfuscation" /> we delete.
+A `DELETE` does not immediately remove the old row version, <Cite id="postgres--pg16-delete-keeps-old-version" /> and raw files, exports and backups are further copies: remove the rider from each on its retention schedule. Overwriting the values with pseudonyms or masks is another way, but it can leave a risk of re-identification, and masking at query time changes nothing stored. <Cite id="databricks--deletion-preferable-to-obfuscation" /> We delete.
 
 </Reveal>
 

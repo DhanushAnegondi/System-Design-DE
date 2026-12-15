@@ -47,3 +47,9 @@ export const logDeletedBy = (event: number, retentionDays: number) => plusHours(
 export const reachesRetention = (event: number, retentionDays: number) => plusDays(event, retentionDays);
 /** A point-in-time restore to a moment before the delete stays possible for the retention period. */
 export const restoreEnds = (deleted: number, retentionDays: number) => plusDays(deleted, retentionDays);
+/** The last backup taken before the delete is needed until the restore window passes the next daily backup. */
+export const lastBackupGoes = (deleted: number, retentionDays: number, backupHour: number) => {
+  let next = Math.floor(deleted / DAY) * DAY + backupHour * HOUR;
+  while (next <= deleted) next += DAY;
+  return plusDays(next, retentionDays);
+};

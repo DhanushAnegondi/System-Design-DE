@@ -44,9 +44,16 @@ def total(node: Any) -> int:
 
 def test_fixture_and_no_timing(cap: Any) -> None:
     assert cap["server_version"].startswith("16.")
-    assert cap["setup"] == {"stations": 50, "rides": 20000, "days": 20, "payments": 20000,
-                            "fares": "139900.00", "station_1": 10000, "station_7": 204,
-                            "city_c7": 1020}
+    assert cap["setup"] == {
+        "stations": 50,
+        "rides": 20000,
+        "days": 20,
+        "payments": 20000,
+        "fares": "139900.00",
+        "station_1": 10000,
+        "station_7": 204,
+        "city_c7": 1020,
+    }
     text = json.dumps(cap)
     assert "Execution Time" not in text and "Planning Time" not in text
     assert "actual time" not in text
@@ -102,12 +109,16 @@ def test_k5_spill(cap: Any, query: str) -> None:
     assert small["rows_sha256"] == large["rows_sha256"]
     if query == "sort":
         assert [r[0] for r in small["first_rows"]] == [1, 1001, 2001, 3001, 4001]
-        sorts = [[n["Sort Space Type"] for n in nodes(r) if n["Node Type"] == "Sort"]
-                 for r in (small, large)]
+        sorts = [
+            [n["Sort Space Type"] for n in nodes(r) if n["Node Type"] == "Sort"]
+            for r in (small, large)
+        ]
         assert sorts == [["Disk"], ["Memory"]]
     else:
-        batches = [[n["Hash Batches"] for n in nodes(r) if n["Node Type"] == "Hash"]
-                   for r in (small, large)]
+        batches = [
+            [n["Hash Batches"] for n in nodes(r) if n["Node Type"] == "Hash"]
+            for r in (small, large)
+        ]
         assert batches[0] and batches[0][0] > 1
         assert batches[1] == [1]
 

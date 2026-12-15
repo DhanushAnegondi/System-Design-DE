@@ -30,6 +30,7 @@ from pyiceberg.schema import Schema
 from pyiceberg.table import Table
 from pyiceberg.transforms import DayTransform
 from pyiceberg.types import (
+    BooleanType,
     DecimalType,
     IntegerType,
     NestedField,
@@ -69,6 +70,10 @@ SCHEMA = Schema(
     ],
     NestedField(11, "_load_id", StringType(), required=False),
     NestedField(12, "_extracted_at", TimestamptzType(), required=False),
+    # Whether the order counts under the rule in force for its day. Excluded orders stay as
+    # rows, so a replayed older batch cannot bring one back: the merge would insert a key the
+    # table lacked.
+    NestedField(13, "counted", BooleanType(), required=False),
 )
 BY_DAY = PartitionSpec(PartitionField(9, 1000, DayTransform(), "placed_at_day"))
 DAY1 = datetime(2026, 11, 23, tzinfo=UTC)
@@ -135,24 +140,38 @@ def read_inputs(captured: Path) -> Inputs:
     sources = {load_id: captured / "source" / f"after_{load_id}.csv" for load_id in LOADS}
     snapshots = {load_id: _read_rows(path) for load_id, path in sources.items()}
     last = loads[LOADS[-1]]
+    # Every order of the day stays; the corrected rule only clears `counted` on the quick
+    # cancellations.
     corrected = [
-        {**row, "_load_id": "backfill", "_extracted_at": last.extracted_at}
+        {
+            **row,
+            "_load_id": "backfill",
+            "_extracted_at": last.extracted_at,
+            "counted": not (
+                row["status"] == "cancelled"
+                and row["updated_at"] - row["placed_at"] <= CANCELLED_WITHIN
+            ),
+        }
         for row in snapshots[LOADS[-1]]
         if DAY1 <= row["placed_at"] < DAY2
-        and not (
-            row["status"] == "cancelled"
-            and row["updated_at"] - row["placed_at"] <= CANCELLED_WITHIN
-        )
     ]
     return Inputs(loads, sources, corrected)
 
 
-def _with_lineage(load_id: str, load: Load) -> list[Row]:
-    return [{**row, "_load_id": load_id, "_extracted_at": load.extracted_at} for row in load.rows]
+def with_lineage(load_id: str, load: Load) -> list[Row]:
+    # The hourly loads run under the old rule, which counts every order.
+    return [
+        {**row, "_load_id": load_id, "_extracted_at": load.extracted_at, "counted": True}
+        for row in load.rows
+    ]
 
 
-def _arrow(rows: list[Row]) -> pa.Table:
-    return pa.Table.from_pylist(rows, schema=SCHEMA.as_arrow())
+def arrow_schema(without: tuple[str, ...] = ()) -> Any:
+    return pa.schema([f for f in SCHEMA.as_arrow() if f.name not in without])
+
+
+def arrow_table(rows: list[Row], without: tuple[str, ...] = ()) -> Any:
+    return pa.Table.from_pylist(rows, schema=arrow_schema(without))
 
 
 @contextmanager
@@ -194,7 +213,7 @@ def merge(table: Table, rows: list[Row]) -> tuple[int, int]:
     )
     if not newer:
         return 0, 0
-    result = table.upsert(_arrow(newer), join_cols=["order_id"])
+    result = table.upsert(arrow_table(newer), join_cols=["order_id"])
     print(f"upsert: {result.rows_updated} updated, {result.rows_inserted} inserted")
     return result.rows_updated, result.rows_inserted
 
@@ -209,7 +228,7 @@ def _between(start: datetime) -> BooleanExpression:
 
 
 def _append(table: Table, rows: list[Row]) -> Row:
-    table.append(_arrow(rows))
+    table.append(arrow_table(rows))
     print(f"append: {len(rows)} rows")
     return {"rows_updated": 0, "rows_inserted": len(rows)}
 
@@ -275,13 +294,14 @@ class Step:
 
 
 def _steps(variant: str, table: Table, inputs: Inputs, warehouse: Path) -> list[Step]:
-    first, second, third = (_with_lineage(i, inputs.loads[i]) for i in LOADS)
+    first, second, third = (with_lineage(i, inputs.loads[i]) for i in LOADS)
     naive = variant == "naive"
     write = _append if naive else _merge_record
     remembered: dict[str, int] = {}
 
     def initial() -> Row:
-        record = _append(table, first)
+        # The first load merges too: a retried append would store every order twice.
+        record = write(table, first)
         remembered["load_0001"] = _current_id(table)
         return record
 
@@ -299,8 +319,9 @@ def _steps(variant: str, table: Table, inputs: Inputs, warehouse: Path) -> list[
         rows = inputs.corrected_day1
         if naive:
             return _append(table, rows)
-        table.overwrite(_arrow(rows), overwrite_filter=_between(DAY1))
-        print(f"overwrite of {DAY1:%Y-%m-%d}: {len(rows)} rows")
+        table.overwrite(arrow_table(rows), overwrite_filter=_between(DAY1))
+        excluded = sum(not row["counted"] for row in rows)
+        print(f"overwrite of {DAY1:%Y-%m-%d}: {len(rows)} rows, {excluded} not counted")
         return {"rows_updated": 0, "rows_inserted": len(rows)}
 
     steps = [

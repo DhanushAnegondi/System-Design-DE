@@ -72,9 +72,7 @@ Here are five ways to write the same two changes. The refund writes first. In th
 
 <TwoWriters />
 
-A `FOR UPDATE` lock stops other writers and lockers of that row until the transaction ends. Plain reads carry on. <Cite id="postgres--pg19-for-update-blocks-writers postgres--pg19-row-locks-not-queries" /> It only works if every writer that computes from an earlier read locks first. Other writers stay safe with a checked version number, or arithmetic inside the update.
-
-The version number only works if all the writers that matter raise it too.
+A `FOR UPDATE` lock stops other writers and lockers of that row until the transaction ends. Plain reads carry on. <Cite id="postgres--pg19-for-update-blocks-writers postgres--pg19-row-locks-not-queries" /> It only works if every writer that computes from an earlier read locks first. Arithmetic inside the update is also safe. A checked version number works only if every writer raises it, including the ones that lock or use arithmetic.
 
 <Reveal label="Show how to retry safely">
 

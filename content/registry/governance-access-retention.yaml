@@ -53,6 +53,7 @@ cards:
 - delta--delete-rewrites-file-by-default
 - delta--deletion-vectors-no-rewrite
 - delta--vacuum-default-retention
+- databricks--purge-before-vacuum-with-deletion-vectors
 - snowflake--time-travel-default-one-day
 - snowflake--time-travel-enterprise-90-days
 - snowflake--fail-safe-7-days
@@ -61,7 +62,7 @@ cards:
 - snowflake--long-query-delays-fail-safe
 - iceberg--spark-rollback-to-snapshot
 components: [C2, C3]
-versions: {iceberg: 'latest', aws: 'latest', snowflake: 'latest', postgres: 'latest', delta: 'latest'}
+versions: {iceberg: 'latest', aws: 'latest', snowflake: 'latest', postgres: 'latest', delta: 'latest', databricks: 'latest'}
 evidence: docs
 related: [catalogs, row-and-column-access, encryption-and-envelope-keys]
 listing:

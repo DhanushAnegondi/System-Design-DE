@@ -8,6 +8,7 @@ traces:
 cards:
 - delta--acid-transactions-over-data-lakes
 - delta--self-describing-table
+- delta--catalog-managed-commits
 - delta--delta-log-json-entries
 - delta--snapshot-serial-history
 - delta--time-travel-version-and-timestamp
@@ -28,6 +29,7 @@ cards:
 - iceberg--manifest-lists-data-files
 - iceberg--catalog-tracks-current-metadata
 - iceberg--concurrent-commits-one-wins
+- iceberg--expire-snapshots-keeps-needed-files
 - iceberg--expiry-file-deletion-rule
 - delta--partition-data-predicates
 - delta--partitioning-cardinality-and-size
@@ -38,6 +40,7 @@ cards:
 - delta--clustering-incremental-optimize
 - delta--time-travel-as-of
 - delta--writer-two-phases
+- delta--s3-single-driver-writes
 - delta--time-travel-needs-log-and-files
 - delta--log-retention-default
 - delta--clustering-change-columns

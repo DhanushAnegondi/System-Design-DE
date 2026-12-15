@@ -1,0 +1,41 @@
+{
+  "manifest_path": "warehouse/idempotent/db/orders/metadata/8a94ec04-4a6c-4d46-8f66-3f300aa978da-m0.avro",
+  "entries": [
+    {
+      "status": "DELETED",
+      "snapshot_id": 6396137381102999157,
+      "sequence_number": 6,
+      "file_path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-06dee1ae-b5d1-4676-a942-e3e84c10bb0e.parquet",
+      "file_format": "PARQUET",
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      },
+      "record_count": 5,
+      "file_size_in_bytes": 5195
+    },
+    {
+      "status": "DELETED",
+      "snapshot_id": 6396137381102999157,
+      "sequence_number": 5,
+      "file_path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-53298701-9a6b-4759-9a70-23ec58e10cae.parquet",
+      "file_format": "PARQUET",
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      },
+      "record_count": 3,
+      "file_size_in_bytes": 5099
+    },
+    {
+      "status": "DELETED",
+      "snapshot_id": 6396137381102999157,
+      "sequence_number": 5,
+      "file_path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-1-53298701-9a6b-4759-9a70-23ec58e10cae.parquet",
+      "file_format": "PARQUET",
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      },
+      "record_count": 147,
+      "file_size_in_bytes": 8511
+    }
+  ]
+}

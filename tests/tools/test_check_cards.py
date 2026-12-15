@@ -98,11 +98,16 @@ def test_card_without_a_quote(tmp_path: Path) -> None:
 
 
 def test_a_card_missing_url_or_quote_key_fails(tmp_path: Path) -> None:
-    # The site schema needs both keys: a "checked" card without them broke every cited page (batch 26).
+    # The site schema needs both keys:
+    # a "checked" card without them broke every cited page (batch 26).
     folder = tmp_path / "t"
     folder.mkdir()
-    (folder / "no-url.md").write_text(f"---\nid: a\nquote: null\nchecked: {URL}\n---\n", encoding="utf-8")
-    (folder / "no-quote.md").write_text(f"---\nid: b\nurl: {URL}\nchecked: {URL}\n---\n", encoding="utf-8")
+    (folder / "no-url.md").write_text(
+        f"---\nid: a\nquote: null\nchecked: {URL}\n---\n", encoding="utf-8"
+    )
+    (folder / "no-quote.md").write_text(
+        f"---\nid: b\nurl: {URL}\nchecked: {URL}\n---\n", encoding="utf-8"
+    )
     results = cards.check(tmp_path, tmp_path / "cache", offline=False, fetch=fetch_page)
     assert {r.card.stem: r.status for r in results} == {"no-url": "failed", "no-quote": "failed"}
 
@@ -207,6 +212,12 @@ def test_an_unofficial_address_fails_and_is_never_read(tmp_path: Path, url: str)
     assert "official" in result.detail
 
 
+SPARK_PERCENTILE = (
+    "sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/aggregate/"
+    "ApproximatePercentile.scala"
+)
+
+
 @pytest.mark.parametrize(
     "url",
     [
@@ -214,9 +225,19 @@ def test_an_unofficial_address_fails_and_is_never_read(tmp_path: Path, url: str)
         "https://www.postgresql.org/docs/current/mvcc.html",
         "https://github.com/delta-io/delta/blob/master/PROTOCOL.md",
         "https://docs.delta.io/",
+        "https://docs.cloud.google.com/bigquery/docs/sketches",
+        "https://docs.feast.dev/getting-started/concepts/point-in-time-joins",
+        "https://clickhouse.com/docs/engines/table-engines/mergetree-family/mergetree",
+        "https://druid.apache.org/docs/latest/ingestion/rollup",
+        "https://docs.pinot.apache.org/basics/indexing/star-tree-index",
         "https://github.com/lucasmarkes/hairline/blob/v0.5.1/README.md",
         "https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md",
         "https://github.com/apache/kafka/blob/4.4.0/connect/runtime/src/main/java/A.java",
+        "https://github.com/feast-dev/feast/blob/v0.69.0/sdk/python/feast/infra/online_stores/redis.py",
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions/topK",
+        "https://druid.apache.org/docs/latest/querying/topnquery/",
+        "https://prometheus.io/docs/prometheus/latest/querying/functions/",
+        f"https://github.com/apache/spark/blob/v4.3.0/{SPARK_PERCENTILE}",
     ],
 )
 def test_an_official_address_is_read(tmp_path: Path, url: str) -> None:

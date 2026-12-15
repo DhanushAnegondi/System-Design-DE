@@ -10,7 +10,7 @@ Our bike-share runs on Snowflake with three **warehouses**, each a set of comput
 
 Keep the nightly build and the dashboards running, set up notices, and freeze the settings before you look for the cause.
 
-1. Add a monitor to each warehouse with the Notify action and a Daily frequency, and put on-call and finance on its notification list. Notify sends a notification and does nothing to the warehouse. <Cite id="snowflake--resource-monitor-notify-only" /> Notifications are off by default, so turn them on. <Cite id="snowflake--resource-monitor-notifications-off-default snowflake--resource-monitor-notify-non-admin" />
+1. Add a monitor to each warehouse with a Daily frequency, a credit quota near its baseline day (1 credit for `LOAD_WH`, 12 for `TRANSFORM_WH`, 14 for `BI_WH`) and Notify actions at set percentages of it, and put on-call and finance on its notification list. A monitor with no quota never reaches a threshold. <Cite id="snowflake--resource-monitor-no-quota snowflake--resource-monitor-threshold-percent" /> Notify sends a notification and does nothing to the warehouse. <Cite id="snowflake--resource-monitor-notify-only" /> Notifications are off by default, so turn them on. <Cite id="snowflake--resource-monitor-notifications-off-default snowflake--resource-monitor-notify-non-admin" />
 2. Do not set a monitor to suspend, because the nightly build would stop and the morning's dashboards would stay on old data.
 3. Put serverless spend, which resource monitors do not cover, under a budget. <Cite id="snowflake--resource-monitor-warehouses-only snowflake--resource-monitor-use-budget" /> Freeze the warehouse sizes and the job's command until the driver is named, so the readings stay comparable.
 
@@ -66,11 +66,11 @@ Credits are not currency: prices differ by service and pricing type, so the invo
 
 A warehouse's credits are its rate times its running time.
 
-For a standard first-generation (Gen1) warehouse, the current default, the rate per hour doubles with each size: X-Small 1, Small 2, Medium 4, Large 8, X-Large 16. <Cite id="snowflake--warehouse-xsmall-one-credit snowflake--warehouse-credits-per-size snowflake--warehouse-credits-gen1 snowflake--warehouse-gen2-not-default" /> So four things move a warehouse's bill: the rate (size and generation), the hours it runs, the clusters running, and the starts.
+The warehouses in this incident are first-generation (Gen1). Their hourly rates are X-Small 1, Small 2, Medium 4, Large 8 and X-Large 16. <Cite id="snowflake--warehouse-xsmall-one-credit snowflake--warehouse-credits-per-size snowflake--warehouse-credits-gen1" /> The bill moves with the rate, running hours, clusters and starts.
 
 <Reveal label="Show what clusters, starts and Gen2 add">
 
-The credits of Gen2 warehouses are listed in the Snowflake Service Consumption Table. <Cite id="snowflake--warehouse-gen2-consumption-table" /> Billing is per second with a 60-second minimum each time a warehouse starts, and auto-suspend, which stops an idle warehouse, is on by default. <Cite id="snowflake--warehouse-per-second-60-minimum snowflake--warehouse-auto-suspend-default" /> A multi-cluster warehouse, an Enterprise Edition feature, bills its size times the clusters running. <Cite id="snowflake--multicluster-credits-by-clusters snowflake--multicluster-enterprise" /> [One runner or many](/concepts/concurrency-limits/) covers how many statements share a warehouse.
+With the generation unset, new standard warehouses default to Gen2 where the region and size support it. Existing Gen1 warehouses stay Gen1 unless changed. Gen2 rates are in the Snowflake Service Consumption Table. <Cite id="snowflake--warehouse-gen2-default snowflake--warehouse-gen2-consumption-table" /> Billing is per second with a 60-second minimum each time a warehouse starts, and auto-suspend, which stops an idle warehouse, is on by default. <Cite id="snowflake--warehouse-per-second-60-minimum snowflake--warehouse-auto-suspend-default" /> A multi-cluster warehouse, an Enterprise Edition feature, bills its size times the clusters running. <Cite id="snowflake--multicluster-credits-by-clusters snowflake--multicluster-enterprise" /> [One runner or many](/concepts/concurrency-limits/) covers how many statements share a warehouse.
 
 </Reveal>
 
@@ -103,7 +103,7 @@ Each reading rules something out: the rise is in warehouse credits, in `TRANSFOR
 
 <Reveal label="Show which view holds each reading and how late it is">
 
-- Credits by service type come from the daily metering view. `WAREHOUSE_METERING` is the type for warehouse credits, and `PIPE` is serverless Snowpipe. The credits billed are the day's total for the account, and the view may lag up to 3 hours. <Cite id="snowflake--metering-daily-service-type snowflake--warehouse-metering-service-type snowflake--metering-daily-credits-billed snowflake--metering-daily-latency" />
+- Credits by service type come from the daily metering view. `WAREHOUSE_METERING` is the type for warehouse credits, and `PIPE` is Snowpipe. The credits billed are the day's total for the account, and the view may lag up to 3 hours. <Cite id="snowflake--metering-daily-service-type snowflake--warehouse-metering-service-type snowflake--metering-daily-credits-billed snowflake--metering-daily-latency" />
 - Credits per warehouse and hour come from the warehouse metering view. Its credits used add cloud services, so we read the compute column. Compute credits used minus compute credits attributed to queries is the idle cost, because the attributed column leaves out idle time. The view lags up to 180 minutes, and its attributed column up to 6 hours. <Cite id="snowflake--warehouse-metering-credits-used-sum snowflake--warehouse-metering-attributed-excludes-idle snowflake--warehouse-metering-idle-example snowflake--warehouse-metering-latency" />
 - Each statement is in the query history, with the warehouse size when it ran, the elapsed time in milliseconds, the bytes scanned, the query tag and, on a multi-cluster warehouse, the cluster number. It may lag up to 45 minutes. <Cite id="snowflake--query-history-warehouse-size snowflake--query-history-elapsed-bytes snowflake--query-history-query-tag snowflake--query-history-cluster-number snowflake--query-history-latency" />
 - Credits per query are in the query attribution view, without idle time and with the query tag. A role with the USAGE_VIEWER or GOVERNANCE_VIEWER database role can read it. <Cite id="snowflake--query-attribution-excludes-idle snowflake--query-attribution-query-tag snowflake--query-attribution-usage-viewer" /> Queries of about 100 milliseconds or less are not in it, so the per-tag sums can sit below the warehouse's attributed column for good. <Cite id="snowflake--query-attribution-short-queries-excluded" />
@@ -208,7 +208,7 @@ The nights from 12 to 30 November stay as billed, and the repair changes no tabl
 
 Prove the repair per warehouse and per model against the baseline, never by the account total.
 
-The account total mixes serverless, idle time and other warehouses, so it can fall while one model is still rebuilt in full. Judge each of the next two nights 9 hours or more after it ends, inside a band of 10% around its baseline. The rows per day in each rebuilt table must also equal the source's rows per day, because the repair must not change data. The forecast stays provisional until both nights pass and the 8 hours of the attribution view are over.
+The account total mixes serverless, idle time and other warehouses, so it can fall while one model is still rebuilt in full. Judge each of the next two nights 9 hours or more after it ends, inside a band of 10% around its baseline. The rows per day in each rebuilt table must also equal what its grain gives from the source: one per ride in `fct_rides`, one per payment in `fct_payments`, and one per station and hour with rides in `fct_station_hours`, with the same ride total. The repair must not change data. The forecast stays provisional until both nights pass and the 8 hours of the attribution view are over.
 
 <Reveal label="Show the pass band of each key">
 
@@ -292,7 +292,7 @@ Strong: do not suspend, put monitors on Notify, then split by service, then ware
 
 <Reveal question="Follow-up: a bigger warehouse for the same work, is it cheaper?">
 
-Strong: the rate doubles per size, so it only helps if the time more than halves, and you measure that per statement. Weak: "Faster means cheaper."
+Strong: at these Gen1 rates, going up one size pays off only if the time more than halves. Measure that per statement. Weak: "Faster means cheaper."
 
 </Reveal>
 

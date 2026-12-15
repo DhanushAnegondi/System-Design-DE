@@ -31,7 +31,9 @@ The answer is a log kept next to the data. All of the table's metadata sits with
 
 The table is a directory: Parquet data files, and a `_delta_log` folder beside them.
 
-Each change to the table is a commit and makes a new version. A version is one log file, named with the next number and padded with zeros to 20 digits. That file takes effect as a whole or not at all. <Cite id="delta--delta-log-json-entries" />
+Each change to the table is a commit and makes a new version. In a filesystem-managed table, the default and ours, a version is one log file, named with the next number and padded with zeros to 20 digits. That file takes effect as a whole or not at all. <Cite id="delta--delta-log-json-entries" />
+
+A table with the `catalogManaged` feature commits through a catalog instead. Its readers must ask the catalog for recent commits, which may not have a numbered file yet. <Cite id="delta--catalog-managed-commits" />
 
 Inside it, every line is one action written as a single JSON document. <Cite id="delta--delta-log-newline-delimited-actions" />
 
@@ -70,7 +72,7 @@ In open-source Delta Lake, `VACUUM` does not run by itself. It deletes unreferen
 
 <h3 className="mt-8 text-name">Two writers at once</h3>
 
-What if two programs write at once? Delta Lake handles this with optimistic concurrency control. A write that conflicts with a commit already made fails with a concurrent modification exception, and the table is not corrupted. <Cite id="delta--optimistic-concurrency-three-stages" /> Where the docs say two operations can conflict, whether they do depends on whether they touch the same files. <Cite id="delta--conflict-disjoint-files" />
+What if two programs write at once? Delta Lake handles this with optimistic concurrency control. A write that conflicts with a commit already made fails with a concurrent modification exception, and the table is not corrupted. <Cite id="delta--optimistic-concurrency-three-stages" /> On S3 that holds in the default setup only when every concurrent write comes from one Spark driver, the process that runs a Spark job. <Cite id="delta--s3-single-driver-writes" /> Where the docs say two operations can conflict, whether they do depends on whether they touch the same files. <Cite id="delta--conflict-disjoint-files" />
 
 <h3 className="mt-8 text-name">Compared with Iceberg</h3>
 
@@ -82,9 +84,9 @@ The difference is how you find the current file list. The [Iceberg page](/concep
 |---|---|---|
 | What is one commit? | The next numbered log file <Cite id="delta--delta-log-json-entries" /> | A new metadata path, swapped in one step <Cite id="iceberg--commit-atomic-replace" /> |
 | What lists the data files? | `add` and `remove` actions <Cite id="delta--action-add-remove" /> | Manifest files <Cite id="iceberg--manifest-lists-data-files" /> |
-| How is the current table found? | From the log beside the data <Cite id="delta--self-describing-table" /> | The catalog tracks the current metadata <Cite id="iceberg--catalog-tracks-current-metadata" /> |
+| How is the current table found? | From the log beside the data, unless the table is catalog-managed <Cite id="delta--self-describing-table delta--catalog-managed-commits" /> | The catalog tracks the current metadata <Cite id="iceberg--catalog-tracks-current-metadata" /> |
 | How concurrent writes are resolved | Validate against intervening commits. An invalidated write fails. <Cite id="delta--optimistic-concurrency-three-stages" /> | Only one swap from the same base succeeds. The other can usually retry on the new base if its assumptions still hold. <Cite id="iceberg--concurrent-commits-one-wins" /> |
-| When can an old file go? | After the retention threshold, by `VACUUM` <Cite id="delta--vacuum-default-retention" /> | The deleting snapshot has expired and no remaining snapshot keeps the file live <Cite id="iceberg--expiry-file-deletion-rule" /> |
+| When can an old file go? | After the retention threshold, by `VACUUM` <Cite id="delta--vacuum-default-retention" /> | Once no remaining snapshot reads it, by snapshot expiry <Cite id="iceberg--expire-snapshots-keeps-needed-files iceberg--expiry-file-deletion-rule" /> |
 
 </div>
 

@@ -16,7 +16,7 @@ def tool_version(name: str) -> str | None:
     if exe is None:
         return None
     result = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=30)
-    match = re.search(r"\d+\.\d+\.\d+", result.stdout)
+    match = re.search(r"\d+\.\d+(\.\d+)?", result.stdout)  # GNU Make 4.3 has two parts
     return match.group() if result.returncode == 0 and match else None
 
 

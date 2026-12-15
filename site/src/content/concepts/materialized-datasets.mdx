@@ -34,7 +34,7 @@ Here is the difference in one move. Add a ride of 10 on 03-03: the view says 101
 
 <Reveal label="Show the view, the stored copy and the refresh log in SQL">
 
-We run all the SQL on this page as the owner of the tables.
+We run all the SQL on this page as the owner of the tables. Both summaries are built in the same transaction that saves their first `as_of`, so that time is never newer than what they hold.
 
 <Card step="views" />
 
@@ -80,7 +80,7 @@ Without it, a refresh can block readers; with it, selects keep running. <Cite id
 
 Adding up all of history again is wasteful when only today moved. An **incremental refresh** redoes only what changed, so first you need to know what changed.
 
-In Snowflake, a **stream** records the inserts, updates and deletes made to a table. <Cite id="snowflake--stream-records-dml-changes" /> Each record says whether it is an insert or a delete, <Cite id="snowflake--stream-metadata-action" /> and an update shows up as a delete plus an insert. <Cite id="snowflake--stream-update-is-delete-insert-pair" /> The stream remembers how far you have read. That position moves only when a write that reads the stream commits, <Cite id="snowflake--stream-advance-on-commit" /> and such a write uses up all of the stream. <Cite id="snowflake--stream-dml-consumes-all" />
+In Snowflake, a **stream** tracks the inserts, updates and deletes made to a table, and gives their net effect since you last read it: a row inserted and then deleted in between does not appear. <Cite id="snowflake--stream-records-dml-changes snowflake--stream-minimal-set snowflake--stream-standard-nets-insert-delete" /> That is enough to keep a sum right, but it is not a log of every write. Each record says whether it is an insert or a delete, <Cite id="snowflake--stream-metadata-action" /> and an update shows up as a delete plus an insert. <Cite id="snowflake--stream-update-is-delete-insert-pair" /> The stream remembers how far you have read. That position moves only when a write that reads the stream commits, <Cite id="snowflake--stream-advance-on-commit" /> and such a write uses up all of the stream. <Cite id="snowflake--stream-dml-consumes-all" />
 
 So picture a task that, in one transaction, adds the inserted rides to the summary and subtracts the deleted ones. When it is the only writer of that summary, each change counts once: a crash rolls back the summary and the stream position together. Subtract every ride of a day and a row with a zero count is left, unless your `MERGE` deletes it.
 
@@ -110,6 +110,8 @@ To start a new, empty summary without a gap, create its stream with `SHOW_INITIA
 Here is our own version of the idea, small enough to read in full.
 
 A trigger on `rides` writes a **change mark**, one row saying "this day changed", in the writer's own transaction. <Cite id="postgres--pg16-transaction-bundles-steps" /> An update marks the old day and the new day. Every mark has its own generated key, so two writers never fight over one mark row.
+
+Create the mark table and triggers first, then run the full rebuild shown under "What breaks" once. A ride committed before the rebuild is in it, and one committed after leaves a mark. Otherwise a ride committed between the first build and the triggers is in neither, and the job never adds it.
 
 
 The job runs in one Read Committed transaction:

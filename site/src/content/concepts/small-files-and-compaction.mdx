@@ -64,7 +64,7 @@ Sorting rows inside files, so that readers skip more of them, is a different job
 
 <Reveal label="Show Iceberg's rewrite defaults">
 
-Iceberg's `rewrite_data_files` procedure uses `binpack` by default <Cite id="iceberg--rewrite-strategy-binpack-default" /> and targets 512 MiB, which is 536,870,912 bytes. <Cite id="iceberg--target-file-size-512mb" /> Files under 75% of the target, 384 MiB, are candidates, <Cite id="iceberg--rewrite-min-file-size" /> and a group of 5 or more files is rewritten. <Cite id="iceberg--rewrite-min-input-files-5" /> A `where` filter selects every file that may contain matching data. <Cite id="iceberg--rewrite-where-selects-files" />
+Iceberg's `rewrite_data_files` procedure uses `binpack` by default <Cite id="iceberg--rewrite-strategy-binpack-default" /> and targets 512 MiB, which is 536,870,912 bytes. <Cite id="iceberg--target-file-size-512mb" /> Files under 75% of the target, 384 MiB, or over 180% of it are candidates. <Cite id="iceberg--rewrite-min-file-size iceberg--rewrite-max-file-size" /> Iceberg groups the candidates, and a group of 5 or more is rewritten regardless of other criteria; a smaller group can still qualify on those. <Cite id="iceberg--rewrite-min-input-files-5" /> A `where` filter selects every file that may contain matching data. <Cite id="iceberg--rewrite-where-selects-files" />
 
 With `partial-progress.enabled`, off by default, Iceberg can commit file groups before the whole rewrite finishes. <Cite id="iceberg--rewrite-partial-progress" /> If the procedure returns a result, read `failed_data_files_count`. If it throws, we check the current snapshot, the table's latest version, to see which groups committed before retrying.
 
@@ -113,7 +113,7 @@ Make fewer files at the source where you can, then compact what is left on a sch
 
 <Reveal label="Show the settings that write fewer files">
 
-Iceberg recommends a streaming trigger interval of at least 1 minute. <Cite id="iceberg--streaming-commit-rate" /> Delta Lake 3.1.0 and later offers **optimized writes**: fewer, larger files, with possibly more write latency. <Cite id="delta--optimized-write-latency" /> From Iceberg 1.2.0, ordinary unsorted Spark writes ask by default for a `hash` shuffle before writing, <Cite id="iceberg--write-distribution-hash iceberg--write-distribution-hash-since-120" /> and a table created with a sort order defaults to `range`. <Cite id="iceberg--write-distribution-range-sorted" />
+Iceberg recommends a streaming trigger interval of at least 1 minute. <Cite id="iceberg--streaming-commit-rate" /> Delta Lake 3.1.0 and later offers **optimized writes**: fewer, larger files, with possibly more write latency. <Cite id="delta--optimized-write-latency" /> From Iceberg 1.2.0, ordinary unsorted Spark writes to a partitioned table ask by default for a `hash` shuffle by partition value before writing, <Cite id="iceberg--write-distribution-hash iceberg--write-distribution-hash-since-120 iceberg--write-distribution-hash-by-partition" /> and a table created with a sort order defaults to `range`. <Cite id="iceberg--write-distribution-range-sorted" />
 
 When enabled in Delta Lake 3.1.0 or later, **auto compaction** runs on the writing cluster after a successful write, once enough small files exist. The write waits for it, and it targets 128 MB by default. <Cite id="delta--auto-compaction-synchronous delta--auto-compaction-min-files delta--auto-compaction-128mb" />
 
@@ -233,7 +233,7 @@ If they use the same files, they can conflict and one fails. Refresh the snapsho
 
 <Reveal question="5. A partition holds 3 files of 450 MB. You run Iceberg's rewrite_data_files with default settings. Do the file count rule or the small file rule pick them?">
 
-Neither. There are fewer than 5 files, and 450 MB is above 384 MiB, 75% of the 512 MiB target. Other rules, such as those for delete files or `rewrite-all`, are separate.
+Neither. 450 MB is above 384 MiB, 75% of the 512 MiB target, and below 180% of it, so no file is a candidate. The count of 5 applies to groups of candidates, so a fifth such file would change nothing. Other rules, such as those for delete files or `rewrite-all`, are separate.
 
 </Reveal>
 

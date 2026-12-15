@@ -63,7 +63,7 @@ export const Minute = () => (
   <Rows
     caption="Estimated, assuming a bound of 10 seconds and 5 minutes of allowed lateness: window 10:20 of ad a17"
     rows={[
-      { "highest event time": "10:20:00", "what happens": "the window opens; the store is written every 10 seconds" },
+      { "highest event time": "10:20:00", "what happens": "the window opens; the store is written every 5 seconds" },
       { "highest event time": "10:21:10", "what happens": "the watermark, 10:21:00, passes the end: the window is first complete" },
       { "highest event time": "10:24:30", "what happens": "a click of 10:20:40 arrives: the watermark is 10:24:20, so it counts and the window fires again" },
       { "highest event time": "10:26:10", "what happens": "the watermark reaches 10:26:00: the window is purged" },
@@ -98,8 +98,9 @@ export const BillingTables = () => (
   <Rows
     caption="What billing writes"
     rows={[
-      { table: "billing_minutes", "one row is": "the count of one type for one ad-minute of a version", "written by": "the billing task" },
+      { table: "billing_minutes", "one row is": "one ad-minute of a version: impressions and clicks", "written by": "the billing task" },
       { table: "billing_day", "one row is": "a billing day: its state, current version, snapshot id and any accepted gap", "written by": "the billing task" },
+      { table: "billing_counts", "one row is": "a collector and receive minute of a version: the manifest and receipt counts the close checked", "written by": "the billing task" },
       { table: "late_unbilled", "one row is": "events stored but never billed, per ad and day", "written by": "the billing task" },
       { table: "invoice_lines", "one row is": "one line of an invoice: invoice, ad, day, version, amount", "written by": "the invoice task" },
     ]}

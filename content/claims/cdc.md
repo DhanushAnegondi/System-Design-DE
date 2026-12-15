@@ -156,8 +156,9 @@ At most 7 h2.
   `STALE_AFTER`.
 - Estimate (assumed: every 5-minute run fails): 10 failures is about 50 minutes to suspension; the clock for
   staleness is days, not minutes.
-- Recovery from stale: recreate the stream and rebuild the targets from the source table; history between the last
-  consumption and now cannot be rebuilt from the stream (our reading of 8).
+- Recovery from stale: recreate the stream first, then rebuild `orders_current` from the source table; keep
+  `orders_history`, closing the open version of each order that changed or went and adding the current rows. The
+  versions between the last consumption and now cannot be rebuilt from the stream (our reading of 8).
 - A false `HAS_DATA` positive costs a run. A MERGE over an empty stream changes no rows (our reading; simulation).
 - Checks: current table equals the source by key and every column; at most one current history row per order; no
   deleted order still current. Compare per key, not counts.

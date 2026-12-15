@@ -124,7 +124,7 @@ Every publish call uses a new `publish_id`, and every later statement acts only 
 
 Two publishers meet on the day's row. Under Read Committed the second waits and rechecks the whole condition, so an approval for a revision that is no longer current does not pass. <Cite id="postgres--pg19-read-committed-recheck-where" />
 
-Until published, a day shows as not published. A restated day keeps showing its published revision until the new one commits. The outbox row is written in the same transaction and sent after the commit, at least once: the relay sets `sent_at` after a send, a crash before that sends again, and consumers drop a repeated `publish_id`.
+Until published, a day shows as not published. A restated day keeps showing its published revision until the new one commits. The outbox row is written in the same transaction, with the attempt, and kept, so a publish a restatement replaced still traces to its attempt. It is sent after the commit, at least once: the relay sets `sent_at` after a send, a crash before that sends again, and consumers drop a repeated `publish_id`.
 
 <PublishSql />
 
@@ -209,6 +209,8 @@ A restatement needs an approval that names the attempt and the revision it repla
 The difference query reads the published revision in the same statement as the amounts, because a query sees a snapshot as of its start. <Cite id="postgres--pg19-read-committed-query-snapshot" /> The approval stores that revision as `replaces_revision`. If another revision is published in between, the approval no longer passes.
 
 <Reveal label="Show what the approver sees and the difference query">
+
+The new side comes from the control totals of the attempt's revision, because those are what a publish copies.
 
 <DifferenceRows />
 

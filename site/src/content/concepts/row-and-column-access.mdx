@@ -28,7 +28,7 @@ Take ride `r4` when the manager's zone is `z1`. The role holds `SELECT`, so the 
 
 Writes are checked too: given `UPDATE` and zone `z1`, the API role cannot move `r1` into `z2`; the whole `UPDATE` is aborted. <Cite id="postgres--pg16-rls-whole-command-aborts" />
 
-We add the policies and switch row security on in one transaction, so no one meets a table that is on with no rule:
+We add a policy for every role that must keep working, the loader's too, and switch row security on in the same transaction, so no such role meets a table that is on with no rule for it:
 
 <Reveal label="Show the rollout SQL, its lock and how writes are checked">
 
@@ -82,7 +82,7 @@ Column privileges limit columns. We grant the API role only the listed columns, 
 
 A policy does not bind every role or every path, so list the ways around it.
 
-- The table owner, normally, unless the table is set to `FORCE ROW LEVEL SECURITY`. <Cite id="postgres--pg16-rls-owner-bypass" />
+- The table owner, and every role that inherits the owner role's privileges, unless the table is set to `FORCE ROW LEVEL SECURITY`. <Cite id="postgres--pg16-rls-owner-bypass postgres--pg16-owner-right-inherited" />
 - Superusers and roles with `BYPASSRLS`. <Cite id="postgres--pg16-rls-superuser-bypass" /> It is a role attribute: a group member does not get it by membership alone, but one allowed to `SET ROLE` to that group can take it on. <Cite id="postgres--pg16-role-attributes-not-inherited" />
 - A view, by default, because it uses its owner's permissions and policies. <Cite id="postgres--pg16-view-owner-permissions" /> <Cite id="postgres--pg16-view-rls-owner-policies" />
 - `TRUNCATE` and `REFERENCES`, and the checks behind unique, primary key and foreign keys. <Cite id="postgres--pg16-rls-whole-table-ops" /> <Cite id="postgres--pg16-rls-constraints-bypass" />
@@ -117,13 +117,11 @@ A restrictive "open ticket" policy added for the API role would instead leave th
 
 Writing every zone, and counting every zone, each need their own rule.
 
-A rerun-safe load needs more than an insert policy: `ON CONFLICT (zone, ride_id) DO NOTHING` needs `SELECT` on the conflict columns, <Cite id="postgres--pg16-on-conflict-select-columns" /> and the proposed rows are checked against `SELECT` policies. <Cite id="postgres--pg16-rls-on-conflict-needs-select" /> So our loader holds `SELECT` and `INSERT` and one policy for all commands that allows every row. The policy grants no SQL privilege.
+A rerun-safe load needs more than an insert policy: `ON CONFLICT (zone, ride_id) DO NOTHING` needs `SELECT` on the conflict columns, <Cite id="postgres--pg16-on-conflict-select-columns" /> and the proposed rows are checked against `SELECT` policies. <Cite id="postgres--pg16-rls-on-conflict-needs-select" /> So our loader holds `SELECT` and `INSERT` and one policy for all commands that allows every row, `loader_all`, created in the rollout. The policy grants no SQL privilege.
 
 A job that must read every row should fail, not shrink. It runs as its own `BYPASSRLS` login with only the table operations it needs, and with `row_security = off`. That setting raises an error where a policy would otherwise apply, even one that allows every row, and does not affect bypass roles. <Cite id="postgres--pg16-rls-row-security-off" /> <Cite id="postgres--pg16-rls-silent-omission" /> It does not notice a table whose row security is disabled, so check each table the job relies on. `pg_dump` sets it off by default. <Cite id="postgres--pg16-dump-row-security-off" />
 
-<Reveal label="Show the loader policy, the load and the report guard">
-
-<Card step="loader_policy" />
+<Reveal label="Show the load and the report guard">
 
 <Card step="load" />
 
@@ -184,7 +182,7 @@ Test as each role, never as an administrator, and count rides per zone.
 
 <Card step="count_per_zone" />
 
-Is row security on for every table that needs it? <Cite id="postgres--pg16-pg-class-rowsecurity" />
+Is row security on for every table that needs it? The look takes plain tables (`r`) and partitioned ones (`p`), whose policies apply to queries through the parent; repeat it for each schema. <Cite id="postgres--pg16-pg-class-rowsecurity postgres--pg16-parent-policies-apply-to-children" />
 
 <Card step="rls_on" />
 
@@ -195,6 +193,10 @@ Which roles, kind and condition does each policy have? `public` among the roles 
 Who goes around all of them? Superusers do, even without the `BYPASSRLS` attribute. <Cite id="postgres--pg16-rls-superuser-bypass" /> <Cite id="postgres--pg16-pg-roles-bypassrls" /> For each role listed, also check who is allowed to `SET ROLE` to it. <Cite id="postgres--pg16-role-attributes-not-inherited" />
 
 <Card step="bypassers" />
+
+Members of a table's owner role act as the owner, so they go around its policies too. List them for each protected table.
+
+<Card step="owner_members" />
 
 </Reveal>
 

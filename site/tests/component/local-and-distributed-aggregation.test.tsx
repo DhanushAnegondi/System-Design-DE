@@ -123,7 +123,7 @@ describe("local and distributed aggregation", () => {
     expect(body()).toContain("5,000,000 sub-totals, 500 MB");
     expect(body()).toContain("10,000,000 riders");
     expect(body()).toContain("1,000,000,000 sub-totals");
-    expect(body()).toContain("500 MB for each of 200 partitions");
+    expect(body()).toContain("over 200 partitions gives 500 MB each on average");
     expect(body()).toContain("about 1,560 partitions");
   });
 

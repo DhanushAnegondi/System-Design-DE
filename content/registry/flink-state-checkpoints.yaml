@@ -26,9 +26,11 @@ cards:
 - flink--kafka-sink-visibility-delay
 - flink--kafka-sink-unique-prefix
 - flink--kafka-sink-transaction-timeout-data-loss
+- flink--kafka-sink-default-transaction-timeout
 - kafka--transaction-timeout
 - kafka--transaction-max-timeout-default
 - flink--jdbc-datastream-at-least-once
+- flink--jdbc-exactly-once-xa
 - flink--jdbc-flushes-at-checkpoint
 - flink--jdbc-upsert-with-primary-key
 - flink--jdbc-no-connector-for-2-3
@@ -67,7 +69,7 @@ cards:
 components: [C2, C3]
 versions: {flink: '2.3', kafka: '4.4'}
 evidence: docs
-related: [event-time-watermarks, windows-and-stream-joins, spark-structured-streaming]
+related: [event-time-watermarks, windows-and-stream-joins, spark-structured-streaming, dedup-a-million-events-per-second]
 listing:
   media:
     src: /stills/flink-state-checkpoints.png

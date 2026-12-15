@@ -1,7 +1,7 @@
 """P31 skew and late data detection on PostgreSQL 16: the cases of content/claims/p31.md.
 The printable SQL is sql/patterns/p31/cards.sql. `drop` removes one guard."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
@@ -22,7 +22,7 @@ CLOSE_LOCK = (
     "-- close",
 )
 # guard -> [(card, text to replace, replacement)]
-MUTATIONS = {
+MUTATIONS: dict[str, list[tuple[str, str, str]]] = {
     "no_empty_rule": [(CLOSE, "passes := n > 0 AND (", "passes := (")],
     "group_events_only": [
         (
@@ -81,7 +81,7 @@ class P31(cardrun.Cards):
         for name in ("schema", CLOSE, RESTATE, DROP):
             assert "results" in self.card(name), self.ran[name]
         self.ok("INSERT INTO stations SELECT 'S' || n FROM generate_series(1, 5) AS n")
-        out = []
+        out: list[str] = []
         for d, n in PAST[len(PAST) - past :]:
             self.add(d, n)
             out.append(self.close(d))
@@ -131,6 +131,12 @@ class P31(cardrun.Cards):
         found = self.rows(f"SELECT event_count, revision FROM days WHERE day = '{d}'")
         return found[0] if found else None
 
+    def stored_day_row(self, d: date) -> list[Any]:
+        """The days row of a day the case has already closed."""
+        row = self.day_row(d)
+        assert row is not None, f"no days row for {d}"
+        return row
+
     def published(self, d: date) -> list[str]:
         sql = f"SELECT event_id FROM day_events WHERE day = '{d}' ORDER BY 1"
         return [r[0] for r in self.rows(sql)]
@@ -149,7 +155,7 @@ class P31(cardrun.Cards):
         return self.card_rows("station_shape")
 
     @contextmanager
-    def held_back(self) -> Iterator[None]:
+    def held_back(self) -> Generator[None]:
         self.ok("SELECT pg_advisory_lock(99, 0)")
         try:
             yield
@@ -157,7 +163,7 @@ class P31(cardrun.Cards):
             self.ok("SELECT pg_advisory_unlock(99, 0)")
 
     @contextmanager
-    def three(self) -> Iterator[tuple[pg.Conn, pg.Conn, ThreadPoolExecutor]]:
+    def three(self) -> Generator[tuple[pg.Conn, pg.Conn, ThreadPoolExecutor]]:
         with pg.session() as a, pg.session() as b, ThreadPoolExecutor(max_workers=2) as pool:
             a.execute("SET application_name = 'pause'")
             for conn in (a, b):
@@ -202,13 +208,34 @@ class P31(cardrun.Cards):
         return self.shape()
 
     def ratio_edge(self) -> dict[str, Any]:
-        out = {}
+        out: dict[str, Any] = {}
         for n in (9, 10):
             self.reset(0)
             self.stations_of(TUESDAY, (n, 3, 3, 3, 0))
             first = self.shape()[0]
             out[str(n)] = [first[2], first[6]]
         return out
+
+    def quiet_edge(self) -> dict[str, Any]:
+        """Median 30: nine events is 0.3 times, below a third; ten is exactly a third."""
+        out: dict[str, Any] = {}
+        for n in (9, 10):
+            self.reset(0)
+            self.stations_of(TUESDAY, (n, 30, 30, 30, 0))
+            first = self.shape()[0]
+            out[str(n)] = [first[2], first[7]]
+        return out
+
+    def too_early(self) -> dict[str, Any]:
+        """A close called before the day has ended writes nothing."""
+        self.reset(0)
+        today = self.one("SELECT current_date")
+        self.add(today, 5)
+        return {
+            "result": self.value("SELECT close_day(current_date)"),
+            "days": self.one("SELECT count(*) FROM days"),
+            "holds": self.holds(),
+        }
 
     # --- the close -------------------------------------------------------------------------------
 
@@ -221,7 +248,7 @@ class P31(cardrun.Cards):
         return out | {"days": self.one(f"SELECT count(*) FROM days WHERE day = '{TUESDAY}'")}
 
     def history_depth(self) -> dict[str, Any]:
-        out = {}
+        out: dict[str, Any] = {}
         for past in (1, 2, 3):
             self.reset(past)
             self.add(TUESDAY, 5)
@@ -229,7 +256,7 @@ class P31(cardrun.Cards):
         return out
 
     def volume(self) -> dict[str, Any]:
-        out = {}
+        out: dict[str, Any] = {}
         for n in (27, 28, 60, 61):
             self.reset()
             self.add(TUESDAY, n)
@@ -355,7 +382,7 @@ class P31(cardrun.Cards):
         return out
 
     def late_ids(self) -> dict[str, Any]:
-        """One day's ids; another closed day has a late event, and one more arrives before the restate."""
+        """One day's ids: another closed day has a late event, one more arrives pre-restate."""
         self.monday_with_late()
         self.add(PAST[-1][0], 1, "S1", tag="other-day")
         out: dict[str, Any] = {"listed": self.card_rows("late_ids")}
@@ -382,7 +409,7 @@ class P31(cardrun.Cards):
 
     def two_restates(self) -> dict[str, Any]:
         """The first restate stops after inserting ids, before it updates the day."""
-        out = {}
+        out: dict[str, Any] = {}
         for name in ("commit", "commit_new_arrival", "abort"):
             self.monday_with_late()
             self.ok(PAUSE.format(at="UPDATE ON days"))
@@ -393,7 +420,7 @@ class P31(cardrun.Cards):
                     second = pool.submit(self.restate, MONDAY, b)
                     waiting = self.waits_on(b, second)
                     before = self.published(MONDAY)  # what a reader sees mid-restate
-                    during = [*self.day_row(MONDAY), len(before)]
+                    during = [*self.stored_day_row(MONDAY), len(before)]
                     if name == "commit_new_arrival":
                         self.add(MONDAY, 1, "S1", tag="during")
                     if name == "abort":
@@ -406,7 +433,7 @@ class P31(cardrun.Cards):
                     "first": "lost" if result == "57014" else result,
                     "second": second.result(timeout=40),
                 }
-            case["end"] = [*self.day_row(MONDAY), len(self.published(MONDAY))]
+            case["end"] = [*self.stored_day_row(MONDAY), len(self.published(MONDAY))]
             case["during_ids_are_the_first_30"] = before == [
                 i for i in self.ids(MONDAY) if "-e-" in i
             ]
@@ -420,10 +447,10 @@ class P31(cardrun.Cards):
         with pg.session() as closer:
             closer.execute("BEGIN ISOLATION LEVEL READ COMMITTED")
             closer.execute("SELECT now()")
-            # an event two hours old when its loader's transaction starts
+            # an event a day old when its loader's transaction starts: its day has ended
             d = self.value(
                 "INSERT INTO events (event_id, station_id, event_time) "
-                "VALUES ('slow', 'S1', now() - INTERVAL '2 hours') "
+                "VALUES ('slow', 'S1', now() - INTERVAL '1 day') "
                 "RETURNING (event_time AT TIME ZONE 'UTC')::date"
             )
             assert self.value(f"SELECT close_day('{d}')", closer) == "closed"
@@ -457,7 +484,7 @@ class P31(cardrun.Cards):
         wrong = f"{TUESDAY}-wrong-001"
         out: dict[str, Any] = {"open": self.drop_event(wrong), "retry": self.drop_event(wrong)}
         out["close"] = self.close()
-        out["count"] = self.day_row(TUESDAY)[0]
+        out["count"] = self.stored_day_row(TUESDAY)[0]
         return out | {"closed_day": self.drop_event(f"{TUESDAY}-e-001")}
 
     def remove_during_close(self) -> dict[str, Any]:
@@ -479,7 +506,7 @@ class P31(cardrun.Cards):
                 "close": closing.result(timeout=40),
                 "drop": dropping.result(timeout=40),
             }
-        out["count"] = self.day_row(TUESDAY)[0]
+        out["count"] = self.stored_day_row(TUESDAY)[0]
         sql = f"SELECT count(*) FROM events WHERE event_id = '{wrong}'"
         return out | {"event_kept": self.one(sql) == 1}
 
@@ -525,7 +552,9 @@ CASES = (
     "stations_zero_median",
     "stations_all_zero",
     "ratio_edge",
+    "quiet_edge",
     "empty_day",
+    "too_early",
     "history_depth",
     "volume",
     "hold_rerun",

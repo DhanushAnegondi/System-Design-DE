@@ -42,7 +42,6 @@ cards:
 - snowflake--stream-not-null-column-fails
 - snowflake--has-data-skips-task
 - snowflake--read-committed-statement-view
-- snowflake--iceberg-external-storage
 - snowflake--stream-iceberg-external-engine-delete-insert
 - iceberg--reader-uses-loaded-snapshot
 - snowflake--dynamic-table-refresh-atomic
@@ -60,8 +59,15 @@ cards:
 - snowflake--stream-stale
 - snowflake--stream-retention-extension
 - snowflake--task-suspend-after-failures
+- snowflake--alter-column-number-to-varchar
 - aws--lambda-web-api
 - postgres--logical-decoding-wal
+- postgres--max-slot-wal-keep-size
+- postgres--replica-identity-default-primary-key
+- postgres--replication-slot-retains-wal
+- postgres--slot-wal-status-lost
+- snowflake--iceberg-external-volume-own-storage
+- snowflake--iceberg-snowflake-storage-option
 components: [C2, C3]
 versions: {postgres: '19', snowflake: 'current', iceberg: 'latest', spark: 'latest', kafka: '4.4'}
 evidence: docs

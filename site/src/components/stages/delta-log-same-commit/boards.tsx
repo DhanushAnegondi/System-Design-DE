@@ -203,7 +203,7 @@ export function deltaBoards(trace: Trace, views: Record<string, unknown>): Board
   const compare = (
     <Board
       title="Delta Lake vs Apache Iceberg" height={420}
-      description="Delta Lake keeps a numbered log beside the data. Apache Iceberg tracks the current metadata file in a catalog, which leads through manifests to the data files."
+      description="By default Delta Lake keeps a numbered log beside the data. Apache Iceberg tracks the current metadata file in a catalog, which leads through manifests to the data files."
       panels={[
         panel(left, "Delta Lake", chain(["table directory", "_delta_log/ numbered JSON", "add and remove actions", "Parquet data files"])),
         panel(middle, "Apache Iceberg", chain(["catalog: current metadata", "metadata file, manifest list", "Manifest files", "data files"])),

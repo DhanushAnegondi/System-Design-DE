@@ -138,7 +138,7 @@ The first limit differs by choice. With columnar files written too often, we exp
 A conversion can finish without any error and still lose something, so check the result and not only the job.
 
 - **Field names.** Compare the names in a sample of raw records with the table's columns. A new field that is absent or empty is a warning.
-- **Broken JSON.** Count the records that filled the corrupt-record field, and the nulls per column per file.
+- **Broken JSON.** Count the records that filled the corrupt-record field, and the nulls per column per file. Count from parsed rows you cached or saved: Spark refuses a query on raw JSON that reads only that field. <Cite id="spark--corrupt-record-only-query-disallowed" />
 - **Record counts.** Compare raw and converted counts for each file. Equal counts can still hide wrong rows or values, so spot-check ride ids and values too.
 - **Waiting files.** Look for raw files that still have no receipt (explained below) after your usual delay.
 - **File sizes.** Watch the file count and the average size.

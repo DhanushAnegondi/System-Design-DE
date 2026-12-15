@@ -32,7 +32,7 @@ stated here; on-screen content comes from the captured trace and source cards.
 | P6 | No arrowheads in line diagrams; flow is carried by packets and layout. | `INV:229` | Zero `marker-end` in diagram SVG (SIM arrow glyphs are lab-only, C19). |
 | P7 | Small legible data: few rows, few files, real-looking ids, all from a capture. | `TASTE:36`, `RB:13-14` | Every id or number on screen resolves to a path in `data/<case>/captured/` (RB-2). |
 | P8 | Controls are small pills; the instruction is one plain sentence. | `INV:113`, `INV:118`, `TASTE:37-39`; IT hint "Hover the block to open it" | Pill height 32 (C20), one instruction sentence per visual, no multi-line tutorial copy. |
-| P9 | Motion only for state and interaction; each move maps to a trace step. | `CL:55`, `RB:18`, SLOP tell 19 `SLOP:35` | Every animation in the code has a `step`/`interaction` origin (FA section 4); no scroll-triggered reveals. |
+| P9 | Motion only for state and interaction; each move maps to a trace step. Amended 2026-12-14 (owner, load experience): a page's first paint may carry ONE short entrance (6.1 Enter), the home page may carry one finite animation that explains the course (6.1 Map assemble), and a client navigation cross-fades the main column (6.1 Route). Nothing else moves without a step or an interaction. | `CL:55`, `RB:18`, SLOP tell 19 `SLOP:35`; owner request 2026-12-14 (`.claude/audit-2026-12-14/LANE-MOTION.md`) | Every animation in the code has a `step`/`interaction` origin (FA section 4), or is one of the three first-paint or navigation moves above, each finished within its budget and absent under reduced motion; no scroll-triggered reveals; nothing runs at rest (SA-1). |
 | P10 | Opaque plates, no shadow, no glow, no blur. | `INV:73`, `INV:97` | Grep built CSS for `box-shadow`, `filter:`, `backdrop-filter`: allowed only in C19 lab tokens (`INV:97` SIM exceptions). |
 | P11 | Focus is a 1 px accent outline at 3 px offset on every control. | `INV:97` | Tab through each page; every focusable shows `outline:1px solid var(--accent); outline-offset:3px`. |
 | P12 | Port the component, not the page shell. | `INV:210-219`, `TASTE:12` | No element in the built pages matches a shell listed in `INV:210-219` (brand bar `orders ingestion`, `DE Design Lab` header, `option e` poster, artboard frames). |
@@ -233,6 +233,7 @@ SKT 1.8 stroke not adopted (poster option, `INV:236`).
 | `--spring-lift` | stiffness 100, damping 18, mass 1, max 14 px | OPS `a = 100*(target-x) - 18*v` `INV:100` |
 | `--d-fast` | 260 ms | hover/colour `INV:100` |
 | `--d-card-in` / `--d-card-out` | 300 / 200 ms | IT hover card `INV:100`. OPS uses 400 / 260 (`INV:100`). Resolution: IT values; shorter exit than entry, and the card is a reading aid. |
+| `--d-rise` | 280 ms | One item of a page's entrance (6.1 Enter). Owner brief 2026-12-14: 240 to 300 ms an item, 450 ms in all; 280 is the longest that fits five items at `--stagger-row`. |
 | `--d-paint` | 350 ms | IT paint `INV:160` |
 | `--d-fade` | 500 ms | ICE/DLT/PGN fill/stroke `INV:100` |
 | `--d-vanish` | 550 ms | IT vanish, connector draw `INV:160` |
@@ -654,6 +655,10 @@ Every diagram is rendered to PNG and inspected before reporting (`CL:58`).
 | Scan | A read visits levels top to bottom | Each level colours `--state-read` in turn | `--d-scan-step` per level, `--d-scan-hold` | All visited levels marked at once | `INV:160` |
 | Count | A number changes | NumberFlow digits | `--d-fast` | Instant | `site/package.json:13` |
 | Caption | The step's sentence changes | Motion Primitives `TextEffect` fade per word group | 260 ms total, no per-letter | Instant text swap | `SRC:31` |
+| Enter (added 2026-12-14) | A concept or question page arrives | At first paint only, CSS only (runs before hydration): the header's crumbs, h1, lede and meta rise `y 6→0` with `opacity 0→1` in turn, then the block under the header (the stage plate) | `--d-rise` 280 ms each, `--stagger-row` 40 ms apart, `--ease-hl`; 4 x 40 + 280 = 440 ms in all (budget 450). Fill backwards only, so no transform is left on the page | None: the page is in place at first paint | Owner brief 2026-12-14; `site/src/app/globals.css`, `pageEnter` in `site/src/lib/motion.ts` |
+| Map assemble (added 2026-12-14) | The home course map explains the course: the tracks are the stages data flows through | Once at first paint: the eight nodes Appear in flow order (sources, ingestion, streaming, storage, modeling, serving, then the quality rail and the platform frame), each wire draws left to right (a ground-coloured cover over the dashed wire retracts by `stroke-dashoffset`, so the wire stays dashed, P5), then ONE packet Travels sources to serving with the trail live behind it and lands (packet and trail are HTML moved by `transform`, so the compositor runs them); the stat line Counts at the landing (6.2 rule 2). Then still. Hover or focus on a node: its incoming wire goes live and one packet hops along it | Nodes `--d-card-in` 300 ms, `--stagger-row-max` 50 ms apart; wires `--d-fast`, batch lane `--d-paint`; packet sets off at 540 ms, `--d-travel` 950 ms, `--ease-hl`; trail and serving settle `--d-fast`: still by 1750 ms (budget 1800). Hop `--d-fade` 500 ms. No loop, no idle pulse, no shadow, glow or blur (P10), no arrowheads (P6) | The settled map at first paint, numbers in place; hover shows the live wire with no packet | Owner brief 2026-12-14; `site/src/components/home/course-map.css`, `mapAssemble` in `site/src/lib/motion.ts` |
+| Route (added 2026-12-14) | The reader moves to another page | React `<ViewTransition>` on the main column, keyed by route: old column `opacity 1→0`, new `0→1`; the site bar and sidebar change at once. A 2 px accent bar at the top shows only when a navigation waits over 150 ms. After a client navigation, Enter and Map assemble stand down: the cross-fade is the page's one move | Old `--d-card-out` 200 ms, new `--d-card-in` 300 ms, `--ease-hl`; the bar creeps to 85% over 4 x `--d-view`, then fills and fades in `--d-card-out` | Instant swap; the bar shows full width without moving | Owner brief 2026-12-14; `site/src/components/page/route-motion.tsx` |
+| Press (added 2026-12-14) | A button is pressed | `scale 1→0.98` while pressed; links and rows change colour on hover | `--d-fast`, `--ease-hl` | Instant | Owner brief 2026-12-14 |
 
 ### 6.2 Choreography rules for a multi-part step
 
@@ -668,7 +673,7 @@ Following the installed `choreograph` skill (cast, relationship per pair, sync s
 5. Interruption: NEXT during a running step completes the current step instantly (jump to end state) then starts the
    next; PREV snaps to the previous state with no reverse animation (reversed motion reads as a different event).
 6. Exits are faster than entries (`--d-card-out < --d-card-in`; vanish uses `--ease-in`).
-7. Nothing loops without state: no ambient motion, no idle pulses, no scroll-triggered reveals (SLOP tell 19).
+7. Nothing loops without state: no ambient motion, no idle pulses, no scroll-triggered reveals (SLOP tell 19). Amended 2026-12-14: the only moves without a step or an interaction are a page's one first-paint entrance (6.1 Enter), the home map's one assembly (6.1 Map assemble, still by 1.8 s) and the route cross-fade (6.1 Route). Each is finite, plays once, never on scroll, and is absent under reduced motion; after a client navigation only the cross-fade plays.
 
 ### 6.3 Performance budget for motion
 
@@ -687,6 +692,12 @@ Following the installed `choreograph` skill (cast, relationship per pair, sync s
 Grid: 12 columns, max 1400, gutter 24, margin 48 at 1440. At 390: 4 columns, margin 16, gutter 16.
 
 ### 7.1 Index, 1440
+
+> Amended 2026-12-14 (owner, load experience): the first screen is two columns from 1024 px. Left: the h1, one
+> sentence of promise, two paths (Start from zero, or Continue with the last topic read; Prepare for an interview) and a
+> counted stat line (topics, walkthroughs, practice questions; "simulator" is a banned word on a page, TX-1). Right: the course map, the tracks drawn as the stages of a
+> data platform in the order data flows, quality as a rail under the flow and the platform as the frame, each node
+> linking to its section of the topic list below. The sketch below is the slice-1 plan it replaces.
 
 ```
 +------------------------------------------------------------------------------------------------+
@@ -711,6 +722,9 @@ Grid: 12 columns, max 1400, gutter 24, margin 48 at 1440. At 390: 4 columns, mar
 ```
 
 ### 7.2 Index, 390
+
+> Amended 2026-12-14: the course map is a compact strip under the promise (stages named by what they do: source,
+> ingest, stream, store, model, serve), with the two paths and the stat line still on the first screen.
 
 ```
 +----------------------------------+

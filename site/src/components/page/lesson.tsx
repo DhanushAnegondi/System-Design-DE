@@ -1,11 +1,12 @@
 "use client";
 
 // The first screen of a concept page: the heading, the object, then the player's controls and the current step.
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BoardView } from "@/components/boards/view";
 import { StepControls } from "@/components/proto/controls/step-controls";
 import { PhaseList } from "@/components/proto/readouts/phase-list";
 import { PlayerProvider, usePlayerKeys, useStep } from "@/player/provider";
+import { type Packed, unpack } from "@/lib/pack";
 import type { Trace } from "@/player/types";
 
 const STAGE = "commit-stage";
@@ -63,13 +64,14 @@ function Walkthrough({ walk, stage, children }: { walk: Walk; stage: ReactNode; 
   );
 }
 
-type LessonProps = { trace: Trace; walk: Walk; stage: ReactNode; boards?: ReactNode; children: ReactNode };
+type LessonProps = { trace: Trace | Packed<Trace>; walk: Walk; stage: ReactNode; boards?: ReactNode; children: ReactNode };
 
 /**
  * `children` is the page heading, above the object; `stage` is the object the player drives, above the controls.
  * With `boards`, the page opens on them and the walkthrough is the second view.
  */
-export function Lesson({ trace, walk, stage, boards, children }: LessonProps) {
+export function Lesson({ trace: sent, walk, stage, boards, children }: LessonProps) {
+  const [trace] = useState(() => unpack(sent));
   return (
     <PlayerProvider id="cp" trace={trace} stepMs={walk.ms}>
       {boards ? (

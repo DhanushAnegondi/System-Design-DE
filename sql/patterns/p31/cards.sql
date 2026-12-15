@@ -43,6 +43,9 @@ BEGIN
     IF EXISTS (SELECT 1 FROM days WHERE day = p_day) THEN
         RETURN 'already closed';
     END IF;
+    IF now() < (p_day + 1)::timestamp AT TIME ZONE 'UTC' THEN
+        RETURN 'too early'; -- the day has not ended
+    END IF;
     -- one statement: the set that is judged is the set that is counted and published
     SELECT coalesce(array_agg(event_id), '{}') INTO ids FROM events
     WHERE event_time >= p_day::timestamp AT TIME ZONE 'UTC'
@@ -144,7 +147,8 @@ SELECT station_id, n,
        round(n / nullif(total, 0), 2) AS share,
        n = 0 AS no_events,
        nullif(median, 0) IS NULL AS no_ratio,
-       coalesce(n / nullif(median, 0) > 3, false) AS above_3_times
+       coalesce(n / nullif(median, 0) > 3, false) AS above_3_times,
+       coalesce(n / nullif(median, 0) < 1.0 / 3, false) AS below_a_third
 FROM per_station CROSS JOIN overall
 ORDER BY station_id;
 

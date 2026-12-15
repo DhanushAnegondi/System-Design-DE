@@ -17,7 +17,12 @@ cards:
 - airflow--clear-resets-task
 - airflow--clear-option-downstream
 - snowflake--task-graph-retry-last
+- snowflake--retry-last-graph-unchanged
 - snowflake--task-graph-auto-retry-whole
+- snowflake--task-auto-retry-from-last-failed
+- snowflake--for-update-hybrid-only
+- snowflake--update-delete-merge-locks
+- snowflake--locks-released-on-commit
 - snowflake--retry-advanced-branching
 - snowflake--task-graph-suspend-after-10
 - snowflake--task-graph-failed-parent-stops
@@ -26,9 +31,11 @@ cards:
 - airflow--asset-and-condition
 - airflow--external-task-marker-clear
 - airflow--depends-on-past
+- airflow--depends-on-past-skipped
 - airflow--upstream-failed-state
 - aws--sfn-redrive-from-failed-step
 - aws--sfn-redrive-14-days
+- aws--sfn-redrive-same-definition
 - aws--lambda-web-api
 - aws--cloudwatch-missing-data-default
 - aws--elasticache-lazy-loading

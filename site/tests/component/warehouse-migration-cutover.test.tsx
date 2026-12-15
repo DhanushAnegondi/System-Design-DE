@@ -94,13 +94,15 @@ describe("warehouse migration cutover", () => {
     expect(Math.ceil(8_760 / 200)).toBe(44);
   });
 
-  // 31 + 7 = 38 nights to the gate; 31 + 7 + 2 = 40 warm; 52 - 40 = 12 batches x 90 = 1,080 minutes = 18 h; 3 + 18 = 21; + 1.5 = 22.5; 08:00 + 22.5 h = 06:30.
+  // 31 + 7 = 38 nights to the gate; 31 + 7 + 2 = 40 warm; 52 - 40 = 12 batches x 90 = 1,080 minutes = 18 h; 3 + 18 = 21; + 1.5 = 22.5; 08:00 + 22.5 h = 06:30; a full compare of 1.02 h makes 22 and 23.5, ending 07:31.
   it("works out the warm period and a rollback from cold", () => {
     expect(31 + 7).toBe(38);
     expect(warmNights(31, 7, 2)).toBe(40);
     expect(coldRollback(3, 52 - 40, 90)).toEqual({ replay: 18, hours: 21, withNext: 22.5 });
     expect(endsAt(8 + 3, 18)).toBe("05:00");
     expect(endsAt(8, 22.5)).toBe("06:30");
+    expect([Math.round(21 + 1.02), Math.round((22.5 + 1.02) * 2) / 2]).toEqual([22, 23.5]);
+    expect(Math.round(1.02 * 60)).toBe(61);
   });
 
   // 120 / 90 = 1.33; 90 + 61.2 = 151.2; 300 / 151.2 = 1.98; 300 / 90 = 3.33; 90 x 10 = 900 minutes = 15 h; 2.0167 x 10 = 20.17; x 3.00 = 60.50.
@@ -237,7 +239,7 @@ describe("warehouse migration cutover", () => {
     // The cold old side shows itself on step 1 and changes steps 6, 7 and 8, and its rollback is hours.
     act(() => void fireEvent.click(screen.getByRole("radio", { name: "Cold old side" })));
     expect(lit()).toEqual(["old", "new", "readers"]);
-    expect([value("readers"), value("old")]).toEqual(["stay on the new side about 21 hours (22.5 if the replay passes 00:30), then one UPDATE", "restore 3 hours, then replay 12 batches in 18 hours, then compare with the new side"]);
+    expect([value("readers"), value("old")]).toEqual(["stay on the new side about 22 hours (23.5 if the replay passes 00:30), then one UPDATE", "restore 3 hours, then replay 12 batches in 18 hours, then compare with the new side"]);
     for (let i = 0; i < 8; i++) back();
     next();
     expect(value("old")).toBe("will be stopped 40 nights after the cutover, with a dump kept");
@@ -279,7 +281,7 @@ describe("warehouse migration cutover", () => {
     for (const said of [
       "both sides read one closed batch", "6.05", "1,513.90", "79.3 percent", "6,000,160 rows", "367,014,600 rows", "3,670 s or 1.02 hours",
       "41,309,800", "41,305,300", "24,310 orders on both sides", "A-100234", "stays provisional until the batch of 10 March", "31 + 7 = 38 nights", "31 + 7 + 2 = 40",
-      "52 - 40 = 12", "12 x 90 = 1,080 minutes, 18 hours", "3 + 18 = 21 hours", "21 + 1.5 = 22.5 hours", "never changes the pointer a second time",
+      "52 - 40 = 12", "12 x 90 = 1,080 minutes, 18 hours", "3 + 18 = 21 hours", "21 + 1.5 = 22.5 hours", "about 22 or 23.5 hours in all", "never changes the pointer a second time", "the two rows commit together or not at all", "two orders of one group whose values are swapped leave every total equal", "A batch id alone is not enough", "for at most those 5 minutes",
       "with a WHERE on the old source and on the version the tool read", "357.571429", "tolerance 0", "past 120 / 90 = 1.33 times", "300 / 151.2 = 1.98 times",
       "300 / 90 = 3.33 times", "20.17 credits, 60.50 a night", "36,500,000,000 rows", "101.4 / 4 = 25.3 hours", "at least 8 nights",
       "on the new side is reset", "never flip onto an old side that is behind", "2 hours 50 minutes before the readers",
@@ -314,7 +316,7 @@ describe("warehouse migration cutover", () => {
     const text = plain();
     expect(page().match(/<Reveal question="\d\./g)).toHaveLength(5);
     expect(page().match(/<Reveal question="Follow-up:/g)).toHaveLength(5);
-    for (const said of ["213.00", "357.571429", "19:00 on 9 January", "reads its version and writes the missing cutover_log row once", "ends at 05:00 the next day", "to 06:30", "3 + 18 + 1.5 = 22.5 hours"]) expect(text, said).toContain(said);
+    for (const said of ["213.00", "357.571429", "19:00 on 9 January", "The pointer never changes twice, and never without its log row", "about 23.5 hours in all", "ends at 05:00 the next day", "to 06:30", "3 + 18 + 1.5 = 22.5 hours"]) expect(text, said).toContain(said);
     const answers = page().match(/Strong: [^\n]+/g)!;
     expect(answers).toHaveLength(5);
     for (const answer of answers) expect(answer).toMatch(/Strong: .+Weak: .+/);

@@ -92,11 +92,11 @@ Each writer works from a stated batch (a batch id and a file list) and writes th
 - **A deletion request:** the load job drops rows of riders on the deletion list it reads at the start of each batch. A load or backfill that started before the request can still commit them, so the request stays open until every load and backfill that started before the request has committed or failed. Then the delete job looks again at the current `rides` and deletes any of the rider's rows found there (deleting rows already gone changes nothing).
 - **Reopen:** late data is a new batch id and a new commit.
 - **Closing:** once the request is closed, the sync job's next run removes the rider from `riders`, and it never adds back a rider on the deletion list.
-- **Finished:** closed means gone from the current version. Older snapshots still hold the rows and can be read by time travel until they expire, and expiry removes the files no snapshot still needs, so the deletion from the tables is complete only then. <Cite id="iceberg--expired-snapshots-no-time-travel iceberg--expire-snapshots-keeps-needed-files" /> The other copies and their clocks are in [security and governance](/concepts/governance-access-retention/).
+- **Finished:** closed means gone from the current version. Older snapshots still hold the rows and can be read by time travel until they expire, and expiry removes the files no snapshot still needs. <Cite id="iceberg--expired-snapshots-no-time-travel iceberg--expire-snapshots-keeps-needed-files" /> A write that failed can leave files with the rows that no snapshot references, and expiry may not delete them, so the deletion from the tables is complete only after orphan files are removed too. <Cite id="iceberg--orphan-files-causes" /> The other copies and their clocks are in [security and governance](/concepts/governance-access-retention/).
 
 <h3 className="mt-8 text-name">5. Which catalog</h3>
 
-A REST catalog keeps its implementation on a catalog server, so clients speak one API. <Cite id="iceberg--catalog-rest-server-side" />
+A REST catalog keeps its implementation on a catalog server, so clients speak one API. <Cite id="iceberg--catalog-rest-server-side" /> The Glue Data Catalog serves an Iceberg REST endpoint of its own, so an engine that speaks only REST can still use Glue. <Cite id="aws--glue-iceberg-rest-endpoint" />
 
 <Catalogs />
 

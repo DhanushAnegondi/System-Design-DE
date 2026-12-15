@@ -78,10 +78,16 @@ cards:
 - snowflake--time-travel-transient-max-one-day
 - snowflake--transient-no-fail-safe
 - snowflake--warehouse-credits-gen1
+- snowflake--warehouse-gen2-default
+- snowflake--warehouse-generation-setting
+- snowflake--warehouse-gen2-consumption-table
 - snowflake--warehouse-credits-per-size
 - snowflake--warehouse-independent-compute
 - snowflake--warehouse-per-second-60-minimum
 - snowflake--warehouse-xsmall-one-credit
+- snowflake--read-committed-statement-view
+- snowflake--resource-monitor-no-quota
+- snowflake--resource-monitor-threshold-percent
 components:
 - C3
 - C6

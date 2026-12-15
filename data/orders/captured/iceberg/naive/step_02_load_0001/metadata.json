@@ -1,8 +1,8 @@
 {
   "location": "warehouse/naive/db/orders_naive",
-  "table-uuid": "92a763cf-3556-497e-8ad9-7814bb7f39c4",
-  "last-updated-ms": 1795669940829,
-  "last-column-id": 12,
+  "table-uuid": "0c5d2c27-9398-487d-ba2e-df856eee7621",
+  "last-updated-ms": 1797287352568,
+  "last-column-id": 13,
   "schemas": [
     {
       "type": "struct",
@@ -78,6 +78,12 @@
           "name": "_extracted_at",
           "type": "timestamptz",
           "required": false
+        },
+        {
+          "id": 13,
+          "name": "counted",
+          "type": "boolean",
+          "required": false
         }
       ],
       "schema-id": 0,
@@ -101,23 +107,23 @@
   "default-spec-id": 0,
   "last-partition-id": 1000,
   "properties": {},
-  "current-snapshot-id": 3112105780003989953,
+  "current-snapshot-id": 6110800938059184201,
   "snapshots": [
     {
-      "snapshot-id": 3112105780003989953,
+      "snapshot-id": 6110800938059184201,
       "sequence-number": 1,
-      "timestamp-ms": 1795669940829,
-      "manifest-list": "warehouse/naive/db/orders_naive/metadata/snap-3112105780003989953-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.avro",
+      "timestamp-ms": 1797287352568,
+      "manifest-list": "warehouse/naive/db/orders_naive/metadata/snap-6110800938059184201-0-d806652a-b751-4ff4-a605-4f9429f3a625.avro",
       "summary": {
         "operation": "append",
-        "added-files-size": "8408",
+        "added-files-size": "8684",
         "added-data-files": "1",
         "added-records": "155",
         "changed-partition-count": "1",
         "total-data-files": "1",
         "total-delete-files": "0",
         "total-records": "155",
-        "total-files-size": "8408",
+        "total-files-size": "8684",
         "total-position-deletes": "0",
         "total-equality-deletes": "0"
       },
@@ -126,14 +132,14 @@
   ],
   "snapshot-log": [
     {
-      "snapshot-id": 3112105780003989953,
-      "timestamp-ms": 1795669940829
+      "snapshot-id": 6110800938059184201,
+      "timestamp-ms": 1797287352568
     }
   ],
   "metadata-log": [
     {
-      "metadata-file": "warehouse/naive/db/orders_naive/metadata/00000-86648cef-aca9-4422-85ab-03b54ba1f437.metadata.json",
-      "timestamp-ms": 1795669940081
+      "metadata-file": "warehouse/naive/db/orders_naive/metadata/00000-2a678aaf-4ebf-4f48-aff0-82e553d24736.metadata.json",
+      "timestamp-ms": 1797287352524
     }
   ],
   "sort-orders": [
@@ -145,7 +151,7 @@
   "default-sort-order-id": 0,
   "refs": {
     "main": {
-      "snapshot-id": 3112105780003989953,
+      "snapshot-id": 6110800938059184201,
       "type": "branch"
     }
   },

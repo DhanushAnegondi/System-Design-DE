@@ -89,7 +89,7 @@ const BROKEN = [
   ["A backup that was never restored", "A drill finds it, or the incident does.", "Restore beside the live data, query it, fix the backup, and schedule drills."],
   ["The replica holds the same bad rows", "A compare of the replica with the raw copy shows the same bad rows.", "Use a point-in-time restore, not a failover."],
   ["The monitor has no data and shows green", "No measurement arrives, and the board stays green: only an alert on missing data or the monitor's own heartbeat shows it.", "Count a missing minute as bad, then restore the monitor's feed."],
-  ["The restored table loses good later writes", "A per-key compare against the raw copy after the recovery point shows keys that are missing.", "Replay good input after the point from the raw copy before the cutover."],
+  ["The restored table loses good later writes", "A per-key compare against the raw copy from the last good load's end position shows keys that are missing.", "Replay good input from that position in the raw copy before the cutover."],
 ] as const;
 
 export const Failures = () => (

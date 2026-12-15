@@ -6,8 +6,8 @@ nodes:
   - id: scheduler
     label: Airflow scheduler
     logo: airflow
-    role: "Proposed: a cron data-interval timetable on an hourly schedule. A bare cron string resolves to a trigger timetable by default, whose data interval has zero width."
-    cards: [airflow--cron-data-interval-timetable, airflow--bare-cron-trigger-timetable, airflow--schedule-hourly, airflow--data-interval]
+    role: "Proposed: a cron data-interval timetable on an hourly schedule, with catchup on and one run at a time, so every missed hour gets a run. A bare cron string resolves to a trigger timetable by default, whose data interval has zero width."
+    cards: [airflow--cron-data-interval-timetable, airflow--bare-cron-trigger-timetable, airflow--schedule-hourly, airflow--data-interval, airflow--catchup-true-creates-missed, airflow--max-active-runs-per-dag]
     concept: null
     tables: []
     stage: 0
@@ -46,7 +46,7 @@ nodes:
   - id: merge
     label: PyIceberg load
     logo: python
-    role: "Both loads append the bootstrap. The naive load appends subsequent inputs. The idempotent load upserts new or newer rows, skips an unchanged rerun, and overwrites the corrected day."
+    role: "The idempotent load upserts every input, the first one too: new or newer rows only, so an unchanged rerun writes nothing. It overwrites the corrected day and keeps the excluded orders, marked not counted. The naive load appends every input."
     cards: [pyiceberg--upsert, pyiceberg--upsert-join-columns, pyiceberg--upsert-condition, pyiceberg--append, pyiceberg--overwrite-filter]
     concept: null
     tables: []

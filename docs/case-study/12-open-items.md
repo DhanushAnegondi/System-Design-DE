@@ -39,14 +39,14 @@ Each numbered item below stands alone: a title, why it matters to a reader of th
 ### 5. Python tests that need Docker fail instead of skipping when Docker is off
 
 - Why it matters: a contributor without Docker running sees red capture tests that say nothing about their change, and may stop trusting the suite.
-- State: with Docker off, the capture tests fail; with Docker on, 1,528 tests passed on 2026-12-01 and 2 publish tests failed (fixed in b5e69aab). The tests need a skip when the Docker engine cannot be reached.
-- Where: `ledger/2026-12-01/logs.md` (A-10 item 9 and the item 10 build notes); `results/section-end/summary.md`.
+- State: fixed on 2026-12-14. Tests marked `docker` are skipped when the engine does not answer (`tests/conftest.py`). With Docker unreachable: 1,408 passed, 70 skipped. With Docker on: 1,448 passed, 30 skipped. `scripts/check_table.py` no longer writes an empty `catalog.db` into the committed capture. Left open: the public copy does not ship that catalog, so four tests in `tests/tools/test_check_table.py` skip there, and the committed `table_checks.json` is not checked against a run.
+- Where: `tests/conftest.py`; `tests/tools/test_check_table.py`.
 
 ### 6. The query-lab Replay test in vitest times out under load
 
 - Why it matters: a gate run can fail on a timing fault, not a code fault. Each such failure costs a rerun and hides real failures in noise.
-- State: the test passes alone with `--testTimeout=60000`; it times out when the full suite runs beside a build. The working rule is to rerun the failing file alone.
-- Where: `ledger/state/2026-12-01-laneA-11.md` "Tests"; gate logs under `results/item10/gate/`.
+- State: fixed on 2026-12-14, with the other 5 s timeouts of a full run. Component tests run in a vm pool, which loads jsdom once per worker, and a run uses at most three workers. The few unit tests that start npm or scan the whole tree, and the board tests in `no-debezium`, have longer limits. Three runs in a row passed, 4,686 tests each, on a loaded 8-core machine.
+- Where: `site/vitest.config.mts`.
 
 ### 7. Hudi wordmark on diagrams (owner call)
 

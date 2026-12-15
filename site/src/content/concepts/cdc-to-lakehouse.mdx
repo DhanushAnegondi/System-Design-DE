@@ -12,8 +12,8 @@ Our rider app calls an API, the service the app talks to, and the API writes eac
 
 <Reveal label="Show the words used on this page">
 
-- The **source** is the PostgreSQL table the API writes. The **capture loader** reads the source's change log and appends one **change row** per insert, update or delete to the **change log** table `rides_changes`. A change row holds the key, the operation, the position and the whole row as its **payload**.
-- The **position** says where the change sits in the source's log: the log point (a place in that log) of its transaction's commit, then the change's place inside that transaction, compared in that order. It rises in the order the log delivers changes, two changes to one key in one transaction stay distinct, and every change that commits after a snapshot's log point sorts above it. The scheme is ours, and [change data capture](/concepts/cdc-wal-debezium/) covers the log.
+- The **source** is the PostgreSQL table the API writes. The **capture loader** reads the source's change log and appends one **change row** per insert, update or delete to the **change log** table `rides_changes`. A change row holds the key, the operation, the position and, for an insert or update, the whole row as its **payload**.
+- The **position** says where a change sits in the source's log. It is two values, compared in order: the log point (a place in that log) where its transaction committed, then the change's place in that transaction. So positions rise as the log delivers changes, two changes to one key never share one, and a change committed after a snapshot's log point sorts above it. The scheme is ours; [change data capture](/concepts/cdc-wal-debezium/) covers the log.
 - The **current table** `rides_current` holds one row per key. The **history table** `rides_history` holds one row per change. A **tombstone** is a current row marked deleted, kept with its position. The **control row** is our record of the last position applied and when.
 - A **stream** is a bookmark on a table, and its **offset** is where that bookmark stands: rows after it are waiting. A **task** is a saved statement that Snowflake runs on a schedule, both as on the change data capture page.
 
@@ -58,7 +58,7 @@ The guard decides each row: the run updates the current table only if the row's 
 
 <Guard />
 
-A delete is a change row whose operation is delete. We write a tombstone, not a physical delete, and it keeps its position, so an older insert or update that arrives afterwards cannot bring the row back. A delete for a key not yet seen also writes a tombstone, and readers take only the rows that are not tombstones. Each change row carries the whole row, because the task replaces the current row from the payload, and rides rows are small.
+A delete is a change row whose operation is delete. We write a tombstone, not a physical delete, and it keeps its position, so an older insert or update that arrives afterwards cannot bring the row back. A delete for a key not yet seen also writes a tombstone, and readers take only the rows that are not tombstones. An insert or update change row carries the whole row, because the task replaces the current row from the payload, and rides rows are small. A delete carries only the key, because by default the source log records only the old key values; the tombstone needs nothing more. <Cite id="postgres--replica-identity-default-primary-key" />
 
 <Reveal label="Show how an erasure works">
 
@@ -109,7 +109,7 @@ Existing rows hold NULL until they change, as in Snowflake's connector, which ad
 - A key that changes is soft-deleted and inserted as a new row by the connector, so two rows exist. <Cite id="snowflake--openflow-pg-key-change-two-rows" /> In our example a ride's key never changes. If one did, the loader would have to write a delete for the old key and an insert for the new one. Otherwise the old key stays live, and only the count check finds it.
 - A type change that maps to a different Snowflake type, and a numeric precision or scale change, are unsupported: replication of that table stops until it is restarted. <Cite id="snowflake--openflow-pg-unsupported-change-stops snowflake--openflow-pg-incompatible-type" />
 - A stream uses the current table schema, so incompatible changes between its offset and the advance can make queries fail, and making a column NOT NULL can fail a stream query on older rows. <Cite id="snowflake--stream-uses-current-schema snowflake--stream-not-null-column-fails" /> So change the change log table only by adding nullable columns while changes wait.
-- Before any other change, drain: pause the loader, let a run apply everything, check that the stream is empty, change the table and the task, then resume the loader. While the loader runs, new rows keep arriving, so an empty stream is luck, not a drain.
+- Before any other change, drain: pause the loader, let a run apply everything, check that the stream is empty, change the table and the task, then resume the loader. While the loader runs, new rows keep arriving, so an empty stream is luck, not a drain. Pausing the loader does not pause the source: changes committed in the old shape wait in the slot and reach the new task after the resume, so the new task reads both shapes until the loader has passed the source's change.
 
 </Reveal>
 
@@ -119,13 +119,13 @@ An empty stream is not proof of health. With no loader, `SYSTEM$STREAM_HAS_DATA`
 
 <Reveal label="Show the gap check that finds a stopped loader">
 
-Compare the two ends instead: every few minutes, read the newest `updated_at` in the source `rides` and the newest `updated_at` among the change rows, which sits in the payload, and alert when the gap grows past a few minutes. On a night with no rides both stop together, while a stopped loader, or one stopped for this table only, opens a gap. Also alert when the control row's applied time stops moving while the stream has rows. A green task proves neither. See [stalls and lag](/concepts/stalled-flow-sla-and-lag/) and [source and target reconciliation](/concepts/source-target-reconciliation/).
+Compare the two ends instead: every few minutes, read the newest `updated_at` in the source `rides` and the newest `updated_at` among the change rows, which sits in the payload, and alert when the gap grows past a few minutes. On a night with no rides both stop together, while a stopped loader, or one stopped for this table only, opens a gap. Also alert when the control row's applied time stops moving while the stream has rows. A green task proves neither. A stopped loader also makes the source keep its log. With no limit, the default, that can fill the source's disk; with `max_slot_wal_keep_size` set, the slot is lost instead, and its `wal_status` says `lost`. So also alert on the log a slot holds. <Cite id="postgres--replication-slot-retains-wal postgres--max-slot-wal-keep-size postgres--slot-wal-status-lost" /> See [stalls and lag](/concepts/stalled-flow-sla-and-lag/) and [source and target reconciliation](/concepts/source-target-reconciliation/).
 
 </Reveal>
 
 Under READ COMMITTED a statement sees only data committed before it began, so two statements can see two different runs. A reader that needs the current rows and the control row together reads them in one statement. <Cite id="snowflake--read-committed-statement-view" /> A reader never uses the stream or the change log for state, and analysts who need every version read history.
 
-That is where the lakehouse comes in: the current table can be a Snowflake-managed Iceberg table in Iceberg format version 2 (V2), whose data and metadata files sit in external cloud storage that is not part of Snowflake. <Cite id="snowflake--iceberg-external-storage" /> How other engines read it is on [lake query engines](/concepts/query-engines-over-the-lake/) and [catalogs](/concepts/catalogs/).
+That is where the lakehouse comes in: the current table can be a Snowflake-managed Iceberg table in Iceberg format version 2 (V2), whose data and metadata files sit in your own cloud storage when it uses an external volume. <Cite id="snowflake--iceberg-external-volume-own-storage" /> Snowflake storage, the other option, keeps the files for you. <Cite id="snowflake--iceberg-snowflake-storage-option" /> How other engines read it is on [lake query engines](/concepts/query-engines-over-the-lake/) and [catalogs](/concepts/catalogs/).
 
 <Reveal label="Show closed figures, and what another engine changes">
 
@@ -245,7 +245,7 @@ Nothing. The run keeps position 140 for the key, which is not higher than the st
 
 <Reveal question="3. The source changes fare from INT to VARCHAR, and the loader stops capturing rides, as the connector does on an unsupported type change. The task is green and the dashboard still loads. How do you find out, and what do you not do?">
 
-No change rows arrive, so the task skips its runs and stays green, and the control row looks like a night with no rides. The gap between the source's newest updated_at and the newest change row's grows, and that alert fires. Do not edit the current table's rows. Let a run drain what is left, change the fare column in the current and history tables and in the task, then restart capture of that table. If it reloads from a snapshot, use the reload rule, so rides deleted while capture was down become tombstones.
+No change rows arrive, so the task skips its runs and stays green, and the control row looks like a night with no rides. The gap between the source's newest updated_at and the newest change row's grows, and that alert fires. Do not edit the current table's rows by hand. Let a run drain what is left. Snowflake cannot change a number column to VARCHAR in place, so in the current and history tables add a VARCHAR column, have the task procedure fill it with `TO_VARCHAR(fare)`, drop the old column and rename the new one. <Cite id="snowflake--alter-column-number-to-varchar" /> Change the task to read the new type, then restart capture of that table. If it reloads from a snapshot, use the reload rule, so rides deleted while capture was down become tombstones.
 
 </Reveal>
 

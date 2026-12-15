@@ -40,9 +40,9 @@ const ROWS = [
   ["peak hour", "62,500 rows × 3 peak ratio", "187,500 rows/hour"],
   ["change volume (proxy)", "1,500,000 rows × 120 B a row", "180 MB/day"],
   ["data files written", "24 loads × 2 files each", "48 files/day"],
-  ["snapshots written", "24 loads × 1 snapshot each", "24 snapshots/day"],
-  ["snapshots kept", "24 snapshots × 7 days kept", "168 snapshots"],
-  ["metadata growth", "24 snapshots × 20 KB each × 30 days", "14.4 MB/month"],
+  ["snapshots written", "24 loads × 3 snapshots each", "72 snapshots/day"],
+  ["snapshots kept", "72 snapshots × 7 days kept", "504 snapshots"],
+  ["metadata growth", "72 snapshots × 20 KB each × 30 days", "43.2 MB/month"],
 ];
 
 afterEach(cleanup);
@@ -66,7 +66,7 @@ describe("Estimate", () => {
       "180 MB of changes a day: a proxy, small enough to start with CSV staging files. " +
         "Measure the real row width before you trust it.",
       "48 data files a day: small files pile up, so plan compaction.",
-      "168 snapshots kept: schedule snapshot expiry to match the retention audits need, " +
+      "504 snapshots kept: schedule snapshot expiry to match the retention audits need, " +
         "or old snapshots and their files keep growing.",
     ]);
   });

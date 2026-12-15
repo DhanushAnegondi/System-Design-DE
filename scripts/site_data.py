@@ -16,7 +16,7 @@ import pyarrow.parquet as pq
 import yaml
 
 from sdde.arch.validate import validate_architecture
-from sdde.trace.build import BuildError, _value  # pyright: ignore[reportPrivateUsage]
+from sdde.trace.build import BuildError, trace_value
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_SAFE = 2**53 - 1  # larger integers lose digits in JSON.parse
@@ -121,7 +121,7 @@ def registry(root: Path) -> list[dict[str, Any]]:
 def _rows(parquet: Path) -> dict[str, Any]:
     table = pq.ParquetFile(parquet).read()
     rows = [
-        {str(k): _value(v) for k, v in record.items()}
+        {str(k): trace_value(v) for k, v in record.items()}
         for record in table.slice(0, PREVIEW_ROWS).to_pylist()
     ]
     return {"columns": table.column_names, "rows": rows, "total": table.num_rows}
@@ -138,7 +138,9 @@ def collect(data: Path) -> dict[str, bytes]:
         raise BuildError(f"no traces in {data / 'captured' / 'traces'}; run make traces")
     out = {
         "trace.schema.json": (ROOT / "schema" / "trace.schema.json").read_bytes(),
-        "modeling/bike-share.json": (ROOT / "data/modeling/bike-share/captured/capture.json").read_bytes(),
+        "modeling/bike-share.json": (
+            ROOT / "data/modeling/bike-share/captured/capture.json"
+        ).read_bytes(),
         "modeling/saas.json": (ROOT / "data/modeling/saas/captured/capture.json").read_bytes(),
         "modeling/saas-sql.json": _dump(
             {
@@ -179,7 +181,8 @@ def collect(data: Path) -> dict[str, bytes]:
         # A simulation of our join rules, not an orchestrator run: the page labels it so.
         "patterns/p18.json": (ROOT / "data/patterns/p18/captured/capture.json").read_bytes(),
         "patterns/p19.json": (ROOT / "data/patterns/p19/captured/capture.json").read_bytes(),
-        # A simulation of our concurrency rules, not a scheduler or database run: the page labels it so.
+        # A simulation of our concurrency rules, not a scheduler or database run: the page labels it
+        # so.
         "patterns/p20.json": (ROOT / "data/patterns/p20/captured/capture.json").read_bytes(),
         "patterns/p22.json": (ROOT / "data/patterns/p22/captured/capture.json").read_bytes(),
         "patterns/p23.json": (ROOT / "data/patterns/p23/captured/capture.json").read_bytes(),
@@ -189,26 +192,102 @@ def collect(data: Path) -> dict[str, bytes]:
         "patterns/p28.json": (ROOT / "data/patterns/p28/captured/capture.json").read_bytes(),
         "patterns/p29.json": (ROOT / "data/patterns/p29/captured/capture.json").read_bytes(),
         "patterns/p31.json": (ROOT / "data/patterns/p31/captured/capture.json").read_bytes(),
+        # A run of our own HyperLogLog beside DuckDB's approx_count_distinct
+        # (scripts/capture_p32.py).
+        "patterns/p32.json": (ROOT / "data/patterns/p32/captured/capture.json").read_bytes(),
+        # The functions of that run the page prints, as written.
+        "patterns/p32-code.json": _dump(
+            {
+                "code": _after(ROOT / "src/sdde/hll.py", "# code: start\n")
+                .split("# code: end")[0]
+                .rstrip()
+            }
+        ),
+        "patterns/g21.json": (ROOT / "data/patterns/g21/captured/capture.json").read_bytes(),
+        "patterns/g21-code.json": _dump(
+            {
+                "code": _after(ROOT / "src/sdde/event_dedup.py", "# code: start\n")
+                .split("# code: end")[0]
+                .rstrip()
+            }
+        ),
+        # One ClickHouse server: parts, the sparse index, merges, a rollup, ReplacingMergeTree and
+        # the part limit (scripts/capture_a8.py).
+        "patterns/a8.json": (ROOT / "data/patterns/a8/captured/capture.json").read_bytes(),
+        # The sparse-index rule of that run the page prints, as written.
+        "patterns/a8-code.json": _dump(
+            {
+                "code": _after(ROOT / "src/sdde/olap.py", "# code: start\n")
+                .split("# code: end")[0]
+                .rstrip()
+            }
+        ),
+        # Point-in-time joins on DuckDB beside a latest-value join (scripts/capture_f6.py).
+        "patterns/f6.json": (ROOT / "data/patterns/f6/captured/capture.json").read_bytes(),
+        # The feature and the online store of that run, as the page prints them.
+        "patterns/f6-code.json": _dump(
+            {
+                "code": _after(ROOT / "src/sdde/feature_store.py", "# code: start\n")
+                .split("# code: end")[0]
+                .rstrip()
+            }
+        ),
+        "patterns/p33.json": (ROOT / "data/patterns/p33/captured/capture.json").read_bytes(),
+        "patterns/p33-code.json": _dump(
+            {
+                "code": _after(ROOT / "src/sdde/stream_summaries.py", "# code: start\n")
+                .split("# code: end")[0]
+                .rstrip()
+            }
+        ),
         "patterns/a1.json": (ROOT / "data/patterns/a1/captured/capture.json").read_bytes(),
         "patterns/b4.json": (ROOT / "data/patterns/b4/captured/capture.json").read_bytes(),
+        # B9: PostgreSQL logical decoding in Docker, a pgoutput consumer and a DuckDB merge
+        # (scripts/capture_b9.py).
+        "patterns/b9.json": (ROOT / "data/b9/captured/capture.json").read_bytes(),
+        # The slot query, the peek and the advance that run sent to PostgreSQL, as written.
+        "patterns/b9-slot.json": _dump(
+            {
+                name: _after(ROOT / "sql/b9/source.sql", f"-- step: {name}\n")
+                .split("\n\n")[0]
+                .rstrip()
+                for name in ("slot", "peek", "advance")
+            }
+        ),
         "patterns/a7.json": (ROOT / "data/a7/captured/capture.json").read_bytes(),
         "patterns/h4.json": (ROOT / "data/h4/captured/capture.json").read_bytes(),
         "cdc/streams.json": (ROOT / "data/cdc/streams/simulated.json").read_bytes(),
         "cdc/methods.json": (ROOT / "data/cdc/methods/captured/capture.json").read_bytes(),
-        "modeling/normalization.json": (ROOT / "data/modeling/normalization/captured/capture.json").read_bytes(),
+        "modeling/normalization.json": (
+            ROOT / "data/modeling/normalization/captured/capture.json"
+        ).read_bytes(),
         "modeling/grain.json": (ROOT / "data/modeling/grain/captured/capture.json").read_bytes(),
         "modeling/scd.json": (ROOT / "data/modeling/scd/captured/capture.json").read_bytes(),
         "modeling/shapes.json": (ROOT / "data/modeling/shapes/captured/capture.json").read_bytes(),
         # Computed by src/sdde/layers.py, not run on an engine: the page labels it so.
         "modeling/layers.json": (ROOT / "data/modeling/layers/computed/computed.json").read_bytes(),
         "modeling/layout.json": (ROOT / "data/modeling/layout/captured/capture.json").read_bytes(),
+        # A DuckDB run on a seeded music app (scripts/capture_product_analytics_model.py).
+        "modeling/product-analytics.json": (
+            ROOT / "data/product-analytics-model/capture.json"
+        ).read_bytes(),
         "modeling/events.json": (ROOT / "data/modeling/events/captured/capture.json").read_bytes(),
         # Computed by src/sdde/metrics.py from the SaaS capture, not run on an engine.
         "modeling/metrics.json": (ROOT / "data/modeling/metrics/computed.json").read_bytes(),
-        "modeling/normalization-schema.json": _dump({"sql": (ROOT / "sql/modeling/normalization/001_source_3nf.sql").read_text("utf-8")}),
+        "modeling/normalization-schema.json": _dump(
+            {"sql": (ROOT / "sql/modeling/normalization/001_source_3nf.sql").read_text("utf-8")}
+        ),
         # The one step of M2's load that the page shows.
-        "modeling/grain-load.json": _dump({"sql": (ROOT / "sql/modeling/grain/003_snapshot_load.sql").read_text("utf-8").split("-- step: upsert_load")[1].split("-- step:")[0]}),
-        # A real DuckDB run (scripts/capture_quality_checks.py) and the SQL files it ran, as written.
+        "modeling/grain-load.json": _dump(
+            {
+                "sql": (ROOT / "sql/modeling/grain/003_snapshot_load.sql")
+                .read_text("utf-8")
+                .split("-- step: upsert_load")[1]
+                .split("-- step:")[0]
+            }
+        ),
+        # A real DuckDB run (scripts/capture_quality_checks.py) and the SQL files it ran, as
+        # written.
         "quality/dimensions.json": _dump(
             {
                 "checks": _load(ROOT / "data/quality-dimension-checks/checks.json"),
@@ -230,7 +309,8 @@ def collect(data: Path) -> dict[str, bytes]:
                 },
             }
         ),
-        # A real DuckDB run (scripts/capture_freshness_volume.py) and the SQL files it ran, as written.
+        # A real DuckDB run (scripts/capture_freshness_volume.py) and the SQL files it ran, as
+        # written.
         "quality/freshness.json": _dump(
             {
                 "week": _load(ROOT / "data/freshness-volume-anomaly-checks/week.json"),
@@ -241,25 +321,46 @@ def collect(data: Path) -> dict[str, bytes]:
                 },
             }
         ),
-        # A real DuckDB run (scripts/capture_duplicates_in_gold_table.py) on a small sample, and the SQL it ran.
-        "quality/duplicates.json": (ROOT / "data/duplicates-in-gold-table/incident.json").read_bytes(),
-        # A hand-typed partition run through the loader on DuckDB (scripts/capture_upstream_schema_change.py).
-        "quality/schema-change.json": (ROOT / "data/upstream-schema-change/incident.json").read_bytes(),
-        # A DuckDB run of the revenue gate and publish statements (scripts/capture_revenue_table_quality_gate.py).
-        "quality/revenue-gate.json": (ROOT / "data/revenue-table-quality-gate/gate.json").read_bytes(),
-        "quality/revenue-gate-cases.json": (ROOT / "data/revenue-table-quality-gate/edge-cases.json").read_bytes(),
-        # A DuckDB run on a hand-set seed (scripts/capture_slow_pipeline_incident.py) and hand-checked arithmetic.
-        "quality/slow-pipeline.json": (ROOT / "data/slow-pipeline-incident/incident.json").read_bytes(),
-        # A DuckDB run on a hand-set registry (scripts/capture_pipeline_observability_at_500.py): the night, its edge cases and the printed SQL.
-        "observability/at-500.json": (ROOT / "data/pipeline-observability-at-500/night.json").read_bytes(),
-        "observability/at-500-cases.json": (ROOT / "data/pipeline-observability-at-500/edge-cases.json").read_bytes(),
+        # A real DuckDB run (scripts/capture_duplicates_in_gold_table.py) on a small sample, and the
+        # SQL it ran.
+        "quality/duplicates.json": (
+            ROOT / "data/duplicates-in-gold-table/incident.json"
+        ).read_bytes(),
+        # A hand-typed partition run through the loader on DuckDB
+        # (scripts/capture_upstream_schema_change.py).
+        "quality/schema-change.json": (
+            ROOT / "data/upstream-schema-change/incident.json"
+        ).read_bytes(),
+        # A DuckDB run of the revenue gate and publish statements
+        # (scripts/capture_revenue_table_quality_gate.py).
+        "quality/revenue-gate.json": (
+            ROOT / "data/revenue-table-quality-gate/gate.json"
+        ).read_bytes(),
+        "quality/revenue-gate-cases.json": (
+            ROOT / "data/revenue-table-quality-gate/edge-cases.json"
+        ).read_bytes(),
+        # A DuckDB run on a hand-set seed (scripts/capture_slow_pipeline_incident.py) and
+        # hand-checked arithmetic.
+        "quality/slow-pipeline.json": (
+            ROOT / "data/slow-pipeline-incident/incident.json"
+        ).read_bytes(),
+        # A DuckDB run on a hand-set registry (scripts/capture_pipeline_observability_at_500.py):
+        # the night, its edge cases and the printed SQL.
+        "observability/at-500.json": (
+            ROOT / "data/pipeline-observability-at-500/night.json"
+        ).read_bytes(),
+        "observability/at-500-cases.json": (
+            ROOT / "data/pipeline-observability-at-500/edge-cases.json"
+        ).read_bytes(),
         "cards.json": _dump(_cards()),
         "registry.json": _dump(registry(ROOT)),  # validates the curriculum too
         "curriculum.json": _dump(_site_curriculum()),
     }
     for path in sorted(ROOT.glob("data/*/derived/estimate.json")):
         out[f"estimate/{path.parts[-3]}.json"] = path.read_bytes()
-    for path in sorted(ROOT.glob("data/*/derived/reconciliation.json")):  # scripts/reconcile_orders.py
+    for path in sorted(
+        ROOT.glob("data/*/derived/reconciliation.json")
+    ):  # scripts/reconcile_orders.py
         out[f"reconciliation/{path.parts[-3]}.json"] = path.read_bytes()
     for path in sorted(ROOT.glob("data/*/derived/table_checks.json")):  # scripts/check_table.py
         out[f"checks/{path.parts[-3]}.json"] = path.read_bytes()
@@ -336,4 +437,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-

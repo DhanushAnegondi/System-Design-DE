@@ -1,0 +1,17 @@
+{
+  "manifest_path": "warehouse/naive/db/orders_naive/metadata/d806652a-b751-4ff4-a605-4f9429f3a625-m0.avro",
+  "entries": [
+    {
+      "status": "ADDED",
+      "snapshot_id": 6110800938059184201,
+      "sequence_number": 1,
+      "file_path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-d806652a-b751-4ff4-a605-4f9429f3a625.parquet",
+      "file_format": "PARQUET",
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      },
+      "record_count": 155,
+      "file_size_in_bytes": 8684
+    }
+  ]
+}

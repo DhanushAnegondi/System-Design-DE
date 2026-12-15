@@ -20,7 +20,7 @@ It has two choices. Not retrying risks a customer who never gets the points. Ret
 
 The solution is to give each intended effect a name that every attempt shares, and make that name unique where the effect is stored.
 
-Here the effect is "points for this order", so the key is `order-points:` followed by the order id. It comes from the event itself. The run uses four generated orders, one point per whole US dollar, on PostgreSQL 19 in Docker, with one table that has no key and one that has:
+Here the effect is "points for this order", so the key is `order-points:` followed by the order id. It comes from the event itself. The run sends three generated orders in four deliveries, the second order twice, one point per whole US dollar, on PostgreSQL 19 in Docker, with one table that has no key and one that has:
 
 <Schema />
 
@@ -61,6 +61,8 @@ Run these against a test copy.
 
 The key buys safe retries for the price of an index to keep and a rule about what the name means.
 
+See how a keyed sink handles retries after stream state expires in [Deduplicate 1M events/s](/questions/dedup-a-million-events-per-second/).
+
 - **Retention.** A key deleted to save space can be accepted again. Keep it at least as long as a retry or replay can arrive.
 - **Nulls.** By default two nulls are not considered equal, so rows with no key never conflict. Declare the column `NOT NULL`, or make it the primary key. <Cite id="postgres--unique-constraint-nulls-not-equal" />
 - **Partitioned tables.** A unique constraint there must include every partition key column, so a ledger partitioned by arrival date would not stop a repeat on a later day. Partition on a value the retry repeats, or keep keys in their own table. <Cite id="postgres--unique-on-partitioned-table" />
@@ -71,8 +73,8 @@ Skip the pattern when the write is already idempotent, such as replacing a whole
 
 **Two stacks, unequal guarantees.** The "In production" board draws both.
 
-- **Postgres.** The database enforces the key. The consumer sets `enable.auto.commit=false`, because the default commits in the background. <Cite id="kafka--consumer-enable-auto-commit" /> It saves its position in each Kafka partition (the offset) only through an unbroken run of records that were committed to the database or verified as identical retries.
-- **Iceberg.** This stack starts at a batch of order events that we assume is already stored. Iceberg does not enforce uniqueness. <Cite id="iceberg--identifier-fields-not-unique" /> The merge assumes a target that starts with one row per key, one writer at a time for overlapping keys and one source row per key. <Cite id="iceberg--spark-merge-one-source-row" /> It inserts unmatched keys and reports a matched key with other values as a conflict, without overwriting.
+- **Postgres.** The database enforces the key. The consumer sets `enable.auto.commit=false`, because the default commits in the background. <Cite id="kafka--consumer-enable-auto-commit" /> It saves its position in each Kafka partition (the offset) only past records that have a lasting result: points committed, an identical retry checked, or a conflict saved for review. If a conflict should stop the partition instead, alert a person and save nothing past it until they resolve it.
+- **Iceberg.** This stack starts at a batch of order events that we assume is already stored. Iceberg does not enforce uniqueness. <Cite id="iceberg--identifier-fields-not-unique" /> The merge assumes a target that starts with one row per key and one writer at a time for overlapping keys. The stored batch holds redeliveries, so the job first reduces it to one row per key, and holds a key whose copies disagree. Spark refuses two source rows that update one target row, <Cite id="iceberg--spark-merge-one-source-row" /> but two copies of a new key match nothing, so both would be inserted. The merge then inserts unmatched keys and reports a matched key with other values as a conflict, without overwriting.
 
 Neither stack was run as a whole; only the Postgres statements above were.
 

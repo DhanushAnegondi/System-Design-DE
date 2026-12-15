@@ -26,7 +26,7 @@ export const Size = () => (
     rows={[
       { quantity: "Delivered orders a day", value: `${count(DELIVERED)} of ${count(ORDERS)}` },
       { quantity: "Events a day", value: `${count(EVENTS)}, about ${Math.round(EVENTS / 86_400)} a second` },
-      { quantity: "Events a second in the peak hours", value: String(PEAK_RATE) },
+      { quantity: "Order events a second in the peak hours", value: String(PEAK_RATE) },
       { quantity: "Dedup state for 2 hours at the peak", value: `about ${count(Math.round(KEYS / 1000) * 1000)} keys, ${Math.round(megabytes(KEYS, KEY_BYTES))} MB` },
       { quantity: "Windows a day", value: `${windowsADay(WINDOW_MINUTES)} (276 or 300 when the clocks change)` },
     ]}
@@ -38,7 +38,7 @@ export const Scale = () => (
     caption="Estimated, with the same assumptions at 10 and 100 times the orders"
     rows={[
       { quantity: "Events a day", now: count(EVENTS), "10 times": count(EVENTS * 10), "100 times": count(EVENTS * 100) },
-      { quantity: "Events a second at the peak", now: String(PEAK_RATE), "10 times": count(Math.round(PEAK_RATE * 10)), "100 times": count(Math.round(PEAK_RATE * 100)) },
+      { quantity: "Order events a second at the peak", now: String(PEAK_RATE), "10 times": count(Math.round(PEAK_RATE * 10)), "100 times": count(Math.round(PEAK_RATE * 100)) },
       { quantity: "Dedup keys held for 2 hours", now: count(KEYS), "10 times": count(dedupKeys(PEAK_RATE * 10, DEDUP_HOURS)), "100 times": count(dedupKeys(PEAK_RATE * 100, DEDUP_HOURS)) },
       { quantity: "State for those keys", now: size(megabytes(KEYS, KEY_BYTES)), "10 times": size(megabytes(KEYS * 10, KEY_BYTES)), "100 times": size(megabytes(KEYS * 100, KEY_BYTES)) },
       { quantity: "Windows a day", now: String(windowsADay(WINDOW_MINUTES)), "10 times": String(windowsADay(WINDOW_MINUTES)), "100 times": String(windowsADay(WINDOW_MINUTES)) },
@@ -87,7 +87,7 @@ export const Causes = () => (
     caption="The four causes of a difference, and where each is counted"
     rows={[
       { cause: "Late events", "live path": "lower: it drops them", "daily path": "counts them", "counted from": "the quarantine topic" },
-      { cause: "Repeats the state did not hold", "live path": "higher: counted again", "daily path": "counts each once", "counted from": "the landed events" },
+      { cause: "Repeats the state did not hold", "live path": "higher: counted again", "daily path": "counts each once", "counted from": "the job's log of counted ids" },
       { cause: "Corrections after delivery", "live path": "never hears of them", "daily path": "lower", "counted from": "later history rows" },
       { cause: "Open shifts", "live path": "counts to the day's end", "daily path": "closes at the last event plus 30 minutes", "counted from": "the shifts closed" },
     ]}
@@ -126,7 +126,7 @@ const BROKEN = [
   ["A courier never ends a shift", "the open-shift counter rises and live utilisation is below the daily figure", "the daily path closes the shift at the courier's last event plus 30 minutes and counts it, and the app's owner fixes the app"],
   ["The day boundary differs", "the 00:00 window differs between the paths", "one time zone in the definition, and a contract test that covers 23:55 to 00:20 and a clock-change day"],
   ["A crash between the swap and the state", "the rows are published and the state is still live", "run the daily job again: it rebuilds the day from the same recorded position and, if this version is already live, sets the state without a second swap"],
-  ["The feed is behind at build time", "the newest applied updated_at is behind the newest one read from PostgreSQL after 01:00", "the build waits and retries every 30 minutes, and at 06:00 it alerts. The on-call engineer starts it once the feed has caught up. Meanwhile finance sees not loaded, never 0, and the dashboard keeps the live figure, provisional"],
+  ["The feed is behind at build time", "for orders or for shifts, the newest applied updated_at is behind the newest one read from PostgreSQL after 01:00", "the build waits and retries every 30 minutes, and at 06:00 it alerts. The on-call engineer starts it once the feed has caught up. Meanwhile finance sees not loaded, never 0, and the dashboard keeps the live figure, provisional"],
 ] as const;
 
 export const Faults = () => (

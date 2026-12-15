@@ -8,7 +8,7 @@ export const Catalogs = () => (
     caption="Two catalogs and when each fits"
     rows={[
       { Choice: "AWS Glue Data Catalog", "Right when": "Your engines run on AWS and already support it", "What to check or pay": "Every writer uses this one catalog and the same lock" },
-      { Choice: "A REST catalog", "Right when": "Engines or vendors cannot all use Glue directly", "What to check or pay": "A service someone must run or buy" },
+      { Choice: "A REST catalog", "Right when": "Some engines or vendors cannot use Glue, not even through its Iceberg REST endpoint", "What to check or pay": "A service someone must run or buy" },
     ]}
   />
 );

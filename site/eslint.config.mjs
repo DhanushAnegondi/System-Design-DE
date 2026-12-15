@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Written by npm run gen:types, site_data.py and gen:lab.
+    "src/generated/**",
   ]),
 ]);
 

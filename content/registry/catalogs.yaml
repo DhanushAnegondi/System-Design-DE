@@ -40,6 +40,8 @@ cards:
 - iceberg--expire-snapshots-keeps-needed-files
 - iceberg--spark-rollback-to-snapshot
 - iceberg--catalog-rest-server-side
+- aws--glue-iceberg-rest-endpoint
+- iceberg--orphan-files-causes
 components: [C2, C3]
 versions: {iceberg: 'latest', aws: 'latest'}
 evidence: docs

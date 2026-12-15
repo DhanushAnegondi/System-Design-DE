@@ -1,0 +1,39 @@
+title: 'Distinct counts with HyperLogLog'
+summary: Count each rider once across days and countries in fixed memory, and merge the counts correctly.
+tool: postgres
+register: explainer
+dataset: orders
+traces: []
+cards:
+- snowflake--hll-max-leading-zero-count
+- spark--theta-intersection
+- duckdb--approx-count-distinct-hyperloglog
+- bigquery--sketch-precision-14
+- snowflake--hll-upper-bits-sub-streams
+- snowflake--hll-average-relative-error
+- snowflake--hll-4096-bytes
+- bigquery--hll-count-merge-same-type
+- spark--hll-union-same-lgconfigk
+- snowflake--hll-daily-states-by-month
+- bigquery--sketch-merge-reaggregate
+- spark--approx-count-distinct-hllpp
+- spark--approx-count-distinct-default-rsd
+- spark--hll-sketch-agg-lgconfigk
+- spark--hll-union-agg-merges
+- spark--hll-sketch-estimate
+- bigquery--hll-count-init-precision
+- bigquery--hll-count-merge-union
+- bigquery--hll-count-extract-no-merge
+- snowflake--approx-count-distinct-alias-hll
+- snowflake--hll-accumulate-combine
+- databricks--approx-count-distinct-five-percent
+- bigquery--hllpp-hash-sparse-bias
+- aws--lambda-web-api
+components: [C2, C3]
+versions: {duckdb: '2.0.1', spark: 'latest', bigquery: 'current', snowflake: 'current'}
+evidence: docs
+related: [local-and-distributed-aggregation, metrics-on-a-model, windowed-deduplication, dedup-a-million-events-per-second, heavy-hitters-and-quantiles]
+listing:
+  media:
+    src: /stills/hyperloglog-distinct-counts.png
+    alt: Two days of app opens in sixteen registers, merged by keeping the larger rank

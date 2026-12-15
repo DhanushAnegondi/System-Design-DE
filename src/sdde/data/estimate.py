@@ -33,8 +33,10 @@ FUNCTIONS: dict[str, Callable[..., float]] = {
 }
 # A unit is "quantity" or "quantity/period". Add a word here when a topic needs it.
 # shortcut: units are checked by name, not dimensionally; do that if a wrong unit ever ships.
-QUANTITIES = {"rows", "events", "bytes", "files", "snapshots", "partitions", "messages", "usd"}
-QUANTITIES |= {"MiB", "minutes", "runs"}  # change data capture
+QUANTITIES = {
+    *("rows", "events", "bytes", "files", "snapshots", "partitions", "messages", "usd"),
+    *("MiB", "minutes", "runs"),  # change data capture
+}
 PERIODS = {"second", "hour", "day", "month", "year", "row", "event", "message"}
 
 

@@ -18,6 +18,8 @@ cards:
 - postgres--pg16-refresh-one-at-a-time
 - postgres--pg16-refresh-no-data-unscannable
 - snowflake--stream-records-dml-changes
+- snowflake--stream-standard-nets-insert-delete
+- snowflake--stream-minimal-set
 - snowflake--stream-metadata-action
 - snowflake--stream-update-is-delete-insert-pair
 - snowflake--stream-advance-on-commit

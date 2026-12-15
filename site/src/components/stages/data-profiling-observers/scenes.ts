@@ -75,7 +75,7 @@ export const STEPS = [
   },
   {
     phase: "zones",
-    title: "A quarter of the zones are gone",
+    title: "A quarter of the rides have no zone",
     text: `${zones.zones} of ${zones.rows} rides have no zone, so the batch is held although its fares look fine.`,
     moment: judged("d8-zones"),
   },

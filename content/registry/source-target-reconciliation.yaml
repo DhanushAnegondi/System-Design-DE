@@ -12,6 +12,8 @@ cards:
 - postgres--transaction-all-or-nothing
 - postgres--select-never-sees-uncommitted
 - spark--parquet-read
+- iceberg--compaction-keeps-old-files
+- iceberg--deletes-applied-at-read
 - spark--set-operations-all-keeps-duplicates
 components:
 - C1

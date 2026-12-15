@@ -3873,14 +3873,14 @@ Each numbered item below stands alone: a title, why it matters to a reader of th
 <h3 id="12-open-items--5-python-tests-that-need-docker-fail-instead-of-skipping-when-docker-is-off">5. Python tests that need Docker fail instead of skipping when Docker is off</h3>
 <ul>
 <li>Why it matters: a contributor without Docker running sees red capture tests that say nothing about their change, and may stop trusting the suite.</li>
-<li>State: with Docker off, the capture tests fail; with Docker on, 1,528 tests passed on 2026-12-01 and 2 publish tests failed (fixed in b5e69aab). The tests need a skip when the Docker engine cannot be reached.</li>
-<li>Where: <code>ledger/2026-12-01/logs.md</code> (A-10 item 9 and the item 10 build notes); <code>results/section-end/summary.md</code>.</li>
+<li>State: fixed on 2026-12-14. Tests marked <code>docker</code> are skipped when the engine does not answer (<code>tests/conftest.py</code>). With Docker unreachable: 1,408 passed, 70 skipped. With Docker on: 1,448 passed, 30 skipped. <code>scripts/check_table.py</code> no longer writes an empty <code>catalog.db</code> into the committed capture. Left open: the public copy does not ship that catalog, so four tests in <code>tests/tools/test_check_table.py</code> skip there, and the committed <code>table_checks.json</code> is not checked against a run.</li>
+<li>Where: <code>tests/conftest.py</code>; <code>tests/tools/test_check_table.py</code>.</li>
 </ul>
 <h3 id="12-open-items--6-the-query-lab-replay-test-in-vitest-times-out-under-load">6. The query-lab Replay test in vitest times out under load</h3>
 <ul>
 <li>Why it matters: a gate run can fail on a timing fault, not a code fault. Each such failure costs a rerun and hides real failures in noise.</li>
-<li>State: the test passes alone with <code>--testTimeout=60000</code>; it times out when the full suite runs beside a build. The working rule is to rerun the failing file alone.</li>
-<li>Where: <code>ledger/state/2026-12-01-laneA-11.md</code> &quot;Tests&quot;; gate logs under <code>results/item10/gate/</code>.</li>
+<li>State: fixed on 2026-12-14, with the other 5 s timeouts of a full run. Component tests run in a vm pool, which loads jsdom once per worker, and a run uses at most three workers. The few unit tests that start npm or scan the whole tree, and the board tests in <code>no-debezium</code>, have longer limits. Three runs in a row passed, 4,686 tests each, on a loaded 8-core machine.</li>
+<li>Where: <code>site/vitest.config.mts</code>.</li>
 </ul>
 <h3 id="12-open-items--7-hudi-wordmark-on-diagrams-owner-call">7. Hudi wordmark on diagrams (owner call)</h3>
 <ul>

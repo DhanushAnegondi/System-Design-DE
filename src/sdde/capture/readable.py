@@ -39,8 +39,13 @@ CSV_TYPES = {
     "placed_at": "timestamp",
     "updated_at": "timestamp",
 }
-# The target holds the source columns and the two the load stamps.
-TARGET_TYPES = {**CSV_TYPES, "_load_id": "string", "_extracted_at": "timestamp"}
+# The target holds the source columns, the two the load stamps and whether the order counts.
+TARGET_TYPES = {
+    **CSV_TYPES,
+    "_load_id": "string",
+    "_extracted_at": "timestamp",
+    "counted": "boolean",
+}
 
 
 def _plain(value: Any) -> Any:

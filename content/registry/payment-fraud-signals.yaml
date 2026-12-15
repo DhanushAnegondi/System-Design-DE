@@ -15,7 +15,9 @@ cards:
 - aws--dynamodb-eventual-half-cost
 - aws--dynamodb-eventual-may-miss-recent-write
 - aws--dynamodb-item-max-400kb
+- aws--dynamodb-on-demand-new-table-warm
 - aws--dynamodb-partition-maximum
+- aws--dynamodb-prewarm-new-tables
 - aws--dynamodb-putitem-replaces
 - aws--dynamodb-sdk-automatic-retry
 - aws--dynamodb-sharding-read-all
@@ -80,6 +82,7 @@ cards:
 - kafka--cannot-reduce-partitions
 - kafka--linger-waits-or-batch-full
 - kafka--message-timestamp-create-or-append
+- kafka--adding-partitions-remaps-keys
 - kafka--partition-count-consumer-parallelism
 - kafka--producer-app-resends-not-deduplicated
 - kafka--records-lag-max-current-offset

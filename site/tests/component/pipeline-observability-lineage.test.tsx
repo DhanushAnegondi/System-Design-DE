@@ -153,7 +153,7 @@ describe("Observability and lineage", () => {
       "at least once",
       "Only one alert job runs the open and close statements, one pass at a time",
       "would write the same alerts",
-      "page on its rows too",
+      "an alert of kind `silent`",
       "The first job's run for 28 November failed at 02:10 the next morning",
       "do not enforce a primary key",
       "would remove that need",

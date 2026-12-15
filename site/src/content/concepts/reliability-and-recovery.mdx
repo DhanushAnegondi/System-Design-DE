@@ -84,9 +84,9 @@ This order is our design, and the first step is to stop every writer.
 2. **Record.** Write down the newest change of the live table at the stop.
 3. **Pick the recovery point.** Take the moment just before the first bad write, found in run records or commit history, not the time we noticed.
 4. **Restore beside the live table.** Use a clone, a new instance or a new table, never the live table itself.
-5. **Check the copy.** Query it per key and per day against the raw copy. A finished restore job is not a check. <Cite id="aws--restore-not-checked-antipattern" />
-6. **Replay.** Load the good input after the recovery point from the raw copy, with the fixed code, through a load that refuses an older or repeated version per key, up to a recorded end position.
-7. **Cut over.** Check that the live table still shows the change recorded at the stop, then replace the affected days (delete and insert) in one transaction. Affected days are every day touched by raw input after the recovery point, late events included, not only the day of the release. A newer change means a writer was missed, so abort. This check is a guard, and stopping writers is the safety, because in Snowflake an insert can run alongside a delete. <Cite id="snowflake--insert-not-blocked-by-lock" />
+5. **Check the restored copy.** Query it per key and per day against the raw copy, up to the input position the last good load had read up to. A finished restore job is not a check. <Cite id="aws--restore-not-checked-antipattern" />
+6. **Replay, then check again.** Start at that input position, from the load's run record, not at the clock time of the recovery point: the first bad load also read input that arrived before it. Load from there from the raw copy, with the fixed code, through a load that refuses an older or repeated version per key, up to a recorded end position. Then query the copy against the raw copy up to that position.
+7. **Cut over.** Check that the live table still shows the change recorded at the stop, then replace the affected days (delete and insert) in one transaction. Affected days are every day touched by raw input from that start position, late events included, not only the day of the release. A newer change means a writer was missed, so abort. This check is a guard, and stopping writers is the safety, because in Snowflake an insert can run alongside a delete. <Cite id="snowflake--insert-not-blocked-by-lock" />
 8. **Resume and wait.** Start the writers again. Provisional ends when reconciliation passes after the first normal run, and until then we keep the damaged copy.
 
 Reopen: a second bad write found later, or a reconciliation difference, marks the days provisional again and restarts at the first step with an earlier recovery point. A late event after the cutover goes through the normal versioned load. The reconciliation itself is in [source and target reconciliation](/concepts/source-target-reconciliation/).
@@ -188,7 +188,7 @@ Rebuild from the raw copy, beside the table. 30 hours is past 24, so the history
 
 <Reveal question="4. You restored the revenue table to 02:09, just before the bad release. Good rides arrived between 02:10 and 09:00. Do you cut over now?">
 
-No. The rides from 02:10 on are missing from the copy. Replay them from the raw copy with the fixed code, check the copy per key and per day, then cut over. The replay must refuse repeated versions.
+No. The copy lacks every ride the loads from 02:10 on read, and the 02:10 load also read rides that arrived after the last good load, before 02:09. Replay from the position that load stopped at, from the raw copy with the fixed code, check the copy per key and per day, then cut over. The replay must refuse repeated versions.
 
 </Reveal>
 

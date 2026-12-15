@@ -9,7 +9,9 @@ import type { ComponentProps } from "react";
 export const pillVariants = cva(
   [
     "relative inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-2 px-3 whitespace-nowrap select-none",
-    "rounded-(--r-pill) border font-mono text-mono-md transition-colors duration-(--d-fast) ease-hl",
+    "rounded-(--r-pill) border font-mono text-mono-md transition-[color,background-color,border-color,scale] duration-(--d-fast) ease-hl",
+    // Press feedback (DS 6.1): a 2% press, scale only, so nothing around it moves.
+    "active:not-aria-disabled:scale-[0.98]",
     "focus-visible:outline-1 focus-visible:outline-offset-3 focus-visible:outline-focus",
     // Disabled dims fill, stroke and ink per variant. Element opacity would take the focus ring below 3:1.
     "aria-disabled:cursor-default",

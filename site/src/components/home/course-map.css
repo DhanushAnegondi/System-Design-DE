@@ -1,0 +1,139 @@
+/*
+ * The home course map (course-map.tsx). DS 6.1 "Map assemble": once, at first paint, nodes Appear in flow order,
+ * wires draw left to right, then one packet Travels the whole flow and lands in serving; after
+ * mapAssembleTotal (lib/motion.ts, at most 1.8 s) nothing moves. Hover or focus on a node replays one hop.
+ * What moves is HTML moved by transform and opacity (compositor); the only paint-driven move is each wire's cover
+ * retracting (stroke-dashoffset), in the first 0.55 s. No loop, glow, shadow, blur or arrowhead.
+ * The rest state is the settled map; every movement is inside prefers-reduced-motion: no-preference.
+ * Delays: --at on each element, --map-packet-at and --map-land-at on the hero (app/page.tsx).
+ */
+
+/* cqw: lines and packets are placed in fractions of the drawing's width. */
+.course-map { container-type: inline-size; }
+
+/* Nodes sit on their drawing point: --x and --y are fractions of the drawing. */
+.course-map .map-node { left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); }
+.course-map .map-node[data-side="below"] { translate: -50% calc(var(--plate) / -2); }
+.course-map .map-node[data-side="center"] { translate: -50% -50%; }
+.course-map .map-node[data-side="start"] { translate: 0 -50%; }
+.course-map .map-name-short { font-size: var(--t-mono-sm); line-height: var(--t-mono-sm-lh); font-weight: 600; }
+
+/* At rest: grey line. Wires are dashed until data moves along them (P5); the frame is a group outline. */
+.course-map .map-wire {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: var(--stroke-hair);
+  stroke-dasharray: var(--dash-guide);
+  vector-effect: non-scaling-stroke;
+}
+.course-map .map-frame rect {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: var(--stroke-hair);
+  vector-effect: non-scaling-stroke;
+  transition: stroke var(--d-fast) var(--ease-hl);
+}
+/* One dash the length of the wire: offset 0 covers it, offset -1 has slid off its far end (at rest). */
+.course-map .map-cover { fill: none; stroke: var(--ground); stroke-width: 8; stroke-dasharray: 1 1; stroke-dashoffset: -1; }
+/* The lane's word sits on the lane, on a plate in the ground colour that breaks the line around it. */
+.course-map .map-lane-label {
+  left: calc(var(--x0) * 100%);
+  top: calc(var(--y) * 100%);
+  translate: -50% -50%;
+  padding-inline: var(--s-1);
+  background: var(--ground);
+  line-height: 1;
+}
+
+/* Lines and packets over the drawing. */
+.course-map :is(.map-live, .map-trail) {
+  position: absolute;
+  left: calc(var(--x0) * 100%);
+  width: calc((var(--x1) - var(--x0)) * 100%);
+  top: calc(var(--y) * 100%);
+  height: calc(var(--stroke-live) * 1px);
+  translate: 0 -50%;
+  background: var(--accent);
+  transform-origin: left;
+  opacity: 0;
+  pointer-events: none;
+}
+.course-map .map-live { transition: opacity var(--d-fast) var(--ease-hl); }
+.course-map .map-dot {
+  position: absolute;
+  left: 0;
+  top: calc(var(--y) * 100%);
+  width: 12px;
+  height: 6px;
+  margin: -3px 0 0 -6px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+.course-map .map-packet { width: 14px; margin-left: -7px; }
+
+.course-map .map-plate { position: relative; transition: border-color var(--d-fast) var(--ease-hl); }
+.course-map a.map-node:is(:hover, :focus-visible) .map-plate { border-color: var(--accent); }
+.course-map .map-name { transition: color var(--d-fast) var(--ease-hl); }
+.course-map a.map-node:is(:hover, :focus-visible) .map-name { color: var(--accent); }
+/* Serving's landing ring: the packet is written there, then the ring settles. */
+.course-map [data-node="serving"] .map-plate::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--accent);
+  border-radius: inherit;
+  opacity: 0;
+}
+/* Apache Kafka's mark is near black; on the dark ground it takes the ink (as globals.css means to; BrandIcon's
+   inline --brand outranks that rule, so the colour is set here). */
+[data-theme="dark"] .course-map .brand-icon[data-icon="kafka"] { color: var(--ink); }
+
+/* Hover or focus: the node's incoming wire goes live. */
+.course-map:has([data-node="ingestion"]:is(:hover, :focus-visible)) .map-live[data-to="ingestion"],
+.course-map:has([data-node="streaming"]:is(:hover, :focus-visible)) .map-live[data-to="streaming"],
+.course-map:has([data-node="storage"]:is(:hover, :focus-visible)) .map-live[data-to="storage"],
+.course-map:has([data-node="modeling"]:is(:hover, :focus-visible)) .map-live[data-to="modeling"],
+.course-map:has([data-node="quality"]:is(:hover, :focus-visible)) .map-live[data-to="quality"] { opacity: 1; }
+.course-map:has([data-node="platform"]:is(:hover, :focus-visible)) .map-frame rect { stroke: var(--accent); }
+
+/* Held by course-stats.tsx until its count starts: unseen, whatever the reveal below is doing. */
+.course-stat-value { transition: opacity var(--d-fast) var(--ease-hl); }
+.course-stat-value[data-held] { opacity: 0 !important; }
+
+@keyframes map-appear { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes map-fade-in { from { opacity: 0; } }
+@keyframes map-draw { from { stroke-dashoffset: 0; } }
+@keyframes map-trail { from { transform: scaleX(0); opacity: 1; } to { transform: scaleX(1); opacity: 1; } }
+@keyframes map-settle { from { opacity: 1; } to { opacity: 0; } }
+@keyframes map-travel {
+  from { transform: translateX(calc(var(--x0) * 100cqw)); opacity: 1; }
+  to { transform: translateX(calc(var(--x1) * 100cqw)); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* First paint only: after a client navigation the route cross-fade is the page's one move (route-motion.tsx). */
+  :root:not([data-nav]) .course-map .map-node-in { animation: map-appear var(--d-card-in) var(--ease-hl) var(--at) backwards; }
+  :root:not([data-nav]) .course-map :is(.map-frame, .map-lane-label) { animation: map-fade-in var(--d-card-in) var(--ease-hl) var(--at) backwards; }
+  :root:not([data-nav]) .course-map .map-cover { animation: map-draw var(--dur) var(--ease-hl) var(--at) backwards; }
+  /* The one packet: travels from sources to serving, the trail goes live behind it, then both settle. */
+  :root:not([data-nav]) .course-map .map-trail {
+    animation:
+      map-trail var(--d-travel) var(--ease-hl) var(--map-packet-at) both,
+      map-settle var(--d-fast) linear var(--map-land-at) forwards;
+  }
+  :root:not([data-nav]) .course-map .map-packet { animation: map-travel var(--d-travel) var(--ease-hl) var(--map-packet-at) backwards; }
+  :root:not([data-nav]) .course-map [data-node="serving"] .map-plate::after { animation: map-settle var(--d-fast) var(--ease-hl) var(--map-land-at); }
+  /* The stat line's numbers show at the landing, where they Count (course-stats.tsx). */
+  :root:not([data-nav]) .course-stat-value { animation: map-fade-in var(--d-fast) var(--ease-hl) var(--map-land-at) backwards; }
+
+  /* Hover or focus replays one hop into the node; it ends inside the node, so nothing is left moving. */
+  .course-map:has([data-node="ingestion"]:is(:hover, :focus-visible)) .map-hop[data-to="ingestion"],
+  .course-map:has([data-node="streaming"]:is(:hover, :focus-visible)) .map-hop[data-to="streaming"],
+  .course-map:has([data-node="storage"]:is(:hover, :focus-visible)) .map-hop[data-to="storage"],
+  .course-map:has([data-node="modeling"]:is(:hover, :focus-visible)) .map-hop[data-to="modeling"],
+  .course-map:has([data-node="quality"]:is(:hover, :focus-visible)) .map-hop[data-to="quality"] {
+    animation: map-travel var(--d-fade) var(--ease-hl) backwards;
+  }
+}

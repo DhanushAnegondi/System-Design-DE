@@ -1,7 +1,12 @@
 // The topic icon map: one glyph per curriculum topic, none shared (.claude/skills/topic-icons).
 // A topic about one product takes that product's mark; a concept takes a line glyph of its mechanism.
+// Server side: the browser gets TopicGlyph and an IconRef, never this map. After a change here run
+// `npx vitest run tests/unit/topic-sprite.test.tsx -u` to redraw topic-sprite.svg.
 import * as L from "lucide-react";
-import { BrandIcon, type BrandName } from "./brand-icon";
+import { brandFile, type BrandName } from "./brand-icon";
+import colours from "./brand-colours.json";
+import { brandPaths } from "./brand-paths";
+import { TopicGlyph, type IconRef } from "./topic-glyph";
 
 export const topicIcons: Record<string, BrandName | L.LucideIcon> = {
   "distributed-systems": L.Network,
@@ -46,6 +51,7 @@ export const topicIcons: Record<string, BrandName | L.LucideIcon> = {
   "upstream-schema-change": L.FileDiff,
   "slow-pipeline-incident": L.Snail,
   "revenue-table-quality-gate": L.ShieldCheck,
+  "product-analytics-model": L.Headphones,
   "pipeline-observability-at-500": L.Radar,
   "data-platform-layers": L.SquareStack,
   catalogs: L.LibraryBig,
@@ -57,12 +63,14 @@ export const topicIcons: Record<string, BrandName | L.LucideIcon> = {
   "cdc-to-lakehouse": L.DatabaseZap,
   "realtime-analytics-serving": L.Zap,
   "batch-elt-warehouse": L.Warehouse,
+  "feature-stores-point-in-time": L.History,
   "delete-a-user-everywhere": L.UserX,
   "warehouse-bill-doubled": L.Receipt,
   "data-platform-for-new-company": L.DraftingCompass,
   "replicate-oltp-to-lake": L.Replace,
   "food-delivery-metrics": L.Utensils,
   "payment-fraud-signals": L.CreditCard,
+  "dedup-a-million-events-per-second": L.CopyCheck,
   "ad-click-aggregation": L.Megaphone,
   "log-analytics-platform": L.Logs,
   "warehouse-migration-cutover": L.Truck,
@@ -99,6 +107,10 @@ export const topicIcons: Record<string, BrandName | L.LucideIcon> = {
   "enrichment-joins": L.TableColumnsSplit,
   "envelopes-and-metadata-columns": L.Mail,
   "local-and-distributed-aggregation": L.Group,
+  "hyperloglog-distinct-counts": L.Binary,
+  "heavy-hitters-and-quantiles": L.ChartColumnIncreasing,
+  "olap-engines-clickhouse-druid-pinot": L.ChartColumnStacked,
+  "log-based-cdc": L.ScrollText,
   "sessionization": L.AlignHorizontalSpaceAround,
   "ordered-delivery": L.ArrowDown01,
   "job-sequencing-and-isolation": L.ListTree,
@@ -118,9 +130,16 @@ export const topicIcons: Record<string, BrandName | L.LucideIcon> = {
   "skew-and-late-data-detection": L.ChartNoAxesColumnIncreasing,
 };
 
-export function TopicIcon({ slug, size = 16 }: { slug: string; size?: number }) {
+export function topicIconRef(slug: string): IconRef {
   const icon = topicIcons[slug] ?? "generic";
-  if (typeof icon === "string") return <BrandIcon name={icon} size={size} />;
-  const Glyph = icon;
-  return <Glyph aria-hidden size={size} strokeWidth={1.5} className="brand-icon brand-icon-glyph shrink-0" />;
+  if (typeof icon !== "string") return slug;
+  if (icon === "generic") return icon;
+  const src = brandFile(icon);
+  if (src) return { brand: icon, src };
+  const [viewBox] = brandPaths[icon as keyof typeof brandPaths];
+  return { brand: icon, viewBox, colour: colours[icon as keyof typeof colours] };
+}
+
+export function TopicIcon({ slug, size = 16 }: { slug: string; size?: number }) {
+  return <TopicGlyph icon={topicIconRef(slug)} size={size} />;
 }

@@ -21,9 +21,11 @@ cards:
 - aws--breaker-state-in-dynamodb
 - aws--breaker-first-failure-sets-expiry
 - aws--breaker-do-not-extend-expiry
+- aws--dynamodb-optimistic-locking
 - azure--breaker-manual-reset
 - azure--breaker-state-events
 - kafka--consumer-pause-until-resume
+- kafka--consumer-rebalance-max-poll-interval
 - kafka--consumer-pause-lost-on-rebalance
 - postgres--pg16-transaction-atomic
 - aws--lambda-web-api

@@ -7,6 +7,7 @@ traces: []
 cards:
 - kafka--partition-read-order
 - kafka--same-key-same-partition
+- kafka--producer-default-partitioner
 - kafka--adding-partitions-remaps-keys
 - kafka--producer-batches-same-partition
 - kafka--linger-waits-or-batch-full
@@ -15,13 +16,16 @@ cards:
 - kafka--librdkafka-idempotence-off-by-default
 - kafka--librdkafka-idempotence-keeps-order
 - kafka--librdkafka-gapless-guarantee
+- kafka--librdkafka-gapless-excludes-timeout
 - kafka--producer-app-resends-not-deduplicated
 - postgres--on-conflict-update-where
+- kafka--consumer-commit-order-semantics
 - postgres--pg16-transaction-atomic
 - aws--sqs-fifo-message-group-order
 - aws--lambda-sqs-whole-batch-visible-again
 - aws--lambda-fifo-stop-at-first-failure
 - aws--kinesis-putrecords-no-ordering
+- aws--kinesis-putrecord-strict-ordering
 - aws--kinesis-putrecords-partial-failure
 - aws--kinesis-putrecords-500-records
 - aws--lambda-web-api

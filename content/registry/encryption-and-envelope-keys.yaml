@@ -44,6 +44,8 @@ cards:
 - aws--kms-rotation-compromised-data-key
 - aws--kms-rotation-default-365
 - aws--kms-reencrypt-inside-kms
+- aws--kms-reencrypt-source-context
+- aws--kms-reencrypt-permissions
 - aws--kms-deletion-waiting-period
 - aws--kms-deletion-default-30
 - aws--kms-pending-deletion-no-crypto
@@ -53,9 +55,12 @@ cards:
 - aws--s3-existing-objects-after-default-change
 - aws--s3-existing-objects-copy
 - aws--s3-bucket-key-context-bucket-arn
+- aws--s3-sse-kms-context-object-arn
+- aws--s3-bucket-key-skips-key-policy
 - aws--s3-bucket-key-existing-copy
 - aws--kms-unusable-key-effect-delayed
 - aws--kms-cancel-deletion-leaves-disabled
+- postgres--pg16-hba-hostnogssenc
 - postgres--pg16-hba-reload
 - aws--rds-encrypt-only-at-create
 - aws--rds-encrypted-snapshot-copy

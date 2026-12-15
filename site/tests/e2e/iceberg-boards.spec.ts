@@ -3,9 +3,9 @@ import { spill } from "./spill";
 
 const URL = "/concepts/iceberg-one-commit/";
 const BOARDS = [
-  ["Logical rows", ["db.orders", "ord_4956", "ord_5019", "ord_4905", "5414115120369836327"]],
-  ["Internal architecture", ["Catalog Layer", "Metadata Layer", "Data Layer", "00001-27653bf5", "00002-53e237b0"]],
-  ["Scan and time travel", ["7108181474001004279", "2026-11-24", "1673427146111657993", "155"]],
+  ["Logical rows", ["db.orders", "ord_4956", "ord_5019", "ord_4905", "6543295971949383311"]],
+  ["Internal architecture", ["Catalog Layer", "Metadata Layer", "Data Layer", "00001-e525ef14", "00002-6a59e0a8"]],
+  ["Scan and time travel", ["8956651577357779245", "2026-11-24", "723826201028350323", "155"]],
   ["Overwrite and expiry", ["DELETED", "ADDED", "149", "11", "PyIceberg 0.12.0"]],
   ["Ecosystem and checks", ["AWS Glue", "Spark Iceberg reader", "154", "1,440", "4,320", "10,080"]],
 ] as const;

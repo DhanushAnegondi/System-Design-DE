@@ -20,7 +20,11 @@ CREATE TABLE expectations (
     period_end TIMESTAMP NOT NULL,
     due_at TIMESTAMP NOT NULL,
     delivered_at TIMESTAMP,
-    PRIMARY KEY (pipeline_id, period_start)
+    waived_at TIMESTAMP,
+    waived_by VARCHAR,
+    waive_reason VARCHAR,
+    PRIMARY KEY (pipeline_id, period_start, period_end),
+    CHECK (waived_at IS NULL OR (waived_by IS NOT NULL AND waive_reason IS NOT NULL))
 );
 
 CREATE TABLE alerts (

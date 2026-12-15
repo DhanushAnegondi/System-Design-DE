@@ -14,6 +14,6 @@ SELECT c.day, c.currency, c.line_count, c.total_minor
 FROM control_totals c
 WHERE c.day = $day
   AND EXISTS (SELECT 1 FROM publications p WHERE p.day = $day AND p.publish_id = $publish_id AND p.revision = c.revision);
-INSERT INTO outbox (publish_id, day, revision)
-SELECT publish_id, day, revision FROM publications WHERE day = $day AND publish_id = $publish_id;
+INSERT INTO outbox (publish_id, day, revision, attempt_id)
+SELECT publish_id, day, revision, attempt_id FROM publications WHERE day = $day AND publish_id = $publish_id;
 COMMIT;

@@ -189,4 +189,4 @@ export const SchemaSql = () => <CodeCard lang="sql" caption="The tables">{statem
 export const GateSql = () => <CodeCard lang="sql" caption="The gate: parameters day, revision, attempt">{statement(capture.sql.gate)}</CodeCard>;
 export const PublishSql = () => <CodeCard lang="sql" caption="The publish: parameters day, revision, attempt, and a publish_id that is new for every call">{statement(capture.sql.publish)}</CodeCard>;
 export const DeadlineSql = () => <CodeCard lang="sql" caption="The deadline check: returns the day if nothing is published">{statement(capture.sql.deadline)}</CodeCard>;
-export const DifferenceSql = () => <CodeCard lang="sql" caption="What the approver sees">{statement(capture.sql.difference)}</CodeCard>;
+export const DifferenceSql = () => <CodeCard lang="sql" caption="What the approver sees: parameters day, revision">{statement(capture.sql.difference)}</CodeCard>;

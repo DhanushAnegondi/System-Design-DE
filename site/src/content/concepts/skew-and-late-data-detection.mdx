@@ -19,6 +19,8 @@ A few words first, used the same way all through:
 - A station unlike the others is pointed out, including one that sent nothing.
 - Every event that missed its day is found, so someone can decide what to do.
 
+For a bounded list of keys to investigate, use [streaming heavy hitters](/concepts/heavy-hitters-and-quantiles/).
+
 </section>
 
 <section data-section="flow">
@@ -49,7 +51,7 @@ Count each station's events and divide by the middle station count; a day can ha
 
 <Stations />
 
-The Times column is the station's count divided by the middle count. We flag a station above 3 times, and exactly 3 times passes. `S1` sent 12 where the middle station sent 3.
+The Times column is the station's count divided by the middle count. We flag a station above 3 times, or below a third; exactly 3 times, or exactly a third, passes. `S1` sent 12 where the middle station sent 3. A station that sends 1 while the middle one sends 30 is flagged too. Where stations differ a lot in size, compare each with its own usual day instead.
 
 One trap is easy to fall into. If you group the events by station, a station that sent nothing has no row, so it simply vanishes. Start from the list of expected stations, join the events onto it, and count event ids. That is how `S5` shows up with a zero.
 
@@ -76,7 +78,7 @@ Closing writes down two things together: the day's count, and the id of every ev
 It happens in one transaction, a group of changes that all land or none do, at the Read Committed level. Inside it:
 
 1. Take the day's **advisory lock**, a lock your own code names. A second caller asking for the same lock waits. <Cite id="postgres--pg16-advisory-xact-lock-waits" />
-2. If the day is already closed, answer `already closed`.
+2. If the day is already closed, answer `already closed`. If the day has not ended yet, answer `too early`: a close during the day would publish only what has arrived so far.
 3. Read the day's event ids in one statement, which sees the data committed before it began. <Cite id="postgres--pg16-read-committed-statement-snapshot" />
 4. Judge that set and publish that same set, clearing any old hold. Or save a hold row and answer `held`; a repeat keeps the time the hold began.
 
@@ -113,7 +115,7 @@ The tempting shortcut is "arrived after the day was closed". It goes wrong, beca
 
 <Card step="arrival_shortcut" />
 
-Arrival time minus event time is still useful as a rough measure of delay, for choosing when to close. It cannot see the wait before the commit; for true arrival time, stamp each event as it is received. A delayed event is not always late: one that was two hours old when its load started was published, because it was there when the ids were read.
+Arrival time minus event time is still useful as a rough measure of delay, for choosing when to close. It cannot see the wait before the commit; for true arrival time, stamp each event as it is received. A delayed event is not always late: one that was a day old when its load started was published, because it was there when the ids were read.
 
 </Reveal>
 

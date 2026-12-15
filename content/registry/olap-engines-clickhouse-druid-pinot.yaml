@@ -1,0 +1,90 @@
+title: 'Real-time OLAP engines: ClickHouse, Druid and Pinot'
+summary: 'Load a week of rides into ClickHouse and watch the sort key, a merge, a rollup and the part limit decide what a read costs, then compare Druid and Pinot and choose a serving store.'
+tool: kafka
+register: explainer
+dataset: orders
+traces: []
+cards:
+- clickhouse--insert-makes-sorted-part
+- clickhouse--granule-smallest-read
+- clickhouse--index-granularity-8192
+- clickhouse--mark-first-row-key
+- clickhouse--sparse-index-in-ram
+- clickhouse--primary-key-not-unique
+- clickhouse--part-name-blocks-level
+- clickhouse--per-part-minmax-partition-key
+- clickhouse--explain-indexes-granules
+- clickhouse--background-merges
+- clickhouse--inactive-source-parts
+- clickhouse--skip-suffix-key-columns
+- clickhouse--projection-chosen-automatically
+- clickhouse--projection-duplicates-data
+- clickhouse--mv-insert-trigger
+- clickhouse--aggregating-one-row-per-key
+- clickhouse--state-then-merge
+- clickhouse--uniq-approximate
+- clickhouse--replacing-dedup-at-merge
+- clickhouse--replacing-no-guarantee
+- clickhouse--final-merges-at-query
+- clickhouse--final-reads-key-columns
+- clickhouse--distributed-key-one-shard
+- clickhouse--parts-to-delay-insert
+- clickhouse--parts-to-throw-insert
+- clickhouse--batch-1000-to-100000
+- clickhouse--one-insert-per-second
+- clickhouse--async-insert-buffer
+- clickhouse--async-insert-waits
+- clickhouse--non-replicated-dedup-window
+- clickhouse--dedup-needs-destination-log
+- clickhouse--dedup-dependent-views-default
+- clickhouse--dedup-window-limit
+- clickhouse--dedup-token
+- druid--segments-partitioned-by-time
+- druid--bitmap-per-value
+- druid--rollup-at-ingestion
+- druid--rollup-loses-events
+- druid--rollup-fewer-dimensions
+- druid--kafka-rollup-best-effort
+- druid--realtime-segment-queryable
+- druid--handoff-to-historical
+- druid--historicals-no-writes
+- druid--overwrite-by-time-range
+- pinot--segments-are-shards
+- pinot--realtime-table-from-stream
+- pinot--hybrid-time-boundary
+- pinot--time-boundary-minus-period
+- pinot--ingestion-aggregation-drops-rows
+- pinot--star-tree-preaggregated
+- pinot--star-tree-when
+- pinot--star-tree-max-leaf-records
+- pinot--upsert-partition-by-key
+- pinot--upsert-partition-one-server
+- pinot--upsert-heap-metadata
+- pinot--upsert-no-star-tree
+- clickhouse--replicated-keeper
+- clickhouse--replication-per-table
+- clickhouse--replication-insert-then-copy
+- clickhouse--replicated-inserts-idempotent
+- clickhouse--partition-by-day-observability
+- clickhouse--partition-key-100-to-1000
+- clickhouse--ttl-drops-aligned-partitions
+- clickhouse--ttl-only-drop-parts
+- aws--dynamodb-single-digit-ms
+- aws--dynamodb-query-needs-partition-key
+- aws--dynamodb-query-sort-key-range
+- snowflake--max-concurrency-default-8
+- snowflake--concurrency-small-fraction
+- snowflake--multicluster-autoscale-adds-clusters
+- snowflake--interactive-low-latency-high-concurrency
+- snowflake--interactive-5-second-limit
+- clickhouse--mv-left-table-only
+- kafka--events-decoupled-durable-replay
+- kafka--partition-read-order
+components: [C2, C3]
+versions: {clickhouse: '26.11.20.21', druid: '39.0.0', pinot: '1.6.0', snowflake: 'current', aws: 'current'}
+evidence: docs
+related: [realtime-analytics-serving, sorting-and-metadata-pruning, materialized-datasets, hyperloglog-distinct-counts, query-engines-over-the-lake, parquet-inside]
+listing:
+  media:
+    src: /stills/olap-engines-clickhouse-druid-pinot.png
+    alt: Eight sorted parts of ride events, with the granules one station's filter reads lit

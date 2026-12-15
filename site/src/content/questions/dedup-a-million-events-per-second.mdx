@@ -1,0 +1,246 @@
+<section data-section="req">
+
+<h2 id="requirements">The question</h2>
+
+A collector fleet receives **1 million deliveries per second**, and 2% are repeats.
+
+Count each logical event once, including after a retry or replay. Assume the live result is due within seconds and repair can run later.
+
+Ask who creates the event ID, how long repeats can arrive, and how long the count must stay correct. Use an exact one-hour stream filter to reduce repeat writes. Keep a durable row per event ID, for as long as replays are accepted, so a late repeat or a restart cannot add a second count.
+
+<Reveal label="Clarify identity, lateness and the guarantee">
+
+- **Producer retry.** The collector resends after an ambiguous acknowledgment. The event keeps the original ID. A broker retry and a fresh application send are different cases. Kafka’s idempotent producer cannot deduplicate a fresh application send. <Cite id="kafka--producer-app-resends-not-deduplicated" /> See [Kafka delivery](/concepts/kafka-delivery-guarantees/).
+- **Client resend.** A device resends an action after losing its connection. It must create and persist the ID, with its creation date, before its first send. Two legitimate actions can carry identical payloads.
+- **Replay.** An operator or recovering consumer reads old deliveries again. Preserve the ID, even when the delivery time and Kafka offset change.
+
+Use a 16-byte event ID unique across producers, or include the producer namespace in the key and budget for it. Ask whether IDs survive device restarts and whether any producer reuses them. Check the raw path for ID-to-payload conflicts and quarantine differing payloads for review. A new ID on every retry leaves no reliable way to recover the logical identity.
+
+A **deduplication window** is how long the stream remembers an ID. Here it uses processing time, the clock of the job. A sink may retain the ID longer than the stream, up to the accepted replay horizon. Ask whether a replay beyond that horizon is rejected, rebuilt into a separate version, or included in the live result.
+
+The goal is **exactly-once effects**: each logical event changes the count once. We get there with **effectively-once** processing. A step may run twice, but an atomic write keyed by the ID leaves one result per ID. This depends on reliable IDs and a retention policy.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+<h2 id="estimate">How big</h2>
+
+Budget for every delivery carrying a distinct ID during a burst.
+
+Use <code>rate × seconds × bytes per key</code>. At 1M/s that is 3.6 billion IDs per hour. The keys alone take **57.6 GB for one hour** and **1.3824 TB for 24 hours**.
+
+<StateBudget />
+
+Assume 60 **tasks**, parallel copies of the dedup step. Set Flink’s **max parallelism** to 960 before the first run. Flink splits keyed state into that many **key groups**, and each task holds whole groups. <Cite id="flink--key-groups-max-parallelism" /> Left unset, this job gets 128 groups, which 60 does not divide. <Cite id="flink--dedup-default-max-parallelism" />
+
+<KeyGroups />
+
+A checkpoint or savepoint will not restore under a different max parallelism, so changing it later means starting that operator with empty state. <Cite id="flink--max-parallelism-cannot-change" /> 960 also splits evenly over 120 or 240 tasks.
+
+<Reveal label="Show the per-partition and per-task arithmetic">
+
+Assume 120 input partitions for the 60 tasks. Under even load that is about 8,333 deliveries/s per partition and 16,667/s per task. The raw one-hour ID budget is 57.6 GB ÷ 120 = 480 MB per partition and 57.6 GB ÷ 60 = 960 MB per task. The per-partition state figures are budget shares. Flink holds the state at the dedup operator.
+
+Flink's default state backend keeps state on the Java heap. <Cite id="flink--default-state-backend-hashmap" /> One live ID there is several objects: the key, the map entry, the expiry wrapper and a table slot. Budget 100 bytes per live key.
+
+Choose the RocksDB backend for this job. It keeps working state in files on the worker's local disk. <Cite id="flink--dedup-rocksdb-local-state" /> Its cache comes from Flink's managed memory, so 1.92 GB per task is mostly disk space. <Cite id="flink--dedup-rocksdb-managed-memory" />
+
+The 32-byte figure is a planning budget. An entry carries the 16-byte ID, an 8-byte timestamp of the last write, the value and a few bytes of key prefix and record overhead. <Cite id="flink--dedup-ttl-timestamp-bytes flink--dedup-ttl-last-write-timestamp" /> That is about 36 bytes before block compression. Compression lowers it, while old versions and expired entries raise it. Store the ID as 16 bytes, because a 36-character UUID string more than doubles the key. Size compaction headroom and checkpoint storage separately, and measure physical bytes and lookup latency.
+
+The 24-hour heap budget is over 8 TB and makes a poor default. Choose a window from the observed repeat ages and available resources. Measure throughput with a cold cache, peak ingest and catch-up traffic before fixing the partition and task counts.
+
+</Reveal>
+
+</section>
+
+<section data-section="arch">
+
+<h2 id="design">The parts</h2>
+
+Collectors append to Kafka.
+
+Flink forwards deliveries that miss its exact filter. A separate raw path retains every delivery for repair. The canonical event ledger receives both live writes and repairs through the same keyed admission rule.
+
+Route by event ID at Kafka and again at Flink's keyed operator. Kafka routes the same key to the same partition under the same keyed partitioning scheme. Adding partitions can remap an existing key. <Cite id="kafka--same-key-same-partition kafka--adding-partitions-remaps-keys" /> Keying again sends all copies to the same Flink owner even if the source partitions differ.
+
+<Reveal label="Show what to do with a hot key">
+
+A busy customer with many distinct IDs spreads across partitions. A retry storm for one ID still hits one partition and one owner. Compare partition lag and records/s, then sample the most frequent IDs on the busiest partition. Back off or coalesce repeat attempts at the collector while maintaining durable acceptance. Random salting gives copies different owners and loses local deduplication. Use a single logical owner for each event ID.
+
+</Reveal>
+
+<div data-section="model">
+
+<h3 id="model" className="mt-8 text-name">What each record keeps</h3>
+
+Raw deliveries keep the event ID, payload, event time and receipt time. The ledger keeps one canonical payload per event ID, with the ID’s creation date. Keyed stream state holds a seen marker and the time it was written.
+
+</div>
+
+</section>
+
+<h2 id="flow">What happens on arrival</h2>
+
+<section data-section="transform">
+
+<h3 id="transform" className="mt-8 text-name">Exact state or a Bloom filter</h3>
+
+With Flink 2.3, key the stream by ID and enable time to live (TTL) on a keyed <code>ValueState</code> descriptor.
+
+TTL uses processing time. Set <code>OnCreateAndWrite</code> and <code>NeverReturnExpired</code>. Read the state. If present, suppress the repeat without writing. Otherwise store the marker and forward the event. <Cite id="flink--dedup-ttl-processing-time flink--dedup-ttl-on-write flink--dedup-ttl-hidden-expired" />
+
+An expired entry is invisible to the read, but it takes space until cleanup removes it. A read of the same ID removes it, and most IDs never come back. The heap backend checks a few other entries on each record. RocksDB drops an expired entry only when compaction rewrites its file. <Cite id="flink--dedup-ttl-background-cleanup" /> Untouched files are rewritten after **30 days** by default. <Cite id="flink--dedup-ttl-periodic-compaction" /> For a one-hour TTL, cap that wait: set `cleanupInRocksdbCompactFilter(1000, Duration.ofHours(1))` and pay the extra compaction I/O. A retry that arrives after expiry can pass. See [windowed deduplication](/concepts/windowed-deduplication/) for the window choice.
+
+Two more settings matter here, and both are off by default:
+
+- **Incremental checkpoints.** Without them every checkpoint writes the whole state to storage. <Cite id="flink--dedup-rocksdb-incremental" />
+- **RocksDB Bloom filters** (`state.backend.rocksdb.use-bloom-filter`). About 98% of lookups are for an unseen ID, and these filters let RocksDB skip files that cannot hold it. A false positive here costs one disk read and drops nothing. <Cite id="flink--dedup-rocksdb-bloom-filter-off" />
+
+<Reveal label="Show the exact lookup and expiry rule">
+
+<ExactCode />
+
+</Reveal>
+
+<Reveal label="Size the Bloom filter and read its error rate">
+
+A **Bloom filter** stores bits at positions derived from the ID. If any queried bit is clear, the ID is absent from that filter. If all queried bits are set, some other IDs may have set them. Dropping every positive therefore drops some legitimate events.
+
+For a target probability <code>p</code> at capacity <code>n</code>, budget <code>m = −n × ln(p) / (ln 2)²</code> bits and round <code>(m / n) × ln 2</code> to a whole number of bit positions per ID. At <code>p = 0.01%</code> and 3.6 billion IDs, this is about 69 billion bits, or **8.63 GB per active bucket** across all shards, with 13 probes per ID. Across 60 tasks that is about 144 MB each, against 1.92 GB of exact state. Provision for the busiest shard. Overfilling increases the error rate.
+
+<BloomRates />
+
+The single active filter resets on each hour boundary. It forgets even a recent ID from the previous hour. Checking two buckets catches more repeats, costs up to twice the bit storage and increases the combined chance of a false positive. For a lossless front, use a positive only to trigger an exact lookup. Use a negative to skip that lookup only when the filter covers every live key, including after restore. Send the admitted event through the same durable keyed write.
+
+</Reveal>
+
+</section>
+
+<h2 id="quality">What survives the stream</h2>
+
+<section data-section="quality">
+
+The 100/s workload runs for three hours with mostly short retries and a smaller tail past one hour.
+
+All options see the same IDs and receipt times. Exact state sizes are peak live keys times 24 packed bytes (ID plus timestamp). Bloom state is the allocated bit array.
+
+<Outcomes />
+
+A retry after expiry can reach the ledger. Make admission and its effect atomic. Insert one row per ID and derive counts from committed rows, or update the count only when a new row is inserted in the same transaction. PostgreSQL 19 can enforce the rule with a unique ID and <code>ON CONFLICT DO NOTHING</code>. <Cite id="postgres--on-conflict-do-nothing" /> Use [idempotency keys](/concepts/idempotency-keys/) for the write contract.
+
+The ledger takes about 980,000 new rows/s. In our judgment that is too much for one PostgreSQL primary: every insert updates a unique index on random IDs, which grows by about 3.5 billion entries an hour. Benchmark before you choose a shard count. Split the ledger by a hash of the event ID, so that one shard owns each ID.
+
+That is about **85 billion rows a day**, and the IDs alone take **1.35 TB a day**, so old rows must expire. The producer stamps a creation date once, with the ID, and every copy carries it. Partition each shard by that date and make (event ID, creation date) unique. When a date passes the replay horizon, save its counts and drop its partition, which is far cheaper than deleting the rows. <Cite id="postgres--pg19-drop-partition-faster" /> From then on, reject events that carry that date and send them to the raw path for review. A device clock that stamps an old date is rejected the same way.
+
+Do not partition by arrival or processing date. PostgreSQL requires every partition key column in a unique constraint, so a retry that arrives the next day would be accepted again. <Cite id="postgres--unique-on-partitioned-table" />
+
+<FilterValue />
+
+<Reveal label="Compare the lake merge with the stream and sink">
+
+The lake-only option keeps every delivery and publishes after a keyed reduction. Collapse repeats within each incoming batch, then merge by the durable ID and use a single writer per key space or equivalent concurrency control. A merge against only today's partition misses yesterday's ID. Retain the identity index for the full accepted replay horizon. At peak the durable writer still admits about 980,000 new IDs/s, so size its shards for the new-event rate. An exact stream filter mainly saves repeat attempts. This path pays for raw storage, merge I/O and delayed results. A sink can reject a repeated write. A first delivery lost to a Bloom positive needs raw replay to reach that sink.
+
+A raw reconciliation job measures expected new IDs against inserted IDs. Compare ID sets within the same closed input range. Keep conflicting payloads for review. Configure failures before a durable acknowledgment to retry or fail the job, so a state marker cannot silently stand in for a missing sink row. An append-only sink or a separate counter increment makes replay visible as overcounting.
+
+</Reveal>
+
+</section>
+
+<section data-section="observe">
+
+<h3 id="observe" className="mt-8 text-name">What to watch</h3>
+
+Track repeat age on a raw sample, stream drops, sink conflicts and gaps in raw-to-ledger reconciliation. Watch the total size of RocksDB's files against the budget. That metric is off by default (`state.backend.rocksdb.metrics.total-sst-files-size`). <Cite id="flink--dedup-rocksdb-native-metrics-off" />
+
+A rise in old sink conflicts suggests that the retry tail has grown. Flink advises against restoring state with a longer TTL. <Cite id="flink--dedup-ttl-longer-on-restore" /> The new TTL applies to stored write times, so expired entries still on disk can count as live again, while removed ones stay gone. <Cite id="flink--dedup-ttl-config-not-in-checkpoint" />
+
+Starting with empty state forgets every marker: at first every recent repeat reaches the ledger, about 20,000/s at peak. The keyed write keeps the count right either way, so pick by ledger load. To empty only the dedup state, give that operator a new uid and restore with allowNonRestoredState, so the source keeps its input positions. <Cite id="flink--dedup-allow-non-restored-state" />
+
+For a Bloom filter, sample positives against exact membership and track fill per shard.
+
+</section>
+
+<h2 id="curveball">When it breaks and at peak</h2>
+
+<section data-section="resilience">
+
+<h3 id="resilience" className="mt-8 text-name">Restore, replay and catch up</h3>
+
+Restore the latest completed checkpoint and resume its input positions.
+
+Each keyed write here commits outside the checkpoint. So records after that point can be processed again, including writes that already committed. <Cite id="flink--dedup-checkpoint-restore" /> The sink must finish its writes before it acknowledges the checkpoint. Otherwise the checkpoint can hold a marker and an input position past an event whose row never committed, and that event is lost. Processing-time expiry still applies after a pause. Keep the durable keyed write active during replay. See [Flink state and checkpoints](/concepts/flink-state-checkpoints/) and [Kafka to warehouse](/questions/exactly-once-kafka-to-warehouse/).
+
+**Why not exactly-once mode?** Flink’s two-phase-commit Kafka sink commits only when a checkpoint completes. Readers of committed data then see no duplicates from a replay, but they wait for the checkpoint. <Cite id="flink--kafka-sink-exactly-once-transaction flink--dedup-kafka-sink-read-committed-no-duplicates flink--kafka-sink-visibility-delay" /> A collector resend is a new Kafka record with the same event ID, so it still needs the keyed state and the keyed write. <Cite id="kafka--producer-app-resends-not-deduplicated" />
+
+<Reveal label="Estimate a cold restore and the backlog">
+
+With incremental checkpoints, the latest upload can be much smaller than the full state that a cold restore downloads. <Cite id="flink--dedup-rocksdb-incremental" /> Assume 20 MB/s per task and 600 MB/s across the cluster. The one-hour budget of 115.2 GB gives a transfer floor of 192 seconds. Each task's 1.92 GB at 20 MB/s takes 96 seconds on its own. The shared limit dominates. The 24-hour budget of 2.7648 TB raises that floor to 4,608 seconds.
+
+At peak, 192 seconds of arrivals add 192 million queued deliveries. With capacity of 1.25M/s after restart, spare capacity is 250,000/s. Catch-up takes 768 seconds. Allow at least 960 seconds under this model, plus the time to deploy, open state and replay records since the checkpoint. Measure checkpoint age, restore throughput and lag decay in a cold restart drill. A growing compaction backlog or a stalled checkpoint can add to both state bytes and recovery time.
+
+Task-local recovery keeps a copy on the worker, so a task that restarts there can skip the download. It is off by default and does not help when the worker is lost. <Cite id="flink--dedup-local-recovery-off" />
+
+</Reveal>
+
+</section>
+
+<section data-section="scale">
+
+<h3 id="scale" className="mt-8 text-name">From 100/s to 1M/s</h3>
+
+<Reveal label="Show the estimated misses per second at peak">
+
+Multiply each outcome fraction by 1M/s. For example, 412 ÷ 1,080,000 × 1M/s gives about 381 repeats/s reaching the sink with the one-hour TTL. The rates depend on retry timing, shard occupancy and sizing the filter to the new input rate.
+
+<PeakOutcomes />
+
+At the Bloom design rate of 0.01% near full capacity, 980,000 new deliveries/s × 0.0001 gives about 98 drops/s. The table averages across fresh and fuller buckets, so the hourly average is lower for this workload.
+
+</Reveal>
+
+HyperLogLog estimates distinct counts across a range. This interview needs a membership decision for each delivery. See [distinct counts with HyperLogLog](/concepts/hyperloglog-distinct-counts/).
+
+</section>
+
+<section data-section="practice">
+
+<h2 id="practice">Practice</h2>
+
+In a 25-minute senior interview, answer each question before opening it.
+
+<Reveal question="1. The client loses its reply and sends the action again with a fresh ID. Which part can count it once?">
+
+Every step sees two different IDs. Persist the original ID on the client and reuse it across sends. Use a payload comparison to investigate a conflict on the same ID.
+
+</Reveal>
+
+<Reveal question="2. What does 120 partitions and 60 tasks buy you for a one-hour window?">
+
+The budget is 3.6 billion IDs, or 57.6 GB of raw IDs. Evenly spread, that is 480 MB per input partition and 960 MB per task before overhead. The 32-byte RocksDB assumption makes it 1.92 GB per task. That even split needs max parallelism set to a multiple of 60, such as 960. Left unset, the busiest task holds 2.7 GB. Test the hottest shard and measure restore bandwidth.
+
+</Reveal>
+
+<Reveal question="3. A one-minute-old retry crosses an hourly Bloom reset. What catches it?">
+
+At the reset, the new empty bucket lets it through. An exact rolling one-hour TTL can still see the marker. The durable ledger rejects a second write even if the marker has expired.
+
+</Reveal>
+
+<Reveal question="4. Flink crashes just after a keyed write commits and before the next checkpoint completes. What counts on replay?">
+
+Input after the last completed checkpoint can run again. A repeated insert finds its ID in the ledger and contributes zero new rows. An unguarded counter increment would add a second effect.
+
+</Reveal>
+
+<Reveal question="5. The TTL is one hour, but RocksDB's files keep growing at a steady input rate. Why?">
+
+Expiry hides an entry, and compaction deletes it when it rewrites the file. With random IDs, new keys land all over the key range, so we expect compaction to keep rewriting old files. Check for a rise in new IDs, then for compaction falling behind.
+
+With time-ordered IDs, such as UUIDv7, some old files may get no new writes and can wait up to 30 days. Shorten periodic compaction then.
+
+</Reveal>
+
+</section>

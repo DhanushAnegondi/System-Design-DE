@@ -1,3 +1,4 @@
+// @vitest-environment node
 // TX-1: a page says what the reader needs, nothing about how we know it. The one data label is "simulated",
 // from components/proto/readouts/simulated.tsx. Reads every string and JSX text, so every step and state is covered.
 import { readdirSync, readFileSync } from "node:fs";
@@ -76,12 +77,15 @@ const prose = (source: string) =>
 
 const hits = (name: string) => {
   const source = readFileSync(join(SRC, name), "utf-8");
+  // A string or JSX text is a slice of its file, so a file with no banned wording needs no parse.
+  if (!BANNED.test(source)) return [];
   const texts = name.endsWith(".mdx") ? prose(source) : strings(name, source);
   return texts.filter((t) => BANNED.test(t)).map((t) => `${name}: ${t.trim().replace(/\s+/g, " ").slice(0, 160)}`);
 };
 
 describe("TX-1 no provenance or disclaimer wording on a page", () => {
-  it("finds none in the published source", () => {
+  // Reads and parses the whole source tree: seconds on a busy machine.
+  it("finds none in the published source", { timeout: 30_000 }, () => {
     expect(files(SRC).filter((f) => f !== LABEL).flatMap(hits)).toEqual([]);
   });
 

@@ -53,6 +53,8 @@ cards:
 - airflow--deadline-alerts-experimental
 - airflow--scheduler-submits-tasks
 - spark--app-own-executors
+- airflow--backfill-clears-existing-run
+- airflow--clear-raises-clear-number
 components: [C2, C3]
 versions: {airflow: '3.4'}
 evidence: docs

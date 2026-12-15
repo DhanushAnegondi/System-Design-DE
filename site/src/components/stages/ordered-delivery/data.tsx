@@ -97,7 +97,7 @@ export const Resend = () => {
 
 export const Estimate = () => (
   <p>
-    Estimated, assuming 20 ms for each request, one request in flight and 500 records a request: {estimate.requests_per_second} requests a second. One key then advances at most {estimate.requests_per_second} events a second, and all keys together at most {fmt(estimate.records_per_second)} records a second when at least 500 keys are waiting. A key that produces an assumed 200 events a second falls behind by {estimate.hot_key_backlog_per_second} events each second.
+    Estimated for our order-free bulk API, which takes at most one event of a key in each request, assuming 20 ms for each request, one request in flight and 500 records a request: {estimate.requests_per_second} requests a second. One key then advances at most {estimate.requests_per_second} events a second, and all keys together at most {fmt(estimate.records_per_second)} records a second when at least 500 keys are waiting. A key that produces an assumed 200 events a second falls behind by {estimate.hot_key_backlog_per_second} events each second.
   </p>
 );
 

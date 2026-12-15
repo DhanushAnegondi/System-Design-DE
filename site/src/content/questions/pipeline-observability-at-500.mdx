@@ -26,7 +26,7 @@ These needs are assumed for the exercise; in an interview, ask for them first.
 <Reveal label="Show the words used on this page">
 
 - A **tier** ranks a pipeline from 1 (most important) to 3 (least).
-- An **expectation** is a row written ahead of time: this pipeline owes this period by this time. A period is **delivered** the first time a run publishes it, **on time** if that is by the due time, and **late** if it is due and not delivered. A period not yet due is neither.
+- An **expectation** is a row written ahead of time: this pipeline owes this period by this time. A period is **delivered** the first time a run publishes it, **on time** if that is by the due time, and **late** if it is due, not delivered and not waived (written off by hand). A period not yet due is neither.
 - A **root** is a late pipeline with no late pipeline directly upstream for the same span. The **page tier** of a pipeline is the best tier among it and everything downstream of it.
 
 </Reveal>
@@ -71,7 +71,7 @@ We use central tables, in five parts that are our design.
 
   <Reveal label="Show what runs before a registry change merges, and on merge">
 
-  Before a change merges, a check runs the cycle query and the deadline rule on the proposed registry and rejects the change on any row. On merge, a deploy job loads both tables and writes each page tier, in one transaction.
+  Before a change merges, a check runs the cycle query and the deadline rule on the proposed registry and rejects the change on any row. On merge, a deploy job loads both tables and writes each page tier, in one transaction. If a pipeline's period or due offset changed, the same transaction deletes its undelivered rows that are not yet due and runs the generator, so no row still to come keeps the old schedule. Rows already due keep it, and are delivered or waived. A change from daily to hourly at midday owes that day's earlier hours.
 
   </Reveal>
 - **Generator.** Reads each pipeline's period and due offset and writes an expectation for every period, always reaching at least 48 hours ahead. It inserts with `ON CONFLICT DO NOTHING`, which avoids inserting a row that would conflict, <Cite id="postgres--pg16-on-conflict-do-nothing duckdb--on-conflict-do-nothing" /> so a rerun adds only missing rows and never touches a delivered one. A pipeline added or set active during a day owes that day's earlier periods from the next run.
@@ -111,9 +111,9 @@ Keep what is owed, what happened and what is open in five tables.
 
 <Reveal label="Show the keys and the index">
 
-A period is owed once, because the expectation key is the pipeline and the period start. An open alert is one row per pipeline. On PostgreSQL a primary key requires its values to be unique and not null, <Cite id="postgres--primary-key-unique-not-null" /> so an overlapping pass cannot open a second row for a pipeline; a store that does not enforce keys is covered in observability and lineage. No alert history is kept in this table, because a reopen overwrites the closed row, and its close reason says recovered, merged or retired.
+A period is owed once, because the expectation key is the pipeline, the period start and the period end. The end is in the key because an hourly period and a daily period can start at the same midnight. An open alert is one row per pipeline. On PostgreSQL a primary key requires its values to be unique and not null, <Cite id="postgres--primary-key-unique-not-null" /> so an overlapping pass cannot open a second row for a pipeline; a store that does not enforce keys is covered in observability and lineage. No alert history is kept in this table, because a reopen overwrites the closed row, and its close reason says recovered, merged or retired.
 
-A partial index over the undelivered rows holds only those rows, which reduces its size. <Cite id="postgres--pg16-partial-index-smaller" /> The search for late periods reads only undelivered rows.
+A partial index over the undelivered, unwaived rows holds only those rows, which reduces its size. <Cite id="postgres--pg16-partial-index-smaller" /> The search for late periods needs only those rows.
 
 </Reveal>
 
@@ -181,7 +181,7 @@ After the root delivers late, its dependents are held for 30 minutes, so they do
 
 <Hold />
 
-A period before its due time is neither late nor on time. An alert stays open until its pipeline is no longer a root, and closes as recovered, merged (an upstream is now late) or retired (set inactive). If the page tier of an open alert gets better, the sent time is cleared and it pages again.
+A period before its due time is neither late nor on time. An alert stays open until its pipeline is no longer a root, and closes as recovered, merged (an upstream is now late) or retired (set inactive). A period that will never be delivered, because its source is gone or the loss is accepted, is waived by hand: its row records the time, the person and the reason. A waived period is not late, so the alert can close and the next outage pages, but it still counts as not on time. It explains nothing downstream, so also waive the periods that cannot be built without it, or they alert on their own. If the page tier of an open alert gets better, the sent time is cleared and it pages again.
 
 </Reveal>
 
@@ -229,7 +229,7 @@ On time is not correct: a run can deliver wrong numbers by its deadline. Correct
 
 A pass judges only expectations due before its own time, and it never invents a period.
 
-A run that never started leaves its expectation undelivered, so it is late. A pipeline with no expectation more than 12 hours ahead is losing its watch, and a query lists it. Each failure below has a sign and a repair that starts from the expectations.
+A run that never started leaves its expectation undelivered, so it is late. A pipeline with no expectation more than 12 hours ahead is losing its watch. The evaluator runs the unwatched query on every pass and pages the team that runs the monitoring when it lists one. Each failure below has a sign and a repair that starts from the expectations.
 
 <Faults />
 
@@ -297,7 +297,7 @@ A and C are both roots: C's direct upstream is not late, so A does not explain i
 
 <Reveal question="4. The generator keeps expectations 48 hours ahead. It stopped 40 hours ago, when every pipeline's last expectation was due 48 hours ahead. The late list is empty. Is that healthy?">
 
-Not healthy. For 8 more hours lateness still shows, because expectations exist that far ahead. The unwatched query has listed every active pipeline since 36 hours after the stop, so restart the generator now.
+Not healthy. For 8 more hours lateness still shows, because expectations exist that far ahead. The unwatched query has listed every active pipeline since 36 hours after the stop, and the evaluator has paged since then, so restart the generator now.
 
 </Reveal>
 

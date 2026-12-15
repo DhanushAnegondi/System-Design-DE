@@ -1,0 +1,17 @@
+{
+  "manifest_path": "warehouse/idempotent/db/orders/metadata/06dee1ae-b5d1-4676-a942-e3e84c10bb0e-m0.avro",
+  "entries": [
+    {
+      "status": "ADDED",
+      "snapshot_id": 9077930044101290964,
+      "sequence_number": 6,
+      "file_path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/00000-0-06dee1ae-b5d1-4676-a942-e3e84c10bb0e.parquet",
+      "file_format": "PARQUET",
+      "partition": {
+        "placed_at_day": "2026-11-23"
+      },
+      "record_count": 5,
+      "file_size_in_bytes": 5195
+    }
+  ]
+}

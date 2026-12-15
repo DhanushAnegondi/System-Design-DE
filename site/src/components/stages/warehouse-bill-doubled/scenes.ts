@@ -109,7 +109,7 @@ const proved: Frame["rows"] = {
   proof: [
     ["TRANSFORM_WH hours", `${credits(HOURS[0])}, band ${band(HOURS[0])}`],
     ["fct_rides credits", `${credits(TAGS[0][1][0])}, band ${band(TAGS[0][1][0])}`],
-    ["rows per day", "equal to the source"],
+    ["rows per day", "match the source at each grain"],
     ["forecast", "no longer provisional"],
   ],
 };

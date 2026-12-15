@@ -1,0 +1,1275 @@
+{
+ "kind": "run",
+ "seed": 20261215,
+ "engine": {
+  "version": "26.11.20.21",
+  "merge_tree": {
+   "index_granularity": "8192",
+   "non_replicated_deduplication_window": "0",
+   "part_minmax_index_columns": "partition_key_only",
+   "parts_to_delay_insert": "1000",
+   "parts_to_throw_insert": "3000",
+   "primary_key_ratio_of_unique_prefix_values_to_skip_suffix_columns": "0.9",
+   "replicated_deduplication_window": "10000"
+  },
+  "session": {
+   "async_insert": "1",
+   "async_insert_busy_timeout_max_ms": "200",
+   "deduplicate_blocks_in_dependent_materialized_views": "1",
+   "wait_for_async_insert": "1"
+  }
+ },
+ "data": {
+  "rides": 350000,
+  "stations": 600,
+  "batch": 43750,
+  "first": "2026-12-07T00:00:04+00:00",
+  "last": "2026-12-13T23:59:58+00:00"
+ },
+ "before": {
+  "parts": [
+   [
+    "202612_1_1_0",
+    43750,
+    6,
+    "2026-12-07 00:00:04",
+    "2026-12-07 19:38:02",
+    542553
+   ],
+   [
+    "202612_2_2_0",
+    43750,
+    6,
+    "2026-12-07 19:16:49",
+    "2026-12-08 18:01:59",
+    544226
+   ],
+   [
+    "202612_3_3_0",
+    43750,
+    6,
+    "2026-12-08 17:47:23",
+    "2026-12-09 16:36:02",
+    544218
+   ],
+   [
+    "202612_4_4_0",
+    43750,
+    6,
+    "2026-12-09 16:07:47",
+    "2026-12-10 14:08:53",
+    543595
+   ],
+   [
+    "202612_5_5_0",
+    43750,
+    6,
+    "2026-12-10 13:49:43",
+    "2026-12-11 11:31:40",
+    542960
+   ],
+   [
+    "202612_6_6_0",
+    43750,
+    6,
+    "2026-12-11 11:09:11",
+    "2026-12-12 08:56:22",
+    544666
+   ],
+   [
+    "202612_7_7_0",
+    43750,
+    6,
+    "2026-12-12 08:28:31",
+    "2026-12-13 07:37:16",
+    543983
+   ],
+   [
+    "202612_8_8_0",
+    43750,
+    6,
+    "2026-12-13 07:11:15",
+    "2026-12-13 23:59:58",
+    543049
+   ]
+  ],
+  "marks": {
+   "202612_1_1_0": [
+    [
+     1,
+     1796604391,
+     8192
+    ],
+    [
+     98,
+     1796662584,
+     8192
+    ],
+    [
+     201,
+     1796669498,
+     8192
+    ],
+    [
+     313,
+     1796608534,
+     8192
+    ],
+    [
+     444,
+     1796654857,
+     10982
+    ],
+    [
+     600,
+     1796669529,
+     0
+    ]
+   ],
+   "202612_2_2_0": [
+    [
+     1,
+     1796673358,
+     8192
+    ],
+    [
+     99,
+     1796680069,
+     8192
+    ],
+    [
+     202,
+     1796743732,
+     8192
+    ],
+    [
+     313,
+     1796734483,
+     8192
+    ],
+    [
+     444,
+     1796730928,
+     10982
+    ],
+    [
+     600,
+     1796752244,
+     0
+    ]
+   ],
+   "202612_3_3_0": [
+    [
+     1,
+     1796753151,
+     8192
+    ],
+    [
+     100,
+     1796814298,
+     8192
+    ],
+    [
+     201,
+     1796823880,
+     8192
+    ],
+    [
+     312,
+     1796758662,
+     8192
+    ],
+    [
+     444,
+     1796805630,
+     10982
+    ],
+    [
+     600,
+     1796832792,
+     0
+    ]
+   ],
+   "202612_4_4_0": [
+    [
+     1,
+     1796834695,
+     8192
+    ],
+    [
+     100,
+     1796851099,
+     8192
+    ],
+    [
+     201,
+     1796880440,
+     8192
+    ],
+    [
+     310,
+     1796892059,
+     8192
+    ],
+    [
+     444,
+     1796888754,
+     10982
+    ],
+    [
+     600,
+     1796909111,
+     0
+    ]
+   ],
+   "202612_5_5_0": [
+    [
+     1,
+     1796912191,
+     8192
+    ],
+    [
+     98,
+     1796918223,
+     8192
+    ],
+    [
+     198,
+     1796933048,
+     8192
+    ],
+    [
+     310,
+     1796914119,
+     8192
+    ],
+    [
+     444,
+     1796943822,
+     10982
+    ],
+    [
+     600,
+     1796987870,
+     0
+    ]
+   ],
+   "202612_6_6_0": [
+    [
+     1,
+     1796988805,
+     8192
+    ],
+    [
+     97,
+     1797009748,
+     8192
+    ],
+    [
+     200,
+     1797014040,
+     8192
+    ],
+    [
+     312,
+     1796992610,
+     8192
+    ],
+    [
+     444,
+     1797016550,
+     10982
+    ],
+    [
+     600,
+     1797065415,
+     0
+    ]
+   ],
+   "202612_7_7_0": [
+    [
+     1,
+     1797065945,
+     8192
+    ],
+    [
+     94,
+     1797146026,
+     8192
+    ],
+    [
+     197,
+     1797087168,
+     8192
+    ],
+    [
+     308,
+     1797104408,
+     8192
+    ],
+    [
+     444,
+     1797097322,
+     10982
+    ],
+    [
+     600,
+     1797146651,
+     0
+    ]
+   ],
+   "202612_8_8_0": [
+    [
+     1,
+     1797147746,
+     8192
+    ],
+    [
+     96,
+     1797162015,
+     8192
+    ],
+    [
+     197,
+     1797169131,
+     8192
+    ],
+    [
+     308,
+     1797191125,
+     8192
+    ],
+    [
+     444,
+     1797174982,
+     10982
+    ],
+    [
+     600,
+     1797204596,
+     0
+    ]
+   ]
+  },
+  "kept": {
+   "202612_1_1_0": true,
+   "202612_2_2_0": true,
+   "202612_3_3_0": true,
+   "202612_4_4_0": true,
+   "202612_5_5_0": true,
+   "202612_6_6_0": true,
+   "202612_7_7_0": true,
+   "202612_8_8_0": true
+  },
+  "queries": {
+   "station_hour": {
+    "explain": {
+     "Min-Max": [
+      1,
+      8,
+      5,
+      40
+     ],
+     "Partition": [
+      1,
+      1,
+      5,
+      5
+     ],
+     "PrimaryKey": [
+      1,
+      1,
+      1,
+      5
+     ]
+    },
+    "result": [
+     [
+      23
+     ]
+    ]
+   },
+   "station_week": {
+    "explain": {
+     "Min-Max": [
+      8,
+      8,
+      40,
+      40
+     ],
+     "Partition": [
+      8,
+      8,
+      40,
+      40
+     ],
+     "PrimaryKey": [
+      8,
+      8,
+      8,
+      40
+     ]
+    },
+    "result": [
+     [
+      1890
+     ]
+    ]
+   },
+   "hour_all": {
+    "explain": {
+     "Min-Max": [
+      1,
+      8,
+      5,
+      40
+     ],
+     "Partition": [
+      1,
+      1,
+      5,
+      5
+     ],
+     "PrimaryKey": [
+      1,
+      1,
+      5,
+      5
+     ]
+    },
+    "result": [
+     [
+      4947
+     ]
+    ]
+   },
+   "rider": {
+    "explain": {
+     "Min-Max": [
+      8,
+      8,
+      40,
+      40
+     ],
+     "Partition": [
+      8,
+      8,
+      40,
+      40
+     ],
+     "PrimaryKey": [
+      8,
+      8,
+      40,
+      40
+     ]
+    },
+    "result": [
+     [
+      12
+     ]
+    ]
+   }
+  }
+ },
+ "rollup": {
+  "parts_before": [
+   8,
+   71315,
+   1774547
+  ],
+  "split": [
+   [
+    1,
+    "2026-12-07 19:00:00",
+    2,
+    "all_1_1_1"
+   ],
+   [
+    1,
+    "2026-12-07 19:00:00",
+    1,
+    "all_2_2_1"
+   ]
+  ],
+  "parts": [
+   [
+    "all_1_1_1",
+    8343
+   ],
+   [
+    "all_2_2_1",
+    9258
+   ],
+   [
+    "all_3_3_1",
+    9347
+   ],
+   [
+    "all_4_4_1",
+    8986
+   ],
+   [
+    "all_5_5_1",
+    8820
+   ],
+   [
+    "all_6_6_1",
+    8828
+   ],
+   [
+    "all_7_7_1",
+    9458
+   ],
+   [
+    "all_8_8_1",
+    8275
+   ]
+  ],
+  "rows_after": 69659,
+  "bytes_after": 1722915,
+  "read": [
+   [
+    12,
+    "2026-12-10 17:00:00",
+    23,
+    23
+   ],
+   [
+    12,
+    "2026-12-10 18:00:00",
+    24,
+    24
+   ],
+   [
+    12,
+    "2026-12-10 19:00:00",
+    16,
+    16
+   ]
+  ],
+  "riders_week": [
+   1653,
+   1883,
+   1653
+  ],
+  "keys": [
+   288743,
+   69659,
+   4200
+  ]
+ },
+ "merge": [
+  [
+   "202612_1_8_1",
+   [
+    "202612_1_1_0",
+    "202612_2_2_0",
+    "202612_3_3_0",
+    "202612_4_4_0",
+    "202612_5_5_0",
+    "202612_6_6_0",
+    "202612_7_7_0",
+    "202612_8_8_0"
+   ],
+   350000
+  ]
+ ],
+ "after": {
+  "parts": [
+   [
+    "202612_1_8_1",
+    350000,
+    44,
+    "2026-12-07 00:00:04",
+    "2026-12-13 23:59:58",
+    4362783
+   ]
+  ],
+  "marks": {
+   "202612_1_8_1": [
+    [
+     1,
+     1796604391,
+     8192
+    ],
+    [
+     8,
+     1796726378,
+     8192
+    ],
+    [
+     8,
+     1797175433,
+     8192
+    ],
+    [
+     26,
+     1796754800,
+     8192
+    ],
+    [
+     36,
+     1797185298,
+     8192
+    ],
+    [
+     53,
+     1797150865,
+     8192
+    ],
+    [
+     74,
+     1796814734,
+     8192
+    ],
+    [
+     83,
+     1796943298,
+     8192
+    ],
+    [
+     98,
+     1796801164,
+     8192
+    ],
+    [
+     111,
+     1796993264,
+     8192
+    ],
+    [
+     126,
+     1796757843,
+     8192
+    ],
+    [
+     129,
+     1796921135,
+     8192
+    ],
+    [
+     130,
+     1797183868,
+     8192
+    ],
+    [
+     153,
+     1796839130,
+     8192
+    ],
+    [
+     163,
+     1797059697,
+     8192
+    ],
+    [
+     181,
+     1796816137,
+     8192
+    ],
+    [
+     198,
+     1797184525,
+     8192
+    ],
+    [
+     215,
+     1796670875,
+     8192
+    ],
+    [
+     231,
+     1797009481,
+     8192
+    ],
+    [
+     256,
+     1796673094,
+     8192
+    ],
+    [
+     263,
+     1796722581,
+     8192
+    ],
+    [
+     268,
+     1797148364,
+     8192
+    ],
+    [
+     283,
+     1796716232,
+     8192
+    ],
+    [
+     295,
+     1797017794,
+     8192
+    ],
+    [
+     312,
+     1796640919,
+     8192
+    ],
+    [
+     335,
+     1796836535,
+     8192
+    ],
+    [
+     362,
+     1796995309,
+     8192
+    ],
+    [
+     380,
+     1796929038,
+     8192
+    ],
+    [
+     403,
+     1796751925,
+     8192
+    ],
+    [
+     419,
+     1796632320,
+     8192
+    ],
+    [
+     436,
+     1797007586,
+     8192
+    ],
+    [
+     444,
+     1796748982,
+     8192
+    ],
+    [
+     444,
+     1796933019,
+     8192
+    ],
+    [
+     444,
+     1797147673,
+     8192
+    ],
+    [
+     455,
+     1796800030,
+     8192
+    ],
+    [
+     463,
+     1796805509,
+     8192
+    ],
+    [
+     476,
+     1797185862,
+     8192
+    ],
+    [
+     489,
+     1796909739,
+     8192
+    ],
+    [
+     512,
+     1796797571,
+     8192
+    ],
+    [
+     520,
+     1797199929,
+     8192
+    ],
+    [
+     539,
+     1797201120,
+     8192
+    ],
+    [
+     562,
+     1796623926,
+     8192
+    ],
+    [
+     584,
+     1796886274,
+     5936
+    ],
+    [
+     600,
+     1797204596,
+     0
+    ]
+   ]
+  },
+  "kept": {
+   "202612_1_8_1": false
+  },
+  "queries": {
+   "station_hour": {
+    "explain": {
+     "Min-Max": [
+      1,
+      1,
+      43,
+      43
+     ],
+     "Partition": [
+      1,
+      1,
+      43,
+      43
+     ],
+     "PrimaryKey": [
+      1,
+      1,
+      1,
+      43
+     ]
+    },
+    "result": [
+     [
+      23
+     ]
+    ]
+   },
+   "station_week": {
+    "explain": {
+     "Min-Max": [
+      1,
+      1,
+      43,
+      43
+     ],
+     "Partition": [
+      1,
+      1,
+      43,
+      43
+     ],
+     "PrimaryKey": [
+      1,
+      1,
+      1,
+      43
+     ]
+    },
+    "result": [
+     [
+      1890
+     ]
+    ]
+   },
+   "hour_all": {
+    "explain": {
+     "Min-Max": [
+      1,
+      1,
+      43,
+      43
+     ],
+     "Partition": [
+      1,
+      1,
+      43,
+      43
+     ],
+     "PrimaryKey": [
+      1,
+      1,
+      43,
+      43
+     ]
+    },
+    "result": [
+     [
+      4947
+     ]
+    ]
+   },
+   "rider": {
+    "explain": {
+     "Min-Max": [
+      1,
+      1,
+      43,
+      43
+     ],
+     "Partition": [
+      1,
+      1,
+      43,
+      43
+     ],
+     "PrimaryKey": [
+      1,
+      1,
+      43,
+      43
+     ]
+    },
+    "result": [
+     [
+      12
+     ]
+    ]
+   }
+  }
+ },
+ "keep_time": {
+  "kept": {
+   "202612_1_8_1": true
+  },
+  "hour_all": {
+   "explain": {
+    "Min-Max": [
+     1,
+     1,
+     43,
+     43
+    ],
+    "Partition": [
+     1,
+     1,
+     43,
+     43
+    ],
+    "PrimaryKey": [
+     1,
+     1,
+     42,
+     43
+    ]
+   },
+   "result": [
+    [
+     4947
+    ]
+   ]
+  }
+ },
+ "daily": {
+  "parts_before": 14,
+  "parts": [
+   [
+    "20261207_1_2_1",
+    50064
+   ],
+   [
+    "20261208_3_4_1",
+    49858
+   ],
+   [
+    "20261209_5_6_1",
+    50066
+   ],
+   [
+    "20261210_7_8_1",
+    50031
+   ],
+   [
+    "20261211_9_10_1",
+    49978
+   ],
+   [
+    "20261212_11_12_1",
+    49856
+   ],
+   [
+    "20261213_13_14_1",
+    50147
+   ]
+  ],
+  "queries": {
+   "hour_all": {
+    "explain": {
+     "Min-Max": [
+      1,
+      7,
+      7,
+      49
+     ],
+     "Partition": [
+      1,
+      1,
+      7,
+      7
+     ],
+     "PrimaryKey": [
+      1,
+      1,
+      7,
+      7
+     ]
+    },
+    "result": [
+     [
+      4947
+     ]
+    ]
+   },
+   "station_week": {
+    "explain": {
+     "Min-Max": [
+      7,
+      7,
+      49,
+      49
+     ],
+     "Partition": [
+      7,
+      7,
+      49,
+      49
+     ],
+     "PrimaryKey": [
+      7,
+      7,
+      7,
+      49
+     ]
+    },
+    "result": [
+     [
+      1890
+     ]
+    ]
+   }
+  }
+ },
+ "projection": {
+  "parts": [
+   1,
+   350000,
+   3951326
+  ],
+  "rider": [
+   [
+    12
+   ]
+  ]
+ },
+ "status": {
+  "plain": [
+   [
+    "ended",
+    49030
+   ],
+   [
+    "started",
+    50031
+   ]
+  ],
+  "final": [
+   [
+    "ended",
+    49030
+   ],
+   [
+    "started",
+    1001
+   ]
+  ],
+  "parts": [
+   [
+    "all_1_1_1",
+    50031
+   ],
+   [
+    "all_2_2_1",
+    49030
+   ]
+  ],
+  "final_step": [
+   "ReplacingSorted 2 → 1"
+  ],
+  "open_station": {
+   "station": {
+    "explain": {
+     "PrimaryKey": [
+      2,
+      2,
+      2,
+      12
+     ]
+    },
+    "result": [
+     [
+      7
+     ]
+    ]
+   },
+   "ride": {
+    "explain": {
+     "PrimaryKey": [
+      2,
+      2,
+      12,
+      12
+     ]
+    },
+    "result": [
+     [
+      7
+     ]
+    ]
+   }
+  },
+  "shards": {
+   "status_spread": [
+    [
+     "ended",
+     49030
+    ],
+    [
+     "started",
+     50031
+    ]
+   ],
+   "status_keyed": [
+    [
+     "ended",
+     49030
+    ],
+    [
+     "started",
+     1001
+    ]
+   ]
+  },
+  "merged": [
+   [
+    "ended",
+    49030
+   ],
+   [
+    "started",
+    1001
+   ]
+  ]
+ },
+ "small_inserts": {
+  "accepted": 20,
+  "parts": 20,
+  "error": "Code: 252. DB::Exception: Too many parts (20 with average size of 997.00 B) in table 'default.ride_events_small'. Merges are processing significantly slower than inserts: While executing WaitForAsyncInsert. (TOO_MANY_PARTS) (version 26.11.20.21 (official build))",
+  "delayed": 10,
+  "rejected": 1
+ },
+ "fixes": {
+  "ride_events_async": 1,
+  "ride_events_batched": 1,
+  "ride_events_serial": 30,
+  "ride_events_sync": 30
+ },
+ "retry": {
+  "plain": 6,
+  "window": 3,
+  "rollup_plain": 6,
+  "rollup_window": 3
+ },
+ "reads": {
+  "after-hour_all": [
+   350000,
+   1400000
+  ],
+  "after-rider": [
+   350000,
+   1400000
+  ],
+  "after-station_hour": [
+   8192,
+   49152
+  ],
+  "after-station_week": [
+   8192,
+   16384
+  ],
+  "before-hour_all": [
+   43750,
+   175000
+  ],
+  "before-rider": [
+   350000,
+   1400000
+  ],
+  "before-station_hour": [
+   8192,
+   49152
+  ],
+  "before-station_week": [
+   65536,
+   131072
+  ],
+  "daily-hour_all": [
+   50031,
+   200124
+  ],
+  "daily-station_week": [
+   57344,
+   114688
+  ],
+  "keep-hour_all": [
+   341808,
+   1367232
+  ],
+  "open-ride": [
+   99061,
+   1486003
+  ],
+  "open-station": [
+   16384,
+   245804
+  ],
+  "projection-rider": [
+   8192,
+   32768
+  ],
+  "status-final": [
+   99061,
+   1486003
+  ],
+  "status-plain": [
+   99061,
+   99105
+  ]
+ },
+ "sql": {
+  "schema": "CREATE TABLE ride_events (\n  station_id UInt16,\n  event_time DateTime('UTC'),\n  ride_id    UInt64,\n  rider_id   UInt32,\n  bike_type  LowCardinality(String)\n)\nENGINE = MergeTree\nPARTITION BY toYYYYMM(event_time)\nORDER BY (station_id, event_time)\nSETTINGS index_granularity = 8192, non_replicated_deduplication_window = 100,\n         min_parts_to_merge_at_once = 1000;",
+  "rollup": "CREATE TABLE rides_by_hour (\n  station_id UInt16,\n  hour       DateTime('UTC'),\n  rides      AggregateFunction(count),\n  riders     AggregateFunction(uniq, UInt32)\n)\nENGINE = AggregatingMergeTree\nORDER BY (station_id, hour)\nSETTINGS non_replicated_deduplication_window = 100, min_parts_to_merge_at_once = 1000;\nCREATE MATERIALIZED VIEW rides_mv TO rides_by_hour AS\nSELECT station_id, toStartOfHour(event_time) AS hour,\n       countState() AS rides, uniqState(rider_id) AS riders\nFROM ride_events\nGROUP BY station_id, hour;",
+  "parts": "SELECT name, rows, marks, toString(min_time), toString(max_time), bytes_on_disk\nFROM system.parts\nWHERE table = 'ride_events' AND active\nORDER BY min_block_number;",
+  "marks": "SELECT _part, _part_granule_offset, count(), min((station_id, toUnixTimestamp(event_time)))\nFROM ride_events\nGROUP BY _part, _part_granule_offset\nORDER BY _part, _part_granule_offset;",
+  "last_rows": "SELECT _part, max((station_id, toUnixTimestamp(event_time)))\nFROM ride_events\nGROUP BY _part\nORDER BY _part;",
+  "kept": "SELECT part_name, countIf(event_time != 0) > 0\nFROM mergeTreeIndex(currentDatabase(), 'ride_events')\nGROUP BY part_name\nORDER BY part_name;",
+  "station_hour": "SELECT count() FROM ride_events\nWHERE station_id = 12\n  AND event_time >= '2026-12-10 17:00:00' AND event_time < '2026-12-10 18:00:00';",
+  "station_week": "SELECT count() FROM ride_events WHERE station_id = 12;",
+  "hour_all": "SELECT count() FROM ride_events\nWHERE event_time >= '2026-12-10 17:00:00' AND event_time < '2026-12-10 18:00:00';",
+  "rider": "SELECT count() FROM ride_events WHERE rider_id = 4242;",
+  "merge": "OPTIMIZE TABLE ride_events FINAL;\nOPTIMIZE TABLE rides_by_hour FINAL;",
+  "keep_time": "ALTER TABLE ride_events MODIFY SETTING primary_key_ratio_of_unique_prefix_values_to_skip_suffix_columns = 1;\nSYSTEM UNLOAD PRIMARY KEY ride_events;",
+  "reset_time": "ALTER TABLE ride_events RESET SETTING primary_key_ratio_of_unique_prefix_values_to_skip_suffix_columns;\nSYSTEM UNLOAD PRIMARY KEY ride_events;",
+  "daily": "CREATE TABLE ride_events_daily AS ride_events\nENGINE = MergeTree\nPARTITION BY toDate(event_time)\nORDER BY (station_id, event_time)\nSETTINGS min_parts_to_merge_at_once = 1000;",
+  "merge_daily": "OPTIMIZE TABLE ride_events_daily FINAL;",
+  "projection": "ALTER TABLE ride_events ADD PROJECTION by_rider (SELECT * ORDER BY rider_id);\nALTER TABLE ride_events MATERIALIZE PROJECTION by_rider SETTINGS mutations_sync = 2;",
+  "rollup_rows": "SELECT station_id, toString(hour), finalizeAggregation(rides), _part\nFROM rides_by_hour\nWHERE (station_id, hour) IN (\n  SELECT station_id, hour FROM rides_by_hour GROUP BY station_id, hour HAVING count() > 1\n)\nORDER BY station_id, hour, _part\nLIMIT 2;",
+  "rollup_read": "SELECT station_id, toString(hour), countMerge(rides) AS rides, uniqMerge(riders) AS riders\nFROM rides_by_hour\nWHERE station_id = 12 AND hour >= '2026-12-10 17:00:00' AND hour < '2026-12-10 20:00:00'\nGROUP BY station_id, hour\nORDER BY hour;",
+  "riders_week": "SELECT uniqMerge(riders) AS merged_states,\n       (SELECT sum(r) FROM (SELECT uniqMerge(riders) AS r FROM rides_by_hour\n                            WHERE station_id = 12 GROUP BY hour)) AS summed_hours,\n       (SELECT count(DISTINCT rider_id) FROM ride_events WHERE station_id = 12) AS exact\nFROM rides_by_hour\nWHERE station_id = 12;",
+  "status": "CREATE TABLE ride_status (\n  ride_id    UInt64,\n  station_id UInt16,\n  status     LowCardinality(String),\n  updated_at DateTime('UTC')\n)\nENGINE = ReplacingMergeTree(updated_at)\nORDER BY (station_id, ride_id)\nSETTINGS min_parts_to_merge_at_once = 1000;\nINSERT INTO ride_status SETTINGS async_insert = 0\nSELECT ride_id, station_id, 'started', event_time\nFROM ride_events WHERE toDate(event_time) = '2026-12-10';\nINSERT INTO ride_status SETTINGS async_insert = 0\nSELECT ride_id, station_id, 'ended', event_time + 600 + ride_id % 1800\nFROM ride_events WHERE toDate(event_time) = '2026-12-10' AND ride_id % 50 != 0;",
+  "open_rides": "SELECT status, count() FROM ride_status GROUP BY status ORDER BY status;",
+  "open_rides_final": "SELECT status, count() FROM ride_status FINAL GROUP BY status ORDER BY status;",
+  "open_station": "SELECT count() FROM ride_status FINAL WHERE station_id = 12 AND status = 'started';",
+  "status_by_id": "CREATE TABLE ride_status_by_id AS ride_status\nENGINE = ReplacingMergeTree(updated_at)\nORDER BY ride_id\nSETTINGS min_parts_to_merge_at_once = 1000;\nINSERT INTO ride_status_by_id SETTINGS async_insert = 0\nSELECT * FROM ride_status WHERE status = 'started';\nINSERT INTO ride_status_by_id SETTINGS async_insert = 0\nSELECT * FROM ride_status WHERE status = 'ended';",
+  "shards": "CREATE DATABASE shard_1;\nCREATE DATABASE shard_2;\nCREATE TABLE shard_1.status_spread AS ride_status;\nCREATE TABLE shard_2.status_spread AS ride_status;\nCREATE TABLE shard_1.status_keyed AS ride_status;\nCREATE TABLE shard_2.status_keyed AS ride_status;\nCREATE TABLE status_spread AS ride_status ENGINE = Distributed(a8_two_shards, '', status_spread);\nCREATE TABLE status_keyed AS ride_status ENGINE = Distributed(a8_two_shards, '', status_keyed, ride_id);\nINSERT INTO shard_1.status_spread SETTINGS async_insert = 0\nSELECT * FROM ride_status WHERE status = 'started';\nINSERT INTO shard_2.status_spread SETTINGS async_insert = 0\nSELECT * FROM ride_status WHERE status = 'ended';\nINSERT INTO status_keyed SETTINGS async_insert = 0, distributed_foreground_insert = 1\nSELECT * FROM ride_status WHERE status = 'started';\nINSERT INTO status_keyed SETTINGS async_insert = 0, distributed_foreground_insert = 1\nSELECT * FROM ride_status WHERE status = 'ended';",
+  "merge_status": "OPTIMIZE TABLE ride_status FINAL;",
+  "small_inserts": "CREATE TABLE ride_events_small (\n  station_id UInt16,\n  event_time DateTime('UTC'),\n  ride_id    UInt64\n)\nENGINE = MergeTree\nORDER BY (station_id, event_time)\nSETTINGS parts_to_delay_insert = 10, parts_to_throw_insert = 20, min_parts_to_merge_at_once = 1000;",
+  "one_batch": "CREATE TABLE ride_events_batched AS ride_events_small;\nCREATE TABLE ride_events_async AS ride_events_small;\nCREATE TABLE ride_events_sync AS ride_events_small;\nCREATE TABLE ride_events_serial AS ride_events_small\nENGINE = MergeTree ORDER BY (station_id, event_time) SETTINGS min_parts_to_merge_at_once = 1000;",
+  "retry": "CREATE TABLE retry_plain (ride_id UInt64) ENGINE = MergeTree ORDER BY ride_id;\nCREATE TABLE retry_window (ride_id UInt64) ENGINE = MergeTree ORDER BY ride_id\nSETTINGS non_replicated_deduplication_window = 100;\nCREATE TABLE retry_rollup_plain (rides AggregateFunction(count)) ENGINE = AggregatingMergeTree ORDER BY tuple();\nCREATE TABLE retry_rollup_window (rides AggregateFunction(count)) ENGINE = AggregatingMergeTree ORDER BY tuple()\nSETTINGS non_replicated_deduplication_window = 100;\nCREATE MATERIALIZED VIEW retry_mv_plain TO retry_rollup_plain AS SELECT countState() AS rides FROM retry_window;\nCREATE MATERIALIZED VIEW retry_mv_window TO retry_rollup_window AS SELECT countState() AS rides FROM retry_window;"
+ }
+}

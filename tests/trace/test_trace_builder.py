@@ -74,10 +74,10 @@ STEP_IDS = {
 }
 # main:* values in commit order (07 section 4): the last snapshot of each commit.
 MAIN = [
-    "1673427146111657993",
-    "5414115120369836327",
-    "7108181474001004279",
-    "3358618828058505717",
+    "723826201028350323",
+    "6543295971949383311",
+    "8956651577357779245",
+    "7388883142221595870",
 ]
 
 
@@ -207,10 +207,10 @@ def test_fold_of_initial_and_steps_equals_final(built: dict[str, Any], name: str
     ("name", "table", "total", "orders", "main", "version", "files", "unreferenced"),
     [
         ("concept-commit", "db.orders", 158, 158, MAIN[1], "00002", 17, 0),
-        ("concept-commit-overwrite", "db.orders", 154, 154, MAIN[3], "00005", 36, 11),
+        ("concept-commit-overwrite", "db.orders", 160, 160, MAIN[3], "00005", 36, 11),
         # 36 warehouse files and 3 extract CSVs
-        ("question-loads", "db.orders", 154, 154, MAIN[3], "00005", 39, 11),
-        ("question-naive", "db.orders_naive", 329, 160, "6550588501131738969", "00005", 28, 0),
+        ("question-loads", "db.orders", 160, 160, MAIN[3], "00005", 39, 11),
+        ("question-naive", "db.orders_naive", 335, 160, "499405378186109706", "00005", 28, 0),
     ],
 )
 def test_final_state_matches_the_capture(
@@ -258,17 +258,17 @@ def test_layered_load_writes_one_layer_per_step(built: dict[str, Any]) -> None:
     assert data == {
         "op": "write",
         "path": "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23/"
-        "00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet",
+        "00000-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.parquet",
         "kind": "data",
-        "bytes": 8408,
+        "bytes": 8684,
         "records": 155,
         "snapshot": MAIN[0],
         "view": f"{folder}/files.json",
     }
     assert manifest["snapshot"] == listing["snapshot"] == MAIN[0]
-    assert manifest["view"] == f"{folder}/manifests/edd0a0d3-de31-48be-ba42-253ea014b274-m0.json"
+    assert manifest["view"] == f"{folder}/manifests/60666c27-fc30-4a04-9cd7-a6872a5af77b-m0.json"
     assert listing["view"] == f"{folder}/manifest-list.json"
-    assert (metadata["bytes"], metadata["view"]) == (2401, f"{folder}/metadata.json")
+    assert (metadata["bytes"], metadata["view"]) == (2589, f"{folder}/metadata.json")
     commit = step(trace, "load-0001-commit")
     assert commit["diff"]["files"][0]["view"] == f"{folder}/catalog.json"
     assert pointers(trace, "load-0001-commit") == {
@@ -338,11 +338,11 @@ def test_read_and_time_travel_change_nothing(built: dict[str, Any]) -> None:
 def test_every_step_lists_the_data_files_main_points_to(built: dict[str, Any]) -> None:
     """By hand from files.json[current-snapshot-id] of step_02 and step_03 (contract section 1)."""
     data = "warehouse/idempotent/db/orders/data/placed_at_day="
-    first = f"{data}2026-11-23/00000-0-edd0a0d3-de31-48be-ba42-253ea014b274.parquet"
-    after_merge = [  # 4 + 151 + 3 = 158 rows; the edd0a0d3 file was written but is no longer listed
-        f"{data}2026-11-23/00000-0-01bd3c47-3e29-4380-a1d4-60c97cdb74fa.parquet",
-        f"{data}2026-11-23/00000-0-fa595788-aac8-44ad-b72e-fb8c2ef46417.parquet",
-        f"{data}2026-11-24/00000-0-283d6f3d-3dc5-4bea-b1e9-73048bd7237a.parquet",
+    first = f"{data}2026-11-23/00000-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.parquet"
+    after_merge = [  # 4 + 151 + 3 = 158 rows; the 60666c27 file was written but is no longer listed
+        f"{data}2026-11-23/00000-0-5330ffa7-3e06-4386-b5c8-3d1da9e88963.parquet",
+        f"{data}2026-11-23/00000-0-f0a1711e-30b6-46c8-8b45-182e0c86bb0e.parquet",
+        f"{data}2026-11-24/00000-0-3adbadcd-3db2-4e4f-99d4-d632d0ddfefb.parquet",
     ]
     live = {s["id"]: s["live"] for s in built["concept-commit-overwrite"]["steps"]}
     assert [live[i] for i in SHARED[:5]] == [[]] * 5  # no snapshot is current before the commit
@@ -395,14 +395,16 @@ def test_extract_steps(built: dict[str, Any]) -> None:
     assert all("sql" not in s for s in trace["steps"] if not s["id"].startswith("extract-"))
 
 
-def test_backfill_replaces_day_one_and_drops_the_six_cancelled(built: dict[str, Any]) -> None:
+def test_backfill_replaces_day_one_and_marks_the_six_cancelled(built: dict[str, Any]) -> None:
     trace = built["question-loads"]
     write = kinds(trace, "backfill-write")
     assert len(write) == 5  # 6 new files less the metadata file
     assert "metadata" not in write and "catalog" not in write
-    assert row_ops(trace, "backfill-commit") == {"delete": 6, "update": 149}
-    gone = [r["key"] for r in step(trace, "backfill-commit")["diff"]["rows"] if r["op"] == "delete"]
-    assert sorted(gone) == [  # DQ-4
+    # Every order of the day is rewritten; the six stay as rows, marked as not counted.
+    assert row_ops(trace, "backfill-commit") == {"update": 155}
+    rows = step(trace, "backfill-commit")["diff"]["rows"]
+    marked = [r["key"] for r in rows if r["after"]["counted"] == "false"]
+    assert sorted(marked) == [  # DQ-4
         "ord_4830",
         "ord_4851",
         "ord_4872",
@@ -436,7 +438,7 @@ def test_naive_duplicates_stay_in_the_trace_as_failed_checks(built: dict[str, An
         ("load-0002", 7, 162, 4),
         ("load-0003-run1", 9, 171, 10),
         ("load-0003-run2", 9, 180, 11),
-        ("backfill", 149, 329, 152),
+        ("backfill", 155, 329, 158),  # 329 counted of 335 rows; the 6 excluded are appended too
     ):
         assert row_ops(trace, step_id) == {"insert": inserted}
         assert checks(trace, step_id)["rows_total"] == (total, total, True)
@@ -514,9 +516,11 @@ def remove_capture_folder(captured: Path, captions: Path) -> None:
 
 def drop_from_tree(captured: Path, captions: Path) -> None:
     """A file written by load_0001 leaves the tree later: fold keeps it, final does not."""
+    first = json.loads((captured / "iceberg/naive/step_02_load_0001/tree.json").read_text("utf-8"))
+    written = next(e["path"] for e in first if e["path"].endswith(".parquet"))
     json_edit(
         "iceberg/naive/step_07_backfill/tree.json",
-        lambda t: t.remove(next(e for e in t if e["path"].endswith(".parquet"))),
+        lambda t: t.remove(next(e for e in t if e["path"] == written)),
     )(captured, captions)
 
 
@@ -532,11 +536,12 @@ def rename_readable_manifest(captured: Path, captions: Path) -> None:
     next(folder.glob("*-m0.json")).rename(folder / "other.json")
 
 
-def boolean_column(captured: Path, captions: Path) -> None:
+def float_column(captured: Path, captions: Path) -> None:
+    # A boolean now has a trace form (the `counted` flag), so plant a float instead.
     folder = captured / "warehouse/idempotent/db/orders/data/placed_at_day=2026-11-23"
-    path = next(folder.glob("00000-0-edd0a0d3-*.parquet"))
+    path = next(folder.glob("00000-0-60666c27-*.parquet"))
     table = pq.ParquetFile(path).read()
-    pq.write_table(table.append_column("flag", pa.array([True] * table.num_rows)), path)
+    pq.write_table(table.append_column("ratio", pa.array([0.5] * table.num_rows)), path)
 
 
 def ghost_snapshot(captured: Path, captions: Path) -> None:
@@ -648,7 +653,7 @@ FAILURES: dict[str, tuple[Edit, str]] = {
     "time-travel-never-current": (
         json_edit(
             f"{IDEM}/step_07_time_travel/scan.json",
-            lambda s: s.update(snapshot_id=7950645744031753034, row_count=151),
+            lambda s: s.update(snapshot_id=9215578011727154123, row_count=151),
         ),
         "never current",
     ),
@@ -669,7 +674,7 @@ FAILURES: dict[str, tuple[Edit, str]] = {
     "data-not-added": (
         text_edit(
             "captured",
-            f"{IDEM}/step_02_load_0001/manifests/edd0a0d3-de31-48be-ba42-253ea014b274-m0.json",
+            f"{IDEM}/step_02_load_0001/manifests/60666c27-fc30-4a04-9cd7-a6872a5af77b-m0.json",
             '"ADDED"',
             '"EXISTING"',
         ),
@@ -677,7 +682,7 @@ FAILURES: dict[str, tuple[Edit, str]] = {
     ),
     "manifest-in-no-list": (no_manifest_list_entry, "is in no manifest list"),
     "manifest-not-readable": (rename_readable_manifest, "no readable manifest"),
-    "column-type": (boolean_column, "a column of type bool"),
+    "column-type": (float_column, "a column of type float"),
     "extract-sql-missing": (
         text_edit(
             "captured", "extract/load_0001.meta.json", "010_extract_window", "010_no_such_file"

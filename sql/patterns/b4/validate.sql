@@ -8,7 +8,8 @@ SELECT row_no, ride_day, ride_id, station_id, fare,
         WHEN coalesce(fare, '') = '' THEN 'no fare'
         WHEN NOT pg_input_is_valid(fare, 'numeric(8,2)') THEN 'not a number'
         WHEN fare::numeric(8, 2) = 'NaN' THEN 'NaN'
-        WHEN fare::numeric(8, 2) < 0 THEN 'below zero'
+        -- The sign is tested before rounding, so -0.004 is rejected, not stored as 0.00.
+        WHEN fare::numeric < 0 THEN 'below zero'
     END AS reason
 FROM day_rows;
 

@@ -35,6 +35,7 @@ cards:
 - spark--session-window-expands-within-gap
 - spark--ss-stream-join-state-unbounded
 - spark--ss-stream-join-needs-constraint
+- spark--ss-stream-join-watermark-both
 - spark--ss-join-watermark-guarantee
 - spark--ss-outer-join-must-bound
 - spark--ss-outer-delayed-without-data

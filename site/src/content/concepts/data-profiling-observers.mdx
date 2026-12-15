@@ -31,7 +31,7 @@ One `SELECT` over the batch gives all six:
 
 - how many rows it has;
 - how many rows have no zone;
-- how many have no fare;
+- how many have no usable fare: none, below 0, or `NaN` (not a number), which PostgreSQL's `numeric` accepts; <Cite id="postgres--pg16-numeric-nan-greater" />
 - how many ride ids are repeated or missing;
 - how many rows carry a missing or different ride day;
 - the middle fare, called the **median**.

@@ -61,8 +61,11 @@ def ran() -> dict[tuple[str, str], list[dict[str, object]]]:
     return {case: spark.records(r["diff"]) for case, r in zip(cases, results, strict=True)}
 
 
+@pytest.mark.docker
 @pytest.mark.parametrize("load", LOADS)
 @pytest.mark.parametrize("step", STEPS)
-def test_row_diff_returns_the_captured_rows(ran, load: str, step: str) -> None:
+def test_row_diff_returns_the_captured_rows(
+    ran: dict[tuple[str, str], list[dict[str, object]]], load: str, step: str
+) -> None:
     captured = json.loads((_folder(load, step) / "verify.json").read_text("utf-8"))
     assert ran[load, step] == captured["030_diff_source"]

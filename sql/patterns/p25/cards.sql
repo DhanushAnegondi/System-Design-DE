@@ -90,6 +90,10 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'x1 is not stored under 2026-03-01: start again with its days';
     END IF;
+    PERFORM 1 FROM rides WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'x1 was removed from 2026-03-01: hold the correction';
+    END IF;
 END $$;
 DELETE FROM ride_route WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01';
 DELETE FROM rides WHERE ride_id = 'x1' AND ride_day = DATE '2026-03-01';

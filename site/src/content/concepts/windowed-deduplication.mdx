@@ -16,6 +16,8 @@ Dropping the second one is called deduplication. Each reading carries an event I
 
 You might expect Kafka to handle this. Its idempotent producer (one that does not store its own retries twice) cannot de-duplicate records your application sends again, and it guarantees this only within one producer session. <Cite id="kafka--producer-app-resends-not-deduplicated" /> <Cite id="kafka--producer-idempotence-single-session" /> In librdkafka, the library under the Python client we use, it is off unless you turn it on. <Cite id="kafka--librdkafka-idempotence-off-by-default" /> We turned it on, our program sent the copies, and all eight records were in the log.
 
+Deduplication also protects [streaming top-K and p99](/concepts/heavy-hitters-and-quantiles/) from replayed events.
+
 </section>
 
 <section data-section="flow">
@@ -99,6 +101,8 @@ Commit both in one transaction. If you cannot, write the output first with a wri
 
 A longer window catches more copies and costs more state and slower lookups.
 
+Size the window and budget for late repeats in [Deduplicate 1M events/s](/questions/dedup-a-million-events-per-second/).
+
 ### The same idea elsewhere
 
 - An SQS FIFO (first in, first out) queue has a built-in window on sends: after a send with a deduplication ID succeeds, later sends with that ID are accepted but not delivered for 5 minutes. <Cite id="aws--sqs-fifo-deduplication-window" /> The message that is already queued can still reach a reader again if it is not deleted before its visibility timeout ends. <Cite id="aws--sqs-visibility-redelivery" />
@@ -135,7 +139,7 @@ Money movements, and anything where a late copy must never apply. Use a permanen
 
 ### Limits
 
-One consumer and one partition. We assume received times never go backwards within a partition; several API instances can break that, so allow a margin. Purging old IDs is a proposal.
+One consumer and one partition. We assume received times never go backwards within a partition; several API instances can break that, so allow a margin. Purging old IDs is a proposal. A purge that waits for the slowest partition stops when one partition goes quiet, and `seen` then grows without bound. So track progress per partition, or mark a quiet partition idle and decide what happens to a record that later arrives behind the cutoff. Alert when progress stops.
 
 ### Follow-up questions an interviewer asks
 

@@ -1,10 +1,14 @@
 -- step: views
+BEGIN ISOLATION LEVEL READ COMMITTED;
 CREATE VIEW day_revenue_live AS
 SELECT ride_day, count(*) AS rides, sum(fare) AS revenue FROM rides GROUP BY ride_day;
 CREATE MATERIALIZED VIEW day_revenue_mv AS SELECT * FROM day_revenue_live;
 CREATE UNIQUE INDEX day_revenue_mv_day ON day_revenue_mv (ride_day);
+DELETE FROM day_revenue;
+INSERT INTO day_revenue SELECT * FROM day_revenue_live;
 CREATE TABLE refresh_log (summary text PRIMARY KEY, as_of timestamptz NOT NULL);
 INSERT INTO refresh_log VALUES ('day_revenue_mv', now()), ('day_revenue', now());
+COMMIT;
 
 -- step: refresh_job
 BEGIN ISOLATION LEVEL READ COMMITTED;

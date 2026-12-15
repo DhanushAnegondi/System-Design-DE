@@ -4,7 +4,7 @@
 
 An operator opens the bike-share dashboard at 01:15 and sees last night's rides next to the revenue of the night before, because the nightly rebuild has replaced some tables and not yet the others.
 
-Our rider app calls an API, the service the app talks to, and the API writes each ride to a PostgreSQL database. Each night an export job writes the day's finished rides (`ride_id`, `station_id`, `fare_cents`, `updated_at`) as 24 hourly files in Amazon S3, an object store, and writes a manifest file last. Snowflake loads the files, dbt builds a `fct_rides` model and a `daily_revenue` model, and two readers use the result: an operations dashboard with rides and revenue per station, and a finance job with daily revenue. This is ELT, extract, load, transform: the files are loaded first and the transform runs inside the warehouse, in SQL, once a night. [Ingestion patterns](/concepts/ingestion-patterns/) covers how files reach a landing zone, and [full and incremental loads](/concepts/full-and-incremental-loads/) covers loading in general.
+Our rider app calls an API, the service the app talks to, and the API writes each ride to a PostgreSQL database. Each night an export job writes the day's finished rides (`ride_id`, `station_id`, `finished_at`, `fare_cents`, `updated_at`) as 24 hourly files in Amazon S3, an object store, and writes a manifest file last. Snowflake loads the files, dbt builds a `fct_rides` model and a `daily_revenue` model, and two readers use the result: an operations dashboard with rides and revenue per station, and a finance job with daily revenue. This is ELT, extract, load, transform: the files are loaded first and the transform runs inside the warehouse, in SQL, once a night. [Ingestion patterns](/concepts/ingestion-patterns/) covers how files reach a landing zone, and [full and incremental loads](/concepts/full-and-incremental-loads/) covers loading in general.
 
 - **Whole:** a reader sees the old batch or the new batch, never a mixture.
 - **Tested first:** nothing becomes visible until its tests have passed.
@@ -59,7 +59,7 @@ Bulk loading copies batches of data from files already in cloud storage, and Sno
 
 <Reveal label="Show what a file error, a late file and a missing manifest do">
 
-We keep the default for money rows: a file with an error stops the load, and readers keep the previous batch. A file that lands after the manifest is not part of this batch and waits for a manifest of its own. On a night when no manifest lands, there is no batch to load: the run should end at its first task and readers keep the previous batch, so the as-of batch on the dashboard grows older. The build reads raw only for batches up to its own batch id that `batch_log` shows as `loaded`, `built` or `published`. A `failed` or `replaced` batch's rows stay in raw and are never read, and staging keeps one row per `ride_id`, the one from the highest batch it may read.
+We keep the default for money rows: a file with an error stops the load, and readers keep the previous batch. A file that lands after the manifest is not part of this batch and waits for a manifest of its own. On a night when no manifest lands, there is no batch to load: the run should end at its first task and readers keep the previous batch, so the as-of batch on the dashboard grows older. The build reads raw only for batches up to its own batch id that `batch_log` shows as `loaded`, `built` or `published`. A `failed` or `replaced` batch's rows stay in raw and are never read, and staging keeps one row per `ride_id`, the one from the highest batch it may read. So the publish task does not swap while an earlier batch is `failed`: that night is loaded again or replaced first, or its day would be missing from every later batch with no test failing.
 
 </Reveal>
 
@@ -100,7 +100,7 @@ dbt ships four generic data tests: `unique`, `not_null`, `accepted_values` and `
 <Reveal label="Show how fct_rides merges and what a new column does">
 
 - On Snowflake dbt refreshes an incremental model with a MERGE by default, a statement that updates matching rows and inserts the rest. <Cite id="dbt--snowflake-incremental-merge-default" /> With a `unique_key`, a row whose key is in both the new and old data replaces the old row. <Cite id="dbt--incremental-unique-key-updates" />
-- Ours: `fct_rides` is incremental with the key `ride_id` and a 3-day window, so a repeated build writes the same rows and a correction inside 3 days is merged. An older correction needs a rebuild of that model ([full and incremental loads](/concepts/full-and-incremental-loads/)).
+- Ours: `fct_rides` is incremental with the key `ride_id` and a 3-day window, so a repeated build writes the same rows and a correction inside 3 days is merged. `daily_revenue` groups rides by the day of `finished_at`, which a correction does not move. An older correction needs a rebuild of that model ([full and incremental loads](/concepts/full-and-incremental-loads/)).
 - A correction and its original can both fall inside the window, and by default a MERGE errors when several source rows match one target row. <Cite id="snowflake--merge-multiple-source-error" /> Staging's one row per `ride_id` from the newest batch prevents that.
 - A column added to an incremental model's query does not appear in its existing table by default, and none of the `on_schema_change` behaviours backfill old rows for a new column. <Cite id="dbt--on-schema-change-ignore-default dbt--on-schema-change-no-backfill" />
 
@@ -174,7 +174,7 @@ Snowflake tasks run the load, the build and the publish in order, and each wareh
 
 <Reveal label="Show how tasks, warehouses and billing fit together">
 
-Snowflake tasks can schedule a dbt project run, and so can an outside orchestrator such as Airflow. <Cite id="snowflake--dbt-projects-schedule-tasks" /> By default one instance of a task graph runs at a time, so a start that falls inside a run is skipped, and a child task runs only when its predecessors succeed, so a failed load never reaches the build. <Cite id="snowflake--task-graph-one-instance-default snowflake--task-graph-failed-parent-stops" /> The statement `EXECUTE DBT PROJECT` returns a Success column and an exception message when it fails. <Cite id="snowflake--execute-dbt-project-result" /> Our publish task does not rely on the task's state: it checks the build's result and `batch_info` itself before it swaps.
+Snowflake tasks can schedule a dbt project run, and so can an outside orchestrator such as Airflow. <Cite id="snowflake--dbt-projects-schedule-tasks" /> By default one instance of a task graph runs at a time, so a start that falls inside a run is skipped, and a child task runs only when its predecessors succeed, so a failed load never reaches the build. <Cite id="snowflake--task-graph-one-instance-default snowflake--task-graph-failed-parent-stops" /> When a dbt run fails, the statement `EXECUTE DBT PROJECT` returns no row: it fails with an error that includes the dbt error message. <Cite id="snowflake--execute-dbt-project-result" /> Our publish task does not rely on the task's state: it checks the build's result and `batch_info` itself before it swaps.
 
 Load, transform and the dashboards each run on their own warehouse. A warehouse is a cluster of compute resources and shares no compute with other warehouses, so a long build does not queue dashboard queries. <Cite id="snowflake--virtual-warehouse-compute-cluster snowflake--warehouse-independent-compute" /> Billing is per second with a 60-second minimum each time a warehouse starts. <Cite id="snowflake--warehouse-per-second-60-minimum" /> With Airflow ([orchestration at platform scale](/concepts/orchestration-at-platform-scale/)) a missed day is run by hand, because catchup is off by default. <Cite id="airflow--catchup-off-by-default" />
 
@@ -269,9 +269,9 @@ A data test with zero failing rows passes, so an empty table passes `unique` and
 
 </Reveal>
 
-<Reveal question="4. The load runs 01:00 to 01:02, the build 01:02 to 01:22 on a Medium warehouse (4 credits an hour) and the publish ends at 01:24. The task graph starts at 01:00 and again every 20 minutes, a schedule for this question only. What happens at 01:20, and what does the build cost?">
+<Reveal question="4. The load runs 01:00 to 01:02, the build 01:02 to 01:22 on a Medium warehouse (4 credits an hour, auto-suspend 60 seconds) and the publish ends at 01:24. The task graph starts at 01:00 and again every 20 minutes, a schedule for this question only. What happens at 01:20, and what does the build cost?">
 
-The start at 01:20 is skipped, because one instance of a task graph runs at a time. The build costs 4 x 20/60 = 1.33 credits, and the next start at 01:40 finds the batch published. On a 20-minute schedule in production each empty run would wake its warehouse and bill at least 60 seconds, so a run with no new manifest should end at the graph's first task.
+The start at 01:20 is skipped, because one instance of a task graph runs at a time. The build runs 20 minutes, 4 x 20/60 = 1.33 credits of work. With the wait to suspend it bills 4 x 21/60 = 1.40 credits, and the next start at 01:40 finds the batch published. On a 20-minute schedule in production each empty run would wake its warehouse and bill at least 60 seconds, so a run with no new manifest should end at the graph's first task.
 
 </Reveal>
 

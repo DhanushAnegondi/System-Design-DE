@@ -1,0 +1,197 @@
+<section data-section="need">
+
+## The problem
+
+A dashboard needs the most frequent hashtags and p99 request latency every minute.
+
+A **heavy hitter** exceeds a frequency threshold. **Top-K** is a ranking of the K most frequent keys. **p99** is the latency at the 99% position in the ordered sample.
+
+Hashtag traffic is skewed. In 75,000 events, 2,014 hashtags appear, with frequencies drawn from a **Zipf** distribution, where a key's probability falls as a power of its rank. The two partitions also have different traffic volumes and latency distributions. Keep bounded summaries on each worker and combine those summaries before ranking keys or reading p99.
+
+For unique users across days, use the separate [HyperLogLog pattern](/concepts/hyperloglog-distinct-counts/).
+
+</section>
+
+<section data-section="flow">
+
+## Count, then rank
+
+A grid of shared counters answers how often a key appeared, and a short candidate list remembers which keys to ask about.
+
+### Count-min sketch
+
+A **sketch** is a compact summary. Count-min stores a grid of counters. Each row hashes a hashtag to one column and increments that cell. On a read, take the minimum of those cells. Two hashtags can share a cell, so a key's counter can hold more than its own events. While events only add, it never holds fewer: the estimate can be high, not low.
+
+In the 20-event walkthrough, #run shares two of #rain's cells. They read 2, 2, 3 and 3, so #rain still reads 2. At the end, every row has a collision and the minimum is 5, with 4 exact.
+
+Choose ε, the overcount you accept as a share of all N events, and δ, the chance of exceeding it. Then set width w = ⌈e ÷ ε⌉ and depth d = ⌈ln(1 ÷ δ)⌉. Then one key's overcount stays within εN with probability at least 1 − δ. Why: in one row, other keys add N ÷ w ≤ εN ÷ e events on average, so that row passes εN at most 1 time in e. The minimum passes it only if every row does: (1/e)ᵈ ≤ δ. This needs independent, well-mixed hashes per row. The bound speaks about one key at a time, not every key at once. The Python here uses seeded BLAKE2b as a practical stand-in for such a family.
+
+**Conservative update** raises each selected cell only as far as the old minimum plus one. Cells that collisions already pushed higher stay put, so later reads are usually tighter. It cannot take a decrement.
+
+<FrequencyError />
+
+### Decide which keys to keep
+
+A count-min query needs a key, so keep a short list of candidates beside the grid. A **min-heap** places the candidate with the lowest score at its root. When a new key's estimate beats that score, it replaces the root. Collisions can inflate an outsider and evict a real heavy hitter. They can also raise a key's estimate between its own arrivals, leaving its heap score stale, so re-read every candidate before ranking.
+
+Too narrow a grid shows the damage. At 112 × 3 the heap finds 17 of the true top 20, and the key at exact rank 22 gets in ahead of rank 20. Scoring every hashtag with that grid, with no heap at all, finds only 16.
+
+<Boundary />
+
+Two alternatives store keys with their counts:
+
+- **Space-Saving.** With m slots all taken, give the slot with the lowest count c to the new key, count it as c + 1 and record c as its maximum overcount. A tracked key’s true count lies between estimate minus recorded error and estimate. An absent key has at most the smallest stored count when full, which is at most N ÷ m. Every key above N ÷ m survives.
+- **Misra–Gries.** When all m slots are full and an unknown key arrives, decrement all stored counts and discard zeros. The event and the m decremented counts cancel m + 1 distinct occurrences. A residual count is a lower bound. After D such rounds the true count is at most residual + D, with D ≤ N ÷ (m + 1). Keys above that threshold survive.
+
+With 128 slots, every key above 75,000 ÷ 128 ≈ 586 events is guaranteed, which covers the top 16. On this stream both summaries also happen to keep leaders 17 to 20 (558 down to 453 events). Their counts are still approximate, so settle a close call with an exact recount.
+
+### Combine partition state
+
+Add ordinary count-min grids cell by cell. Width, depth, hash and seed must all match, and the result equals a single pass over all events. Conservative grids can be added too: the sum still never undercounts, though its cells can differ from one conservative pass.
+
+Merge Misra–Gries by adding counts for matching keys. If more than m keys remain, subtract the (m + 1)th largest count from every key, drop those at zero or below, and add that amount to D. The merged D is the two partitions' D values plus that amount: here 232 + 57 = 289, as the union already fitted. Space-Saving also has a merge through its correspondence with Misra–Gries.
+
+The grid alone cannot name a key. To merge a top-K, add the grids, take the union of the partitions' candidate lists, re-read each candidate from the merged grid and keep the best K. A key that no partition listed is gone, so make the lists longer than K.
+
+<Lists />
+
+A threshold gives a firmer promise than a cut at K. A key with more than a share φ of all events has more than φ of at least one partition's events, so per-partition lists of every key above φ cannot lose it. If the stream is instead keyed by hashtag, one partition holds all of a tag's events, and merging exact local top-20 lists is exact. The price is a [hot partition](/concepts/kafka-partition-sizing/) for the busiest tag.
+
+<Reveal label="Show the Python implementation">
+
+<PythonCode />
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## Merge distributions for p99
+
+To get one p99 from many partitions, merge a summary of each whole distribution.
+
+A **t-digest** keeps **centroids**, each a mean and a weight (the number of samples it represents). Sort by mean and join neighbours while the joined centroid covers at most one step of the digest's scale, a stretched version of rank defined below. The walkthrough combines 67.07 ms and 69.24 ms, each with weight one, into about 68.16 ms with weight two.
+
+The scale spreads out ranks near 0% and 100%, so a centroid can hold fewer observations there than near the median. A larger **compression** parameter c stretches the scale, allowing more centroids. Merge by sorting both digests' centroids together and compressing by weight. Interpolate between their mid-ranks to estimate a quantile. Merge order can change the approximation.
+
+<Reveal label="Compare median and tail errors at two compressions">
+
+Rank error in percentage points is the fraction of raw values at or below the estimate, expressed as a percentage, minus the requested percentile.
+
+<DigestErrors />
+
+Raising c from 40 to 160 gives 24 versus 96 merged centroids. At c = 160, p99.9 has a smaller rank miss than the median, yet its value miss is larger. The p99 sits in the lower part of a slow cluster near 650 ms, just above an empty gap from 400 to 540 ms. At c = 40 one centroid of 1,188 requests mixes the fast tail with that cluster, so the interpolated p99 lands in the gap, more than 100 ms low. At c = 160 the tail centroids are small enough to keep the two apart.
+
+</Reveal>
+
+### Averages lose the distribution
+
+A percentile is a position in the sorted list of all requests. A partition's p99 keeps one point of that list and drops the rest. It cannot say how many of the partition's requests lie below some other latency, so no average of p99s recovers the combined one, weighted by volume or not.
+
+<Tail />
+
+A **fixed-bucket histogram** adds counts for matching bucket boundaries, then locates the target rank. Prometheus interpolates uniformly inside a classic bucket. <Cite id="prometheus--classic-histogram-linear-interpolation" /> Here rank 74,250 falls in (400, 800] ms. Below that bucket are 73,919 events, with 1,081 inside. Interpolation gives 400 + 400 × (74,250 − 73,919) ÷ 1,081 = 522.48 ms, an error of −113.20 ms. The c = 160 digest misses by −6.80 ms. For an SLO at a known cutoff, put a bucket boundary at that cutoff and count the fraction meeting it directly.
+
+### Which quantile summary
+
+A t-digest has no worst-case error bound: inputs exist that push its error almost arbitrarily far, although it does well on typical data. Test it on your own latencies. When you need a proven bound, pick a summary that has one.
+
+<Summaries />
+
+</section>
+
+<section data-section="checks">
+
+## Size and test the state
+
+At 50,000 events/s across 32 partitions, a minute has 3,000,000 events.
+
+With ε = δ = 0.01 and 8-byte counters, one count-min table takes 272 × 5 × 8 bytes. The per-key error budget is 30,000 events, so the gap between adjacent ranks can be far smaller than the uncertainty.
+
+<ExactOrSketch />
+
+<Reveal label="Show the state and transfer sizes">
+
+<Sizing />
+
+These are payload estimates. Candidate slots assume an 8-byte key ID and an 8-byte count. A centroid uses 8 bytes each for mean and weight. Add buffer space, serialization, active windows and groups to the state budget.
+
+</Reveal>
+
+### What breaks, and how you notice
+
+- **A tag in the list that never trended.** Collisions lifted it. Recount the listed tags from the retained raw window, then widen the grid.
+- **A real leader is missing.** A local list cut it, or the heap admitted inflated keys in its place. Run an exact count on a sample of minutes, compare the names per partition, then lengthen the lists.
+- **Counts jump after a restart.** A partition summary was added twice. Compare each summary's event count with the source.
+- **A merge with a different seed or width.** A wrong seed can push estimates below the truth, and nothing raises. Store the settings with each grid and refuse a mismatch. For histograms, refuse different bucket bounds.
+- **A p99 that swings on a quiet route.** With 50 requests in a window, one request decides it. Show the request count beside the percentile.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+For trending hashtags, store one summary per group, partition and event-time minute, and merge the minutes inside the requested window.
+
+When a minute expires, subtract its grid from the window's sum. That works for ordinary and conservative count-min grids alike, because the window is a cell-by-cell sum of minute grids. A Misra–Gries summary or a t-digest cannot be subtracted: merge the remaining minutes again. A late event makes a new revision of its partition's minute.
+
+These merges add, so applying one summary twice doubles it, unlike a [HyperLogLog](/concepts/hyperloglog-distinct-counts/) union. Read exactly one revision per partition, and [deduplicate retried events](/concepts/windowed-deduplication/) before counting.
+
+Use candidates to investigate [hot Kafka keys](/concepts/kafka-partition-sizing/) and [partition skew](/concepts/skew-and-late-data-detection/). Compare p99 with request volume and partition coverage in [streaming monitoring](/concepts/streaming-monitoring/). A threshold measurement complements the end-to-end budget in [payment fraud signals](/questions/payment-fraud-signals/).
+
+<DuckDB />
+
+<Cite id="duckdb--approx-top-k-filtered-space-saving duckdb--approx-quantile-tdigest" />
+
+<Reveal label="Compare engine functions and SQL">
+
+- **DuckDB 2.0.1.** `approx_top_k` uses Filtered Space-Saving. `approx_quantile` uses t-digest.
+- **Spark 4.3.0.** `approx_percentile` and `percentile_approx` default to accuracy 10,000 and call 1 ÷ accuracy the relative error. Higher accuracy costs memory. <Cite id="spark--approx-percentile-accuracy spark--percentile-approx-accuracy" /> They keep the same Greenwald–Khanna-style summary as `DataFrame.approxQuantile`, not a t-digest, and that summary bounds rank. <Cite id="spark--percentile-approx-quantile-summaries spark--approxquantile-rank-bound" /> So 1 ÷ accuracy is an error in rank, not in milliseconds: at the default, the answer's rank is within 0.01% of N of the target, and across a gap its value can be far off.
+- **ClickHouse 26.11.** `topK` uses Filtered Space-Saving and does not guarantee its result. `quantileTDigest` uses t-digest and can vary with query execution order. <Cite id="clickhouse--topk-filtered-space-saving clickhouse--quantiletdigest-order" />
+- **Druid 39.0.0.** In native `topN` each data process returns its own top max(1000, threshold), so a ranking over more values than that can be wrong. <Cite id="druid--topn-local-candidates" /> The t-digest extension offers `TDIGEST_QUANTILE` with default compression 100. <Cite id="druid--tdigest-quantile-compression" />
+
+<DuckSQL />
+
+</Reveal>
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Write each answer and its arithmetic before you open it.
+
+<Reveal question="You want count-min overcounts under 0.1% of events with 99% probability per key. What grid, and how many bytes with 8-byte counters?">
+
+w = ⌈e ÷ 0.001⌉ = 2,719 and d = ⌈ln 100⌉ = 5. That is 2,719 × 5 × 8 = 108,760 bytes, ten times the width for a tenth of the error.
+
+</Reveal>
+
+<Reveal question="Each partition sends only its exact top one. Can the merge miss the global winner?">
+
+Yes, when a key's events are spread over partitions. Say A has x = 10 and z = 9, while B has y = 10 and z = 9. The union of the local winners contains x and y. Across both partitions z leads with 18.
+
+</Reveal>
+
+<Reveal question="How would you measure a 99%-under-500-ms SLO with buckets?">
+
+Put a boundary at 500 ms. Divide the merged count at or below that boundary by the total number of requests. Compare that fraction with 99%.
+
+</Reveal>
+
+<Reveal question="One partition's summary for a minute reaches the reducer twice. What goes wrong, and how do you fix it?">
+
+That partition's counts and centroid weights are doubled, which inflates its tags and pulls the merged p99 towards its latencies. Key each summary by window, group, partition and revision, keep one per key, and recompute the window from those. A digest that was already merged cannot be un-merged.
+
+</Reveal>
+
+<Reveal question="A deploy changes the hash seed, and the reducer adds an old grid to a new one. What breaks?">
+
+A key now maps to different cells in the two grids, so no cell holds both halves of its count. The estimate can fall below the truth. Version the seed with the grid and start a new window series at the change.
+
+</Reveal>
+
+</section>

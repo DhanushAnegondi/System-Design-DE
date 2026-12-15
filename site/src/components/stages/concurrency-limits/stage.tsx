@@ -33,14 +33,14 @@ export function RunnersStage() {
     <div className="mx-auto flex w-full min-w-0 max-w-[30rem] flex-col items-center gap-2">
       <Segmented label="Day loads at once" variant="pills" value={runners} onChange={(v) => setRunners(v as Runners)} options={RUNNERS.map((r) => ({ value: r, label: `${r} runner${r === "1" ? "" : "s"}` }))} />
       <Simulated />
-      <svg viewBox={`0 0 ${WIDTH} 190`} className="block w-full" role="img" aria-label={`${running} day loads running, ${used} connections in use.${result.length ? ` ${result.join(", ")}.` : ""}`}>
+      <svg viewBox={`0 0 ${WIDTH} 190`} className="block w-full" role="img" aria-label={`${running} day loads running, ${used} connections asked for.${result.length ? ` ${result.join(", ")}.` : ""}`}>
         <text x={1} y={12} className={ink}>{`Day loads running: ${running}`}</text>
         {Array.from({ length: 16 }, (_, i) => (
           <rect key={i} data-slot={i < running ? "running" : "free"} x={1 + (i % 8) * SLOT} y={20 + Math.floor(i / 8) * 26} width={SLOT - 5} height={20} rx={5} className={i < running ? "fill-(--accent-tint) stroke-accent" : "fill-plate stroke-edge"} />
         ))}
 
         <g data-connections={used}>
-          <text x={1} y={90} className={ink}>{`Database connections: ${used}`}</text>
+          <text x={1} y={90} className={ink}>{`Connections asked for: ${used}`}</text>
           <rect x={0.5} y={98.5} width={WIDTH - 1} height={20} rx={5} className="fill-plate stroke-edge" />
           <rect x={1} y={99} width={used * SCALE} height={19} rx={5} className={`${used > 100 ? "fill-(--status-fail-bg) stroke-(--status-fail-text)" : "fill-(--accent-tint) stroke-accent"} motion-safe:transition-[width] motion-safe:duration-700`} />
           {[40, 100].map((mark) => (

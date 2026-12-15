@@ -16,7 +16,7 @@ const CAPTIONS: Record<string, string> = {
   rejects: "Which rows of b1 were set aside, and why",
   add_rule_not_valid: "A new fare cap of 100, checked from now on and not on old rows",
   validate: "After the old rows are fixed: check them, under the weaker lock",
-  not_null_in_steps: "Add a zone column that must be filled: four short transactions",
+  not_null_in_steps: "Add a zone column that must be filled: five transactions, with a stop after the first",
   duplicates: "Ride ids stored more than once: no rows when all is well",
   checks: "Staged and rejected rows per batch, the oldest reject, and NaN fares",
 };
@@ -85,7 +85,7 @@ export function WhichOne() {
         row("a bad row must never exist", "a constraint, and the write fails", "one bad row can stop a whole batch"),
         row("rows stand alone and the others should not wait", "a constraint plus quarantine", "readers see part of the batch, and someone must work the rejects"),
         row("the rule is new or soft", "keep the row, flag it and count it", "readers see bad rows"),
-        row("the rule is about many rows or the whole batch", "check in staging or on a branch, then publish", "more storage and a publish step"),
+        row("the rule is about many rows or the whole batch", "check the batch with the live rows under one shared lock, then publish", "a publish step, and writers take turns"),
         row("the store does not enforce it", "check in the load and again after publishing", "another writer or a race can get past"),
       ]}
     />

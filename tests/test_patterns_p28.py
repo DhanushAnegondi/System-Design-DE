@@ -153,6 +153,18 @@ def test_adding_a_rule_later(cap: Any) -> None:
     assert s["set_not_null_skipped_scan"] is True
 
 
+def test_lock_queue_and_lock_timeout(cap: Any) -> None:
+    # an open reader holds the table: the add waits, a later reader queues behind it, and the
+    # card's lock_timeout gives up (55P03), which lets the later reader through
+    assert cap["lock_queue"] == {
+        "add_waits_for": "relation",
+        "later_reader_waits_for": "relation",
+        "add": "55P03",
+        "later_reader": 1,
+        "holder_still_open": "idle in transaction",
+    }
+
+
 def test_practice_answers(cap: Any) -> None:
     s = cap["practice"]
     assert s["alone"] == [None] * 5

@@ -75,9 +75,9 @@ def test_default_run_matches_hand_arithmetic() -> None:
         "bytes_per_row": 120,
         "change_volume_proxy_at_assumed_parquet_row_size": 180_000_000,  # 1500000 * 120
         "data_files_per_day": 48,  # 24 * 2
-        "snapshots_per_day": 24,  # 24 * 1
-        "snapshots_retained": 168,  # 24 * 7
-        "metadata_bytes_per_month": 14_400_000,  # 24 * 20000 * 30
+        "snapshots_per_day": 72,  # 24 * 3
+        "snapshots_retained": 504,  # 72 * 7
+        "metadata_bytes_per_month": 43_200_000,  # 72 * 20000 * 30
     }
     data = OUT.read_bytes()
     assert b"\r" not in data and data.endswith(b"\n")

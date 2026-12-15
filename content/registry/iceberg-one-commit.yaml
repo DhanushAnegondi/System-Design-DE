@@ -20,8 +20,10 @@ cards:
 - iceberg--snapshot-manifest-list-field
 - iceberg--manifest-list-counts-and-partition-summaries
 - iceberg--manifest-lists-data-files
+- iceberg--manifest-entry-partition-metrics
 - iceberg--row-level-deletes-v2
 - iceberg--deletes-applied-at-read
+- iceberg--v2-manifest-list-required
 - iceberg--v4-root-manifest
 - iceberg--manifest-entry-status
 - iceberg--manifest-list-lists-manifests
@@ -45,6 +47,7 @@ cards:
 - iceberg--old-metadata-files-removal
 - iceberg--concurrent-commits-one-wins
 - iceberg--retry-validation
+- iceberg--commit-status-check-retries
 - iceberg--orphan-files-causes
 - iceberg--orphan-files-definition
 - iceberg--orphan-removal-retention-warning

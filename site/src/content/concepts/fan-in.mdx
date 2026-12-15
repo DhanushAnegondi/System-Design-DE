@@ -115,7 +115,7 @@ Five small checks tell you whether your join can be trusted.
 
 Start with who reads the number and what they can do with a partial one.
 
-The "In production" board at the top is our answer for an operations screen. A join task runs every 5 minutes. Before 07:00 it waits for every zone on the list, and from 07:00 it publishes what is ready, and labels it partial if a zone is missing. The list of expected zones is data, with the date each zone opened or closed, not a number typed into code.
+The "In production" board at the top is our answer for an operations screen. A join task runs every 5 minutes. Before 06:45 it waits for every zone on the list, and from 06:45 it publishes what is ready, and labels it partial if a zone is missing. The cutoff sits before 07:00 to leave room for the 5-minute schedule, the run itself and the 5-minute cache. The list of expected zones is data, with the date each zone opened or closed, not a number typed into code.
 
 A day's expected zones are frozen when it is first published. Closing or opening a zone applies to future, unpublished days, and nothing is rebuilt backwards. So if a zone closes on the day it fails to deliver, and that day is already published, the day stays partial with that zone named as missing, unless its data does arrive.
 
@@ -215,7 +215,7 @@ Take 20 minutes with five zones: the join is due at 02:00.
 
 </Reveal>
 
-<Reveal question="4. The 02:00 attempt is retried at 02:50. What is the result?">
+<Reveal question="4. The 02:00 attempt stalled and writes its result at 02:50. What happens?">
 
 <PracticeAnswer only={4} />
 

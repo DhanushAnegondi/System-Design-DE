@@ -1,0 +1,10 @@
+<!-- Two shards on the one capture server, one database each, so FINAL can be shown across shards
+     (sql/patterns/a8/cards.sql, step shards). A Distributed table with database '' reads each shard's own. -->
+<clickhouse>
+  <remote_servers>
+    <a8_two_shards>
+      <shard><replica><host>127.0.0.1</host><port>9000</port><default_database>shard_1</default_database></replica></shard>
+      <shard><replica><host>127.0.0.1</host><port>9000</port><default_database>shard_2</default_database></replica></shard>
+    </a8_two_shards>
+  </remote_servers>
+</clickhouse>

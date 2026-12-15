@@ -10,7 +10,7 @@
         "to": 31
       }
     ],
-    "code": "[\n  {\n    \"snapshot_id\": 1673427146111657993,\n    \"parent_snapshot_id\": null,\n    \"manifest_list\": \"warehouse/idempotent/db/orders/metadata/snap-1673427146111657993-0-edd0a0d3-de31-48be-ba42-253ea014b274.avro\",\n    \"manifests\": [\n      {\n        \"manifest_path\": \"warehouse/idempotent/db/orders/metadata/edd0a0d3-de31-48be-ba42-253ea014b274-m0.avro\",\n        \"manifest_length\": 5387,\n        \"partition_spec_id\": 0,\n        \"content\": \"DATA\",\n        \"sequence_number\": 1,\n        \"added_snapshot_id\": 1673427146111657993,\n        \"added_files_count\": 1,\n        \"existing_files_count\": 0,\n        \"deleted_files_count\": 0,\n        \"added_rows_count\": 155,\n        \"existing_rows_count\": 0,\n        \"deleted_rows_count\": 0\n      }\n    ]\n  }\n]"
+    "code": "[\n  {\n    \"snapshot_id\": 723826201028350323,\n    \"parent_snapshot_id\": null,\n    \"manifest_list\": \"warehouse/idempotent/db/orders/metadata/snap-723826201028350323-0-60666c27-fc30-4a04-9cd7-a6872a5af77b.avro\",\n    \"manifests\": [\n      {\n        \"manifest_path\": \"warehouse/idempotent/db/orders/metadata/60666c27-fc30-4a04-9cd7-a6872a5af77b-m0.avro\",\n        \"manifest_length\": 5487,\n        \"partition_spec_id\": 0,\n        \"content\": \"DATA\",\n        \"sequence_number\": 1,\n        \"added_snapshot_id\": 723826201028350323,\n        \"added_files_count\": 1,\n        \"existing_files_count\": 0,\n        \"deleted_files_count\": 0,\n        \"added_rows_count\": 155,\n        \"existing_rows_count\": 0,\n        \"deleted_rows_count\": 0\n      }\n    ]\n  }\n]"
   },
   "sql": {
     "lang": "sql",

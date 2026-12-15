@@ -74,7 +74,8 @@ describe("npm run pretypecheck", () => {
 });
 
 // The package.json script itself, run where its relative default paths point at a scratch tree.
-describe("npm run gen:types", () => {
+// Each test starts npm.
+describe("npm run gen:types", { timeout: 30_000 }, () => {
   const dirs: string[] = [];
   afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
   const scratch = () => {

@@ -11,7 +11,7 @@ import { FRAMES, type Frame } from "./scenes";
 const BOXES: readonly { key: Exclude<keyof Frame, "when">; icon: ArchIconName; title: string }[] = [
   { key: "request", icon: "person", title: "Rider's deletion request" },
   { key: "tables", icon: "iceberg", title: "Current rides and riders" },
-  { key: "snapshot", icon: "iceberg", title: "Old snapshot" },
+  { key: "snapshot", icon: "iceberg", title: "Old snapshots" },
   { key: "versions", icon: "s3", title: "Old file versions in S3" },
   { key: "raw", icon: "s3", title: "Raw files" },
 ];

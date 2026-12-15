@@ -135,8 +135,8 @@ def deadline(con: duckdb.DuckDBPyConnection) -> list[str]:
     return [str(row[0]) for row in run(con, "deadline", day=DAY)]
 
 
-def difference(con: duckdb.DuckDBPyConnection, attempt: str) -> list[list[Any]]:
-    return [list(row) for row in run(con, "difference", day=DAY, attempt=attempt)]
+def difference(con: duckdb.DuckDBPyConnection, revision: int) -> list[list[Any]]:
+    return [list(row) for row in run(con, "difference", day=DAY, revision=revision)]
 
 
 def approve(con: duckdb.DuckDBPyConnection, attempt: str, replaces: int) -> None:
@@ -285,7 +285,7 @@ def restatement(approval: str | None) -> Result:
     close(con, 2, REV2)
     stage(con, "a2", REV2, 2)
     verdict = gate(con, "a2", 2)
-    shown = difference(con, "a2")
+    shown = difference(con, 2)
     if approval:
         approve(con, approval, 1)
     publish(con, "a2", "p2", 2)
@@ -311,8 +311,7 @@ def stale_approval() -> Result:
 
 def difference_first_day() -> list[list[Any]]:
     con = seeded()
-    stage(con, "a1", LINES)
-    return difference(con, "a1")
+    return difference(con, 1)
 
 
 def ten_times() -> Result:

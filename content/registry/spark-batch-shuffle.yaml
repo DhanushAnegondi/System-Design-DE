@@ -20,7 +20,6 @@ cards:
 - spark--map-output-sorted-to-file
 - spark--recompute-without-persist
 - spark--lost-cached-partition-recomputed
-- spark--cache-drops-lru
 - spark--files-max-partition-bytes
 - spark--files-open-cost
 - spark--shuffle-partitions-default
@@ -30,6 +29,8 @@ cards:
 - spark--task-max-failures-value
 - spark--stage-max-attempts-default
 - spark--speculation-off-by-default
+- spark--dataframe-persist-default-memory-and-disk
+- spark--memory-and-disk-spills-to-disk
 - spark--task-updates-may-apply-twice
 - spark--web-ui-task-summary
 - spark--web-ui-shuffle-spill

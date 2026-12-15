@@ -12,6 +12,7 @@ cards:
 - kafka--idempotence-preserves-order-five-in-flight
 - kafka--producer-idempotence-single-session
 - kafka--producer-app-resends-not-deduplicated
+- kafka--init-completes-previous
 - kafka--producer-delivery-timeout
 - kafka--producer-delivery-timeout-default
 - kafka--producer-acks-default-all
@@ -30,6 +31,7 @@ cards:
 - kafka--consumer-enable-auto-commit
 - kafka--auto-offset-reset-default-latest
 - kafka--consumer-auto-offset-reset
+- kafka--auto-offset-reset-none-throws
 - kafka--consumer-rebalance-max-poll-interval
 - kafka--consumer-isolation-level
 - kafka--consumer-offset-stored-with-output
@@ -41,7 +43,7 @@ cards:
 components: [C2, C3]
 versions: {kafka: '4.4'}
 evidence: docs
-related: [kafka-partitions-offsets-groups, transactional-writes, errors-and-replay]
+related: [kafka-partitions-offsets-groups, transactional-writes, errors-and-replay, dedup-a-million-events-per-second]
 listing:
   media:
     src: /stills/kafka-delivery-guarantees.png

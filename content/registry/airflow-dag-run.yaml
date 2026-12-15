@@ -26,6 +26,8 @@ cards:
 - airflow--execution-timeout
 - airflow--heartbeat-timeout-fails-or-retries
 - airflow--task-idempotent-rerun
+- airflow--clear-resets-task
+- airflow--backfill-clears-existing-run
 - airflow--dag-run-success-leaves
 - airflow--dag-run-leaf-state
 - airflow--success-leaf-can-hide-failure

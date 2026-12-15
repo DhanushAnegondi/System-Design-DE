@@ -16,6 +16,7 @@ cards:
 - airflow--pool-priority-weights
 - airflow--default-pool-128
 - airflow--depends-on-past
+- airflow--depends-on-past-skipped
 - airflow--sensor-reschedule-frees-slot
 - airflow--sensor-poke-holds-slot
 - snowflake--task-graph-one-instance-default

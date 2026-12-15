@@ -208,7 +208,7 @@ describe("Platform layers", () => {
       "last 7 days",
       "A day with no list stays unpublished",
       "database storage, compute in virtual warehouses",
-      "not part of Snowflake",
+      "or in Snowflake storage, which Snowflake manages",
       "default_task_retries",
       "2 retries",
       "partitioned by ride day",

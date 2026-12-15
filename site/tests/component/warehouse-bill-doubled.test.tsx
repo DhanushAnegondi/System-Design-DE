@@ -159,7 +159,7 @@ describe("warehouse bill doubled", () => {
     expect(at(5, "repair")).toEqual(["a variable, false", "flag removed", "one named job"]);
     expect(at(5, "bill")).toEqual(at(4, "bill"));
     expect(at(6, "bill")).toEqual(["28.0", "56.0", "28.0 and 28.0"]);
-    expect(at(6, "proof")).toEqual(["1.5, band 1.35 to 1.65", "4.0, band 3.6 to 4.4", "equal to the source", "no longer provisional"]);
+    expect(at(6, "proof")).toEqual(["1.5, band 1.35 to 1.65", "4.0, band 3.6 to 4.4", "match the source at each grain", "no longer provisional"]);
     // The box rows keep their count in every frame, so a step changes values and never the height.
     for (const box of BOXES) {
       const counts = new Set(FRAMES.map((f) => f.rows[box.id].length));
@@ -202,7 +202,7 @@ describe("warehouse bill doubled", () => {
     expect(value("hold")).toEqual(["Notify, Daily", "nothing", "a budget", "frozen"]);
     expect(changed()).toEqual(["hold"]);
     for (let i = 0; i < 4; i++) next();
-    expect(value("proof")).toEqual(["1.5, band 1.35 to 1.65", "4.0, band 3.6 to 4.4", "equal to the source", "no longer provisional"]);
+    expect(value("proof")).toEqual(["1.5, band 1.35 to 1.65", "4.0, band 3.6 to 4.4", "match the source at each grain", "no longer provisional"]);
     expect(changed()).toEqual(["bill", "proof"]);
     expect(scroll.mock.instances.at(-1)).toBe(container.querySelector("[data-box=proof]"));
     // @ts-expect-error jsdom defines none, so the stub is removed again.
@@ -215,11 +215,11 @@ describe("warehouse bill doubled", () => {
       "Notify sends a notification and does nothing to the warehouse", "Notifications are off by default", "Do not set a monitor to suspend", "Suspend Immediately cancels the statements running at that moment",
       "cannot resume until the next interval starts, the quota or the threshold is raised, or the monitor is removed", "Only the ACCOUNTADMIN role creates a monitor", "one monitor below the account level",
       "budget", "told at the hold", "two whole nights are back within 10% of the baseline", "provisional", "the usage views keep one year", "ignore the daily 10% cloud services adjustment",
-      "doubles with each size: X-Small 1, Small 2, Medium 4, Large 8, X-Large 16", "60-second minimum", "bills its size times the clusters running", "four things move",
+      "The warehouses in this incident are first-generation (Gen1)", "X-Small 1, Small 2, Medium 4, Large 8 and X-Large 16", "default to Gen2 where the region and size support it", "60-second minimum", "bills its size times the clusters running", "the rate, running hours, clusters and starts",
       "a UTC day", "9 hours or more after it ends", "A partial day is never compared with a full one", "up to 180 minutes", "Queries of about 100 milliseconds or less", "split by resource use",
       "14.0 + 8.0 + 6.0 = 28.0", "30 minutes on 11 November and 135 minutes on 29 November", "24 times the bytes", "11 November at 17:40", "nobody removed it", "the first day of the rise",
       "the rebuild the column change needed ran on 12 November, so none is due now", "incremental with a 3-day window", "The other 17 are not, so their credits did not move", "A fixed false would also block a wanted rebuild",
-      "by name, as its own job that sets the variable", "A crash between the two deploys leaves a safe state", "stay as billed", "never by the account total", "equal the source's rows per day",
+      "by name, as its own job that sets the variable", "A crash between the two deploys leaves a safe state", "stay as billed", "never by the account total", "one per station and hour with rides", "never reaches a threshold",
       "above 125% of the baseline", "reopens the incident", "trailing 7-day median", "a median of 40", "only the proof closes it", "36.0 / 8 = 4.5 hours", "45.5 hours", "360 credits a night", "$1,080",
       "1,372 credits against 840", "63% more", "$2,520", "not currency", "USAGE_IN_CURRENCY_DAILY",
     ]) expect(text, said).toContain(said);
@@ -261,7 +261,7 @@ describe("warehouse bill doubled", () => {
     expect(page().match(/<Reveal question="Follow-up:/g)).toHaveLength(4);
     for (const said of [
       "24 x 2 = 48 credits", "204 x 60 = 12,240 seconds", "at least 20.8 credits", "Removing the poll leaves 14", "from 14 to 28 credits", "2 x 3 x 7 = 42 credits", "against 14 with one cluster",
-      "We cannot tell yet", "up to 180 minutes", "09:00 UTC the next morning", "the invoice is the authority", "the rate doubles per size", "Suspend Immediately cancels statements",
+      "We cannot tell yet", "up to 180 minutes", "09:00 UTC the next morning", "the invoice is the authority", "at these Gen1 rates, going up one size pays off only if the time more than halves", "Suspend Immediately cancels statements",
     ]) expect(text.toLowerCase(), said).toContain(said.toLowerCase());
     // Each question states its own sizes: no "same assumptions" and no "as above".
     expect(text).not.toMatch(/in the run above|as you saw|same assumptions|\.py|\.sql/);

@@ -11,12 +11,16 @@ cards:
 - kafka--same-key-same-partition
 - kafka--consumer-group-one-consumer-per-partition
 - kafka--partition-read-order
+- kafka--producer-idempotence-default-on
+- kafka--idempotence-preserves-order-five-in-flight
 - kafka--adding-partitions-remaps-keys
 - iceberg--hidden-partitioning-transforms
 - iceberg--transform-bucket
 - iceberg--bucket-hash-murmur3
 - iceberg--bucket-sign-bit
 - iceberg--hidden-partitioning-automatic-pruning
+- delta--clustering-writer-support
+- delta--clustering-protocol-versions
 - delta--partition-data-predicates
 - delta--liquid-clustering-replaces-partitioning
 - delta--clustering-not-with-partitioning

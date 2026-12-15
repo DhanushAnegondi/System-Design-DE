@@ -130,7 +130,14 @@ def test_the_capture_matches_the_committed_sql(cap: Any) -> None:
 def test_an_unknown_id_never_reaches_docker(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[Any] = []
     monkeypatch.setattr(sys, "argv", ["capture_patterns.py", "p99"])
-    monkeypatch.setattr(capture_patterns.subprocess, "run", lambda *a, **k: calls.append(a))
-    monkeypatch.setattr(capture_patterns.psycopg, "connect", lambda *a, **k: pytest.fail("db"))
+
+    def run(*args: object, **kwargs: object) -> None:
+        calls.append(args)
+
+    def connect(*args: object, **kwargs: object) -> None:
+        pytest.fail("db")
+
+    monkeypatch.setattr(capture_patterns.subprocess, "run", run)
+    monkeypatch.setattr(capture_patterns.psycopg, "connect", connect)
     assert capture_patterns.main() == 2
     assert calls == []

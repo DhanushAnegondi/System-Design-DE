@@ -22,12 +22,14 @@ const ids = ['load-0001', 'load-0002', 'load-0003-run2', 'naive-load-0003-run2',
 const labels = ['load-0001', 'load-0002', 'idempotent rerun', 'naive rerun', 'backfill'];
 const checkPanels = ids.map((id, i) => {
   const m = find(id);
+  // As in compare.tsx: for the two diffs each side counts what only it holds.
+  const only = (side: string) => String(m.row_diff_rows.filter((r) => r.side === side).length);
   const rows = [
     { cells: ['rows', m.source.rows, m.target.rows] },
     { cells: ['distinct orders', m.source.orders, m.target.orders] },
     { cells: ['sum amount', m.source.amount, m.target.amount] },
-    { cells: ['key diff', '0', String(m.missing.length + m.unexpected.length)] },
-    { cells: ['row diff', '0', String(m.row_diff)] },
+    { cells: ['key diff', String(m.missing.length), String(m.unexpected.length)] },
+    { cells: ['row diff', only('missing_in_target'), only('extra_in_target')] },
   ];
   return panel(id, labels[i], 20 + (i % 3) * 325, 65 + Math.floor(i / 3) * 230, 300, 208,
     <HeaderBox width={300} height={208} title={[labels[i], failing(m).length ? 'differences found' : 'checks pass']}><MiniTable x={10} y={60} widths={[120, 80, 80]} headers={['check', 'source', 'target']} rows={rows} rowHeight={25} headerHeight={20} /></HeaderBox>);

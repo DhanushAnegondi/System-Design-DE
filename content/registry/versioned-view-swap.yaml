@@ -8,9 +8,11 @@ cards:
 - postgres--pg16-view-not-materialized
 - postgres--pg16-create-or-replace-view
 - postgres--pg16-transaction-atomic
+- postgres--pg16-update-zero-rows-not-error
 - postgres--pg16-view-same-columns
 - postgres--pg16-where-reevaluated
 - postgres--pg16-lock-held-to-end
+- postgres--pg16-new-objects-visible-rows-not
 - postgres--pg16-lock-timeout
 - postgres--pg16-view-owner-permissions
 - postgres--primary-key-unique-not-null

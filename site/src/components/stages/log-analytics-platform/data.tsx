@@ -120,7 +120,7 @@ export const Dates = () => (
     rows={[
       { when: "14 March, 10:20", "what happens": "an engineer searches checkout for the last 15 minutes and reads about 179 MB" },
       { when: "14 March, 11:00", "what happens": "a host that was offline for 3 hours sends its buffer, and its lines join 14 March" },
-      { when: "15 March, 07:30", "what happens": "the day is final and compacted" },
+      { when: "15 March, about 07:40", "what happens": "the 07:30 check commits: the day is final, and compaction follows" },
       { when: "about 14 April", "what happens": "the day's objects move to Standard-IA" },
       { when: "13 June, 07:30", "what happens": "the day leaves the table; its files leave storage in the run of 16 June at the latest" },
     ]}

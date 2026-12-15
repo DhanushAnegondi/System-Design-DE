@@ -14,7 +14,7 @@ estimation:
   bytes_per_row_parquet: 120 # assumed compressed width; replace if a capture measures it
   loads_per_day: 24
   data_files_per_load: 2 # assume one file per day partition touched
-  snapshots_per_load: 1
+  snapshots_per_load: 3 # an upsert that updates and inserts commits an overwrite and two appends
   metadata_bytes_per_snapshot: 20000 # assumed metadata JSON, manifest list and manifest growth
   days_per_month: 30
   snapshot_retention_days: 7
@@ -32,7 +32,7 @@ terms:
   bytes_per_row: a row
   loads_per_day: loads
   data_files_per_load: files each
-  snapshots_per_load: snapshot each
+  snapshots_per_load: snapshots each
   snapshots_per_day: snapshots
   snapshot_retention_days: days kept
   metadata_bytes_per_snapshot: each

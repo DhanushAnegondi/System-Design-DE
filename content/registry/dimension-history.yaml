@@ -21,6 +21,7 @@ cards:
 - postgres--pg16-transaction-atomic
 - postgres--pg16-merge-one-when-clause
 - dbt--snapshots-scd2
+- dbt--snapshot-change-strategies
 - dbt--snapshot-hard-deletes-options
 - delta--scd2-merge
 - azure--scd-process-regularly
@@ -43,6 +44,10 @@ cards:
 - aws--lambda-web-api
 - aws--elasticache-lazy-loading
 - aws--dms-s3-target-change-files
+- snowflake--stream-retention-extension
+- snowflake--stream-stale
+- snowflake--stream-stale-unconsumed-lost
+- snowflake--task-suspend-default-10
 components: [C1, C3]
 versions: {postgres: '16'}
 evidence: docs

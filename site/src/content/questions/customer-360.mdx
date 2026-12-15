@@ -25,7 +25,7 @@ These needs are assumed; in an interview, ask for them first.
 
 - A source change shows within about 15 minutes; analysts do not need raw emails.
 
-**Which mistake is worse?** An **over-merge** joins two people. A **missed match** splits one person in two. On a support screen that shows orders, an over-merge shows one person another's data, so we join only on exact, trusted identifiers. A marketing audience might accept looser matching.
+**Which mistake is worse?** An **over-merge** joins two people. A **missed match** splits one person in two. On a support screen that shows orders, an over-merge shows one person another's data, so we join only on exact, trusted identifiers. Exact values can still join two people who share an email or a verified phone, or a number passed to a new owner, so the split below must be quick and the agent still checks who is calling. A marketing audience might accept looser matching.
 
 </section>
 
@@ -120,7 +120,7 @@ First list conflicts: the same version of a record with different content, eithe
 
 <h3 className="mt-8 text-name">4. Link, then number</h3>
 
-A customer is a connected group: `S1` and `H3` share nothing, yet `A7` links both, so all three are `C1`. To find groups, give each record its own label, then keep giving every record the smallest label among those it links to, until nothing changes.
+A customer is a connected group: `S1` and `H3` share nothing, yet `A7` links both, so all three are `C1`. To find groups, give each record its own label, then keep giving every record the smallest of its own label and the labels of the records it links to, until nothing changes.
 
 A value held by more than 5 records is not used to link; it is listed as unusable. It stays listed until a person removes it. When a value is listed or removed, every holder is rechecked.
 
@@ -132,13 +132,19 @@ A value held by more than 5 records is not used to link; it is listed as unusabl
 - If the group splits, an id anchored in the part that left is live again.
 - A deleted anchor moves before regrouping, lowest id first: to the earliest-seen remaining record of its old group that holds no other id's anchor. If all hold one, it goes to the earliest-seen remaining record. Ids sharing an anchor cannot split while they share it.
 - If no record remains, the id is marked removed and its anchor cleared.
-- A system that stored a merged id follows the alias. After a split, that is not enough: it must also have kept the source record (source and key), and look up that record's customer in `identity_map`. The profile API reads by customer id only. A record that was deleted or erased is not there: treat it as unavailable.
+- A system that stored a merged id follows the alias. After a split, that is not enough: it must also have kept the source record (source and key), and look up that record's customer by it, through the lookup items below or in `identity_map`. A record that was deleted or erased is not there: treat it as unavailable.
 
 </Reveal>
 
 <h3 className="mt-8 text-name">5. Regroup only who is affected</h3>
 
 Recompute everyone when one full run a night is fresh enough, as in a small setup, keeping the same ids and anchors and committing in one transaction. With about 15 minutes to show a change, regroup only the affected records.
+
+<Reveal label="Show the 15 minute budget">
+
+Estimated, assuming sources land a change within 5 minutes, the task starts every 5 minutes, a run takes at most 2 and the publisher sends within 1: the worst case is 5 + 5 + 2 + 1 = 13 minutes. Alert when a change loaded 15 minutes ago is not yet published.
+
+</Reveal>
 
 <Reveal label="Show which records a run recomputes">
 
@@ -164,6 +170,7 @@ Publish through an **outbox**, a table of changes waiting to be sent, written in
 - The procedure raises a batch number in a counter row, and writes one outbox row for every customer id whose golden record, alias target or removed state changed.
 - The publisher writes each as a full item replacement (`PutItem`), only if the item is absent or its stored batch number is lower. <Cite id="aws--dynamodb-putitem-replaces aws--dynamodb-attribute-not-exists aws--dynamodb-comparator-less-than" />
 - A removed or merged id is written as a marker item with no profile fields. It is never deleted.
+- The agent knows Sam's email, phone or account number, not our id. So the procedure also writes an outbox row, and the publisher a **lookup item**, for each source key, email and verified phone whose customer ids changed, keyed by a keyed hash of the cleaned value so the store holds no raw email. The API finds the customer ids there first, then reads the profiles. A shared value returns every match, and the agent picks after checking who is calling. A value no record holds any more, erased ones too, is written empty.
 - A batch is done only after each item is accepted, or refused because the store already holds that batch or a newer one. Other errors are retried. Recording it done a second time changes nothing.
 - After a crash the publisher resends. Those refusals are harmless, and two publishers cannot put an older value back.
 - Readers can briefly see part of a batch: during a split, an old alias can still point to the former winner.

@@ -61,7 +61,7 @@ def test_the_files_run_the_sql_the_sheet_prints() -> None:
     assert "DuckDB" in sheet  # the sheet says the run is DuckDB
 
 
-def test_the_seed_is_what_the_expected_values_assume(con) -> None:
+def test_the_seed_is_what_the_expected_values_assume(con: duckdb.DuckDBPyConnection) -> None:
     assert count(con, "SELECT count(*) FROM ride_events") == 185
     assert count(con, "SELECT count(DISTINCT event_id) FROM ride_events") == 185
     # the live table stands in for the lagging old job: 16:55 to 17:02, 8 stations
@@ -86,7 +86,7 @@ def test_the_seed_is_what_the_expected_values_assume(con) -> None:
     ).fetchone() == (7,)
 
 
-def test_which_key_puts_s7_first_from_17_00(con) -> None:
+def test_which_key_puts_s7_first_from_17_00(con: duckdb.DuckDBPyConnection) -> None:
     # 5 minutes x 21 = 105 events; S7 5 x 7 = 35 = 33.3 percent; the others 5 x 2 = 10 = 9.5
     assert sp.run(con, "which_key", from_time=FROM, to_time=TO) == [
         ("S7", 35, 33.3),
@@ -95,7 +95,7 @@ def test_which_key_puts_s7_first_from_17_00(con) -> None:
     ]
 
 
-def test_which_key_shows_no_key_standing_out_before_17_00(con) -> None:
+def test_which_key_shows_no_key_standing_out_before_17_00(con: duckdb.DuckDBPyConnection) -> None:
     # 5 minutes x 16 = 80 events; every station 5 x 2 = 10 = 12.5 percent; ties by station id
     assert sp.run(con, "which_key", from_time=T(2026, 11, 27, 16, 55), to_time=FROM) == [
         ("S1", 10, 12.5),
@@ -104,11 +104,11 @@ def test_which_key_shows_no_key_standing_out_before_17_00(con) -> None:
     ]
 
 
-def test_compare_returns_no_row_for_a_correct_new_table(con) -> None:
+def test_compare_returns_no_row_for_a_correct_new_table(con: duckdb.DuckDBPyConnection) -> None:
     assert compare(con) == []
 
 
-def test_compare_finds_a_resent_event_as_one_too_high(con) -> None:
+def test_compare_finds_a_resent_event_as_one_too_high(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(
         "UPDATE station_minute_counts_v2 SET rides = rides + 1 "
         "WHERE station_id = 'S3' AND window_start = TIMESTAMP '2026-11-27 17:02:00'"
@@ -116,7 +116,7 @@ def test_compare_finds_a_resent_event_as_one_too_high(con) -> None:
     assert compare(con) == [("S3", T(2026, 11, 27, 17, 2), 2, 3)]
 
 
-def test_compare_finds_a_dropped_late_event_as_one_too_low(con) -> None:
+def test_compare_finds_a_dropped_late_event_as_one_too_low(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(
         "UPDATE station_minute_counts_v2 SET rides = rides - 1 "
         "WHERE station_id = 'S7' AND window_start = TIMESTAMP '2026-11-27 17:03:00'"
@@ -124,7 +124,7 @@ def test_compare_finds_a_dropped_late_event_as_one_too_low(con) -> None:
     assert compare(con) == [("S7", T(2026, 11, 27, 17, 3), 7, 6)]
 
 
-def test_compare_finds_a_missing_station_minute(con) -> None:
+def test_compare_finds_a_missing_station_minute(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(
         "DELETE FROM station_minute_counts_v2 "
         "WHERE station_id = 'S2' AND window_start = TIMESTAMP '2026-11-27 17:01:00'"
@@ -132,14 +132,16 @@ def test_compare_finds_a_missing_station_minute(con) -> None:
     assert compare(con) == [("S2", T(2026, 11, 27, 17, 1), 2, None)]
 
 
-def test_compare_finds_an_extra_station_minute(con) -> None:
+def test_compare_finds_an_extra_station_minute(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(
         "INSERT INTO station_minute_counts_v2 VALUES ('S9', TIMESTAMP '2026-11-27 17:02:00', 1)"
     )
     assert compare(con) == [("S9", T(2026, 11, 27, 17, 2), None, 1)]
 
 
-def test_compare_leaves_out_a_minute_the_new_job_has_not_finished(con) -> None:
+def test_compare_leaves_out_a_minute_the_new_job_has_not_finished(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     con.execute(
         "DELETE FROM station_minute_counts_v2 WHERE window_start = TIMESTAMP '2026-11-27 17:04:00'"
     )
@@ -147,12 +149,16 @@ def test_compare_leaves_out_a_minute_the_new_job_has_not_finished(con) -> None:
     assert compare(con, to=FROM + timedelta(minutes=4)) == []  # $to_time = 17:04 leaves it out
 
 
-def test_the_view_before_the_switch_reads_the_live_table_only(con) -> None:
+def test_the_view_before_the_switch_reads_the_live_table_only(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     assert view(con) == con.execute("SELECT * FROM station_minute_counts ORDER BY ALL").fetchall()
     assert len(view(con)) == 64
 
 
-def test_the_switch_takes_16_59_from_live_and_17_00_on_from_new(con) -> None:
+def test_the_switch_takes_16_59_from_live_and_17_00_on_from_new(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
     before = con.execute("DESCRIBE station_counts").fetchall()
     sp.run(con, "switch")
     rows = view(con)
@@ -172,7 +178,7 @@ def test_the_switch_takes_16_59_from_live_and_17_00_on_from_new(con) -> None:
     assert con.execute("DESCRIBE station_counts").fetchall() == before  # names, order, types
 
 
-def test_the_switch_run_twice_gives_the_same_rows(con) -> None:
+def test_the_switch_run_twice_gives_the_same_rows(con: duckdb.DuckDBPyConnection) -> None:
     sp.run(con, "switch")
     once = view(con)
     sp.run(con, "switch")

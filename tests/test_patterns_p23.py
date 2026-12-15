@@ -108,6 +108,7 @@ def test_another_grant_survives_until_revoked(cap: Any, path: str) -> None:
 
 def test_loader_policy_and_privilege_are_separate(cap: Any) -> None:
     s = cap["loader"]
+    assert s["after_rollout"]["row_count"] == 2  # the rollout already holds the loader's policy
     assert s["insert_only_plain"] == 1
     refused(s["insert_only_conflict"], "42501", ROW_POLICY)
     assert (s["first_load"], s["second_load"]) == (2, 0)
@@ -125,6 +126,7 @@ def test_two_loaders_and_an_aborted_file(cap: Any) -> None:
 def test_who_bypasses_and_the_guard(cap: Any) -> None:
     s = cap["bypass"]
     assert s["report_plain"] == 0
+    assert s["owner_member"] == 5  # a member of the owner role sees every zone
     for name in ("plain_off", "plain_off_allow_all"):
         refused(s[name], "42501", WOULD_FILTER)
     assert s["plain_off_disabled_table"] == 1  # row security disabled: the setting does not notice
@@ -203,7 +205,7 @@ def test_card_results(cap: Any) -> None:
     assert c["publish"]["results"][-1] == [["z4"]]  # the recorded run is the second publish
     assert c["end_sessions"]["results"] == [[[True], [True]]]  # her two sessions
     assert c["sessions_left"]["results"] == [[[0]]]
-    for name in ("rollout", "column_grant", "view_invoker", "support_repair", "loader_policy"):
+    for name in ("rollout", "column_grant", "view_invoker", "support_repair"):
         assert "sqlstate" not in c[name], name
 
 
@@ -229,6 +231,13 @@ def test_catalog_cards(cap: Any) -> None:
         ["report", False, True],
         ["sdde", True, True],
         ["second_admin", True, False],
+    ]
+    # members of the owner role act as the owner: they bypass too
+    assert c["owner_members"]["results"][0] == [
+        ["rides", "deployer"],
+        ["rides", "rides_owner"],
+        ["zone_day_total", "deployer"],
+        ["zone_day_total", "rides_owner"],
     ]
 
 

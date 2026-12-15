@@ -80,7 +80,7 @@ const BROKEN = [
   [
     "A dock clock jumps to tomorrow",
     "The watermark is far ahead of the wall clock, and late drops jump.",
-    "Refuse such times at the ingest API, before any watermark sees them. If one got in, correct it or set it aside in the repair job's input, then rebuild the affected windows. Do not trust the live job's later windows until checked.",
+    "Refuse such times at the ingest API, before any watermark sees them. If one got in, correct it or set it aside in the repair job's input, then rebuild the affected windows. A live job whose watermark jumped stays stuck until real time passes that date. To free it sooner, restart it without its saved state (in Spark, with a new checkpoint), reading from before the affected windows, with that record filtered out ahead of the watermark rule.",
   ],
   [
     "One input races ahead while catching up after an outage",

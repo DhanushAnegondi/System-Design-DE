@@ -41,13 +41,15 @@ The list below is a proposal that the bike-share run did not exercise.
 - **Joins.** A Postgres foreign key requires a non-null value to exist in the referenced table, so this model declares its key columns `NOT NULL`. Where your warehouse does not enforce that, after each load, test for orphan keys: keys that match no dimension row. <Cite id="postgres--foreign-key-must-match" /> <Cite id="postgres--foreign-key-null-not-checked" />
 - **Layout.** A large table can be split into partitions. Postgres skips (prunes) partitions based on the query's `WHERE` clause, so a query with no date filter still reads every month. Read each important query's plan before and after you change the layout. <Cite id="postgres--partition-pruning-where-clause" /> <Cite id="postgres--explain-shows-plan" />
 
+The eight steps as a 45-minute interview question, on a music app with late and repeated events, are in [the music streaming analytics model](/questions/product-analytics-model/).
+
 </section>
 
 <section data-section="practice">
 
 ## Practice
 
-A cinema chain sells seats for screenings: take 15 minutes on paper for the first six steps before you open an answer.
+A cinema chain sells seats for screenings: take 35 minutes on paper for the first six steps before you open an answer.
 
 <Reveal question="1. Name two readers and the decision each one takes.">
 
@@ -63,7 +65,7 @@ One row per seat sold, with its sale time and the screening it is for. One row p
 
 <Reveal question="3. A screen is refitted from 120 seats to 96. How is that stored?">
 
-As a new version of the screen row with its own surrogate key and validity dates. Give each sale the version valid when its screening starts, not when the ticket was bought: a seat bought before the refit for a showing after it belongs to 96 seats. Occupancy is then one figure per screening, seats sold over sellable seats. <Cite id="azure--star-schema-scd-type-2" /> <Cite id="azure--star-schema-time-based-key-lookup" />
+As a new version of the screen row with its own surrogate key and validity dates. Give each sale the version valid when its screening starts, not when the ticket was bought: a seat bought before the refit for a showing after it belongs to 96 seats. A sale loaded before the refit reached the source holds the 120-seat key, so when the new version arrives, re-point the sales of the screenings after it. Occupancy is then one figure per screening, seats sold over sellable seats. <Cite id="azure--star-schema-scd-type-2" /> <Cite id="azure--star-schema-time-based-key-lookup" />
 
 </Reveal>
 

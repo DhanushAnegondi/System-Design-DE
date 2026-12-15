@@ -84,7 +84,7 @@ An operator, which is what a task is made from, can also defer: its waiting then
 
 Set a timeout on every wait and alert a person when it passes.
 
-With `soft_fail`, a sensor that fails is marked skipped instead. <Cite id="airflow--sensor-soft-fail-skips" />
+With `soft_fail=True`, reaching the timeout marks the sensor skipped instead of failed. <Cite id="airflow--sensor-soft-fail-skips" /> Other errors from the check can still fail or retry the task. A skipped task raises no failure alert, so if a missing marker must reach a person, add a separate deadline check.
 
 <Deadline />
 
@@ -161,7 +161,7 @@ It proves that the files match the list, and nothing about whether the values ar
 
 ### When you do not need one
 
-A table that publishes a whole batch in a single transaction needs no marker file.
+A table that publishes a whole batch in a single transaction needs no marker file. The job still needs a sign that the commit happened, such as a batch row written in that same transaction. Without it, a job that runs before the commit reads nothing and cannot tell that from an empty night.
 
 ### Limits
 

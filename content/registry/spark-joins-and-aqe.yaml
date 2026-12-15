@@ -50,6 +50,7 @@ cards:
 - iceberg--spark-static-overwrite-columns-only
 - iceberg--spark-dynamic-overwrite
 - spark--broadcast-timeout-default
+- spark--max-broadcast-table-size
 - spark--null-safe-equal
 - spark--null-comparison-unknown
 - iceberg--time-travel-spark-sql

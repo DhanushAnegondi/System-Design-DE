@@ -52,7 +52,7 @@ describe("log analytics platform", () => {
 
   // 2e12 / 500 = 4e9 lines; / 86,400 = 46,296; 2e12 / 86,400 = 23.15 MB; x 3 = 69.44; 69.44 / 10 = 6.94 -> 7; backlog 69.44 x 3,600 = 250 GB;
   // capacity 2 x 69.44 = 138.9; / 10 = 13.9 -> 14; 24 x 10 = 240; spare 240 - 69.44 = 170.56; 12 hours 69.44 x 43,200 = 3.0 TB;
-  // 3,000,000 / 170.56 = 17,589 s = 4.9 h, so 16.9 h; Kafka 2 x 1 x 3 = 6 TB against 2 x 7 x 3 = 42 TB.
+  // 3,000,000 / 170.56 = 17,589 s = 4.9 h if balanced; checkout's partition 3.47 + 2.7 = 6.2, 6.2 x 43,200 = 268 GB, 268,000 / 3.8 = 70,526 s = 19.6 h, so 31.6 h; Kafka 2 x 1 x 3 = 6 TB against 2 x 7 x 3 = 42 TB.
   it("works out the partitions from the rates", () => {
     expect(linesDay(2_000_000_000_000, 500)).toBe(4_000_000_000);
     expect(Math.round(perSecond(4_000_000_000))).toBe(46_296);
@@ -68,7 +68,10 @@ describe("log analytics platform", () => {
     expect(Math.round(backlogMb(PEAK, 43_200) / 1_000_000)).toBe(3);
     expect(Math.round(clearSeconds(3_000_000, 170.56))).toBe(17_589);
     expect(round(17_589 / 3_600, 1)).toBe(4.9);
-    expect(round(12 + 4.9, 1)).toBe(16.9);
+    expect(Math.round(6.2 * 43_200 / 1_000)).toBe(268);
+    expect(Math.round(clearSeconds(268_000, 10 - 6.2))).toBe(70_526);
+    expect(round(70_526 / 3_600, 1)).toBe(19.6);
+    expect(round(12 + 19.6, 1)).toBe(31.6);
     expect(keptTb(2, 1, 3)).toBe(6);
     expect(keptTb(2, 7, 3)).toBe(42);
     expect(compressedGb(2_000_000_000_000, 5)).toBe(400);
@@ -207,7 +210,7 @@ describe("log analytics platform", () => {
       ["Saved by the move", "-", "252.00"],
     ]);
     const dates = cells(/day 14 March of checkout/);
-    expect(dates.map((r) => r[0])).toEqual(["14 March, 10:20", "14 March, 11:00", "15 March, 07:30", "about 14 April", "13 June, 07:30"]);
+    expect(dates.map((r) => r[0])).toEqual(["14 March, 10:20", "14 March, 11:00", "15 March, about 07:40", "about 14 April", "13 June, 07:30"]);
     expect(dates[4][1]).toContain("the run of 16 June at the latest");
   });
 
@@ -218,8 +221,8 @@ describe("log analytics platform", () => {
     expect(Math.round(4_000_000_000 / (600 * 1_440))).toBe(4_630);
     expect(closeMinutes(5)).toBe(1_745);
     expect(comparisons(480, closeMinutes(5))).toBe(837_600);
-    // 14 March 00:00 to 15 March 07:30 is 31.5 hours.
-    expect(24 + 7.5).toBe(31.5);
+    // The check starts at 07:30 and reads 120 GB at 200 MB a second, 600 s: 14 March 00:00 to 15 March 07:40 is 31.7 hours.
+    expect(round(24 + 7.5 + 600 / 3_600, 1)).toBe(31.7);
   });
 
   // 10 times: 694.4 / 10 = 69.4 -> 70; 2 x 694.4 / 10 = 138.9 -> 139; 4,000 GB / 576,000 = 6.9 MB; 120,000 x 0.023 + 240,000 x 0.0125 = 5,760.00;
@@ -270,11 +273,11 @@ describe("log analytics platform", () => {
     expect(value("keep")).toBe("final: all 1,119,000 host-minute counts match their heartbeats, with the snapshot id");
     expect(lit()).toEqual(["keep"]);
     next();
-    expect(value("files")).toBe("compaction: 576,000 small files become 746 to 1,145 of 512 MiB; the old ones wait for expiry");
+    expect(value("files")).toBe("compaction: 576,000 small files become about 746 to 1,145 of 512 MiB; the old ones wait for expiry");
     expect(lit()).toEqual(["files", "query"]);
     // The layout choice changes the files and the search of the same step, and the tier choice changes the day after the move.
     act(() => void fireEvent.click(screen.getByRole("radio", { name: "Hour only" })));
-    expect(value("files")).toBe("compaction: 34,560 small files become 746 to 769 of 512 MiB; the old ones wait for expiry");
+    expect(value("files")).toBe("compaction: 34,560 small files become about 746 to 769 of 512 MiB; the old ones wait for expiry");
     next();
     expect(value("keep")).toBe("about 14 April: 400 GB move to Standard-IA, 5.00 a month against 9.20; a scan pays 0.01 a GB");
     expect(value("query")).toBe("same table, same snapshot rules: only the storage class of the day's objects changed");
@@ -358,25 +361,25 @@ describe("log analytics platform", () => {
     const text = plain();
     for (const said of [
       "a search answers as of one snapshot and says how far it is complete", "Hold first", "never read a missing minute as zero", "About 2 TB a day, 3 times that at the peak",
-      "69.44 / 10 = 6.94, so 7", "That is a floor for a keyed topic", "69.44 x 3,600 = 250 GB", "138.9 / 10 = 13.9, so 14", "We take 24 (ours)", "240 - 69.44 = 170.56", "3,000,000 / 170.56 = 17,589 seconds, 4.9 hours, so 16.9 hours",
+      "69.44 / 10 = 6.94, so 7", "That is a floor for a keyed topic", "69.44 x 3,600 = 250 GB", "138.9 / 10 = 13.9, so 14", "We take 24 (ours)", "240 - 69.44 = 170.56", "3,000,000 / 170.56 = 17,589 seconds, 4.9 hours, only if every partition carries the same bytes", "268,000 / 3.8 = 70,526 seconds, 19.6 hours", "about 31.6 hours from the start of the outage",
       "2 x 1 x 3 = 6 TB", "2 x 7 x 3 = 42 TB", "We promise recovery from an outage of up to 12 hours (ours", "We key the topic by service (ours)", "89 GB in an hour", "they cannot lend",
       "about 2 x 3.47 = 6.94 MB a second", "4.3 + 2.7 = 7.0", "8.7 + 2.7 = 11.4", "2 x 4.3 + 2.7 = 11.3", "up to 24 x 400 = 9,600 files a commit instead of 400",
       "never read a missing minute as zero", "A collector that re-reads from an older position makes copies with new ids that nothing here detects", "which is the safe direction",
       "a log line is evidence", "we leave it off because the collector sends the same fields every time", "60 + 30 = 90 seconds", "exactly-once delivery for the records it reads",
       "does not remove a line the collector sent twice", "Snowflake's Iceberg page says the bucket transform impacts the performance", "at least one file for each partition its rows fall in (our reading of the specification)",
       "so a day has about these counts", "580,320 / 1,000 x 0.005 = 2.90 a day, 87.05 a month", "5 + 0.5 = 5.5 minutes", "which is not one of the job's nightly steps here", "745.06, so 746 files", "745.06 + 400 = 1,145",
-      "at least 67,140 and at most 103,050", "512 MiB, 536,870,912 bytes", "any file under 75 percent of the target is considered for rewriting regardless of other criteria", "2 x 400 = 800 GB extra for 2 days",
+      "about 67,140 to 103,050 files", "The target is not a hard limit", "512 MiB, 536,870,912 bytes", "any file under 75 percent of the target is considered for rewriting regardless of other criteria", "2 x 400 = 800 GB extra for 2 days",
       "so a kept file may hold no match", "Partitions scanned against Partitions total", "400 GB x 0.05 x 15 / 1,440 = 208 MB", "assumes Snowflake reads only the referenced columns", "so check bytes_scanned",
       "which is 20 times more (1 / 0.05)", "3.0 / 3,600 = 0.00083 credits", "10 hours a day is 10 credits, 30.00 a day at 3.00 a credit", "which is our assumption", "does not shrink the bytes read unless the files are ordered by level",
       "Its queries are limited to 5 seconds", "rerun on the fallback warehouse you set", "stays up at least an hour", "2,160 x 60 / 90 = 1,440 GB", "252 / 14.40 = 17.5, so 18 such scans a month", "800 x 0.023 = 18.40",
       "metadata-only delete", "older than 2 days (ours; the default is 5)", "the run of D + 94 at the latest", "Expired snapshots cannot be time travelled to", "no long-lived tag", "the external catalog controls snapshot expiration",
-      "Our log bucket is not versioned (ours)", "never a mixture", "can answer from different snapshots", "no rows after T means not yet", "400 GB x 0.10 x 15 / 1,440 = 417 MB", "1,865 minutes", "1,119,000 comparisons",
-      "4,630 lines", "is set accepted, with its gap","120,000 / 200 = 600 s", "0.17 credits", "31.5 hours after the day began", "a stuck commit raises no error",
+      "Our log bucket is not versioned (ours)", "never a mixture", "can answer from different snapshots", "no rows after T means not yet", "T counts read minutes, not ts", "surely complete only once T is 6 hours past its end", "400 GB x 0.10 x 15 / 1,440 = 417 MB", "1,865 minutes", "1,119,000 comparisons",
+      "4,630 lines", "is set accepted, with its gap","120,000 / 200 = 600 s", "0.17 credits", "31.7 hours after the day began", "a stuck commit raises no error",
       "A final day whose counts no longer match goes back to provisional", "the loser retries on the new base when validation allows", "so a few small files may stay", "it must fail, and the job reruns it",
       "each safe to run again", "leaves the data deleted but still on storage until the next run", "unreferenced files that the orphan step removes, never rows", "so a start inside a run waits",
       "the expiry age (2 days) must exceed the longest allowed query (3 hours)", "so there is nothing to reset", "We keep duplicates in the table and remove them at read", "who stops the connector, rewinds its consumer group and restarts it",
       "the group's instances must be inactive before a reset", "so these steps are untested here and are rehearsed before they are relied on", "694.4 / 10 = 69.4, so 70 partitions", "2 x 694.4 / 10 = 138.9, so 139",
-      "now 4,000 GB / 576,000 = 6.9 MB each", "34.7 / 5.3 = 6.5, at least 7 parts", "1,389 x 3 = 4,167 partition copies", "so at least 5 such brokers by that figure alone", "0.95 x 6,944 / 399 = 16.5 MB a second",
+      "now 4,000 GB / 576,000 = 6.9 MB each", "34.7 / 5.3 = 6.5, at least 7 parts", "1,389 x 3 = 4,167 partition copies", "the partition count asks for at least 5 such brokers", "6.94 x 3 = 20.8 GB a second", "Each line and each notice is counted once by its line_id", "0.95 x 6,944 / 399 = 16.5 MB a second",
       "347.2 / 10 = 35 parts", "at least 1,389 keys are needed", "216,000 rows for 90 days", "Precompute when the same count is asked every day",
     ]) expect(text, said).toContain(said);
     expect(page()).not.toContain("```");

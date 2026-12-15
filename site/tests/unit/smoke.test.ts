@@ -64,7 +64,8 @@ describe("dev slot tsconfig", () => {
   });
 });
 
-describe("playwright.config", () => {
+// The first import loads all of Playwright: seconds on a busy machine.
+describe("playwright.config", { timeout: 30_000 }, () => {
   it.each([
     ["", "4310"],
     ["4340", "4340"],

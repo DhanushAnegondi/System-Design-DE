@@ -23,6 +23,8 @@ cards:
 - aws--sns-sqs-fanout
 - postgres--pg16-transaction-atomic
 - airflow--default-pool-128
+- airflow--max-active-tasks-per-dag
+- airflow--parallelism-per-scheduler
 - airflow--max-map-length
 - aws--sfn-map-default-concurrency
 - aws--sfn-map-respect-downstream

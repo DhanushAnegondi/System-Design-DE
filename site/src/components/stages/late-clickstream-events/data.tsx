@@ -100,7 +100,7 @@ const BROKEN = [
   ["Collector lists stop", "hours stay provisional; a missing slot alert", "restore it. If a list is lost, a person records the decision, which raises the version, and the hour is marked accepted with a known gap, never plain final"],
   ["Raw writer lags or is down", "consumer lag; listed ids missing from raw", "let it catch up before the log's retention passes; the close then recounts. After that, find the views elsewhere or keep the hour provisional"],
   ["Close keeps failing", "on a busy hour, its retry count rises; published_version stays behind", "retry with a growing pause, and close when changes to that hour slow down"],
-  ["Wrong phone clock", "rejects rise; a clock the collector let through pushes the watermark forward", "keep refusing at the collector. To recover a refused view, send it with a corrected time through the collector, so it is both listed and stored. A view the collector let through is already stored, so a corrected copy with the same id is a conflict, and the hour stays provisional until a person settles it"],
+  ["Wrong phone clock", "rejects rise. A clock up to 5 minutes fast still gets through, and can move the watermark up to 4 minutes ahead, so some late views are dropped from the live count sooner; the close still counts them", "keep refusing at the collector. To recover a refused view, send it with a corrected time through the collector, so it is both listed and stored. A view the collector let through is already stored, so a corrected copy with the same id is a conflict, and the hour stays provisional until a person settles it"],
 ] as const;
 
 export const Faults = () => (

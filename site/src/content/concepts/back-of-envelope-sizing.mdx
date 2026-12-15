@@ -41,6 +41,8 @@ We use a **provisioned** Amazon Kinesis data stream as the example, which means 
 
 A provisioned Amazon Kinesis Data Streams shard takes up to 1 MB or 1,000 records a second of writes, and gives up to 2 MB or 2,000 records a second of reads. <Cite id="aws--kinesis-shard-limits" />
 
+AWS's API reference writes those byte limits as 1 MiB and 2 MiB, where 1 MiB is 1,048,576 bytes. <Cite id="aws--kinesis-shard-limits-mib" /> Counting them as our decimal MB is about 5% cautious.
+
 Consumers that read with `GetRecords` (the call that fetches records from one shard) share that 2 MB a second of each Kinesis shard between them. <Cite id="aws--kinesis-read-total-per-shard aws--kinesis-shared-read-throughput" />
 
 AWS's quota table gives the 2,000 records a second per shard and does not say how several readers split them, so, to be cautious, we count the 2,000 records as shared too.
@@ -55,7 +57,7 @@ Being able to keep up is not enough, because a system that was down has to work 
 
 This is its own system with the same peak. It does not mean 24 Kafka consumers can work on the 12-shard Kinesis stream.
 
-Picture an Apache Kafka topic (Kafka's name for a stream) with at least 24 partitions, one consumer group (programs that share the reading), events spread evenly, and each consumer handling 1,000 events a second.
+Picture an Apache Kafka topic (Kafka's name for a stream) with 24 partitions, one consumer group (programs that share the reading), events spread evenly over the partitions and the partitions evenly over the consumers, and each consumer handling 1,000 events a second.
 
 In a consumer group, each partition is read by one consumer at a time. <Cite id="kafka--consumer-group-one-consumer-per-partition" /> So 24 consumers can only all work if the topic has at least 24 partitions.
 

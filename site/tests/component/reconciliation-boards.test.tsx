@@ -19,7 +19,7 @@ it('shows naive rerun and backfill checks', () => {
     ['load-0002', 'checks pass', '158 | 158 | 28055.68 | 0 | 0', '158 | 158 | 28055.68 | 0 | 0'],
     ['idempotent rerun', 'checks pass', '160 | 160 | 28230.95 | 0 | 0', '160 | 160 | 28230.95 | 0 | 0'],
     ['naive rerun', 'differences found', '160 | 160 | 28230.95 | 0 | 0', '180 | 160 | 31087.78 | 0 | 20'],
-    ['backfill', 'differences found', '160 | 160 | 28230.95 | 0 | 0', '154 | 154 | 27330.18 | 6 | 6'],
+    ['backfill', 'differences found', '160 | 160 | 28230.95 | 6 | 6', '154 | 154 | 27330.18 | 0 | 0'],
   ]) expect(text).toContain(`${name} | ${verdict} | check | rows | distinct orders | sum amount | key diff | row diff | source | ${source} | target | ${target}`);
 });
 it('shows all six captured missing orders and marks the filter proposed', () => {

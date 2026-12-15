@@ -1,0 +1,300 @@
+<section data-section="need">
+
+## The problem
+
+A bike-share company opens a portal to the people who run its stations.
+
+Each operator filters rides by station, hour and rider, and expects the chart at once.
+
+That is **online analytical processing** (OLAP): questions that filter, group and count many rows. A **real-time OLAP engine** answers them for many users at once, over events seconds old; ClickHouse, Apache Druid and Apache Pinot are three.
+
+A [key-value serving store](/concepts/realtime-analytics-serving/) answers fixed questions; a standard warehouse answers any question for a few dozen readers. This page is the case in between.
+
+**Requirements**, our stated targets:
+
+- Up to 500 chart requests a second at peak, for 600 stations now and 24,000 later.
+- Each answer within 1 second; a ride visible within 10 seconds; 400 days kept.
+- Any filter on station, hour or rider, and a drill-down to single rides.
+
+Our example is one week of ride starts, 350,000 rows, loaded into ClickHouse 26.11 in eight inserts.
+
+</section>
+
+<section data-section="flow">
+
+## Inside one ClickHouse table
+
+Every engine here makes the same trade: sort and pre-aggregate on the way in, so a read can skip most of the data.
+
+### One insert, one sorted part
+
+ClickHouse's main table engine is **MergeTree**. Here each insert writes a new **part**: a directory of column files, sorted by the table's sort key. <Cite id="clickhouse--insert-makes-sorted-part" /> Our table, `ride_events`, is sorted by `(station_id, event_time)`.
+
+A part is cut into **granules**, the smallest unit ClickHouse reads, <Cite id="clickhouse--granule-smallest-read" /> of 8,192 rows by default. <Cite id="clickhouse--index-granularity-8192" /> The **primary index** keeps one **mark** per granule: the sort key of its first row. <Cite id="clickhouse--mark-first-row-key" /> So it is sparse: it may read rows a filter does not need, but usually fits in memory, <Cite id="clickhouse--sparse-index-in-ram" /> and it need not be unique. <Cite id="clickhouse--primary-key-not-unique" />
+
+Each of our eight inserts carried 43,750 rides, so each part holds 5 granules: four of 8,192 rows, and a last one that took the remaining 10,982.
+
+<Reveal label="Show the table's SQL and how parts are named">
+
+A part's name, such as `202612_1_1_0`, gives its partition, its lowest and highest block numbers and its level, the depth of the merges behind it. <Cite id="clickhouse--part-name-blocks-level" />
+
+<Card step="schema" />
+
+</Reveal>
+
+### Which granules a filter reads
+
+Each part keeps a **min-max index** of the lowest and highest values it holds, by default for the partition key's columns only. <Cite id="clickhouse--per-part-minmax-partition-key" /> Ours is partitioned by month of `event_time`, so a time filter can rule out whole parts. Inside each part left, a granule is skipped when the marks on both sides prove no row can match.
+
+<Reveal label="Show the rule in Python">
+
+`EXPLAIN indexes = 1` prints how many parts and granules each index kept. <Cite id="clickhouse--explain-indexes-granules" /> This function is the rule, and its counts match every one of the engine's.
+
+<IndexCode />
+
+</Reveal>
+
+Station 12 for one hour reads 8,192 rows for 23 rides. A filter on `rider_id`, outside the sort key, reads all 350,000 rows to find 12 rides.
+
+### A merge changes which reads are cheap
+
+ClickHouse merges small parts of one partition in the background, <Cite id="clickhouse--background-merges" /> and keeps the old ones inactive for a while. <Cite id="clickhouse--inactive-source-parts" /> One forced merge here made `202612_1_8_1`: 350,000 rows in 43 granules.
+
+<Reads />
+
+The hour across all stations got worse. Each small part held about a day, so the min-max index kept 1 part of 8; the merged part spans the week, so it can skip nothing.
+
+<Reveal label="Show day partitions and a projection">
+
+Partitioned by day, the same inserts made 14 parts, and the merge made one per day. The hour then read Thursday's part only, 50,031 rows; the station's week read 7 granules, one a day, 57,344 rows, seven times the 8,192 of the merged monthly table. Day partitions help a narrow time filter and cost a long range.
+
+In the merged part the station changes at 40 of its 44 marks, and when that share reaches 0.9, ClickHouse stops loading the later key column, `event_time`, into memory. <Cite id="clickhouse--skip-suffix-key-columns" /> Each small part had 5 changes in 6 marks, 0.83, so it kept `event_time`. That did not slow the hour: with `event_time` kept, it still read 42 of 43 granules, because each granule holds several stations at every hour.
+
+A **projection** is a hidden copy of the rows, sorted another way; a query reads it when that scans less. <Cite id="clickhouse--projection-chosen-automatically" /> One sorted by rider cut rider 4242's read from 350,000 rows to 8,192, for 3.95 MB more on disk against the table's 4.36 MB. <Cite id="clickhouse--projection-duplicates-data" />
+
+<Card step="projection" />
+
+</Reveal>
+
+### A rollup kept by a view
+
+A **materialized view** runs a query on every block inserted into one table and writes the result into another. <Cite id="clickhouse--mv-insert-trigger" /> Ours fills `rides_by_hour`, an **AggregatingMergeTree**, which keeps one row per sort key within a part. <Cite id="clickhouse--aggregating-one-row-per-key" /> Its columns hold **aggregate states**, half-finished results that can still be added to: `countState` and `uniqState` write them, and `countMerge` and `uniqMerge` with `GROUP BY` finish them. <Cite id="clickhouse--state-then-merge" />
+
+The view sees only its own insert's rows, so one station and hour can sit in several rows until a merge: 71,315 rows before it, 69,659 after.
+
+For station 12's week, merging the hourly rider states gives 1,653 riders, as the exact count does; adding the hourly rider counts gives 1,883, because a rider on two hours counts twice.
+
+<Reveal label="Show the rollup's grains, size and SQL">
+
+<Grains />
+
+`uniq` is approximate: it keeps up to 65,536 hashes per state, <Cite id="clickhouse--uniq-approximate" /> so with fewer riders than that it matched the exact count. Like [HyperLogLog](/concepts/hyperloglog-distinct-counts/) it is a sketch whose states merge, built differently. At station and hour the rollup holds 5.0 rides per row, but its rider states make it 1.72 MB against 4.36 MB for the raw rides. [Materialized datasets](/concepts/materialized-datasets/) covers views in general.
+
+<Card step="rollup" />
+
+</Reveal>
+
+### The latest row per ride
+
+A ride starts and later ends, and the portal counts open rides. **ReplacingMergeTree** keeps one row per sort key, the one with the highest version column, but it removes the older rows only when parts merge, at a time you do not choose. <Cite id="clickhouse--replacing-dedup-at-merge" /> It gives no guarantee there are no duplicates. <Cite id="clickhouse--replacing-no-guarantee" />
+
+`ride_status` got Thursday's 50,031 starts, then 49,030 ends, and a plain count still says 50,031 started. **FINAL** merges the rows at query time, <Cite id="clickhouse--final-merges-at-query" /> and the answer is 1,001. Both read 99,061 rows, but FINAL also read key columns: 1,486,003 bytes against 99,105. <Cite id="clickhouse--final-reads-key-columns" />
+
+<Reveal label="Show the status SQL, a station and shards">
+
+Sorted by station, then ride (both rows of a ride carry its start station), open rides at station 12 read 2 of 12 granules, 16,384 rows; sorted by `ride_id` alone, all 99,061.
+
+FINAL merges inside one table, so every version of a ride must sit on one shard. With starts on one shard and ends on another, FINAL still counted 50,031 started; written through a **Distributed** table sharded by `ride_id`, 1,001. <Cite id="clickhouse--distributed-key-one-shard" />
+
+<Card step="status" />
+
+</Reveal>
+
+### Small inserts and too many parts
+
+Each synchronous insert writes at least one part, and merges must keep up. Past `parts_to_delay_insert` active parts in a partition, 1,000 by default, inserts are slowed. <Cite id="clickhouse--parts-to-delay-insert" /> Past `parts_to_throw_insert`, 3,000, an insert fails with Too many parts. <Cite id="clickhouse--parts-to-throw-insert" />
+
+ClickHouse recommends batches of at least 1,000 rows, ideally 10,000 to 100,000, <Cite id="clickhouse--batch-1000-to-100000" /> and about one insert query a second. <Cite id="clickhouse--one-insert-per-second" /> With **asynchronous inserts**, the server buffers rows from many inserts and writes them as one part. <Cite id="clickhouse--async-insert-buffer" /> Thirty one-row inserts sent at once made 30 parts without that buffer, and 1 part through it.
+
+<Reveal label="Show asynchronous inserts, retries and the SQL">
+
+<Inserts />
+
+Our loader's inserts hold 116 rows, far under the 1,000 advised: 10-second freshness cannot wait, and the part count is what hurts.
+
+Asynchronous inserts are on by default in 26.11, and each client waits until its rows are written. <Cite id="clickhouse--async-insert-waits" /> So one client sending a row at a time still made a part per insert: only rows that arrive together share a part.
+
+A small table with the part limits set to 10 and 20 and merges held off took one-row inserts. Inserts 11 to 20 were slowed, and the 21st failed with `Code: 252 … Too many parts (20 …) (TOO_MANY_PARTS)`.
+
+A retried batch is a second insert. On a non-replicated table `non_replicated_deduplication_window` is 0 by default, so nothing is remembered. <Cite id="clickhouse--non-replicated-dedup-window" /> A 3-row batch sent twice was stored as 6 rows, and with the window set to 100 the retry was dropped: 3 rows. A view's target needs its own window: <Cite id="clickhouse--dedup-needs-destination-log" /> without one, the rollup still counted 6; with one, 3. <Cite id="clickhouse--dedup-dependent-views-default" />
+
+The window counts inserts, so size it past your longest retry: 100 covers about 8 minutes at one every 5 seconds. <Cite id="clickhouse--dedup-window-limit" /> A retry is caught by its data only if it sends the same rows in the same order, which a re-read of several partitions may not. So record each batch's Kafka offset ranges before the insert, resend exactly those, and name the batch by them with `insert_deduplication_token`, which the server compares instead of the data. <Cite id="clickhouse--dedup-token" /> The loader sends with `async_insert = 0`, as in that test.
+
+<Card step="small_inserts" />
+
+</Reveal>
+
+## Druid and Pinot do the same jobs differently
+
+Both store **segments**, immutable column files, and read a stream such as Kafka directly. Both can roll rows up as they arrive and lose the single events; Pinot's star-tree index instead keeps the raw rows and adds pre-aggregates.
+
+<Engines />
+
+<Reveal label="Show how Druid stores, rolls up and hands off">
+
+**Druid** keeps data and indexes in segment files partitioned by time, <Cite id="druid--segments-partitioned-by-time" /> with one bitmap per distinct value of each string column. <Cite id="druid--bitmap-per-value" /> A **bitmap** is one bit per row, set where the row holds that value. Druid can roll rows up as it ingests them, <Cite id="druid--rollup-at-ingestion" /> and after that the single events cannot be queried. <Cite id="druid--rollup-loses-events" /> Our hourly rollup in ClickHouse is a second table beside the raw one; in Druid it can replace the raw rows. Fewer dimensions, and dimensions with fewer values, give more rows per rolled-up row, <Cite id="druid--rollup-fewer-dimensions" /> and from Kafka the rollup is best-effort: several segments can hold the same time and dimensions. <Cite id="druid--kafka-rollup-best-effort" />
+
+A Druid Kafka task's segment can be queried while it is still being built. <Cite id="druid--realtime-segment-queryable" /> When published, the task waits for a **Historical** to load it. <Cite id="druid--handoff-to-historical" /> Historicals load segments from **deep storage**, an object store such as S3, answer queries and accept no writes. <Cite id="druid--historicals-no-writes" /> To change data you overwrite whole time ranges. <Cite id="druid--overwrite-by-time-range" />
+
+</Reveal>
+
+<Reveal label="Show Pinot's segments, star-tree index and upserts">
+
+**Pinot** stores tables as segments, which are horizontal shards. <Cite id="pinot--segments-are-shards" /> A real-time table builds its segments from a stream, <Cite id="pinot--realtime-table-from-stream" /> and a hybrid table pairs it with an offline table. <Cite id="pinot--hybrid-time-boundary" /> The broker reads offline segments up to a time boundary, one hour or one day before their newest data, and real-time segments after it. <Cite id="pinot--time-boundary-minus-period" />
+
+Pinot can aggregate rows at ingestion, storing fewer rows than arrived. <Cite id="pinot--ingestion-aggregation-drops-rows" /> A **star-tree index** is built on several columns and stores pre-aggregated results, <Cite id="pinot--star-tree-preaggregated" /> for aggregations and group-bys on a known set of columns. <Cite id="pinot--star-tree-when" /> A node of the tree splits further while it holds more than `maxLeafRecords` rows, 10,000 by default. <Cite id="pinot--star-tree-max-leaf-records" /> The raw rows stay beside it.
+
+Pinot **upsert** tables keep the latest row per primary key at query time. The input stream must be partitioned by that key, <Cite id="pinot--upsert-partition-by-key" /> all segments of one partition must be served by one server, <Cite id="pinot--upsert-partition-one-server" /> the key map lives in heap memory, <Cite id="pinot--upsert-heap-metadata" /> and the table cannot have a star-tree index. <Cite id="pinot--upsert-no-star-tree" /> ClickHouse's ReplacingMergeTree keeps no key map and pays at read time with FINAL, but once sharded it too needs every version of a row on one shard.
+
+</Reveal>
+
+</section>
+
+<section data-section="size">
+
+## How big at 24,000 stations
+
+Estimated, assuming 2 million rides a day, the same rides per station as our week, 400 days kept, the week's 12.5 compressed bytes a ride and 24.7 bytes per rollup row, and one insert every 5 seconds:
+
+<Sizing />
+
+One insert every 5 seconds makes 17,280 parts a day per table, a fifth of the one-a-second guideline. A station chart reads a granule from each part that may hold it, 8 for our week, so 500 charts a second read 500 × 65,536 = 32.8 million rows.
+
+</section>
+
+<section data-section="checks">
+
+## Checks you can run
+
+- **The index is used.** `EXPLAIN indexes = 1` on each portal query: a station chart keeps a few granules; ours kept 1 of 43.
+- **Rows read.** Alert when a station week's `read_rows` in `system.query_log` passes 131,072, twice our healthy 65,536.
+- **Active parts.** Alert above 300 active parts per partition in `system.parts`, ours, far below 1,000.
+- **Rollup against raw.** `countMerge` must equal `count()` for one station and hour; ours: 23, 24 and 16 rides for station 12 from 17:00 to 20:00 on Thursday.
+- **A retried batch.** Insert one batch twice; neither the raw count nor the rollup's may change.
+
+</section>
+
+<section data-section="prod">
+
+## In production
+
+Batch the inserts, sort for the portal's filters, keep a rollup for the wide charts and watch the part count.
+
+The board above draws the design. Run two or more replicas, kept in step by ClickHouse Keeper, <Cite id="clickhouse--replicated-keeper" /> and make every table replicated: ReplicatedMergeTree for the raw rides, ReplicatedAggregatingMergeTree for the rollup, ReplicatedReplacingMergeTree for the status table. <Cite id="clickhouse--replication-per-table" /> A view runs only on the replica that took the insert, <Cite id="clickhouse--mv-insert-trigger" /> <Cite id="clickhouse--replication-insert-then-copy" /> so each server's unreplicated rollup would hold only its own inserts. Replicated tables drop a retried block by default. <Cite id="clickhouse--replicated-inserts-idempotent" /> Shard only when one node is not enough, by `ride_id`.
+
+<Reveal label="Show partitions and expiry">
+
+Partition raw rows by day, as observability tables often do, <Cite id="clickhouse--partition-by-day-observability" /> for expiry rather than speed: 400 partitions is below 1,000, the top of ClickHouse's advice of fewer than 100 to 1,000. <Cite id="clickhouse--partition-key-100-to-1000" /> `TTL event_time + INTERVAL 400 DAY` with `ttl_only_drop_parts = 1` drops each day once all of it has expired. <Cite id="clickhouse--ttl-drops-aligned-partitions" /> <Cite id="clickhouse--ttl-only-drop-parts" /> Give the rollup the same, on `hour`. The status table takes a row TTL on `updated_at` and no day partitions, because a ride's start and end can fall on two days and only parts of one partition merge. <Cite id="clickhouse--background-merges" />
+
+</Reveal>
+
+### Which serving store
+
+The stated targets decide it: 500 requests a second, under 1 second each, fresh within 10 seconds, with filters nobody lists in advance.
+
+<Stores />
+
+An OLAP engine is built for this shape: a station chart reads a few granules, and a ride is readable after the next 5-second insert. Only a load test on your own data shows the latency.
+
+<Reveal label="Show why each other store falls short here">
+
+- **A key-value store**: AWS states single-digit millisecond performance for DynamoDB. <Cite id="aws--dynamodb-single-digit-ms" /> A query reads one partition key's items, <Cite id="aws--dynamodb-query-needs-partition-key" /> narrowed by a sort-key range, <Cite id="aws--dynamodb-query-sort-key-range" /> and cannot group or sum them. A chart over many items means reading them all or precomputing it, as in [real-time analytics serving](/concepts/realtime-analytics-serving/). Pick it when the questions are fixed.
+- **A standard warehouse** on Snowflake has a concurrency level of 8 by default, <Cite id="snowflake--max-concurrency-default-8" /> where small statements count as a fraction; <Cite id="snowflake--concurrency-small-fraction" /> past it, queries queue unless a multi-cluster warehouse starts more clusters. <Cite id="snowflake--multicluster-autoscale-adds-clusters" /> Measure how many 500 requests a second take. Snowflake's **interactive warehouses** are built for low latency and high concurrency, <Cite id="snowflake--interactive-low-latency-high-concurrency" /> with a 5-second limit per query. <Cite id="snowflake--interactive-5-second-limit" /> A standard one fits tens of analysts and minutes of lag.
+- **A lake and Trino** are as fresh as the lake's last commit, and every query reads files from object storage. Pick them for a few people exploring months of history; see [query engines over the lake](/concepts/query-engines-over-the-lake/).
+- **An OLAP engine** fits these targets once a sort key, a projection or a rollup serves each filter, at the price of batched inserts and a cluster to run. Pick Druid when ingestion-time rollup can replace raw events, and Pinot when upserts or star-trees on known group-bys fit, never both on one table. Pick ClickHouse when you want raw rows and rollups side by side in SQL.
+
+</Reveal>
+
+### What breaks, and how you repair it
+
+<Reveal label="Show the five failures, their signs and repairs">
+
+- **Too many parts.** Sign: inserts slow down, then fail with code 252. Repair: batch on the client or keep asynchronous inserts on for many small clients, and partition no finer than a day.
+- **A sort key that does not fit.** Sign: `read_rows` near the table's size for a filtered chart. Repair: a projection or second table sorted for that filter, or a rollup.
+- **Counts doubled after a retry.** Sign: a batch's rows appear twice, raw or rolled up. Repair: a deduplication window on every table, the rollup too, and batches that keep their offset range on retry.
+- **A view that misses rows.** A view on a join fires only for inserts into the left-most table. <Cite id="clickhouse--mv-left-table-only" /> Repair: insert into the table the view reads, or rebuild the rollup from raw.
+- **Wrong open-ride counts.** Sign: the count drops after a merge. Repair: read with FINAL, and keep every version of a ride on one shard.
+
+</Reveal>
+
+### Follow-up questions an interviewer asks
+
+Say your answer out loud first, then compare.
+
+<Reveal question="Why not DynamoDB for the operator portal?">
+
+**Strong:** a DynamoDB query reads one partition key's items and cannot group or sum them, so open-ended filters mean reading every item or precomputing each chart. An OLAP engine answers them from sorted parts.
+
+**Weak:** "DynamoDB is too slow."
+
+</Reveal>
+
+<Reveal question="Why does the loader wait 5 seconds between inserts?">
+
+**Strong:** each batch the loader inserts makes a part, and merges must keep up; past 1,000 active parts inserts slow and past 3,000 they fail. One insert every 5 seconds stays far below one a second and meets the 10-second freshness target.
+
+**Weak:** "To save network round trips."
+
+</Reveal>
+
+<Reveal question="When would you pick Druid or Pinot instead?">
+
+**Strong:** Druid when rolling up at ingestion is acceptable, because single events are then gone. Pinot when you need upserts from a key-partitioned stream, or a star-tree on known group-bys, but not both on one table. Each choice follows the data's shape, not a benchmark.
+
+**Weak:** "Whichever is fastest."
+
+</Reveal>
+
+### When not to use it
+
+Skip it for a few analysts who accept minutes of lag, for lookups by a known key, and for rows that change often: every engine here pays for updates at merge or read time.
+
+</section>
+
+<section data-section="practice">
+
+## Practice
+
+Take 15 minutes, write each answer before you open it, and check the arithmetic.
+
+<Reveal question="1. A table holds 800 million rides from 24,000 stations over 400 days, partitioned by day, sorted by a 2-byte station and a 4-byte time, in granules of 8,192 rows. Once each day is merged into one part, about how many granules are there, and how much memory do the index keys need?">
+
+A day's part holds 2 million rows: 2,000,000 ÷ 8,192 = 244.1, so 245 granules, and 400 days make 98,000. A granule holds about 98 of the 24,000 stations, so the station changes at every mark and only the 2-byte station stays in memory: 98,000 × 2 = 196,000 bytes, about 0.2 MB.
+
+</Reveal>
+
+<Reveal question="2. The table is sorted by (station_id, event_time) in 43 granules. How many granules does a filter on rider_id = 4242 keep, and what would you change?">
+
+All 43: `rider_id` is not in the sort key, so no mark can rule a granule out. Add a projection sorted by rider: ours then read 1 granule, 8,192 rows.
+
+</Reveal>
+
+<Reveal question="3. At the peak, 55 rides a second arrive and merges stop. How long until inserts slow if each ride is its own synchronous insert, and if the loader inserts every 5 seconds?">
+
+Inserts slow past 1,000 active parts. One part per ride: 1,000 ÷ 55, about 18 seconds. One part per 5 seconds: 1,000 × 5 = 5,000 seconds, about 83 minutes. Asynchronous inserts, on by default, let rides that arrive together share a part.
+
+</Reveal>
+
+<Reveal question="4. A ReplacingMergeTree got 1,000 ride starts in one insert and 990 ride ends in the next, with no merge yet. What does a plain count of started rides return, and what does FINAL return?">
+
+Plain: 1,000, because the start rows are still in their own part. FINAL keeps the latest row per ride: 1,000 − 990 = 10 rides still started.
+
+</Reveal>
+
+<Reveal question="5. A rollup holds rider counts per station and hour. The six hours of one evening hold 40, 35, 30, 25, 20 and 10 riders. Can you say how many riders came that evening?">
+
+No. Adding gives 160, an upper bound, because a rider in two hours counts twice. Store `uniqState` per hour and merge the six states with `uniqMerge`, an estimate; `uniqExactState` if it must be exact.
+
+</Reveal>
+
+</section>

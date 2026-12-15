@@ -22,10 +22,10 @@ const wires = [
 
 const versions = (
   <Board
-    title="One change, one rule" height={336}
-    description="The merge job compares each change's source version with the stored one and gives it exactly one outcome."
+    title="One candidate per key, one rule" height={336}
+    description="The job first reduces the batch to one candidate per store and product and marks the rest superseded or duplicate. Only that candidate is compared with the stored version, and it gets exactly one outcome."
     panels={[
-      panel(left, "Change arrives", <Lines y={86} lines={["store and product", "stock level after it", "source version"]} />, "Compare"),
+      panel(left, "Batch reduced", <Lines y={86} lines={["disagreeing tie: reject all", "one per store and product", "highest version wins", "rest: superseded, duplicate"]} />, "Compare"),
       panel(middle, "Merge job", <Lines y={86} lines={["new key or higher version", "same version, same content", "same version, other content", "lower version"]} />, "Outcome"),
       panel(right, "Outcome", <>
         <Lines y={86} lines={["applied", "duplicate", "conflict", "stale"]} />
@@ -78,7 +78,7 @@ const undo = (
 );
 
 export const mergeBoards: [BoardDeckProps["boards"][number], ...BoardDeckProps["boards"]] = [
-  { id: "versions", label: "By version", caption: "The version, not the arrival order, decides what is current.", content: versions },
+  { id: "versions", label: "By version", caption: "One candidate per key, then its version, not the arrival order, decides what is current.", content: versions },
   { id: "late", label: "Late upsert", caption: "A removed row forgets its version, and the old change walks back in.", content: late },
   { id: "undo", label: "Undo a run", caption: "Undo works because each run saved what it overwrote.", content: undo },
 ];

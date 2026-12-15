@@ -100,7 +100,7 @@ export const STEPS: MethodStep[] = [
     shown: everything, lit: ["fct_ride"],
     notes: [
       ["Partition (proposed)", "fct_ride by month of started_at"],
-      ["Cluster (proposed)", "fct_ride by start_station_key"],
+      ["Order (proposed)", "index on (start_station_key, started_at); CLUSTER reorders only once"],
       ["No date filter", "station revenue still scans every ride"],
       ["Dimensions", "small, left whole"],
       ["To check", "EXPLAIN a one-month started_at filter: expect one partition"],

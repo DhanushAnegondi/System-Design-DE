@@ -219,6 +219,7 @@
   --d-fast: 260ms;
   --d-card-in: 300ms;
   --d-card-out: 200ms;
+  --d-rise: 280ms; /* DS 6.1 Enter: one header item of a page's first paint */
   --d-paint: 350ms;
   --d-fade: 500ms;
   --d-vanish: 550ms;

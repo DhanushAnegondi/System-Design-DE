@@ -98,7 +98,7 @@ This cut is our design, and engines have their own versions:
 - Its split distinct aggregation first buckets by a hash of the distinct key, into 1,024 buckets by default, and then adds the bucket counts. <Cite id="flink--split-distinct-bucket-key" />
 - PostgreSQL does not use parallel aggregation when an aggregate call has `DISTINCT` or `ORDER BY`. <Cite id="postgres--parallel-aggregation-limits" />
 
-A median is harder still. In our design we send the rows for an exact median, or accept an approximate one.
+A median is harder still, because local medians cannot be combined. For an exact median we send the values, or a count per value when values repeat within a small range. Otherwise we accept an approximate one.
 
 ## When no shuffle is needed
 
@@ -148,7 +148,7 @@ The "In production" board at the top shows who writes each store, from the rider
 Pick the shape from what the answer needs and how the data is laid out.
 
 - **Local step, then shuffle:** counts, sums and anything you can combine from parts. This is our first choice.
-- **Shuffle every row:** the answer needs all the values together, such as an exact median.
+- **Shuffle every row:** the answer needs the values themselves, such as an exact median of values that rarely repeat. If they repeat within a small range, a count per value is enough.
 - **No combining across partitions:** the data is already split by the grouping key, and the engine knows it.
 - **In a stream:** handle one record at a time for the lowest delay, or batch records and add a local step when throughput matters more.
 
@@ -217,7 +217,7 @@ Say your answer out loud before opening each one.
 
 <Reveal question="How do you merge an average, a distinct count and a median?">
 
-**Strong:** an average from sum and count; a distinct count by keeping sets or sketches (small summaries that estimate the count), or by bucketing on the value; an exact median needs the values, or you accept an approximation.
+**Strong:** an average from sum and count; a distinct count by keeping sets or sketches (small summaries that estimate the count), or by bucketing on the value; an exact median cannot be built from local medians, so send the values, or a count per value when values repeat within a small range, or accept an approximation.
 
 **Weak:** "Average the averages."
 

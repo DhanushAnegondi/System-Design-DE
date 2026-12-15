@@ -286,7 +286,7 @@ Our repair for a file that replaces one night's repairs:
 
 1. Give each correction a new name that is never reused, and a version number from the repair shop.
 2. Load it and check that it is complete.
-3. In one transaction, apply it only if its version is newer than the one recorded: replace that night's rows, and record the version.
+3. Run one correction load per night at a time, from reading the recorded version to the commit. In one transaction, apply it only if its version is newer than the one recorded: replace that night's rows, and record the version.
 
 So yesterday's correction cannot overwrite today's, and a row the shop removed goes too. A file that holds only changes has to say which rows to delete. See [merge](/concepts/merge-and-stateful-merge/).
 

@@ -3,8 +3,8 @@
     "catalog_name": "capture",
     "table_namespace": "db",
     "table_name": "orders_naive",
-    "metadata_location": "warehouse/naive/db/orders_naive/metadata/00004-fa24ca6d-e3d2-4bb9-adca-d38104da1cc9.metadata.json",
-    "previous_metadata_location": "warehouse/naive/db/orders_naive/metadata/00003-f5126e6f-7322-44e6-89d4-a3522ce889b0.metadata.json",
+    "metadata_location": "warehouse/naive/db/orders_naive/metadata/00004-8f7d0b11-ebf1-4a45-ab05-aa885f20e59d.metadata.json",
+    "previous_metadata_location": "warehouse/naive/db/orders_naive/metadata/00003-2b123374-2cc9-4c27-9ca2-0badf177cc6f.metadata.json",
     "iceberg_type": "TABLE"
   }
 ]

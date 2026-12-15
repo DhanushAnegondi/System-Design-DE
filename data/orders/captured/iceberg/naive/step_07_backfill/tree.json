@@ -4,99 +4,99 @@
     "bytes": 20480
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-1aeff481-09e2-4538-8fe5-d6132518365a.parquet",
-    "bytes": 4925
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-08791b4b-f3a5-41bf-9210-93a55c49655a.parquet",
+    "bytes": 8603
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.parquet",
-    "bytes": 8408
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-2ccdb5e4-81ab-4687-bd80-830d0f9a1610.parquet",
+    "bytes": 5190
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-8e2c9eb9-989a-4187-bbea-dd5245fa44e8.parquet",
-    "bytes": 4872
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-bc568c46-3210-4e4b-8058-b06ce508eedb.parquet",
+    "bytes": 5190
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-9c67a756-1f4d-44b2-8c94-9f397e69a1e9.parquet",
-    "bytes": 4925
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-d2f8c82d-39a9-4705-a7a1-5921c2682da1.parquet",
+    "bytes": 5137
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-d18ff658-376a-4476-b010-84a1c9b8cd81.parquet",
-    "bytes": 8198
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-23/00000-0-d806652a-b751-4ff4-a605-4f9429f3a625.parquet",
+    "bytes": 8684
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-1aeff481-09e2-4538-8fe5-d6132518365a.parquet",
-    "bytes": 4838
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-2ccdb5e4-81ab-4687-bd80-830d0f9a1610.parquet",
+    "bytes": 5103
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-8e2c9eb9-989a-4187-bbea-dd5245fa44e8.parquet",
-    "bytes": 4826
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-bc568c46-3210-4e4b-8058-b06ce508eedb.parquet",
+    "bytes": 5103
   },
   {
-    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-9c67a756-1f4d-44b2-8c94-9f397e69a1e9.parquet",
-    "bytes": 4838
+    "path": "warehouse/naive/db/orders_naive/data/placed_at_day=2026-11-24/00000-1-d2f8c82d-39a9-4705-a7a1-5921c2682da1.parquet",
+    "bytes": 5091
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/00000-86648cef-aca9-4422-85ab-03b54ba1f437.metadata.json",
-    "bytes": 1460
+    "path": "warehouse/naive/db/orders_naive/metadata/00000-2a678aaf-4ebf-4f48-aff0-82e553d24736.metadata.json",
+    "bytes": 1565
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/00001-5212891d-fad5-46ea-9e84-26023cd45078.metadata.json",
-    "bytes": 2404
+    "path": "warehouse/naive/db/orders_naive/metadata/00001-86cf59ff-75aa-447e-90eb-4decd91cf5d9.metadata.json",
+    "bytes": 2597
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/00002-ae29e81e-ca2c-4817-96d5-7c6d92f5fa5c.metadata.json",
-    "bytes": 3291
+    "path": "warehouse/naive/db/orders_naive/metadata/00002-349422bb-7a28-4736-adb5-72c8f5bb4cfc.metadata.json",
+    "bytes": 3573
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/00003-f5126e6f-7322-44e6-89d4-a3522ce889b0.metadata.json",
-    "bytes": 4178
+    "path": "warehouse/naive/db/orders_naive/metadata/00003-2b123374-2cc9-4c27-9ca2-0badf177cc6f.metadata.json",
+    "bytes": 4539
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/00004-fa24ca6d-e3d2-4bb9-adca-d38104da1cc9.metadata.json",
-    "bytes": 5065
+    "path": "warehouse/naive/db/orders_naive/metadata/00004-8f7d0b11-ebf1-4a45-ab05-aa885f20e59d.metadata.json",
+    "bytes": 5517
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/00005-67567d9f-384c-4b2a-a79f-b004eab7b358.metadata.json",
-    "bytes": 5954
+    "path": "warehouse/naive/db/orders_naive/metadata/00005-369cf90e-9ca7-4c4e-92d8-04253a78d9f4.metadata.json",
+    "bytes": 6489
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/1aeff481-09e2-4538-8fe5-d6132518365a-m0.avro",
-    "bytes": 5799
+    "path": "warehouse/naive/db/orders_naive/metadata/08791b4b-f3a5-41bf-9210-93a55c49655a-m0.avro",
+    "bytes": 5492
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d-m0.avro",
-    "bytes": 5390
+    "path": "warehouse/naive/db/orders_naive/metadata/2ccdb5e4-81ab-4687-bd80-830d0f9a1610-m0.avro",
+    "bytes": 5941
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/8e2c9eb9-989a-4187-bbea-dd5245fa44e8-m0.avro",
-    "bytes": 5804
+    "path": "warehouse/naive/db/orders_naive/metadata/bc568c46-3210-4e4b-8058-b06ce508eedb-m0.avro",
+    "bytes": 5935
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/9c67a756-1f4d-44b2-8c94-9f397e69a1e9-m0.avro",
-    "bytes": 5805
+    "path": "warehouse/naive/db/orders_naive/metadata/d2f8c82d-39a9-4705-a7a1-5921c2682da1-m0.avro",
+    "bytes": 5942
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/d18ff658-376a-4476-b010-84a1c9b8cd81-m0.avro",
-    "bytes": 5386
+    "path": "warehouse/naive/db/orders_naive/metadata/d806652a-b751-4ff4-a605-4f9429f3a625-m0.avro",
+    "bytes": 5487
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/snap-1873173618768591558-0-1aeff481-09e2-4538-8fe5-d6132518365a.avro",
-    "bytes": 2024
+    "path": "warehouse/naive/db/orders_naive/metadata/snap-2432316257414893163-0-d2f8c82d-39a9-4705-a7a1-5921c2682da1.avro",
+    "bytes": 1947
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/snap-2557886386618730972-0-8e2c9eb9-989a-4187-bbea-dd5245fa44e8.avro",
-    "bytes": 1918
+    "path": "warehouse/naive/db/orders_naive/metadata/snap-46414885525802999-0-bc568c46-3210-4e4b-8058-b06ce508eedb.avro",
+    "bytes": 1997
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/snap-3112105780003989953-0-1b273a29-22b4-43c6-a6f0-ef5e71ae7b9d.avro",
-    "bytes": 1833
+    "path": "warehouse/naive/db/orders_naive/metadata/snap-499405378186109706-0-08791b4b-f3a5-41bf-9210-93a55c49655a.avro",
+    "bytes": 2091
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/snap-5187845680770147620-0-9c67a756-1f4d-44b2-8c94-9f397e69a1e9.avro",
-    "bytes": 1975
+    "path": "warehouse/naive/db/orders_naive/metadata/snap-6110800938059184201-0-d806652a-b751-4ff4-a605-4f9429f3a625.avro",
+    "bytes": 1865
   },
   {
-    "path": "warehouse/naive/db/orders_naive/metadata/snap-6550588501131738969-0-d18ff658-376a-4476-b010-84a1c9b8cd81.avro",
-    "bytes": 2074
+    "path": "warehouse/naive/db/orders_naive/metadata/snap-8806256314311855813-0-2ccdb5e4-81ab-4687-bd80-830d0f9a1610.avro",
+    "bytes": 2048
   }
 ]

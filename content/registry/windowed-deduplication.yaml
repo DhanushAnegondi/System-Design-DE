@@ -32,7 +32,7 @@ cards:
 components: [C2, C3, C16]
 versions: {postgres: '16', kafka: '4.4'}
 evidence: docs
-related: [idempotency-keys, merge-and-stateful-merge, late-data-into-closed-partitions]
+related: [idempotency-keys, merge-and-stateful-merge, late-data-into-closed-partitions, dedup-a-million-events-per-second]
 listing:
   media:
     src: /stills/windowed-deduplication.png

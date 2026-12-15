@@ -12,6 +12,8 @@ import { DeepDive } from "@/components/page/sources-list";
 import { TrackNav } from "@/components/page/track-nav";
 import curriculum from "@/generated/curriculum.json";
 import { pages, type PageEntry } from "@/content/registry";
+import { pack } from "@/lib/pack";
+import { forClient } from "@/lib/trace/client";
 import type { Trace } from "@/player/types";
 
 export type TopicParts = {
@@ -48,6 +50,7 @@ export function TopicPage({ entry, name, Text, parts }: Props) {
       <DeepDive slug={entry.slug} />
     </section>
   );
+  // data-enter: the page's one entrance at first paint, the header's children then the block under it (globals.css).
   // SP-1: one meta line in the title block, with the time box on a question (PA-1).
   // A troubleshooting page also states its time box (PA-1), when its entry has one.
   const meta =
@@ -61,8 +64,8 @@ export function TopicPage({ entry, name, Text, parts }: Props) {
     if (!walk || !trace) throw new Error(`${entry.slug}: a concept page needs walk and a trace`);
     return (
       <main data-tool={entry.tool} className="min-w-0">
-        <Lesson trace={trace} walk={walk} stage={stage} boards={boards}>
-          <header data-section="head" className="flex flex-col gap-1">
+        <Lesson trace={pack(forClient(trace))} walk={walk} stage={stage} boards={boards}>
+          <header data-section="head" data-enter className="flex flex-col gap-1">
             <TopicCrumbs slug={entry.slug} title={entry.title} />
             <h1 className="text-h1 text-balance">{entry.title}</h1>
             <p className="text-body">{lede}</p>
@@ -85,7 +88,7 @@ export function TopicPage({ entry, name, Text, parts }: Props) {
       <article className="px-4 py-4 pb-16 max-sm:pt-2 wrap-anywhere sm:px-6 [&>:not([data-wide])]:mx-auto [&>:not([data-wide])]:max-w-2xl [&_code]:text-[0.9em] [&_h2]:text-h2 [&>h2]:mt-12 [&>section>h2]:mt-12 [&>p]:mt-4 [&>section>p]:mt-4 [&>ul]:mt-4 [&>ul]:list-disc [&>ul]:pl-6 [&>section>ul]:mt-4 [&>section>ul]:list-disc [&>section>ul]:pl-6 [&_details_ul]:list-disc [&_details_ul]:pl-6">
         {/* mb-2: the same 8 px crumb gap the concept header gets from its gap-1 plus the crumb's mb-1. */}
         {/* A page with a wide block (`top`) lines the title block up with that block's left edge, like its toggle and Try it line. */}
-        <header data-section="prompt" className={`[&>nav]:mb-2${top ? " mx-0!" : ""}`}>
+        <header data-section="prompt" data-enter className={`[&>nav]:mb-2${top ? " mx-0!" : ""}`}>
           <TopicCrumbs slug={entry.slug} title={entry.title} />
           <h1 className="text-h1 text-balance">{name}</h1>
           <p className="mt-2 text-body">{entry.title}</p>

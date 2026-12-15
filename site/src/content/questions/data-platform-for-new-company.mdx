@@ -41,13 +41,13 @@ These needs are assumed for the exercise; in an interview, ask for them first.
 
 <h2 id="estimate">What it costs</h2>
 
-Estimated, assuming the inputs below and three prices we assume, the platform costs 2,947.80 to 3,163.80 dollars a month, about 35,400 to 38,000 a year.
+With Gen1 warehouses and the prices below, the platform is estimated to cost 2,947.80 to 3,163.80 dollars a month, about 35,400 to 38,000 a year.
 
-A credit is Snowflake's unit of compute, and a Gen1 standard warehouse bills 1 credit an hour at X-Small and 2 at Small. <Cite id="snowflake--warehouse-credits-per-size snowflake--warehouse-xsmall-one-credit snowflake--warehouse-credits-gen1" /> Each job has its own warehouse, and a warehouse shares no compute with another, so one team's long query does not use another team's. <Cite id="snowflake--warehouse-independent-compute" />
+A credit is Snowflake's unit of compute. For this estimate we create each standard warehouse with `GENERATION = '1'`. Gen1 bills 1 credit an hour at X-Small and 2 at Small. <Cite id="snowflake--warehouse-generation-setting snowflake--warehouse-credits-per-size snowflake--warehouse-xsmall-one-credit snowflake--warehouse-credits-gen1" /> Each job has its own warehouse, and a warehouse shares no compute with another, so one team's long query does not use another team's. <Cite id="snowflake--warehouse-independent-compute" />
 
 <Month />
 
-The 3.00 a credit, the 23 a TB and the 400 for Airflow are placeholders, so replace them with your own quotes. The change feed is the one line that moves with a choice of ours.
+New standard warehouses of these sizes default to Gen2 where it is available. If you use Gen2, use its rates from the Snowflake Service Consumption Table. <Cite id="snowflake--warehouse-gen2-default snowflake--warehouse-gen2-consumption-table" /> Replace the placeholder prices with your own quotes.
 
 <Reveal label="Show the inputs and the credits for each job">
 
@@ -160,12 +160,12 @@ A release is one git commit, and its two parts go out in a fixed order.
 <Reveal label="Show the seven rules of a release">
 
 - Writers: files in version control are the only source of the cloud accounts' roles and buckets, of the Airflow environment, and of the warehouse account's roles, warehouses and monitors. One deploy job for each environment applies them. In prod only the orchestrator's service roles write tables, and people read; dev is the one place where a person may write by hand, on data built from a sample.
-- Closed input: the prod deploy applies exactly that commit's files, never the newest of a branch. The nightly run reads the day's input list, as on [Batch ELT](/concepts/batch-elt-warehouse/), never a folder listing.
+- Closed input: the prod deploy applies exactly that commit's files, never the newest of a branch. The nightly run reads the day's input list of vendor files, as on [Batch ELT](/concepts/batch-elt-warehouse/), never a folder listing. The connector's tables keep merging through the night, and two statements of one build can see different rows, so the run first clones them at one moment and records that moment as the night's input. Every model and test reads the clone. <Cite id="snowflake--read-committed-statement-view snowflake--clone-shares-storage" />
 - Missing is not zero: a source that did not deliver leaves its day not loaded, and a day with no landed file or a change feed that stopped raises the freshness alert of [CDC to the lakehouse](/concepts/cdc-to-lakehouse/).
 - One writer at a time: a deploy for an environment runs alone, under the job's own lock. A setting changed outside the files is drift, a nightly compare of live settings with the files lists it, and the next deploy removes it.
 - A crash between the parts: additive infrastructure goes first, such as a new schema or role, and the model code second, with removals in a later release. A crash after the first part leaves an unused object, and the rerun applies the same commit and finds it already there. The deploy job writes the release id to one row when both parts have finished, and dashboards show it.
 - Provisional: a day's gold tables are provisional until the reconciliation after the nightly run passes, and a restored copy is provisional until it is compared per key with the raw copy.
-- A late change: a defect found after publish marks the affected days provisional. The fix is a new commit and a new release, and the days are rebuilt from the same input lists, compared and published by the swap. A figure closed for a month keeps its date and number, and the corrected number is a new version beside it.
+- A late change: a defect found after publish marks the affected days provisional. The fix is a new commit and a new release, and the days are rebuilt from the same inputs, compared and published by the swap: the same file lists, and the connector's tables as of the recorded moment while Time Travel, 14 days on bronze, still reaches it, or else current rows, which the rebuild says it used. A figure closed for a month keeps its date and number, and the corrected number is a new version beside it.
 
 </Reveal>
 
@@ -209,7 +209,7 @@ Spend and drift each get a control that tells a person, and a control that tells
 
 <Reveal label="Show the spend controls">
 
-Auto-suspend is on by default and the default is 600 seconds, so we set 60 on every warehouse. <Cite id="snowflake--auto-suspend-default-600" /> A resource monitor with a Notify action changes nothing, and notifications are off by default, so each monitor needs its list set. <Cite id="snowflake--resource-monitor-notify-only snowflake--resource-monitor-notifications-off-default" /> Only the account administrator role can create a monitor, so the deploy job applies monitors with that role and no person uses it for daily work, and a warehouse can have only one. <Cite id="snowflake--resource-monitor-accountadmin-creates snowflake--resource-monitor-one-per-warehouse" /> Serverless spend is watched with a budget, not a monitor. <Cite id="snowflake--resource-monitor-use-budget" /> How a bill rises and the controls on it are on [Warehouse bill doubled](/questions/warehouse-bill-doubled/).
+Auto-suspend is on by default and the default is 600 seconds, so we set 60 on every warehouse. <Cite id="snowflake--auto-suspend-default-600" /> A resource monitor with a Notify action changes nothing, and notifications are off by default, so each monitor needs its list set. <Cite id="snowflake--resource-monitor-notify-only snowflake--resource-monitor-notifications-off-default" /> It also needs a credit quota near the warehouse's normal day, with Notify at set percentages of it: a monitor with no quota never reaches a threshold. <Cite id="snowflake--resource-monitor-no-quota snowflake--resource-monitor-threshold-percent" /> Only the account administrator role can create a monitor, so the deploy job applies monitors with that role and no person uses it for daily work, and a warehouse can have only one. <Cite id="snowflake--resource-monitor-accountadmin-creates snowflake--resource-monitor-one-per-warehouse" /> Serverless spend is watched with a budget, not a monitor. <Cite id="snowflake--resource-monitor-use-budget" /> How a bill rises and the controls on it are on [Warehouse bill doubled](/questions/warehouse-bill-doubled/).
 
 </Reveal>
 
@@ -321,7 +321,7 @@ From 02:10 to 12:00 is 9 h 50 min, so it is not met. Add a range test on fares a
 
 </Reveal>
 
-<Reveal question="3. Operations asks for the change feed every 2 minutes instead of every 5. A merge takes 30 s, auto-suspend is 60 s, the suspend check runs about every 30 s, and the warehouse is X-Small. How many credits a month, and what is the extra cost at 3.00 a credit?">
+<Reveal question="3. Operations asks for the change feed every 2 minutes instead of every 5. A merge takes 30 s, auto-suspend is 60 s, the suspend check runs about every 30 s, and the warehouse is Gen1 X-Small. How many credits a month, and what is the extra cost at 3.00 a credit?">
 
 Each wake bills the 30 s merge and 60 to 90 idle seconds: 90 to 120 s. There are 720 wakes a day, so 720 x 90 = 64,800 s = 18 h to 720 x 120 = 86,400 s = 24 h a day, which is 540 to 720 credits a month against 216 to 288. That is 324 to 432 more, 972 to 1,296 dollars.
 

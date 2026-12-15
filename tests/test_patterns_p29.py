@@ -70,7 +70,7 @@ def test_relative_rules_start_at_three_days(cap: Any) -> None:
 
 
 def test_limits_include_their_ends(cap: Any) -> None:
-    ok = ["published", []]
+    ok: list[object] = ["published", []]
     assert cap["limits"] == {
         "rows_27": ["held", ["rows"]],
         "rows_28": ok,
@@ -89,6 +89,8 @@ def test_invalid_rows_cannot_be_overridden(cap: Any) -> None:
     held = {"result": "held", "after_override": "held"}
     assert cap["invalid"] == {
         "all_fares_missing": held | {"failed": ["fare_missing"]},
+        "nan_fare": held | {"failed": ["fare_missing"]},
+        "negative_fare": held | {"failed": ["fare_missing"]},
         "repeated_id": held | {"failed": ["ids"]},
         "missing_id": held | {"failed": ["ids"]},
         "other_day": held | {"failed": ["other_day"]},

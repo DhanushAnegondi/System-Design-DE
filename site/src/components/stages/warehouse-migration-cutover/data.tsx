@@ -56,9 +56,9 @@ export const Ladder = () => (
   <Rows
     caption="What the compare reads: the 8 days of the window each night, and all 730 days each Sunday"
     rows={[
-      { table: "fct_orders", "each night": "per day and region, 160 groups: rows, distinct ids, sums of cents, 5 status counts, shipping_km", "each Sunday": "14,600 groups" },
+      { table: "fct_orders", "each night": "160 groups: rows, distinct ids, sums of cents, 5 status counts, shipping_km; a keyed diff of 4,000,000 rows", "each Sunday": "14,600 groups" },
       { table: "daily_revenue", "each night": "the same 160 rows, keyed on day and region, every measure", "each Sunday": "all 14,600 rows" },
-      { table: "customer_lifetime_value", "each night": "its row count and sums of orders and revenue_cents", "each Sunday": "a keyed diff of 2,000,000 customers" },
+      { table: "customer_lifetime_value", "each night": "a keyed diff of 2,000,000 customers", "each Sunday": "a keyed diff of 2,000,000 customers" },
     ]}
   />
 );
@@ -83,7 +83,7 @@ export const Tables = () => (
       { table: "serving_source", holds: "the pointer: source, changed_by, from_batch and a version", "written by": "cutover tool", "lives in": "shop database" },
       { table: "cutover_log", holds: "one row for each pointer change, unique on version", "written by": "cutover tool", "lives in": "shop database" },
       { table: "accepted_differences", holds: "rows a named person accepted, with the reason", "written by": "cutover tool", "lives in": "shop database" },
-      { table: "recon", holds: "old_agg, new_agg, old_orders and results, for each run id", "written by": "reconcile job", "lives in": "Snowflake" },
+      { table: "recon", holds: "old_agg, new_agg, both sides' window rows and results, for each run id", "written by": "reconcile job", "lives in": "Snowflake" },
       { table: "cutover_signoff", holds: "the two sign-offs, each naming its compare run", "written by": "cutover tool", "lives in": "shop database" },
     ]}
   />
@@ -121,7 +121,7 @@ const BROKEN = [
   ["A ratio is divided on each side", "the ratio differs in the decimals while the numerator and the denominator match", "stop dividing in the warehouses; the dashboard API divides once, from the two numbers"],
   ["The windows differ: 3 days on the new side, 8 on the old", "a refund of an order placed 3 to 7 days earlier is missing on the new side; the counts are equal and the sums are not", "widen the new window and rebuild; the day settles after the next window closes"],
   ["One side is late, so the compare sees two batches", "an unpaired run, no day state and no growth in the streak of clean nights", "wait for the late side; two nights in a row page the on-call engineer"],
-  ["The compare reads a side while it publishes", "the batch id before and after the aggregates differs, so the run is dropped", "rerun the compare after the publish"],
+  ["The compare reads a side while it publishes", "the publish id differs between the reads, so the run is dropped", "rerun the compare after the publish"],
   ["A float sum differs in its last digits", "the shipping_km sum of one group differs although both sides cast to 3 decimals, and the keyed diff lists a few rows on a rounding tie", "a person accepts those rows, never the total, with the reason"],
   ["Both sides share a wrong rule", "everything matches and finance's own figure for a day does not", "the finance owner reads three days before the gate; fix the rule in both sides and let the day settle again"],
   ["Two operators try the cutover together", "one tool reports already switched and changes no row, and there is one cutover_log row", "none: read cutover_log"],

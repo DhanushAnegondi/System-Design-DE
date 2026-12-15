@@ -1,15 +1,11 @@
 "use client";
 
 import {
-  type ScaleBand as D3ScaleBand,
-  type ScaleLinear as D3ScaleLinear,
-  type ScaleTime as D3ScaleTime,
+  type ScaleBand,
+  type ScaleLinear,
+  type ScaleTime,
   scaleLinear,
 } from "d3-scale";
-
-type ScaleLinear<Output, _Input = number> = D3ScaleLinear<Output, Output>;
-type ScaleTime<Output, _Input = Date | number> = D3ScaleTime<Output, Output>;
-type ScaleBand<Domain extends { toString(): string }> = D3ScaleBand<Domain>;
 
 import type { Transition } from "motion/react";
 import {

@@ -103,7 +103,7 @@ Gold's row for 8 March stores the silver version it was built from, the day's in
 3. `r4` shows `rides/2026-03-08/part-0002.json`. Open that file and read the raw record.
 4. The other way, `r6` is in the quarantine view with the reason "fare below 0" and its file path.
 
-The counts add up: 7 bronze rows = 5 valid + 1 quarantined + 1 duplicate of `r2`, merged, and 3.50 + 4.00 + 2.50 + 5.00 + 4.25 = 19.25. The trace filters by versions and does not use time travel, which reads a table as it was at an older version, because once vacuum, the clean-up of old files, runs, versions older than the retention period can no longer be read: the default is 7 days for data files and 30 days of history. <Cite id="delta--vacuum-ends-time-travel delta--vacuum-default-retention delta--log-retention-default" /> If silver's day now holds higher versions than gold's, the day was restated after the figure was read: say so, and trace the new version.
+The counts add up: 7 bronze rows = 5 valid + 1 quarantined + 1 duplicate of `r2`, merged, and 3.50 + 4.00 + 2.50 + 5.00 + 4.25 = 19.25. The trace filters by versions and does not use time travel, which reads a table as it was at an older version, because once vacuum, the clean-up of old files, runs, versions older than the retention period can no longer be read: the default is 7 days for data files and 30 days of history. <Cite id="delta--vacuum-ends-time-travel delta--vacuum-default-retention delta--log-retention-default" /> If gold's row shows other versions than the figure was read at, the day was restated: say so, and trace the new version. If silver's day holds higher versions than gold's row, a newer silver build is held, and the published figure still comes from rows silver has replaced. Only time travel to the silver version in gold's row reads them, until vacuum removes it, so keep that retention as long as figures must be traceable.
 
 <h3 className="mt-8 text-name">4. Late files and reruns</h3>
 
@@ -199,7 +199,7 @@ Say your answer out loud first, then open it.
 
 Three hops cost three tables, three jobs and a gate to keep right. With one clean source, one reader and no deletion list, bronze plus one modelled layer needs none of this, and [models per layer](/concepts/models-per-layer/) teaches that shortcut. That is our judgement, and the pattern is a recommendation, not a requirement.
 
-Bronze keeps raw rows and the trace keeps the raw files, so a rider's erasure request must reach the raw files, bronze, silver and the quarantine view. It is complete only once vacuum has removed the old versions: until then the deleted rows can be read again, and a rebuild of bronze from the raw files brings the rider back. Databricks names two ways to remove a record, delete or obfuscate. <Cite id="databricks--deleted-recoverable-until-vacuum databricks--deletion-preferable-to-obfuscation" /> The deletion list is in [security and governance](/concepts/governance-access-retention/).
+Erase the rider from the raw files, bronze and silver, including the rows shown in quarantine. A rebuild can bring back any rows left in raw files, so apply the deletion list on replay. If a Delta table uses **deletion vectors**, `DELETE` can mark rows without rewriting their files. Run `REORG TABLE ... APPLY (PURGE)` to rewrite those files, then `VACUUM` once the retention period has passed since the purge. <Cite id="delta--deletion-vectors-no-rewrite databricks--purge-before-vacuum-with-deletion-vectors" /> Erasure is complete when no retained copy holds the rider's data. See [security and governance](/concepts/governance-access-retention/) for the deletion list.
 
 </section>
 
@@ -229,7 +229,7 @@ Not from the pipeline output: the dropped rows are not written, and only a count
 
 <Reveal question="4. Finance disputes r4's fare in the 19.25 for 8 March. Gold's row stores a silver version, an input version and a rule version. How do you find the raw record?">
 
-Read the versions stored in gold's row, then filter silver for 8 March at those input and rule versions. The versions are stored in the rows, so no time travel is needed. Take r4's file path, part-0002.json, open the file and read the record. If silver now holds higher versions, the figure was restated: trace the new one and say so. Lineage would show only the tables and columns.
+Read the versions stored in gold's row, then filter silver for 8 March at those input and rule versions. The versions are stored in the rows, so no time travel is needed. Take r4's file path, part-0002.json, open the file and read the record. If gold's row now shows other versions, the figure was restated: trace the new one and say so. If only silver holds higher versions, a newer build is held, and the figure's rows are only in the silver version stored in gold's row, read by time travel while retention allows. Lineage would show only the tables and columns.
 
 </Reveal>
 

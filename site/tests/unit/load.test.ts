@@ -196,7 +196,8 @@ describe("loadCards", () => {
   });
 });
 
-describe("npm run check:data", () => {
+// Each test starts Node or npm.
+describe("npm run check:data", { timeout: 30_000 }, () => {
   const script = path("../../scripts/check-data.ts");
   const check = (cwd: string, ...args: string[]) =>
     spawnSync(process.execPath, ["--conditions=react-server", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script, ...args], { cwd, encoding: "utf8" });

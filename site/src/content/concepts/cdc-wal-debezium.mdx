@@ -135,6 +135,8 @@ A slot normally sends a change once, but after a crash it can send recent change
 
 <WhenToUse />
 
+To read changes from PostgreSQL's own write-ahead log through a replication slot, before they reach Snowflake, see [log-based CDC](/concepts/log-based-cdc/).
+
 </section>
 
 <section data-section="prod">
@@ -149,7 +151,7 @@ The "In production" board above puts the pieces of an online shop together: web 
 
 A stream goes stale when its offset falls outside the source table's data retention period. Its unread changes are then not readable and you must create it again. If retention is under 14 days and the stream is not consumed, Snowflake extends retention to the offset, by default up to 14 days. Replacing the source with `CREATE OR REPLACE TABLE` also makes the stream stale. <Cite id="snowflake--stream-stale snowflake--stream-stale-unconsumed-lost snowflake--stream-retention-extension snowflake--stream-recreated-table-stale" />
 
-To recover, we would recreate the stream and rebuild the targets from the source table. History between the last consumption and now cannot be rebuilt from that stream.
+To recover, we would recreate the stream first, then rebuild `orders_current` from the source table. We keep `orders_history`: for each order that changed or went, we close its open version, and add the current rows. The versions in between cannot be rebuilt from that stream.
 
 ### A task that keeps failing
 

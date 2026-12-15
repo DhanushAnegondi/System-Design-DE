@@ -13,6 +13,7 @@ cards:
 - flink--allowed-lateness-default-zero
 - flink--event-time-trigger-fires-at-end
 - flink--exactly-once-means-state-effect
+- flink--kafka-sink-exactly-once-transaction
 - flink--kafka-source-idle-needs-timeout
 - flink--kafka-source-record-timestamp-default
 - flink--late-data-side-output
@@ -20,6 +21,7 @@ cards:
 - flink--late-firing-updates-result
 - flink--late-records-dropped-metric
 - flink--window-late-until-end-plus-lateness
+- kafka--consumer-isolation-level
 - kafka--message-timestamp-create-or-append
 - kafka--producer-app-resends-not-deduplicated
 - snowflake--approx-percentile-combine-states
